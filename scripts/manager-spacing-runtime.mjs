@@ -120,7 +120,7 @@ export const MOTION_KIT_POLICY=Object.freeze({
 export const DASHBOARD_TODAY_POLICY=Object.freeze({
  repository:POLICY.repository,pullRequest:542,branch:'claude/sage-dashboard-people-scheduler-8ntqy6',
  base:{commit:'1750acf63d765ac89c3a9f08aba345ef2131566b',tree:'355650163ccfd2f63c53f221885b41ccd9954d76'},
- current:{commit:'8262d0dc22725bc38998dfca16da05d64025c992',tree:'3342f6befa7364d7e865cf51da1a27a9562e7c32',parents:['e400546db358dfc1eb5443490acde754da80dc9b','1750acf63d765ac89c3a9f08aba345ef2131566b'],
+ current:{commit:'5eae754f7a278d22493eff0b5710ea9afbafd28f',tree:'4d509e08f12fb096289a96dade5a5b7071723c93',parents:['1818749c4a2ee0906be8b49c527eb8b0ed6c1f11'],
   definitionChanges:['.github/workflows/manager-hero-spacing.yml','scripts/manager-spacing-runtime.mjs']},
  historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
  requireMerge:true,
