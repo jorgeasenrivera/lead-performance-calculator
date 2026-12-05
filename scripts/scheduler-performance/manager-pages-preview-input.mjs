@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 
 const sha = (source) => createHash("sha256").update(source).digest("hex");
-const WITH_NAV = "6bcb6dbf53253af50e45ee4358cedc9c8c04c14e5caf8eedc76fb8b1c8cc6164";
-const WITHOUT_NAV = "63c894010f349934d7d5f48ac73f1a12e0db4b2fbf479fecbb2c07429d487fff";
+const WITH_NAV = "971f696235edc7e3972040c828af2ab8cf8ddf79b0c8f4fce042e46c83344c18";
+const WITHOUT_NAV = "0e436541b9f0d53ed7d74ef678089939ea5024040b334443d1f1c9515f19656d";
 
 // A production shell slot is not part of the frozen synthetic preview.
 const shell = [

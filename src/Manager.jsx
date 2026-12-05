@@ -14998,19 +14998,20 @@ function printMonthEndRecap({ store, a, stats, ev, mtd, goalLast, goalThis, base
     return '<div class="tl' + (below ? " miss" : "") + '"><span class="tl-l">' + esc(label) + '</span>' +
       '<b class="tl-v">' + pct(val) + '</b>' +
       '<span class="tl-s">Standard ' + (std != null ? std + "%" : "-") + '</span>' +
-      (line == null ? '' : '<span class="tl-c">' + line + '</span>') + '</div>';
+      (line == null ? '' : '<span class="tl-c' + (line.four ? '' : ' two') + '">' + line.html + '</span>') + '</div>';
   };
-  // The bottom line of a closing tile: Gross and Net opportunities, Sold and
-  // Delivered, in four fixed columns so the figures line up from tile to tile.
-  // Gross and Sold are not on the nightly Delivery Summary, so they show only when
-  // a figure exists. Jorge asked for the asterisk on Net and Sold.
+  // The bottom line of a closing tile, in fixed columns so the figures line up
+  // from tile to tile. The nightly Delivery Summary carries Net Opportunities and
+  // Delivered only, so that is the line until Gross Opportunities and Sold arrive.
+  // With both on file it becomes Gross, Net, Sold and Delivered, the asterisk on
+  // Net and Sold as Jorge asked.
   const funnelOf = (ch, actOpp) => {
     const net = oppsOf(ch, actOpp);
-    if (!(net > 0)) return "No Delivery Summary";
+    if (!(net > 0)) return { four: false, html: "No Delivery Summary" };
     const cell = (k, v, src) => '<span>' + k + ' <b>' + v + (src ? '<sup>*</sup>' : '') + '</b></span>';
-    const gross = stats[ch + "Gross"], sold = stats[ch + "Sold"];
-    return (gross != null ? cell("Gross", gross) : '') + cell("Net", net, true) +
-      (sold != null ? cell("Sold", sold, true) : '') + cell("Delivered", stats[ch + "Units"] || 0);
+    const gross = stats[ch + "Gross"], sold = stats[ch + "Sold"], delivered = stats[ch + "Units"] || 0;
+    if (gross == null || sold == null) return { four: false, html: cell("Net Opportunities", net) + cell("Delivered", delivered) };
+    return { four: true, html: cell("Gross", gross) + cell("Net", net, true) + cell("Sold", sold, true) + cell("Delivered", delivered) };
   };
   const driverKeys = ["apptVideoDayPct", "engagedVideoPct"].filter((m) => stdOf(m) != null || stats[m] != null);
   const bDaysW = (base && base.daysWorked) || 0;
@@ -15060,7 +15061,7 @@ function printMonthEndRecap({ store, a, stats, ev, mtd, goalLast, goalThis, base
     '.tl-l{font-size:13px;font-weight:700;color:#222;}' +
     '.tl-v{font-family:"Plus Jakarta Sans","Public Sans",Arial,sans-serif;font-size:28px;font-weight:800;letter-spacing:-.02em;line-height:1.05;}' +
     '.tl-s{font-size:11px;color:#555;}.tl-s i{font-style:normal;font-weight:700;margin-left:6px;padding:1px 7px;border-radius:9px;background:#E4E4E1;color:#222;}' +
-    '.tl-c{font-size:11px;line-height:14px;color:#666;display:grid;grid-template-columns:24% 21% 22% 33%;align-items:center;white-space:nowrap;margin-top:3px;padding-top:4px;border-top:1px solid #E2E2DE;}.tl-c b{font-weight:700;color:#111;}.tl-c>span{display:inline-flex;align-items:center;gap:3px;height:14px;line-height:14px;}.tl-c b{display:inline-flex;align-items:center;}.tl-c sup{font-size:8px;line-height:0;vertical-align:baseline;position:relative;top:-.5em;}' +
+    '.tl-c{font-size:11px;line-height:14px;color:#666;display:grid;grid-template-columns:24% 21% 22% 33%;align-items:center;white-space:nowrap;margin-top:3px;padding-top:4px;border-top:1px solid #E2E2DE;}.tl-c.two{grid-template-columns:62% 38%;}.tl-c b{font-weight:700;color:#111;}.tl-c>span{display:inline-flex;align-items:center;gap:3px;height:14px;line-height:14px;}.tl-c b{display:inline-flex;align-items:center;}.tl-c sup{font-size:8px;line-height:0;vertical-align:baseline;position:relative;top:-.5em;}' +
     '.tl.miss{background:#fff;border:1.5px solid #2E2E2E;}.tl.miss .tl-s i{background:#2E2E2E;color:#fff;}' +
     '.tl.cnt{background:#fff;border:1px dashed #AAA;}' +
     '.ef{display:grid;grid-template-columns:150px 1fr 96px 64px;align-items:center;gap:12px;padding:5px 0;border-bottom:1px solid #E4E4E1;}' +

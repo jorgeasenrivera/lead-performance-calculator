@@ -1,8 +1,8 @@
 // Undo the exact reviewed rail placement before the historical three-hunk inverse.
 import {createHash} from 'node:crypto';
-export const CURRENT_MANAGER_SHA='318428f86b6a52c16312f702db0de0d3194842fd55fc11372cf2bc8d4c8ffaee';
-const PRE_RAIL_MANAGER_SHA='7876a5d5d466f7d44b75f7d5375732f8af076234c6c4a0cb0fa0208b7bce0165';
-export const HISTORICAL_MANAGER_SHA='e1c5939a2baddcbec9a0219d9abc9e7683a2e3b081d20a0a1d52f3422a2bf892';
+export const CURRENT_MANAGER_SHA='cff43190c9715a51c74a4a6244b66167725ae7519223d152e9df46830c6fc169';
+const PRE_RAIL_MANAGER_SHA='faeed143f576932bd08ae275aafbc8afbd8486440019e80167fb02e725a4e092';
+export const HISTORICAL_MANAGER_SHA='ef08c14ca2bcac07e111c47f09a68942ca3a25dc9e7a7e73d4d6be6fb2345deb';
 const sha=value=>createHash('sha256').update(value).digest('hex');
 const railInverse=[
   [
