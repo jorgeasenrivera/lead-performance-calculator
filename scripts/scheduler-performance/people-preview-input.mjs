@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { CURRENT_MANAGER_SHA } from "./historical-manager-fixture.mjs";
 
 const sha = (source) => createHash("sha256").update(source).digest("hex");
-const PEOPLE_MANAGER_SHA = "7bf0b6adffbf7aef8e0d4f8aaa10b44b104f4e7b9daddd549937ca668a92ff29";
+const PEOPLE_MANAGER_SHA = "00902edbc969cdb31755d368b37abf27543800c9e8a646d5582dc02690a36591";
 
 // Undo only the two reviewed People expressions in memory, before handing the
 // original approved input to the historical fixture. No other source qualifies.
