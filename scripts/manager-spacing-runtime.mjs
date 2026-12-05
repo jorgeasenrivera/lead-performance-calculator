@@ -116,7 +116,17 @@ export const MOTION_KIT_POLICY=Object.freeze({
  historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
  requireMerge:true,
 });
+// Qualify the reviewed font swap without replacing the historical assets.
+export const SAGE_FONT_PAIR_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:550,branch:'claude/project-thread-5t4jtd',
+ base:{commit:'1750acf63d765ac89c3a9f08aba345ef2131566b',tree:'355650163ccfd2f63c53f221885b41ccd9954d76'},
+ current:{commit:'5bb0d2813dce2259eda1437fcfc0bf16d5814a78',tree:'315e2e2defda549aa97b58ae8ce645d817928d2b',
+  parents:['32d55ef2c05129bbf8ca33ac55283f607af5d71b','1750acf63d765ac89c3a9f08aba345ef2131566b']},
+ historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
+ requireMerge:true,
+});
 export function policyForPullRequest(number){
+ if(number===SAGE_FONT_PAIR_POLICY.pullRequest)return SAGE_FONT_PAIR_POLICY;
  if(number===STORE_ROOM_VISIBILITY_POLICY.pullRequest)return STORE_ROOM_VISIBILITY_POLICY;
  if(number===POLICY.pullRequest)return POLICY;
  if(number===PARITY_POLICY.pullRequest)return PARITY_POLICY;
