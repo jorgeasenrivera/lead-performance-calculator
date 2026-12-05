@@ -14960,7 +14960,7 @@ function printMonthEndRecap({ store, a, stats, ev, mtd, goalLast, goalThis, base
     return '<div class="rc-tile ' + tone + '"><div class="rc-t">' + esc(label) + '</div>' +
       '<div class="rc-v">' + pct(val) + '</div>' +
       (std != null ? '<div class="rc-s">standard ' + std + '%</div>' : '<div class="rc-s">reference</div>') +
-      (showCounts ? '<div class="rc-c">' + (opps > 0 ? closed + ' closed / ' + opps + ' opportunities' : 'no Delivery Summary on file for this month') + '</div>' : '') +
+      (showCounts ? '<div class="rc-c">' + (opps > 0 ? closed + ' closed / ' + opps + ' opportunities' : 'No Delivery Summary') + '</div>' : '') +
       '</div>';
   };
   const thr = normThresholds(store.thresholds);
@@ -14984,15 +14984,11 @@ function printMonthEndRecap({ store, a, stats, ev, mtd, goalLast, goalThis, base
   const apptShownCount = (stats.apptShowedMTD != null) ? stats.apptShowedMTD : ((mtd.apptShowed > 0) ? mtd.apptShowed : apptShownBase);
   const apptTile = '<div class="rc-tile flat"><div class="rc-t">Appointments Shown</div><div class="rc-v">' + apptShownCount + '</div><div class="rc-s">per month</div></div>';
   const driverHtml = driverKeys.map((m) => rcTile(METRICS[m].short, stats[m], stdOf(m), 0, 0, false)).join("") + apptTile;
-  const causal = '<div class="why flat"><b>What is actually moving your closing.</b> ' +
-    'Your delivery and closing track the video. Appt video is ' + pct(stats.apptVideoDayPct) + (stdOf("apptVideoDayPct") != null ? ' against a ' + stdOf("apptVideoDayPct") + '% standard' : '') +
-    ', engaged video ' + pct(stats.engagedVideoPct) + (stdOf("engagedVideoPct") != null ? ' against ' + stdOf("engagedVideoPct") + '%' : '') + '. ' +
-    'Video is how you drive the experience and build excitement before the visit. Raise those two and the closing follows, it is the video that gets them in the door, not the visit.</div>';
   const playOrder = ["engagedVideoPct", "apptVideoDayPct", "bhVideoPct", "deliveredPct"];
   const belowPlays = playOrder.filter((m) => { const s = stdOf(m); const v = stats[m]; return s != null && (v == null || v < s / 100) && METRIC_FIX[m]; });
   const playsHtml = belowPlays.length
-    ? belowPlays.map((m, i) => { const fx = METRIC_FIX[m]; return '<div class="play"><div class="play-h"><span class="play-n">' + (i + 1) + '</span>' + esc(fx.play) + '<span class="play-tgt">' + esc(METRICS[m].short) + ' &rarr; ' + stdOf(m) + '%</span></div><ul>' + fx.steps.map((s) => '<li>' + esc(s) + '</li>').join("") + '</ul></div>'; }).join("")
-    : '<div class="why good"><b>Every driver is at standard.</b> Hold the video habits and the closing holds with them.</div>';
+    ? belowPlays.map((m, i) => '<div class="play"><div class="play-h"><span class="play-n">' + (i + 1) + '</span>' + esc(METRICS[m].short) + '<span class="play-tgt">' + pct(stats[m]) + ' &rarr; ' + stdOf(m) + '%</span></div></div>').join("")
+    : '<div class="why good"><b>All drivers at standard.</b></div>';
   const CSS =
     'body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1B2A3B;margin:0;background:#fff;}' +
     '.sheet{max-width:760px;margin:0 auto;padding:16px 26px;font-size:12px;}' +
@@ -15056,12 +15052,12 @@ function printMonthEndRecap({ store, a, stats, ev, mtd, goalLast, goalThis, base
   const effortHtml =
     '<h2>Effort to hit last month\'s goal</h2>' +
     (goalLast > 0 && shortRows
-      ? '<p class="note">At your 90-day effort per unit (the same history the board uses), this is the daily outreach it takes to reach ' + goalLast + '. Where your average falls short is where the cars slip.</p><table><thead><tr><th>Activity</th><th class="r">Needed Daily</th><th class="r">Daily Average</th><th class="r">Result</th></tr></thead><tbody>' + shortRows + '</tbody></table>'
-      : '<div class="why flat"><b>Not enough conversion history on file.</b> Seed this rep\'s 90-day baseline and set the goal, and this fills in.</div>') +
+      ? '<table><thead><tr><th>Activity</th><th class="r">Needed Daily</th><th class="r">Daily Average</th><th class="r">Result</th></tr></thead><tbody>' + shortRows + '</tbody></table>'
+      : '<div class="why flat"><b>Not enough history yet.</b></div>') +
     '<h2>Your pace this month</h2>' +
     (goalThis > 0 && paceRows
-      ? '<p class="note">Built from your 90-day effort per unit: to hit ' + goalThis + ' this month, this is the daily pace to run.</p><table><thead><tr><th>Activity</th><th class="r">Daily Effort</th></tr></thead><tbody>' + paceRows + '</tbody></table>'
-      : '<div class="why flat"><b>Set this month\'s goal to see your pace.</b> The daily targets come from your 90-day conversion history.</div>');
+      ? '<table><thead><tr><th>Activity</th><th class="r">Daily Effort</th></tr></thead><tbody>' + paceRows + '</tbody></table>'
+      : '<div class="why flat"><b>No goal set for this month.</b></div>');
   const sheet =
     '<div class="sheet">' +
     '<div class="hd"><div><div class="badge">' + esc(lastMonthName) + ' month-end review</div>' +
@@ -15070,13 +15066,10 @@ function printMonthEndRecap({ store, a, stats, ev, mtd, goalLast, goalThis, base
     '<div class="hd-stats"><div class="goalbox"><b>' + (Math.round(lastUnits * 10) / 10) + '</b><span>Units delivered</span></div>' +
     '<div class="goalbox"><b>' + (goalThis > 0 ? goalThis : "-") + '</b><span>Goal this month</span></div></div></div>' +
     '<h2>You vs the store standard</h2>' +
-    '<p class="note">Measured against your tier on The Board, not against anyone else. Change a standard there and this moves with it.</p>' +
-    (limitedHistory ? '<div class="why flat"><b>New associate.</b> Less than a full quarter of history is on file, so the averages and targets below are provisional and sharpen as more days build up.</div>' : '') +
+    (limitedHistory ? '<div class="why flat"><b>Under 90 days on file.</b> Targets are provisional.</div>' : '') +
     '<div class="rc-lbl">The result</div><div class="rc-grid">' + resultHtml + '</div>' +
     '<div class="rc-lbl">What drives it</div><div class="rc-grid">' + driverHtml + '</div>' +
-    causal +
-    '<h2>The effort, in order</h2>' +
-    '<p class="note">Closing is the result; activity is the input. Put the effort here first, in this order.</p>' +
+    '<h2>Below standard</h2>' +
     playsHtml +
     effortHtml +
     '<h2>Notes</h2><div class="line"></div><div class="line"></div>' +
