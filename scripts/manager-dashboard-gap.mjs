@@ -16,10 +16,14 @@ async function dashboard(width, mobile = false) {
     reducedMotion: 'reduce',
     serviceWorkers: 'block',
   });
-  await context.addInitScript(() => localStorage.setItem('lpc:last-view', 'sage-demo'));
+  await context.addInitScript(() => {
+    localStorage.setItem('lpc:last-view', 'sage-demo');
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+    localStorage.setItem('lpc:roundup:sage-demo:' + day, '1');
+  });
   const page = await context.newPage();
   await page.goto(url);
-  await page.locator('input[type="email"]').fill('demo@sageonline.app');
+  await page.locator('input[type="email"],input[autocomplete="username"]').fill('demo@sageonline.app');
   await page.locator('input[type="password"]').fill('x');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.locator('.sage-page-pinned[aria-current="page"]').filter({ hasText: /^Dashboard$/ }).waitFor();
