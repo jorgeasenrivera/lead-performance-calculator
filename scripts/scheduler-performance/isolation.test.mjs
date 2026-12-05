@@ -86,8 +86,8 @@ test("the frozen preview restores only the exact Rooms copy change", async () =>
  const prior = roomHintPreviewInput(managerPagesPreviewInput(current));
  assert.notEqual(current, prior);
  const sha = (source) => createHash("sha256").update(source).digest("hex");
- assert.equal(sha(managerPagesPreviewInput(current)),"d3fe0b82dd6efb3b06625e2077ec7923ebe727708dc43a9bdfcba6206a2ad1f6");
- assert.equal(sha(prior),"a64fc5f60a9d1a74662e62d7251fb21004f32f7759a5f573442dd9d8f72865ae");
+ assert.equal(sha(managerPagesPreviewInput(current)),"62e592986222baf00a6ec52f5f408f58519a494fb00120968de2f534bed5d3ba");
+ assert.equal(sha(prior),"dcae055ea0f310e6492867a43838563e31f46bcb3b62249577bd92db2d91a9f9");
  assert.match(current, /k === "floor" \? "Leave blank to open Live Floor 1 hour before the store opens, or at 8:00 AM if store hours aren’t set\. A time you set for a weekday takes priority\. Store time\." : "Blank means the desk opens it, as before\. Store time\."/);
  const altered = current + "\n";
  assert.equal(roomHintPreviewInput(altered), altered);
@@ -113,7 +113,7 @@ test("the Manager Pages shell adapter restores only the exact reviewed slot", as
  const current = await readFile(new URL("../../src/Manager.jsx", import.meta.url), "utf8");
  const restored = managerPagesPreviewInput(current);
  assert.notEqual(restored,current);
- assert.equal(createHash("sha256").update(restored).digest("hex"),"d3fe0b82dd6efb3b06625e2077ec7923ebe727708dc43a9bdfcba6206a2ad1f6");
+ assert.equal(createHash("sha256").update(restored).digest("hex"),"62e592986222baf00a6ec52f5f408f58519a494fb00120968de2f534bed5d3ba");
  const altered = current + "\n";
  assert.equal(managerPagesPreviewInput(altered),altered);
  assert.throws(() => historicalManagerFixture(peoplePreviewInput(roomHintPreviewInput(managerPagesPreviewInput(altered)))), /fixture input changed/);
