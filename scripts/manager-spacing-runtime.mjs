@@ -119,9 +119,10 @@ export const MOTION_KIT_POLICY=Object.freeze({
 // Qualify the reviewed font swap without replacing the historical assets.
 export const SAGE_FONT_PAIR_POLICY=Object.freeze({
  repository:POLICY.repository,pullRequest:550,branch:'claude/project-thread-5t4jtd',
- base:{commit:'1750acf63d765ac89c3a9f08aba345ef2131566b',tree:'355650163ccfd2f63c53f221885b41ccd9954d76'},
- current:{commit:'5bb0d2813dce2259eda1437fcfc0bf16d5814a78',tree:'315e2e2defda549aa97b58ae8ce645d817928d2b',
-  parents:['32d55ef2c05129bbf8ca33ac55283f607af5d71b','1750acf63d765ac89c3a9f08aba345ef2131566b']},
+ base:{commit:'f23475b5b859ca88fc2cd188c4fc0d3f4765454d',tree:'a8e6c2738f21a1a06545f6d6089326b7624cd53a'},
+ current:{commit:'5df6c722cc4d00f7f470c711cb14b33666dd6335',tree:'e85e00767551e15275c2d0afe630fc50b849abda',
+  parents:['56ba670a49847fd3e7086bdfe37350510ebf4d1c','f23475b5b859ca88fc2cd188c4fc0d3f4765454d'],
+  definitionChanges:['.github/workflows/manager-hero-spacing.yml','scripts/manager-spacing-runtime.mjs','test/manager-spacing-runtime.test.mjs']},
  historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
  requireMerge:true,
 });

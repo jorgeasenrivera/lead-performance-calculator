@@ -590,8 +590,9 @@ test('Sage font pair runs the exact current Pages source and preserves historica
  const runner=fs.readFileSync(new URL('../.github/workflows/manager-hero-spacing.yml',import.meta.url),'utf8');
  const p=SAGE_FONT_PAIR_POLICY,n=p.pullRequest;
  assert.equal(policyForPullRequest(550),p);
- assert.equal(p.current.commit,'5bb0d2813dce2259eda1437fcfc0bf16d5814a78');
- assert.deepEqual(p.current.parents,['32d55ef2c05129bbf8ca33ac55283f607af5d71b',p.base.commit]);
+ assert.equal(p.current.commit,'5df6c722cc4d00f7f470c711cb14b33666dd6335');
+ assert.deepEqual(p.current.parents,['56ba670a49847fd3e7086bdfe37350510ebf4d1c',p.base.commit]);
+ assert.deepEqual(p.current.definitionChanges,['.github/workflows/manager-hero-spacing.yml','scripts/manager-spacing-runtime.mjs','test/manager-spacing-runtime.test.mjs']);
  assert.equal(p.requireMerge,true);
  assert.equal(p.qualification,POLICY.qualification);
  assert.equal(p.manifest,POLICY.manifest);
