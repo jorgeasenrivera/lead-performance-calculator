@@ -13,7 +13,7 @@ import { peoplePreviewInput } from "./people-preview-input.mjs";
 import { roomHintPreviewInput } from "./room-hint-preview-input.mjs";
 import { managerPagesPreviewInput } from "./manager-pages-preview-input.mjs";
 export const MANAGER_SHA =
-  "7ef6fc01981222ada2201c2b3105559fee85622229b3983900b0b7f2ba3b5eb4";
+  "f4c29741796256bf04534dac71324dcc3bb16e0652b5fef0e6c048ddc89719ea";
 export function patchPhoneLayout(source) {
   if (createHash("sha256").update(source).digest("hex") !== "23694410edb6f6ddf7157081e03cdd146365c8e50bc8e513cb9529bc613546a3") throw Error("Core layout boundary changed. Re-review preview transform.");
   const old = 'function usePhoneLayout() {\n  const q = "(max-width: 700px)";';

@@ -14660,7 +14660,7 @@ function CoachPersonSheet({ config, store, data, onChange, userName, row, topAvg
     const gRec = data.goals?.[a.id] || {};
     const goalThis = (gRec.byMonth && gRec.byMonth[ym()] != null) ? gRec.byMonth[ym()] : (gRec.monthly ?? 0);
     const goalLast = (gRec.byMonth && gRec.byMonth[lmKey] != null) ? gRec.byMonth[lmKey] : (gRec.monthly ?? 0);
-    printMonthEndRecap({ store, a, stats: lmStats, ev: lmEv, mtd: oyoMTD(data, key, lmStats, lmKey), goalLast, goalThis, base, ratios, workingDays });
+    printMonthEndRecap({ store, a, stats: lmStats, ev: lmEv, mtd: oyoMTD(data, key, lmStats, lmKey), goalLast, goalThis, base, ratios, workingDays, daily: monthEndDaily(data, a, lmKey) });
   };
   const copy = async () => {
     const L = [`${a.name} · ${store.name} · ${new Date().toLocaleDateString()}`, "", `Units delivered this month: ${units}`];
@@ -14973,23 +14973,32 @@ function CoachingPanel({ config, store, data, onChange, userName }) {
 // The one-pager. It exists to answer two questions in a room, on paper:
 //   "Why am I not getting leads?"  and  "What do I have to do to be successful?"
 // Everything on it is derived from this person's own numbers, so it is not an opinion.
-function printMonthEndRecap({ store, a, stats, ev, mtd, goalLast, goalThis, base, ratios, workingDays, returnHtml }) {
+// What the month-end review grades the daily minimums against: the month's totals
+// for each task, and the days the associate was scheduled to work that month
+// (Monday to Saturday, less group holidays and their days off in the Scheduler).
+function monthEndDaily(data, a, monthKey) {
+  const [yy, mm] = monthKey.split("-").map(Number);
+  const dim = new Date(yy, mm, 0).getDate();
+  const totals = { contacted: 0, calls: 0, video: 0, apptCreated: 0, text: 0 };
+  let workingDays = 0;
+  for (let day = 1; day <= dim; day++) {
+    const ds = monthKey + "-" + String(day).padStart(2, "0");
+    const rec = (data.activity?.[ds] || {})[norm(a.name)] || {};
+    for (const k in totals) totals[k] += rec[k] || 0;
+    if (new Date(yy, mm - 1, day).getDay() === 0 || isHoliday(ds) || isOff(data, a.id, ds)) continue;
+    workingDays++;
+  }
+  return { workingDays, totals };
+}
+
+function printMonthEndRecap({ store, a, stats, ev, mtd, goalLast, goalThis, base, ratios, workingDays, daily, returnHtml }) {
   const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const pct = (v) => (v == null ? "-" : (v * 100).toFixed(1) + "%");
   const now = new Date();
-  const lastMonthName = new Date(now.getFullYear(), now.getMonth() - 1, 1).toLocaleDateString("en-US", { month: "long" });
+  const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const lastMonthName = lastMonth.toLocaleDateString("en-US", { month: "long" });
   const reqMin = {}; ((ev && ev.tier && ev.tier.requirements) ? ev.tier.requirements : []).forEach((r) => { reqMin[r.metric] = r.min; });
   const stdOf = (m) => (reqMin[m] != null ? reqMin[m] : null);
-  const closeOf = (opp, un) => (opp > 0 ? (un || 0) / opp : null);
-  const rcTile = (label, val, std, closed, opps, showCounts) => {
-    const below = std != null && val != null && val < std / 100;
-    const tone = std == null ? "flat" : (below ? "bad" : "good");
-    return '<div class="rc-tile ' + tone + '"><div class="rc-t">' + esc(label) + '</div>' +
-      '<div class="rc-v">' + pct(val) + '</div>' +
-      (std != null ? '<div class="rc-s">standard ' + std + '%</div>' : '<div class="rc-s">reference</div>') +
-      (showCounts ? '<div class="rc-c">' + (opps > 0 ? closed + ' closed / ' + opps + ' opportunities' : 'no Delivery Summary on file for this month') + '</div>' : '') +
-      '</div>';
-  };
   const thr = normThresholds(store.thresholds);
   const chStd = (ch) => (thr && thr[ch] && thr[ch].green != null ? thr[ch].green : null);
   // Opportunities come off the Delivery Summary. If a store did not import one for
@@ -15001,118 +15010,123 @@ function printMonthEndRecap({ store, a, stats, ev, mtd, goalLast, goalThis, base
     if (fromSummary != null && fromSummary > 0) return fromSummary;
     return (mtd && actOpp != null) ? actOpp : 0;
   };
-  const resultHtml =
-    rcTile("Internet Delivery %", stats.internetPct, chStd("internet"), (stats.internetUnits || 0), oppsOf("internet", mtd && mtd.oppInternet), true) +
-    rcTile("Phone Closing %", stats.phonePct, chStd("phone"), (stats.phoneUnits || 0), oppsOf("phone", mtd && mtd.oppPhone), true) +
-    rcTile("Showroom Closing %", stats.showroomPct, chStd("showroom"), (stats.showroomUnits || 0), oppsOf("showroom", mtd && mtd.oppShowroom), true);
+  // Tile version of the scorecard: one tile per figure, three to a row, so a manager
+  // can point at one tile at a time. A tile below its standard gets the dark outline
+  // and a dark gap chip, which survives a black and white printer.
+  const scoreTile = (label, val, std, line) => {
+    const below = std != null && val != null && val < std / 100;
+    return '<div class="tl' + (below ? " miss" : "") + '"><span class="tl-l">' + esc(label) + '</span>' +
+      '<b class="tl-v">' + pct(val) + '</b>' +
+      '<span class="tl-s">Standard ' + (std != null ? std + "%" : "-") + '</span>' +
+      (line == null ? '' : '<span class="tl-c' + (line.four ? '' : ' two') + '">' + line.html + '</span>') + '</div>';
+  };
+  // The bottom line of a closing tile, in fixed columns so the figures line up
+  // from tile to tile. The nightly Delivery Summary carries Net Opportunities and
+  // Delivered only, so that is the line until Gross Opportunities and Sold arrive.
+  // With both on file it becomes Gross, Net, Sold and Delivered, the asterisk on
+  // Net and Sold as Jorge asked.
+  const funnelOf = (ch, actOpp) => {
+    const net = oppsOf(ch, actOpp);
+    if (!(net > 0)) return { four: false, html: "No Delivery Summary" };
+    const cell = (k, v, src) => '<span>' + k + ' <b>' + v + (src ? '<sup>*</sup>' : '') + '</b></span>';
+    const gross = stats[ch + "Gross"], sold = stats[ch + "Sold"], delivered = stats[ch + "Units"] || 0;
+    if (gross == null || sold == null) return { four: false, html: cell("Net Opportunities", net) + cell("Delivered", delivered) };
+    return { four: true, html: cell("Gross", gross) + cell("Net", net, true) + cell("Sold", sold, true) + cell("Delivered", delivered) };
+  };
   const driverKeys = ["apptVideoDayPct", "engagedVideoPct"].filter((m) => stdOf(m) != null || stats[m] != null);
   const bDaysW = (base && base.daysWorked) || 0;
   const apptShownBase = bDaysW > 0 ? Math.round(((base.apptShowed || 0) / bDaysW) * (workingDays || bDaysW)) : Math.round((base && base.apptShowed) || 0);
   const apptShownCount = (stats.apptShowedMTD != null) ? stats.apptShowedMTD : ((mtd.apptShowed > 0) ? mtd.apptShowed : apptShownBase);
-  const apptTile = '<div class="rc-tile flat"><div class="rc-t">Appointments Shown</div><div class="rc-v">' + apptShownCount + '</div><div class="rc-s">per month</div></div>';
-  const driverHtml = driverKeys.map((m) => rcTile(METRICS[m].short, stats[m], stdOf(m), 0, 0, false)).join("") + apptTile;
-  const causal = '<div class="why flat"><b>What is actually moving your closing.</b> ' +
-    'Your delivery and closing track the video. Appt video is ' + pct(stats.apptVideoDayPct) + (stdOf("apptVideoDayPct") != null ? ' against a ' + stdOf("apptVideoDayPct") + '% standard' : '') +
-    ', engaged video ' + pct(stats.engagedVideoPct) + (stdOf("engagedVideoPct") != null ? ' against ' + stdOf("engagedVideoPct") + '%' : '') + '. ' +
-    'Video is how you drive the experience and build excitement before the visit. Raise those two and the closing follows, it is the video that gets them in the door, not the visit.</div>';
-  const playOrder = ["engagedVideoPct", "apptVideoDayPct", "bhVideoPct", "deliveredPct"];
-  const belowPlays = playOrder.filter((m) => { const s = stdOf(m); const v = stats[m]; return s != null && (v == null || v < s / 100) && METRIC_FIX[m]; });
-  const playsHtml = belowPlays.length
-    ? belowPlays.map((m, i) => { const fx = METRIC_FIX[m]; return '<div class="play"><div class="play-h"><span class="play-n">' + (i + 1) + '</span>' + esc(fx.play) + '<span class="play-tgt">' + esc(METRICS[m].short) + ' &rarr; ' + stdOf(m) + '%</span></div><ul>' + fx.steps.map((s) => '<li>' + esc(s) + '</li>').join("") + '</ul></div>'; }).join("")
-    : '<div class="why good"><b>Every driver is at standard.</b> Hold the video habits and the closing holds with them.</div>';
-  const CSS =
-    'body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1B2A3B;margin:0;background:#fff;}' +
-    '.sheet{max-width:760px;margin:0 auto;padding:16px 26px;font-size:12px;}' +
-    '.hd{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #1B2A3B;padding-bottom:10px;margin-bottom:4px;}' +
-    '.badge{display:inline-block;background:#1B2A3B;color:#fff;font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:3px 8px;border-radius:5px;}' +
-    '.nm{font-size:20px;font-weight:800;margin-top:3px;}.sub{font-size:11px;color:#5E6B82;}' +
-    'h2{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:#1B2A3B;margin:9px 0 3px;border-bottom:1px solid #E4E8EE;padding-bottom:2px;}' +
-    '.note{font-size:9.5px;color:#5E6B82;margin:0 0 4px;}' +
-    '.why{border-radius:7px;padding:6px 10px;font-size:11px;margin:5px 0;}' +
-    '.why.flat{background:#F1F5F9;}.why.good{background:#E7F7F0;}.why b{display:block;margin-bottom:2px;}' +
-    '.line{border-bottom:1px solid #9AA5B1;height:15px;margin-bottom:3px;}' +
-    '.rc-lbl{font-size:9px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#5E6B82;margin:7px 0 3px;}' +
-    '.rc-grid{display:flex;gap:6px;margin-bottom:2px;}' +
-    '.rc-tile{flex:1;border:1.2px solid #E4E8EE;border-radius:8px;padding:6px 8px;}' +
-    '.rc-tile.bad{border-color:#E5473C;background:#FCEBEA;}.rc-tile.good{border-color:#0FB37E;background:#E7F7F0;}.rc-tile.flat{border-color:#D6DBE3;background:#F7F8FA;}' +
-    '.rc-t{font-size:9px;font-weight:700;color:#5E6B82;text-transform:uppercase;letter-spacing:.03em;}' +
-    '.rc-v{font-size:18px;font-weight:800;color:#1B2A3B;line-height:1.05;margin-top:1px;}' +
-    '.rc-s{font-size:9px;color:#7A8699;}.rc-c{font-size:9.5px;color:#33445E;margin-top:3px;font-weight:600;}' +
-    '.play{border-left:3px solid #0FB37E;background:#F4FAF7;border-radius:6px;padding:5px 9px;margin-bottom:4px;}' +
-    '.play-h{font-weight:700;color:#1B2A3B;display:flex;align-items:center;gap:7px;font-size:12px;}' +
-    '.play-n{background:#0FB37E;color:#fff;width:16px;height:16px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;flex:0 0 auto;}' +
-    '.play-tgt{margin-left:auto;font-size:10px;color:#0B8F66;font-weight:700;}' +
-    '.play ul{margin:2px 0 0 22px;padding:0;}.play li{font-size:9.5px;color:#33445E;margin:0;}' +
-    'table{width:100%;border-collapse:collapse;margin:2px 0 6px;font-size:11px;}' +
-    'th{text-align:left;font-size:9.5px;text-transform:uppercase;letter-spacing:.04em;color:#5E6B82;border-bottom:1px solid #E4E8EE;padding:4px 6px;font-weight:700;}' +
-    'td{padding:3px 6px;border-bottom:1px solid #F0F2F5;}' +
-    '.r{text-align:right;}.g{color:#0B8F66;font-weight:700;}.b{color:#E5473C;font-weight:700;}' +
-    '.hd-stats{display:flex;gap:16px;flex:0 0 auto;}' +
-    '.goalbox{text-align:right;flex:0 0 auto;}.goalbox b{font-size:19px;font-weight:800;display:block;color:#1B2A3B;line-height:1;}.goalbox span{font-size:9px;color:#5E6B82;text-transform:uppercase;letter-spacing:.04em;}' +
-    '.csi{display:flex;align-items:center;gap:8px;margin:5px 0 2px;}.csi-l{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#5E6B82;}.csi-fill{flex:1;border-bottom:1px solid #9AA5B1;height:15px;}' +
-    '.signs{display:flex;gap:26px;margin-top:16px;}.sig{flex:1;}.sig-line{border-bottom:1px solid #1B2A3B;height:26px;}.sig span{font-size:9px;color:#5E6B82;text-transform:uppercase;letter-spacing:.04em;}' +
-    '@media print{.sheet{padding:0;}}';
-  const OUT = [["calls", "Phone calls"], ["video", "Personalized videos"], ["text", "Texts"], ["apptScheduled", "Appointments set"]];
-  const rnd = (n) => Math.round(n);
-  // Built from the same 90-day conversion history the coaching page reads (seeded baseline
-  // plus observed), so the recap and the board never disagree. per-car effort x goal / days.
-  const bUnits = (base && base.units) || 0;
-  const bDays = (base && base.daysWorked) || 0;
+  const tileHtml =
+    '<div class="tg-h">Closing</div><div class="tg-row">' +
+    scoreTile("Internet", stats.internetPct, chStd("internet"), funnelOf("internet", mtd && mtd.oppInternet)) +
+    scoreTile("Phone", stats.phonePct, chStd("phone"), funnelOf("phone", mtd && mtd.oppPhone)) +
+    scoreTile("Showroom", stats.showroomPct, chStd("showroom"), funnelOf("showroom", mtd && mtd.oppShowroom)) +
+    '</div>' +
+    '<div class="tg-h">Video and Appointments</div><div class="tg-row">' +
+    driverKeys.map((m) => scoreTile(METRICS[m].short.replace(/ %$/, ""), stats[m], stdOf(m), null)).join("") +
+    '<div class="tl cnt"><span class="tl-l">Appointments Shown</span><b class="tl-v">' + apptShownCount + '</b><span class="tl-s">For the Month</span></div>' +
+    '</div>';
   const limitedHistory = !base || (base.daysWorked || 0) < 55;
   const lastUnits = deliveredUnits(stats);
-  // Appointments set live in last month's daily activity, not the seeded baseline, so pull
-  // that one from the month itself (mtd) when it's on file; everything else stays on the
-  // 90-day history so it agrees with the coaching page.
-  const apptSched = (stats.apptScheduledMTD != null) ? stats.apptScheduledMTD : (mtd.apptScheduled || 0);
-  const perCarOf = (id) => (id === "apptScheduled")
-    ? (lastUnits > 0 ? apptSched / lastUnits : null)
-    : (bUnits > 0 ? (base[id] || 0) / bUnits : null);
-  const dailyAvgOf = (id) => (id === "apptScheduled")
-    ? (workingDays > 0 ? apptSched / workingDays : null)
-    : (bDays > 0 ? (base[id] || 0) / bDays : null);
-  const shortRows = (goalLast > 0 && bUnits > 0 && workingDays > 0) ? OUT.map(([id, label]) => {
-    const per = perCarOf(id); if (per == null) return "";
-    const need = rnd((per * goalLast) / workingDays); const did = rnd(dailyAvgOf(id) || 0); const gap = need - did; const ok = gap <= 0;
-    return '<tr><td>' + label + '</td><td class="r">' + need + '</td><td class="r">' + did + '</td><td class="r ' + (ok ? "g" : "b") + '">' + (ok ? "on target" : "short by " + gap) + '</td></tr>';
-  }).filter(Boolean).join("") : "";
-  const paceRows = (goalThis > 0 && bUnits > 0 && workingDays > 0) ? OUT.map(([id, label]) => {
-    const per = perCarOf(id); if (per == null) return "";
-    const perDay = (per * goalThis) / workingDays;
-    return '<tr><td>' + label + '</td><td class="r"><b>' + (Math.round(perDay * 10) / 10) + '</b> / day</td></tr>';
-  }).filter(Boolean).join("") : "";
+  // The group's Daily Tasks Recommendation, judged across the month: what they did
+  // in the month divided by the days they were scheduled to work. Tasks completed and
+  // the overdue bucket are not in any report Sage receives, so they are not graded.
+  const MINIMUMS = [["contacted", "Calls Contacted", 6], ["calls", "Calls", 15], ["video", "Videos", 8], ["apptCreated", "Appointments Created", 2], ["text", "Texts", 25]];
+  const one = (n) => (Math.round(n * 10) / 10).toFixed(1).replace(/\.0$/, "");
+  const goalRows = (daily && daily.workingDays > 0) ? MINIMUMS.map(([k, label, min]) => {
+    const avg = (daily.totals[k] || 0) / daily.workingDays, ok = avg >= min, top = Math.max(min, avg) * 1.15;
+    return '<div class="ef' + (ok ? " ok" : "") + '"><span class="ef-l">' + label + '<small>Minimum ' + min + ' a Day</small></span>' +
+      '<span class="ef-bar"><i class="ef-did" style="width:' + (avg / top * 100).toFixed(1) + '%"></i><i class="ef-need" style="left:' + (min / top * 100).toFixed(1) + '%"></i></span>' +
+      '<span class="ef-n"><b>' + one(avg) + '</b> a Day</span>' +
+      '<span class="ef-r">' + (ok ? "Met" : "") + '</span></div>';
+  }).join("") : "";
+  const CSS =
+    '@page{size:letter;margin:0.45in 0.5in;}' +
+    'body{font-family:"Public Sans",-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#111;margin:0;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact;}' +
+    '.sheet{max-width:760px;margin:0 auto;padding:18px 26px;font-size:13px;font-variant-numeric:tabular-nums;}' +
+    '.mast{display:flex;justify-content:space-between;align-items:flex-end;border-top:3px solid #222;padding-top:12px;padding-bottom:12px;border-bottom:1px solid #C9C9C9;}' +
+    '.kick,.nm,.big b,h2,.sc-v span,.ef-n b{font-family:"Plus Jakarta Sans","Public Sans",-apple-system,"Segoe UI",Arial,sans-serif;}' +
+    '.kick{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#555;}' +
+    '.nm{font-size:32px;font-weight:800;letter-spacing:-.025em;line-height:1;margin:5px 0 4px;}' +
+    '.sub{font-size:13px;color:#444;}' +
+    '.big{display:flex;gap:0;align-items:flex-end;}.big div{padding:0 0 0 16px;margin-left:16px;border-left:1px solid #C9C9C9;text-align:center;}.big div:first-child{border-left:0;margin-left:0;padding-left:0;}' +
+    '.big b{display:block;font-size:40px;font-weight:800;line-height:.9;letter-spacing:-.03em;}.big .goal b{font-size:28px;color:#555;}.big span{display:block;margin-top:4px;font-size:11px;font-weight:700;letter-spacing:.1em;margin-right:-.1em;text-transform:uppercase;color:#444;}' +
+    '.new{border:1px solid #C9C9C9;background:#F4F4F2;border-radius:6px;padding:5px 9px;margin:10px 0 0;font-size:11px;}.new b{font-weight:700;}' +
+    'h2{display:flex;align-items:baseline;gap:9px;font-size:16px;font-weight:800;letter-spacing:-.01em;margin:14px 0 6px;}' +
+    'h2 em{font-style:normal;font-size:11px;font-weight:700;background:#ECECE9;color:#333;padding:2px 8px;border-radius:10px;letter-spacing:.06em;}' +
+    '.tg-h{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#666;margin:6px 0 5px;}' +
+    '.tg-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}' +
+    '.tl{border:1px solid #DADAD6;background:#F6F6F4;border-radius:10px;padding:9px 12px;display:flex;flex-direction:column;gap:2px;}' +
+    '.tl-l{font-size:13px;font-weight:700;color:#222;}' +
+    '.tl-v{font-family:"Plus Jakarta Sans","Public Sans",Arial,sans-serif;font-size:28px;font-weight:800;letter-spacing:-.02em;line-height:1.05;}' +
+    '.tl-s{font-size:11px;color:#555;}.tl-s i{font-style:normal;font-weight:700;margin-left:6px;padding:1px 7px;border-radius:9px;background:#E4E4E1;color:#222;}' +
+    '.tl-c{font-size:11px;line-height:14px;color:#666;display:grid;grid-template-columns:24% 21% 22% 33%;align-items:center;white-space:nowrap;margin-top:3px;padding-top:4px;border-top:1px solid #E2E2DE;}.tl-c.two{grid-template-columns:62% 38%;}.tl-c b{font-weight:700;color:#111;}.tl-c>span{display:inline-flex;align-items:center;gap:3px;height:14px;line-height:14px;}.tl-c b{display:inline-flex;align-items:center;}.tl-c sup{font-size:8px;line-height:0;vertical-align:baseline;position:relative;top:-.5em;}' +
+    '.tl.miss{background:#fff;border:1.5px solid #2E2E2E;}.tl.miss .tl-s i{background:#2E2E2E;color:#fff;}' +
+    '.tl.cnt{background:#fff;border:1px dashed #AAA;}' +
+    '.ef{display:grid;grid-template-columns:150px 1fr 96px 64px;align-items:center;gap:12px;padding:5px 0;border-bottom:1px solid #E4E4E1;}' +
+    '.ef-l{font-size:13px;font-weight:600;}.ef-l small{display:block;font-size:11px;font-weight:500;letter-spacing:0;text-transform:none;color:#666;}' +
+    '.ef-bar{position:relative;height:12px;background:#ECECE9;border-radius:6px;}' +
+    '.ef-did{position:absolute;left:0;top:0;bottom:0;background:#3A3A3A;border-radius:6px;}.ef.ok .ef-did{background:#8A8A8A;}' +
+    '.ef-need{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:#111;border-radius:1px;}' +
+    '.ef-n{font-size:11px;color:#555;text-align:right;}.ef-n b{font-size:16px;color:#111;}' +
+    '.ef-r{font-size:13px;font-weight:700;text-align:right;}.ef.ok .ef-r{font-weight:500;}' +
+    '.key{font-size:11px;color:#444;margin-top:5px;display:flex;gap:16px;align-items:center;}.key i{display:inline-block;width:14px;height:8px;margin-right:5px;vertical-align:-1px;border-radius:4px;}' +
+    '.key .k1{background:#3A3A3A;}.key .k2{background:#ECECE9;}.key .k3{width:2px;border-radius:1px;background:#111;height:12px;vertical-align:-3px;}' +
+    '.none{border:1px dashed #AAA;border-radius:8px;padding:6px 10px;margin:0;font-size:13px;}' +
+    '.notes{display:grid;grid-template-columns:1fr 150px;gap:16px;margin-top:4px;}' +
+    '.line{border-bottom:1px solid #BDBDBD;height:20px;}' +
+    '.csi{border:1px solid #C9C9C9;border-radius:8px;padding:6px 10px;}.csi span{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;}.csi div{height:34px;}' +
+    '.signs{display:flex;gap:30px;margin-top:16px;}.sig{flex:1;}.sig-line{border-bottom:1px solid #777;height:28px;}.sig span{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#444;}' +
+    '.foot{text-align:right;font-size:11px;color:#888;margin-top:14px;}' +
+    '@media print{.sheet{padding:0;max-width:none;}}';
+  const HEAD = '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' +
+    '<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Public+Sans:wght@400;500;700&display=swap" rel="stylesheet">';
   const effortHtml =
-    '<h2>Effort to hit last month\'s goal</h2>' +
-    (goalLast > 0 && shortRows
-      ? '<p class="note">At your 90-day effort per unit (the same history the board uses), this is the daily outreach it takes to reach ' + goalLast + '. Where your average falls short is where the cars slip.</p><table><thead><tr><th>Activity</th><th class="r">Needed Daily</th><th class="r">Daily Average</th><th class="r">Result</th></tr></thead><tbody>' + shortRows + '</tbody></table>'
-      : '<div class="why flat"><b>Not enough conversion history on file.</b> Seed this rep\'s 90-day baseline and set the goal, and this fills in.</div>') +
-    '<h2>Your pace this month</h2>' +
-    (goalThis > 0 && paceRows
-      ? '<p class="note">Built from your 90-day effort per unit: to hit ' + goalThis + ' this month, this is the daily pace to run.</p><table><thead><tr><th>Activity</th><th class="r">Daily Effort</th></tr></thead><tbody>' + paceRows + '</tbody></table>'
-      : '<div class="why flat"><b>Set this month\'s goal to see your pace.</b> The daily targets come from your 90-day conversion history.</div>');
+    '<h2>Daily Minimums</h2>' +
+    (goalRows
+      ? goalRows + '<div class="key"><span><i class="k1"></i>Daily Average</span><span><i class="k3"></i>Minimum</span></div>'
+      : '<p class="none">No daily activity on file.</p>');
   const sheet =
     '<div class="sheet">' +
-    '<div class="hd"><div><div class="badge">' + esc(lastMonthName) + ' month-end review</div>' +
+    '<div class="mast"><div><div class="kick">' + esc(lastMonthName) + ' Review</div>' +
     '<div class="nm">' + esc(a.name) + '</div>' +
-    '<div class="sub">' + esc(store.name) + ' &middot; ' + now.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) + '</div></div>' +
-    '<div class="hd-stats"><div class="goalbox"><b>' + (Math.round(lastUnits * 10) / 10) + '</b><span>Units delivered</span></div>' +
-    '<div class="goalbox"><b>' + (goalThis > 0 ? goalThis : "-") + '</b><span>Goal this month</span></div></div></div>' +
-    '<h2>You vs the store standard</h2>' +
-    '<p class="note">Measured against your tier on The Board, not against anyone else. Change a standard there and this moves with it.</p>' +
-    (limitedHistory ? '<div class="why flat"><b>New associate.</b> Less than a full quarter of history is on file, so the averages and targets below are provisional and sharpen as more days build up.</div>' : '') +
-    '<div class="rc-lbl">The result</div><div class="rc-grid">' + resultHtml + '</div>' +
-    '<div class="rc-lbl">What drives it</div><div class="rc-grid">' + driverHtml + '</div>' +
-    causal +
-    '<h2>The effort, in order</h2>' +
-    '<p class="note">Closing is the result; activity is the input. Put the effort here first, in this order.</p>' +
-    playsHtml +
+    '<div class="sub">' + esc(store.name) + '</div></div>' +
+    '<div class="big"><div><b>' + (Math.round(lastUnits * 10) / 10) + '</b><span>Units</span></div>' +
+    (goalLast > 0 ? '<div class="goal"><b>' + goalLast + '</b><span>Goal</span></div>' : '') +
+    '</div></div>' +
+    (limitedHistory ? '<div class="new"><b>Under 90 days on file.</b> Targets are provisional.</div>' : '') +
+    '<h2>Scorecard</h2>' +
+    tileHtml +
     effortHtml +
-    '<h2>Notes</h2><div class="line"></div><div class="line"></div>' +
-    '<div class="csi"><span class="csi-l">CSI</span><span class="csi-fill"></span></div>' +
-    '<div class="signs"><div class="sig"><div class="sig-line"></div><span>Salesperson signature</span></div><div class="sig"><div class="sig-line"></div><span>Manager signature</span></div></div>' +
+    '<h2>Notes</h2>' +
+    '<div class="notes"><div><div class="line"></div><div class="line"></div><div class="line"></div></div><div class="csi"><span>CSI</span><div></div></div></div>' +
+    '<div class="signs"><div class="sig"><div class="sig-line"></div><span>Salesperson</span></div><div class="sig"><div class="sig-line"></div><span>Manager</span></div></div>' +
+    '<div class="foot">Printed ' + now.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) + '</div>' +
     '</div>';
-  if (returnHtml) return { css: CSS, sheet };
+  if (returnHtml) return { css: CSS, head: HEAD, sheet };
   printPage({ name: "lpc_recap_" + a.id, title: esc(a.name) + " - Month-end recap",
-    warn: "Allow pop-ups to print the month-end recap.", css: CSS, body: sheet, delay: 350 });
+    warn: "Allow pop-ups to print the month-end recap.", head: HEAD, css: CSS, body: sheet, delay: 900 });
 }
 
 function printAllMonthEndRecaps({ store, config, data }) {
@@ -15122,7 +15136,7 @@ function printAllMonthEndRecaps({ store, config, data }) {
   const coachRoles = new Set((config.roles || []).filter((r) => r.coaching !== false).map((r) => r.id));
   const lmStatsAll = data.months?.[lmKey]?.stats || {};
   const people = (data.roster || []).filter((a) => a.roleId && coachRoles.has(a.roleId) && lmStatsAll[norm(a.name)]);
-  let css = "";
+  let css = "", head = "";
   const sheets = people.map((a) => {
     const lmStats = lmStatsAll[norm(a.name)] || {};
     const lmEv = evaluateAssociate(lmStats, config.standards?.[store.id]?.[a.roleId]?.tiers);
@@ -15130,14 +15144,14 @@ function printAllMonthEndRecaps({ store, config, data }) {
     const goalThis = (gRec.byMonth && gRec.byMonth[ym()] != null) ? gRec.byMonth[ym()] : (gRec.monthly ?? 0);
     const goalLast = (gRec.byMonth && gRec.byMonth[lmKey] != null) ? gRec.byMonth[lmKey] : (gRec.monthly ?? 0);
     const base = oyoBaseline(data, norm(a.name), a.id);
-    const out = printMonthEndRecap({ store, a, stats: lmStats, ev: lmEv, mtd: oyoMTD(data, norm(a.name), lmStats, lmKey), goalLast, goalThis, base, ratios: oyoRatios(base), workingDays: personWorkingDaysInMonth(data, a), returnHtml: true });
-    css = out.css;
+    const out = printMonthEndRecap({ store, a, stats: lmStats, ev: lmEv, mtd: oyoMTD(data, norm(a.name), lmStats, lmKey), goalLast, goalThis, base, ratios: oyoRatios(base), workingDays: personWorkingDaysInMonth(data, a), daily: monthEndDaily(data, a, lmKey), returnHtml: true });
+    css = out.css; head = out.head || "";
     return out.sheet;
   }).filter(Boolean);
   if (!sheets.length) { toast("No associates with last month's data to print yet."); return; }
   printPage({ name: "lpc_recap_all", title: "Month-end recaps &middot; " + esc(store.name),
-    warn: "Allow pop-ups to print the recaps.",
-    css: css + ".sheet + .sheet{page-break-before:always;}", body: sheets.join(""), delay: 450 });
+    warn: "Allow pop-ups to print the recaps.", head,
+    css: css + ".sheet + .sheet{page-break-before:always;}", body: sheets.join(""), delay: 900 });
 }
 
 function printOnePager({ store, config, a, stats, ev, restriction, mtd, base, ratios, goal, workingDays, elapsedDays, topAvg, topCount, act, data }) {
@@ -16113,7 +16127,7 @@ They come off the roster, the check out sheet, the line and the board right away
                 const goalThis = (gRec.byMonth && gRec.byMonth[ym()] != null) ? gRec.byMonth[ym()] : (gRec.monthly ?? 0);
                 const goalLast = (gRec.byMonth && gRec.byMonth[lmKey] != null) ? gRec.byMonth[lmKey] : (gRec.monthly ?? 0);
                 const base = oyoBaseline(data, norm(a.name), a.id);
-                printMonthEndRecap({ store, a, stats: lmStats, ev: lmEv, mtd: oyoMTD(data, norm(a.name), lmStats, lmKey), goalLast, goalThis, base, ratios: oyoRatios(base), workingDays: personWorkingDaysInMonth(data, a) });
+                printMonthEndRecap({ store, a, stats: lmStats, ev: lmEv, mtd: oyoMTD(data, norm(a.name), lmStats, lmKey), goalLast, goalThis, base, ratios: oyoRatios(base), workingDays: personWorkingDaysInMonth(data, a), daily: monthEndDaily(data, a, lmKey) });
               }}>
               Month-end recap
             </button>
