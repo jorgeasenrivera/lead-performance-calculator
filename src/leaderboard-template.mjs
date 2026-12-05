@@ -20,7 +20,7 @@ ${policy}
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>${p.readOnly ? boardText(p.storeName) : p.storeName} · Leaderboard</title>
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap');
+  @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
   @import url('https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Sora:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap');
   * { margin:0; padding:0; box-sizing:border-box; }
   :root { --blue:#2A5E9B; --dblue:#1D4674; --lime:#C1D730; --lblue:#88C6EA;
@@ -30,7 +30,7 @@ ${policy}
      the screen. Chrome deciding a column should be bigger than the arithmetic said
      is the one thing that can throw the whole layout out. */
   html,body { height:100%; -webkit-text-size-adjust:100%; text-size-adjust:100%; }
-  body { font-family:'Space Grotesk',system-ui,-apple-system,'Segoe UI',sans-serif; color:#EAF1F8;
+  body { font-family:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif; color:#EAF1F8;
     font-variant-numeric:tabular-nums; font-feature-settings:'tnum' 1;
     background:#0E2033; overflow:hidden; }
   /* Store colors mode: the whole backdrop derives from the store's brand palette,
@@ -84,12 +84,12 @@ ${policy}
   .head-r { display:flex; align-items:center; gap:2.4vw; }
   .head-logo { width:calc(6.6vh * var(--tscale)); height:calc(6.6vh * var(--tscale)); border-radius:1.2vh; background:#fff; display:flex; align-items:center; justify-content:center; overflow:hidden; }
   .head-logo img { width:100%; height:100%; object-fit:contain; }
-  .head-title { font-family:'Space Grotesk',sans-serif; font-weight:700; letter-spacing:-.01em; font-size:calc(5.4vh * var(--tscale)); letter-spacing:.5px; line-height:1; }
+  .head-title { font-family:'Plus Jakarta Sans',sans-serif; font-weight:700; letter-spacing:-.01em; font-size:calc(5.4vh * var(--tscale)); letter-spacing:.5px; line-height:1; }
   .head-sub { font-size:calc(1.7vh * var(--tscale)); color:#A8CBEA; letter-spacing:.10em; text-transform:uppercase; font-weight:600; }
   .total { text-align:right; }
-  .total-num { font-family:'Space Grotesk',sans-serif; font-weight:700; letter-spacing:-.01em; font-size:calc(5.8vh * var(--tscale)); line-height:1; color:var(--lime); }
+  .total-num { font-family:'Plus Jakarta Sans',sans-serif; font-weight:700; letter-spacing:-.01em; font-size:calc(5.8vh * var(--tscale)); line-height:1; color:var(--lime); }
   .total-cap { font-size:calc(1.5vh * var(--tscale)); color:#A8CBEA; letter-spacing:.10em; text-transform:uppercase; font-weight:700; margin-top:.4vh; }
-  .clock { text-align:right; font-family:'Space Grotesk',sans-serif; }
+  .clock { text-align:right; font-family:'Plus Jakarta Sans',sans-serif; }
   .clock-time { font-size:calc(3.2vh * var(--tscale)); font-weight:700; }
   .clock-date { font-size:1.5vh; color:#9FC2E4; display:flex; align-items:center; gap:.4vw; justify-content:flex-end; }
   .live { width:.8vh; height:.8vh; border-radius:50%; background:#69E08A; flex:0 0 auto;
@@ -150,7 +150,7 @@ ${policy}
   .ho-name {
     position:absolute; top:50%; left:50%; width:76vw; margin-left:-38vw;
     text-align:center; white-space:nowrap;
-    font-family:'Space Grotesk',sans-serif; font-weight:700; letter-spacing:-.01em;
+    font-family:'Plus Jakarta Sans',sans-serif; font-weight:700; letter-spacing:-.01em;
     /* --tscale lives on .wrap and this layer is a sibling of it on the body, so
        without the fallback the whole calc is invalid and the text collapses to
        whatever it happens to inherit. */
@@ -223,7 +223,7 @@ ${policy}
   /* podium badges. Gold, silver, bronze read instantly from across a floor. */
   .badge { display:inline-flex; align-items:center; justify-content:center;
     width:calc(var(--rowfs) * 1.7); height:calc(var(--rowfs) * 1.7); border-radius:50%;
-    font-family:'Space Grotesk',sans-serif;  font-size:calc(var(--rowfs) * .82);
+    font-family:'Plus Jakarta Sans',sans-serif;  font-size:calc(var(--rowfs) * .82);
     background:rgba(255,255,255,.08); color:#8FB3D6; }
   .badge.m1 { background:linear-gradient(145deg,#FFD75E,#E0A100); color:#3A2B00;
     box-shadow:0 0 calc(var(--rowfs)*.8) rgba(255,200,60,.55); }
@@ -244,7 +244,7 @@ ${policy}
     background:linear-gradient(90deg, rgba(193,215,48,.32), rgba(193,215,48,.08));
     border-radius:.5vh; z-index:0; transition:width .8s cubic-bezier(.22,1,.36,1); }
   .lb .sold .soldnum { position:relative; z-index:1;
-    font-family:'Space Grotesk',sans-serif;  color:var(--lime);
+    font-family:'Plus Jakarta Sans',sans-serif;  color:var(--lime);
     font-size:calc(var(--rowfs) * 1.45); }
   .lb .pcell { width:16.6%; white-space:nowrap; }
 
@@ -269,7 +269,7 @@ ${policy}
     background-size:220% 100%; animation: shine 5.5s ease-in-out infinite; }
   @keyframes shine { 0% { background-position:180% 0; } 55%,100% { background-position:-60% 0; } }
 
-  .pill { font-family:'Space Grotesk',sans-serif; font-weight:700; letter-spacing:-.01em; font-size:calc(var(--rowfs) * 1.05);
+  .pill { font-family:'Plus Jakarta Sans',sans-serif; font-weight:700; letter-spacing:-.01em; font-size:calc(var(--rowfs) * 1.05);
     padding:.3vh 0; border-radius:.9vh; display:inline-flex; align-items:center; justify-content:center;
     width:7vw; text-align:center; box-sizing:border-box; font-variant-numeric:tabular-nums; }
   .pill.g { background:var(--greenbg); color:var(--green); }
@@ -316,7 +316,7 @@ ${policy}
   .lb2 .rank { width:5%; text-align:center; }
   .lb2 .nm { width:12%; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .lb2 .sold2 { width:10%; text-align:center; padding-right:1vw; }
-  .lb2 td.sold2 { font-family:'Space Grotesk',sans-serif; font-weight:700; letter-spacing:-.01em;
+  .lb2 td.sold2 { font-family:'Plus Jakarta Sans',sans-serif; font-weight:700; letter-spacing:-.01em;
     font-size:calc(var(--rowfs) * 1.1); }
   /* Each % column is a fixed width and its contents are centred, so every pill is
      the same size across the whole board. The pill has a fixed width too (all
@@ -361,7 +361,7 @@ ${policy}
   @keyframes cgOut { from { transform:translateX(0); opacity:1; } to { transform:translateX(120%); opacity:0; } }
   .cg-ico { font-size:4vh; line-height:1; animation: cgPop .5s ease var(--d) both; }
   @keyframes cgPop { 0%{ transform:scale(0) rotate(-20deg);} 60%{ transform:scale(1.25) rotate(8deg);} 100%{ transform:scale(1) rotate(0);} }
-  .cg-txt b { font-family:'Space Grotesk',sans-serif; font-size:2.7vh; display:block; letter-spacing:-.01em; }
+  .cg-txt b { font-family:'Plus Jakarta Sans',sans-serif; font-size:2.7vh; display:block; letter-spacing:-.01em; }
   .cg-txt span { font-size:1.9vh; font-weight:600; opacity:.85; }
   /* confetti burst behind the icon */
   .cg-burst { position:absolute; left:2.6vw; top:50%; width:0; height:0; }
@@ -373,7 +373,7 @@ ${policy}
     0% { transform:translate(0,0) scale(1); opacity:1; }
     100% { transform:translate(3vw,-4vh) scale(0); opacity:0; }
   }
-  .car-more { font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:calc(var(--rowfs) * .9);
+  .car-more { font-family:'Plus Jakarta Sans',sans-serif; font-weight:700; font-size:calc(var(--rowfs) * .9);
     color:#C7DDF2; margin-left:.4vw; align-self:center; }
   .cars { display:flex; align-items:center; flex-wrap:nowrap; gap:0 .12vw; overflow:hidden;
     animation: carsIn .6s cubic-bezier(.22,1,.36,1) both; animation-delay:calc(var(--i) * .06s); }

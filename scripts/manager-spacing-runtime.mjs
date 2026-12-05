@@ -124,8 +124,19 @@ export const MONTH_END_RECAP_COPY_POLICY=Object.freeze({
  historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
  requireMerge:true,
 });
+// Qualify the reviewed font swap without replacing the historical assets.
+export const SAGE_FONT_PAIR_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:550,branch:'claude/project-thread-5t4jtd',
+ base:{commit:'f23475b5b859ca88fc2cd188c4fc0d3f4765454d',tree:'a8e6c2738f21a1a06545f6d6089326b7624cd53a'},
+ current:{commit:'5df6c722cc4d00f7f470c711cb14b33666dd6335',tree:'e85e00767551e15275c2d0afe630fc50b849abda',
+  parents:['56ba670a49847fd3e7086bdfe37350510ebf4d1c','f23475b5b859ca88fc2cd188c4fc0d3f4765454d'],
+  definitionChanges:['.github/workflows/manager-hero-spacing.yml','scripts/manager-spacing-runtime.mjs','test/manager-spacing-runtime.test.mjs']},
+ historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
+ requireMerge:true,
+});
 export function policyForPullRequest(number){
  if(number===MONTH_END_RECAP_COPY_POLICY.pullRequest)return MONTH_END_RECAP_COPY_POLICY;
+ if(number===SAGE_FONT_PAIR_POLICY.pullRequest)return SAGE_FONT_PAIR_POLICY;
  if(number===STORE_ROOM_VISIBILITY_POLICY.pullRequest)return STORE_ROOM_VISIBILITY_POLICY;
  if(number===POLICY.pullRequest)return POLICY;
  if(number===PARITY_POLICY.pullRequest)return PARITY_POLICY;

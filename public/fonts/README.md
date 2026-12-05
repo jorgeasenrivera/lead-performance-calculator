@@ -6,9 +6,15 @@ draws the app in its own type. Fetched from Google Fonts at runtime they fell
 back to the system faces the moment the signal went, which is the one visible
 break in the design language.
 
-- Geist (300 to 700, variable): the interface.
+- Public Sans (variable, served as 300 to 700): the interface, the copy people read.
 - Geist Mono (400 to 700, variable): caps, clocks and counts.
-- Space Grotesk (400 to 700, variable): display, the same face The Board uses.
+- Plus Jakarta Sans (variable, served as 400 to 700): display, titles and the
+  big numbers, the same face The Board uses.
+
+Public Sans and Plus Jakarta Sans are the pair the group's training decks use
+(Jorge, 5 December: Space Grotesk read as not professional enough). The files
+go up to 900 and 800, but the @font-face rules stop at 700, the same ceiling
+the old faces had, so a weight the app asks for lands where it always did.
 
 Latin and Latin Extended subsets only, which cover every roster name the app
 has seen. The files are the ones Google Fonts serves, unchanged. All three
