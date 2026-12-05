@@ -1,0 +1,49 @@
+name: manager-dashboard-gap
+on:
+  pull_request:
+    paths:
+      - src/manager-pages-nav.css
+      - scripts/manager-dashboard-gap.mjs
+      - .github/workflows/manager-dashboard-gap.yml
+jobs:
+  dashboard-gap:
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.63.0-noble
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    env:
+      VITE_SUPABASE_URL: http://127.0.0.1:5433
+      VITE_SUPABASE_ANON_KEY: mock-anon-key
+      FEEL_BROWSER: ${{ matrix.engine }}
+      GAP_EVIDENCE_DIR: dashboard-gap-evidence
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci
+      - run: npm install --no-save playwright@1.63.0
+      - run: npm run build
+      - name: Check the dashboard with fictional store data
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/mock-supabase.mjs > dashboard-mock.log 2>&1 &
+          mock=$!
+          node node_modules/vite/bin/vite.js preview --strictPort --host 127.0.0.1 --port 5178 > dashboard-preview.log 2>&1 &
+          preview=$!
+          trap 'kill "$mock" "$preview" 2>/dev/null || true' EXIT
+          for i in $(seq 1 100); do curl -fs http://127.0.0.1:5178/ >/dev/null && break; sleep 0.2; done
+          curl -fs http://127.0.0.1:5178/ >/dev/null
+          node scripts/manager-dashboard-gap.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dashboard-gap-${{ matrix.engine }}
+          path: |
+            dashboard-gap-evidence/
+            dashboard-mock.log
+            dashboard-preview.log
+          retention-days: 7
