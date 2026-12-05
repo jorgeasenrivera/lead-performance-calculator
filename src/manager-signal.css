@@ -1004,3 +1004,14 @@ html.manager-signal .s2-hero.s2-hasrail .s2-hcol > i:is(.tier-hit,.tier-hit2) { 
 html.manager-signal .s2-hero.s2-hasrail .s2-mark .s2-dialrev { stroke: var(--sage-tier-color); }
 html.manager-signal .s2-hero.s2-hasrail .s2-imp .s2-imp-tx i { color: #234939; }
 html.manager-signal .s2-hero.s2-hasrail .s2-split > .us { box-shadow: inset 2px 0 #234939; }
+
+/* Keep just the due count visible on the Performance hero. The report names
+   remain in the existing button's accessible name and on the Import page. */
+html.manager-signal .s2-hero.s2-hasrail .s2-imp:not(.done) .s2-imp-tx > i {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
