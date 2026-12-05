@@ -119,8 +119,8 @@ export const MOTION_KIT_POLICY=Object.freeze({
 // Run the reviewed print-copy source without modifying the historical fixture.
 export const MONTH_END_RECAP_COPY_POLICY=Object.freeze({
  repository:POLICY.repository,pullRequest:549,branch:'claude/project-thread-u2l0e2',
- base:{commit:'e95ee82472f400c3c4b81d4379f00ffcc676af54',tree:'6efba197211cc4ff22931ee382036fba1107874f'},
- current:{commit:'b500c4d14442bd4badc712159417fc9b612984cd',tree:'5dbb78db758a08dc5a54edafd1b17f87da6c55fc',parents:['caafadfa540ea844c5491016e39f8925c2e0b8e4','22f6766d8c7e95b029778d6d70779a254d937308'],
+ base:{commit:'b0a4fbae23ee97d3d3be87727d068df06c00e1f6',tree:'282b528bb3ea582f4be3bb4ad9d7a5308eeff99b'},
+ current:{commit:'a80aef15bdbcecc1db77b1d951992fca24894c1f',tree:'95b4710a03012e4e3ad9049bf048098485b86136',parents:['69f0fde7ad4b89301e0945be8cb53e99880fd36e','276cbec2fe43715fbe38a49b3421bf6caea3bfbd'],
   definitionChanges:['.github/workflows/manager-hero-spacing.yml','scripts/manager-spacing-runtime.mjs','test/manager-spacing-runtime.test.mjs']},
  historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
  requireMerge:true,

@@ -590,9 +590,9 @@ test('month-end recap copy uses the exact current Pages runtime and preserves hi
  const runner=fs.readFileSync(new URL('../.github/workflows/manager-hero-spacing.yml',import.meta.url),'utf8');
  const p=MONTH_END_RECAP_COPY_POLICY,n=p.pullRequest;
  assert.equal(policyForPullRequest(549),p);
- assert.equal(p.current.commit,'b500c4d14442bd4badc712159417fc9b612984cd');
- assert.equal(p.base.commit,'e95ee82472f400c3c4b81d4379f00ffcc676af54');
- assert.deepEqual(p.current.parents,['caafadfa540ea844c5491016e39f8925c2e0b8e4','22f6766d8c7e95b029778d6d70779a254d937308']);
+ assert.equal(p.current.commit,'a80aef15bdbcecc1db77b1d951992fca24894c1f');
+ assert.equal(p.base.commit,'b0a4fbae23ee97d3d3be87727d068df06c00e1f6');
+ assert.deepEqual(p.current.parents,['69f0fde7ad4b89301e0945be8cb53e99880fd36e','276cbec2fe43715fbe38a49b3421bf6caea3bfbd']);
  assert.deepEqual(p.current.definitionChanges,['.github/workflows/manager-hero-spacing.yml','scripts/manager-spacing-runtime.mjs','test/manager-spacing-runtime.test.mjs']);
  assert.equal(p.requireMerge,true);
  assert.equal(p.qualification,POLICY.qualification);
