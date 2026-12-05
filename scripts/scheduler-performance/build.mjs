@@ -13,9 +13,9 @@ import { peoplePreviewInput } from "./people-preview-input.mjs";
 import { roomHintPreviewInput } from "./room-hint-preview-input.mjs";
 import { managerPagesPreviewInput } from "./manager-pages-preview-input.mjs";
 export const MANAGER_SHA =
-  "a3f47840c8e16ab668d69992fe7b238597405274405327e1ef7f664f8fadae7e";
+  "7ef6fc01981222ada2201c2b3105559fee85622229b3983900b0b7f2ba3b5eb4";
 export function patchPhoneLayout(source) {
-  if (createHash("sha256").update(source).digest("hex") !== "7580c39c17bc0739bc5faa7a6b8ae2221dbd6af4293322d87d37a82be0c5883e") throw Error("Core layout boundary changed. Re-review preview transform.");
+  if (createHash("sha256").update(source).digest("hex") !== "23694410edb6f6ddf7157081e03cdd146365c8e50bc8e513cb9529bc613546a3") throw Error("Core layout boundary changed. Re-review preview transform.");
   const old = 'function usePhoneLayout() {\n  const q = "(max-width: 700px)";';
   if (!source.includes(old)) throw Error("Phone layout hook not found");
   return source.replace(old, 'function usePhoneLayout() {\n  const q = "(max-width: 700px) and (hover: none) and (pointer: coarse)";');
