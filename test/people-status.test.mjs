@@ -5,9 +5,16 @@
  * broken in the same way. This is the one place that does it now, so these are
  * the checks that hold every screen at once.
  */
-import { test } from "node:test";
+import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { setStatus, statusOf, everyone, unclaimed, STATUSES } from "../api/_people-status.mjs";
+
+/* The stamps below are fixed dates from late August and early September, and
+   the merge prunes any stamp older than ninety days (TOMB_DAYS). Read against
+   the real clock, the 3 September stamps aged out on 2 December and two of these
+   started failing on main. The clock is held at the week the fixtures were
+   written, so they test the merge rather than the calendar. */
+mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-09-04T12:00:00.000Z") });
 
 const store = () => ({
   roster: [{ id: "a1", name: "Fin Smith", roleId: "sales" },

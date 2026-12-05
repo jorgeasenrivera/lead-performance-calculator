@@ -1,3 +1,4 @@
+import { dashboardPreviewInput } from "./dashboard-preview-input.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -26,7 +27,7 @@ test("preview refuses to patch a changed Manager ownership boundary", async () =
   );
   // Historical approval is still tested against its exact bytes. The current
   // app is checked separately and remains refused by this transform.
-  const source = historicalManagerFixture(peoplePreviewInput(roomHintPreviewInput(managerPagesPreviewInput(current))));
+  const source = historicalManagerFixture(peoplePreviewInput(roomHintPreviewInput(managerPagesPreviewInput(dashboardPreviewInput(current)))));
   assert.throws(() => patchManager(current), /Re-review entry points/);
   assert.throws(() => patchManager(source + "\n"), /Re-review entry points/);
   const patched = patchManager(source);
@@ -58,7 +59,7 @@ test("preview input-aware layout transform refuses changed core source", async()
 test("historical Manager fixture preserves exact source approval and rejects drift",async()=>{
  const sha=value=>createHash("sha256").update(value).digest("hex");
  const current=await readFile(new URL("../../src/Manager.jsx",import.meta.url),"utf8");
- const qualified = peoplePreviewInput(roomHintPreviewInput(managerPagesPreviewInput(current)));
+ const qualified = peoplePreviewInput(roomHintPreviewInput(managerPagesPreviewInput(dashboardPreviewInput(current))));
  assert.equal(sha(qualified),CURRENT_MANAGER_SHA);
  assert.equal(sha(historicalManagerFixture(qualified)),HISTORICAL_MANAGER_SHA);
  assert.throws(()=>historicalManagerFixture(qualified+"\n"),/fixture input changed/);
@@ -69,7 +70,7 @@ test("historical Manager fixture preserves exact source approval and rejects dri
 
 test("People preview qualification is exact and leaves the historical fixture gate unchanged", async () => {
  const current = await readFile(new URL("../../src/Manager.jsx", import.meta.url), "utf8");
- const peopleSource = roomHintPreviewInput(managerPagesPreviewInput(current));
+ const peopleSource = roomHintPreviewInput(managerPagesPreviewInput(dashboardPreviewInput(current)));
  const approved = peoplePreviewInput(peopleSource);
  assert.notEqual(peopleSource, approved, "exercise the separate People input");
  assert.equal(peoplePreviewInput(approved), approved);
@@ -83,10 +84,10 @@ test("People preview qualification is exact and leaves the historical fixture ga
 
 test("the frozen preview restores only the exact Rooms copy change", async () => {
  const current = await readFile(new URL("../../src/Manager.jsx", import.meta.url), "utf8");
- const prior = roomHintPreviewInput(managerPagesPreviewInput(current));
+ const prior = roomHintPreviewInput(managerPagesPreviewInput(dashboardPreviewInput(current)));
  assert.notEqual(current, prior);
  const sha = (source) => createHash("sha256").update(source).digest("hex");
- assert.equal(sha(managerPagesPreviewInput(current)),"62e592986222baf00a6ec52f5f408f58519a494fb00120968de2f534bed5d3ba");
+ assert.equal(sha(managerPagesPreviewInput(dashboardPreviewInput(current))),"62e592986222baf00a6ec52f5f408f58519a494fb00120968de2f534bed5d3ba");
  assert.equal(sha(prior),"dcae055ea0f310e6492867a43838563e31f46bcb3b62249577bd92db2d91a9f9");
  assert.match(current, /k === "floor" \? "Leave blank to open Live Floor 1 hour before the store opens, or at 8:00 AM if store hours aren’t set\. A time you set for a weekday takes priority\. Store time\." : "Blank means the desk opens it, as before\. Store time\."/);
  const altered = current + "\n";
@@ -96,7 +97,7 @@ test("the frozen preview restores only the exact Rooms copy change", async () =>
 
 test("exact room toggle preview keeps the production room filter while disabling fictional room controls", async () => {
  const current = await readFile(new URL("../../src/Manager.jsx", import.meta.url), "utf8");
- const priorInput = peoplePreviewInput(roomHintPreviewInput(managerPagesPreviewInput(current)));
+ const priorInput = peoplePreviewInput(roomHintPreviewInput(managerPagesPreviewInput(dashboardPreviewInput(current))));
  const fixture = patchManager(historicalManagerFixture(priorInput));
  const active = '{shownRooms.map(q => <button type="button" key={q.id}';
  const legacy = '{QUEUE_TOOLS.map(q => <button type="button" key={q.id}';
@@ -111,10 +112,21 @@ test("exact room toggle preview keeps the production room filter while disabling
 
 test("the Manager Pages shell adapter restores only the exact reviewed slot", async () => {
  const current = await readFile(new URL("../../src/Manager.jsx", import.meta.url), "utf8");
- const restored = managerPagesPreviewInput(current);
+ const restored = managerPagesPreviewInput(dashboardPreviewInput(current));
  assert.notEqual(restored,current);
  assert.equal(createHash("sha256").update(restored).digest("hex"),"62e592986222baf00a6ec52f5f408f58519a494fb00120968de2f534bed5d3ba");
  const altered = current + "\n";
  assert.equal(managerPagesPreviewInput(altered),altered);
  assert.throws(() => historicalManagerFixture(peoplePreviewInput(roomHintPreviewInput(managerPagesPreviewInput(altered)))), /fixture input changed/);
+});
+
+test("the Dashboard adapter restores only the exact reviewed Manager source", async () => {
+ const current = await readFile(new URL("../../src/Manager.jsx", import.meta.url), "utf8");
+ const approved = dashboardPreviewInput(current);
+ assert.notEqual(approved, current);
+ assert.equal(createHash("sha256").update(approved).digest("hex"), "95270c8f7ca8c72a649f836f6405fad50e1857d387ba6c7163421e1e0a9fcdcf");
+ assert.equal(dashboardPreviewInput(approved), approved);
+ const altered = current + "\n";
+ assert.equal(dashboardPreviewInput(altered), altered);
+ assert.throws(() => historicalManagerFixture(peoplePreviewInput(roomHintPreviewInput(managerPagesPreviewInput(dashboardPreviewInput(altered))))), /fixture input changed/);
 });

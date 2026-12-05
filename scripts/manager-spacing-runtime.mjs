@@ -116,7 +116,17 @@ export const MOTION_KIT_POLICY=Object.freeze({
  historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
  requireMerge:true,
 });
+// Qualify the exact Dashboard/Today source separately from the frozen historical runtime.
+export const DASHBOARD_TODAY_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:542,branch:'claude/sage-dashboard-people-scheduler-8ntqy6',
+ base:{commit:'f23475b5b859ca88fc2cd188c4fc0d3f4765454d',tree:'a8e6c2738f21a1a06545f6d6089326b7624cd53a'},
+ current:{commit:'97d0117839ea9214f1063e3e9d3af9a96de68989',tree:'20913afd698d2251b4f590bc73600fae851ba96c',parents:['000e27fc63c6a3af9793b00b7f97dcd4dba1812a','f23475b5b859ca88fc2cd188c4fc0d3f4765454d'],
+  definitionChanges:['.github/workflows/manager-hero-spacing.yml','scripts/manager-spacing-runtime.mjs']},
+ historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
+ requireMerge:true,
+});
 export function policyForPullRequest(number){
+ if(number===DASHBOARD_TODAY_POLICY.pullRequest)return DASHBOARD_TODAY_POLICY;
  if(number===STORE_ROOM_VISIBILITY_POLICY.pullRequest)return STORE_ROOM_VISIBILITY_POLICY;
  if(number===POLICY.pullRequest)return POLICY;
  if(number===PARITY_POLICY.pullRequest)return PARITY_POLICY;
