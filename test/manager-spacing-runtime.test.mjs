@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {POLICY,PARITY_POLICY,SERVICE_TOTALS_POLICY,PEOPLE_SERVICE_POLICY,DUET_STORE_CARD_POLICY,ROOMS_HINT_POLICY,DUET_COPY_POLICY,PEOPLE_SCHEDULER_COPY_POLICY,STORE_HERO_LAYOUT_POLICY,MANAGER_PAGES_POLICY,STORE_ROOM_VISIBILITY_POLICY,MOTION_KIT_POLICY,policyForPullRequest,validateEvent,runtimeFor,verifyRouted,sealBuild,verifyBuild,verifyServedBuild} from '../scripts/manager-spacing-runtime.mjs';
+import {POLICY,PARITY_POLICY,SERVICE_TOTALS_POLICY,PEOPLE_SERVICE_POLICY,DUET_STORE_CARD_POLICY,ROOMS_HINT_POLICY,DUET_COPY_POLICY,PEOPLE_SCHEDULER_COPY_POLICY,STORE_HERO_LAYOUT_POLICY,MANAGER_PAGES_POLICY,STORE_ROOM_VISIBILITY_POLICY,MOTION_KIT_POLICY,MONTH_END_RECAP_COPY_POLICY,policyForPullRequest,validateEvent,runtimeFor,verifyRouted,sealBuild,verifyBuild,verifyServedBuild} from '../scripts/manager-spacing-runtime.mjs';
 
 const sha=b=>createHash('sha256').update(b).digest('hex');
 function fixture(extra=false,withSnapshot=false){
@@ -478,7 +478,7 @@ test('Manager Pages and motion kit use the current Pages lanes in Chromium and W
  const steps=runner.split('      - name: ');
  const heat=steps.find(s=>s.startsWith('Exercise Manager Pages navigation'));
  const plain=steps.find(s=>s.startsWith('Exercise the current Calendar entry'));
- const pagesWhen="matrix.runtime == 'current' && (github.event.pull_request.number == "+n+" || github.event.pull_request.number == "+MOTION_KIT_POLICY.pullRequest+")";
+ const pagesWhen="matrix.runtime == 'current' && (github.event.pull_request.number == "+n+" || github.event.pull_request.number == "+MOTION_KIT_POLICY.pullRequest+" || github.event.pull_request.number == "+MONTH_END_RECAP_COPY_POLICY.pullRequest+")";
  assert.ok(heat.includes("if: "+pagesWhen));
  assert.ok(heat.includes("PROBE_SCHEDULER_FLAG: '0'")&&heat.includes("PROBE_MANAGER_PAGES: '1'"));
  assert.ok(heat.includes('/manager-pages-integration')&&plain.includes('/hero-integration'));
@@ -582,4 +582,23 @@ test('the motion kit checks use the exact current app, keeping independent histo
    const wrong=structuredClone(event);change(wrong);assert.throws(()=>verify({event:wrong}));
   }
  }finally{f.close();}
+});
+
+
+test('month-end recap copy uses the exact current Pages runtime and preserves historical spacing',()=>{
+ const caller=fs.readFileSync(new URL('../.github/workflows/manager-spacing.yml',import.meta.url),'utf8');
+ const runner=fs.readFileSync(new URL('../.github/workflows/manager-hero-spacing.yml',import.meta.url),'utf8');
+ const p=MONTH_END_RECAP_COPY_POLICY,n=p.pullRequest;
+ assert.equal(policyForPullRequest(549),p);
+ assert.equal(p.current.commit,'682543a71d4e288c1c3c24dd93b8044e6082e5fb');
+ assert.deepEqual(p.current.parents,[p.base.commit]);
+ assert.equal(p.requireMerge,true);
+ assert.equal(p.qualification,POLICY.qualification);
+ assert.equal(p.manifest,POLICY.manifest);
+ assert.equal(runtimeFor('historical',p),POLICY.historical);
+ const route="number == "+n+" && github.head_ref == '"+p.branch+"' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.repo.full_name == github.repository";
+ assert.equal(caller.split(route).length-1,2);
+ assert.ok(runner.includes("number == "+n+" && '"+p.current.commit+"'"));
+ assert.match(runner,/engine: \[chromium, webkit\]/);
+ assert.match(runner,/runtime: \[historical, current\]/);
 });

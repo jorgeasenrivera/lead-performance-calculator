@@ -116,7 +116,16 @@ export const MOTION_KIT_POLICY=Object.freeze({
  historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
  requireMerge:true,
 });
+// Run the reviewed print-copy source without modifying the historical fixture.
+export const MONTH_END_RECAP_COPY_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:549,branch:'claude/project-thread-u2l0e2',
+ base:{commit:'deb8df18768767701b55ba024be476e681ed4d65',tree:'dce88532c1d63aa06315157be9a023a68088e7cc'},
+ current:{commit:'682543a71d4e288c1c3c24dd93b8044e6082e5fb',tree:'f5d284e26c41fc97702a3dfa48cb9b0c798ed3c5',parents:['deb8df18768767701b55ba024be476e681ed4d65']},
+ historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
+ requireMerge:true,
+});
 export function policyForPullRequest(number){
+ if(number===MONTH_END_RECAP_COPY_POLICY.pullRequest)return MONTH_END_RECAP_COPY_POLICY;
  if(number===STORE_ROOM_VISIBILITY_POLICY.pullRequest)return STORE_ROOM_VISIBILITY_POLICY;
  if(number===POLICY.pullRequest)return POLICY;
  if(number===PARITY_POLICY.pullRequest)return PARITY_POLICY;
