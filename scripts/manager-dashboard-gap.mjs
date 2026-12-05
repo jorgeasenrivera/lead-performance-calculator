@@ -28,7 +28,15 @@ async function dashboard(width, mobile = false) {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.locator('.sage-page-pinned[aria-current="page"]').filter({ hasText: /^Dashboard$/ }).waitFor();
   await page.locator('html:is(.sage-cover-active,.sage-assemble,.refresh-hold)').waitFor({ state: 'detached' });
-  await page.evaluate(async () => { await document.fonts.ready; });
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    // The page itself can still be translating into place after the sign-in shell settles.
+    const nodes = ['.page', '.board-page', '.s2-hero.s2-hasrail', '.bp-hero', '.sage-pages-nav'];
+    const finite = nodes.flatMap(selector => document.querySelector(selector)?.getAnimations() || [])
+      .filter(animation => Number.isFinite(animation.effect?.getComputedTiming().endTime));
+    await Promise.allSettled(finite.map(animation => animation.finished));
+  });
   return { context, page };
 }
 
@@ -52,6 +60,8 @@ try {
     const { page, context } = await dashboard(width);
     try {
       const g = await geometry(page);
+      console.log(engine + ' ' + width + ': ' + JSON.stringify(g));
+      if (out) await page.screenshot({ path: out + '/before-assert-' + width + '.png' });
       assert.ok(g.hero && g.search, 'store hero and associate search are visible');
       assert.ok(g.scrollWidth <= g.width + 1, 'desktop does not overflow');
       assert.ok(g.search.left > g.rail.right + 20, 'search has its own space beside Pages');
@@ -73,7 +83,6 @@ try {
       assert.equal(await pages.getAttribute('aria-expanded'), 'false');
       await search.blur();
       if (out && width === 1536) await page.screenshot({ path: out + '/desktop.png' });
-      console.log(engine + ' ' + width + ': ' + JSON.stringify(g));
     } finally { await context.close(); }
   }
   const narrow = await dashboard(1024);
