@@ -11646,6 +11646,12 @@ function RoundUp({ config, store, data, M }) {
                   product to the page it hands you to. */}
               <div className="ru-sheet-head s2-hero">
                 <i className="s2-noise" aria-hidden="true" /><HeroSignal />
+                {/* The name and the trend share one row that wraps. The trend used
+                    to be pinned to the top right on its own, so a long store name
+                    (Holler Hyundai/Genesis North Orlando) ran straight under it and
+                    under the close button. In the row the trend keeps its corner and
+                    the name takes what is left, wrapping to two lines when it needs to. */}
+                <div className="ru-head-row">
                 <div className="ru-head-id">
                   <div className="s2-ava">
                     {store.icon ? <img src={store.icon} alt="" /> : <Logo size={34} />}
@@ -11668,6 +11674,7 @@ function RoundUp({ config, store, data, M }) {
                     <div className="ru-verdict-sub">{ru2.up} of {ru2.up + ru2.down} measures improved</div>
                   </div>
                 )}
+                </div>
                 <button type="button" className="ru-x x-close" onClick={close} aria-label="Close the round-up">
                   <PixIcon glyph="close" size={15} />
                 </button>
@@ -23069,16 +23076,26 @@ button.tile { cursor:pointer; text-align:left; font:inherit; width:100%; display
       }
 .ru-sheet .ru-sheet-head { padding:20px 24px 18px; color:#fff; position:relative;
         border-radius:0; overflow:hidden; margin-bottom:0; }
-.ru-head-id { display:flex; align-items:center; gap:13px; position:relative; z-index:1; }
+/* The hero is padded 25px 28px (manager-signal.css), so 24px here and the
+   verdict's -3px top land the trend exactly where it sat when it was pinned at
+   right:52px, top:22px: clear of the close button, same corner as before. */
+.ru-head-row { display:flex; flex-wrap:wrap; align-items:flex-start; column-gap:16px; row-gap:8px;
+        padding-right:24px; position:relative; z-index:1; }
+.ru-head-id { display:flex; align-items:center; gap:13px; position:relative; z-index:1;
+        flex:1 1 0; min-width:min(260px, 100%); }
+.ru-head-id .s2-idtx { min-width:0; }
 .ru-sheet-head .s2-ava { width:46px; height:46px; }
 .ru-sheet-head .s2-ava::after { inset:-6px; }
-.ru-verdict { position:absolute; right:52px; top:22px; text-align:right; z-index:1;
+.ru-verdict { flex:0 0 auto; margin-left:auto; margin-top:-3px; text-align:right; position:relative; z-index:1;
         opacity:0; animation:ruBloop .6s var(--ease-bloop) .3s both; }
 .ru-x { position:absolute; right:16px; top:16px; z-index:2; width:30px; height:30px; border-radius:50%;
         border:1px solid rgba(255,255,255,.35); background:rgba(255,255,255,.14); color:#fff;
         display:flex; align-items:center; justify-content:center; cursor:pointer; }
 @media (max-width: 560px) {
-        .ru-verdict { position:static; text-align:left; margin-top:10px;
+        .ru-head-row { display:block; padding-right:0; }
+        /* 28px is the 10px this had plus the hero's 18px gap, which it no
+           longer gets now that it sits inside the row. */
+        .ru-verdict { position:static; text-align:left; margin-top:28px;
           display:flex; align-items:baseline; gap:8px; }
         .ru-verdict-sub { margin-top:0; }
         .ru-sheet-store { padding-right:34px; }
@@ -23134,7 +23151,7 @@ button.tile { cursor:pointer; text-align:left; font:inherit; width:100%; display
 .ru-eyebrow { font-size:10.5px; font-weight:700; letter-spacing:.13em; text-transform:uppercase;
         color:rgba(255,255,255,.72); margin:0; opacity:0; animation:ruBloop .6s var(--ease-bloop) .12s both; }
 .ru-sheet-store { font-family:var(--font-display); font-size:25px; letter-spacing:-.02em; line-height:1.12;
-        margin-top:3px; color:#fff; opacity:0; animation:ruBloop .6s var(--ease-bloop) .18s both; }
+        margin-top:3px; overflow-wrap:break-word; text-wrap:balance; color:#fff; opacity:0; animation:ruBloop .6s var(--ease-bloop) .18s both; }
 .ru-sheet-date { font-size:13px; color:rgba(255,255,255,.78); margin-top:2px;
         opacity:0; animation:ruBloop .6s var(--ease-bloop) .24s both; }
 @media (prefers-reduced-motion: reduce) {
