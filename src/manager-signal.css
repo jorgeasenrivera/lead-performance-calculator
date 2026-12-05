@@ -961,3 +961,46 @@ html.manager-signal .bp-h5 .bp-l2{grid-column:1/-1;padding-top:0}
 html.manager-signal .bp-h5 :is(.bp-l3,.bp-r3){padding-top:0}
 html.manager-signal .bp-h5 .bp-grid{grid-template-columns:repeat(7,10px);gap:3px;margin-top:6px}
 html.manager-signal .bp-h5 .bp-grid i{width:7px;height:7px}
+
+/* The Performance hero keeps its existing forest and scanline texture.
+   Neutral borders share a tone; category colors are not status colors. */
+html.manager-signal .s2-hero.s2-hasrail {
+  --sage-hero-control-border: #81a18b;
+  --sage-hero-attention: #f0c467;
+  --sage-hero-on-target: #6bc9a7;
+  --sage-hero-below: #f08d83;
+  --sage-hero-new: #f5f4e5;
+  --sage-hero-used: #93bfd9;
+}
+html.manager-signal .s2-hero.s2-hasrail :is(.s2-ru,.s2-rota,.s2-goalask,.s2-goaledit,.s2-imp,.sc-entry[data-layout="panel"] > .sc-toggle) {
+  border-color: var(--sage-hero-control-border);
+}
+html.manager-signal .s2-hero.s2-hasrail .sc-entry[data-layout="panel"] {
+  box-shadow: 0 0 0 4px #234939, 0 0 0 5px var(--sage-hero-control-border);
+}
+html.manager-signal .s2-hero.s2-hasrail .s2-split > .nw { background-color: var(--sage-hero-new); }
+html.manager-signal .s2-hero.s2-hasrail .s2-split > .us { background-color: var(--sage-hero-used); }
+html.manager-signal .s2-hero.s2-hasrail .s2-imp:not(.done) {
+  background-color: var(--sage-hero-attention);
+}
+html.manager-signal .s2-hero.s2-hasrail .s2-imp.done {
+  background-color: var(--sage-hero-on-target);
+}
+html.manager-signal .s2-hero.s2-hasrail .s2-imp .s2-lamp {
+  background-color: #234939;
+}
+html.manager-signal .s2-hero.s2-hasrail .s2-imp .s2-lamp.y { color: var(--sage-hero-attention); }
+html.manager-signal .s2-hero.s2-hasrail .s2-imp .s2-lamp.g { color: var(--sage-hero-on-target); }
+
+/* Status colors are attached to the existing tiers, not their thresholds or
+   separate channel identity dots. An unknown channel has no shortfall band. */
+html.manager-signal .s2-hero.s2-hasrail .s2-hcol:has(> .s2-hgap) > i:not(.tier-miss),
+html.manager-signal .s2-hero.s2-hasrail .s2-mark > svg:not(.tier-miss,.tier-hit,.tier-hit2) { --sage-tier-color: var(--sage-hero-attention); }
+html.manager-signal .s2-hero.s2-hasrail :is(.s2-hcol > i,.s2-mark > svg).tier-miss { --sage-tier-color: var(--sage-hero-below); }
+html.manager-signal .s2-hero.s2-hasrail :is(.s2-hcol > i,.s2-mark > svg):is(.tier-hit,.tier-hit2) { --sage-tier-color: var(--sage-hero-on-target); }
+/* The bar sets its legacy color inline alongside its data-driven height. */
+html.manager-signal .s2-hero.s2-hasrail .s2-hcol:has(> .s2-hgap) > i,
+html.manager-signal .s2-hero.s2-hasrail .s2-hcol > i:is(.tier-hit,.tier-hit2) { background-color: var(--sage-tier-color) !important; }
+html.manager-signal .s2-hero.s2-hasrail .s2-mark .s2-dialrev { stroke: var(--sage-tier-color); }
+html.manager-signal .s2-hero.s2-hasrail .s2-imp .s2-imp-tx i { color: #234939; }
+html.manager-signal .s2-hero.s2-hasrail .s2-split > .us { box-shadow: inset 2px 0 #234939; }
