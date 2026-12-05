@@ -157,3 +157,41 @@
   .lpc .sage-intake-entry::before { display: none; }
   .lpc .sage-page-chevron { transition: none; }
 }
+
+/* Wide Performance Dashboard only. Lift the existing non-sticky search into
+   the Pages row without cloning it or changing keyboard order. Keep the sticky
+   header and Pages controls above the search when the page scrolls. */
+@media screen and (min-width: 75em) {
+  .lpc:has(> .topstack > .sage-pages-nav):has(> .seg-wrap > .search-top):has(> .page > .board-page) {
+    --sage-desktop-pages-row: max(54px, 3.375rem);
+  }
+  .lpc:has(> .topstack > .sage-pages-nav):has(> .seg-wrap > .search-top):has(> .page > .board-page) > .topstack {
+    pointer-events: none;
+  }
+  .lpc:has(> .topstack > .sage-pages-nav):has(> .seg-wrap > .search-top):has(> .page > .board-page) > .topstack > * {
+    pointer-events: auto;
+  }
+  .lpc:has(> .topstack > .sage-pages-nav):has(> .seg-wrap > .search-top):has(> .page > .board-page) .sage-pages-rail {
+    min-block-size: var(--sage-desktop-pages-row);
+  }
+  .lpc:has(> .topstack > .sage-pages-nav):has(> .seg-wrap > .search-top):has(> .page > .board-page) > .seg-wrap {
+    position: relative;
+    z-index: 299;
+    block-size: 0;
+    margin: 0;
+    padding: 0 24px;
+    pointer-events: none;
+  }
+  .lpc:has(> .topstack > .sage-pages-nav):has(> .seg-wrap > .search-top):has(> .page > .board-page) > .seg-wrap > .search-top {
+    position: absolute;
+    inset-inline-end: 24px;
+    inset-block-start: calc(-8px - var(--sage-desktop-pages-row) / 2);
+    inline-size: min(300px, 33vw);
+    margin: 0;
+    transform: translateY(-50%);
+    pointer-events: auto;
+  }
+  .lpc:has(> .topstack > .sage-pages-nav):has(> .seg-wrap > .search-top):has(> .page > .board-page) > .page > .board-page {
+    padding-block-start: 8px;
+  }
+}

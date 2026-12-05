@@ -613,7 +613,9 @@ test("and the merge respects it, so they stay back", () => {
   assert.ok(merged.roster.some((a) => a.name === "Round Robin"));
 });
 
-test("departing somebody whose ignore has no stamp lifts it for good", () => {
+test("departing somebody whose ignore has no stamp lifts it for good", (t) => {
+  // Keep the stamped decisions inside the real merge retention window.
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-09-04T12:00:00.000Z") });
   const old = store(); delete old.ignoredAt["round robin"];
   const d = setStatus(old, ["Round Robin"], "departed", { at: "2026-09-03T12:00:00.000Z" });
   assert.equal(d.unignored["round robin"], "2026-09-03T12:00:00.000Z");
@@ -647,7 +649,9 @@ test("marking a mistaken not-ours as left also restores the figures", () => {
   assert.equal(left.months["2026-08"].stats["angel perez"].internetUnits, 4);
 });
 
-test("the set-aside figures survive the merge, and go once folded back", () => {
+test("the set-aside figures survive the merge, and go once folded back", (t) => {
+  // Keep the stamped decisions inside the real merge retention window.
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-09-04T12:00:00.000Z") });
   const server = { ...store(), rev: 2 };
   const gone = setStatus(JSON.parse(JSON.stringify(server)), ["Angel Perez"], "ignored", { at: "2026-09-01T12:00:00.000Z" });
   const merged = mergeAgainstServer(gone, server);
