@@ -2246,13 +2246,33 @@ function QueueBoardLink({ storeId, kind }) {
    closing against standard, the plays, and two signatures at the bottom.
    Welding them would cost both. They share the window and the chrome; their
    bodies stay their own. */
+/* The app's two faces, offered to every print window, so a sheet can name
+   'Plus Jakarta Sans' or 'Public Sans' and get them. The window is about:blank,
+   so the files are named from the app's own origin; the browser already holds
+   them. Print waits for them (a second at most) so paper never gets the
+   fallback face. */
+const PRINT_FACES = () => {
+  const o = window.location.origin;
+  const face = (fam, w, f) => `@font-face{font-family:'${fam}';font-style:normal;font-weight:${w};font-display:block;src:url(${o}/fonts/${f}) format('woff2');}`;
+  return face("Public Sans", "300 700", "public-sans-latin.woff2") + face("Public Sans", "300 700", "public-sans-latin-ext.woff2") +
+    face("Plus Jakarta Sans", "400 700", "plus-jakarta-sans-latin.woff2") + face("Plus Jakarta Sans", "400 700", "plus-jakarta-sans-latin-ext.woff2");
+};
 function printPage({ name, width = 850, height = 1050, title, head = "", css = "", body, warn, delay = 400 }) {
   const w = window.open("", name, `width=${width},height=${height}`);
   if (!w) { toast(warn || "Allow pop-ups for this site to print."); return null; }
   w.document.open();
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${title}</title>${head}<style>${css}</style></head><body>${body}</body></html>`);
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${title}</title>${head}<style>${PRINT_FACES()}${css}</style></head><body>${body}</body></html>`);
   w.document.close();
-  setTimeout(() => { try { w.focus(); w.print(); } catch (e) {} }, delay);
+  setTimeout(() => {
+    const go = () => { try { w.focus(); w.print(); } catch (e) {} };
+    let ready = null;
+    try { ready = w.document.fonts && w.document.fonts.ready; } catch (e) {}
+    if (!ready) { go(); return; }
+    let done = false;
+    const once = () => { if (!done) { done = true; go(); } };
+    ready.then(once, once);
+    setTimeout(once, 1000);
+  }, delay);
   return w;
 }
 
@@ -8116,11 +8136,11 @@ function drawDayReport({ store, dayLabel, clean, flagged, off, offenders, streak
   const GAP = 26;                               // clear air under the band
   const ROW = 32, CHIProw = 32;
 
-  // The same two faces the rest of the tool uses: Space Grotesk for anything that
-  // is a name or a number, Geist for the quiet supporting text. Both are already
+  // The same two faces the rest of the tool uses: Plus Jakarta Sans for anything
+  // that is a name or a number, Public Sans for the supporting text. Both are already
   // loaded by the page, so the picture matches the screen it came from.
-  const DISPLAY = "'Space Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif";
-  const UI = "'Geist', 'Sora', system-ui, -apple-system, 'Segoe UI', sans-serif";
+  const DISPLAY = "'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif";
+  const UI = "'Public Sans', system-ui, -apple-system, 'Segoe UI', sans-serif";
   const INK = "#101820", INK2 = "#5A6472", INK3 = "#8A93A0";
 
   // Measure before allocating, so nothing is clipped and no slab of white is left.
@@ -8434,10 +8454,10 @@ function DayReportModal({ store, day, rows, offenders, streaks = {}, freshness, 
     if (!document.fonts || !document.fonts.load) return;
     try {
       await Promise.all([
-        document.fonts.load("700 30px 'Space Grotesk'"),
-        document.fonts.load("700 15px 'Space Grotesk'"),
-        document.fonts.load("400 13px 'Geist'"),
-        document.fonts.load("600 11px 'Geist'"),
+        document.fonts.load("700 30px 'Plus Jakarta Sans'"),
+        document.fonts.load("700 15px 'Plus Jakarta Sans'"),
+        document.fonts.load("400 13px 'Public Sans'"),
+        document.fonts.load("600 11px 'Public Sans'"),
       ]);
       await document.fonts.ready;
     } catch (e) { /* fall back to whatever is available */ }
@@ -15322,12 +15342,12 @@ function printOnePager({ store, config, a, stats, ev, restriction, mtd, base, ra
 /* Four greys and nothing else. The sheet is printed on a mono laser, so green,
    amber and red all land as the same mid tone and stop meaning anything. Every
    state here is carried by fill, by a mark, and by a word. */
-'body { font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; color:#14181A;' +
+'body { font-family:"Public Sans",-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; color:#14181A;' +
   ' font-size:11.5px; line-height:1.36; }' +
 '.sheet { max-width:188mm; display:flex; flex-direction:column; gap:9px; }' +
 '.hd { display:flex; justify-content:space-between; align-items:flex-start;' +
   ' border-bottom:2.5px solid #14181A; padding-bottom:6px; }' +
-'.nm { font-size:27px; font-weight:800; letter-spacing:-.025em; line-height:1; }' +
+'.nm { font-family:"Plus Jakarta Sans",-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; font-size:27px; font-weight:800; letter-spacing:-.025em; line-height:1; }' +
 '.sub { color:#5B6874; font-size:11px; margin-top:4px; }' +
 '.goalbox { text-align:right; line-height:1; }' +
 '.goalbox b { font-size:32px; font-weight:800; display:block; letter-spacing:-.03em; }' +
