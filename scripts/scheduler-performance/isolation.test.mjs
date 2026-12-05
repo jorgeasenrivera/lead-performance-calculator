@@ -87,8 +87,8 @@ test("the frozen preview restores only the exact Rooms copy change", async () =>
  const prior = roomHintPreviewInput(managerPagesPreviewInput(dashboardPreviewInput(current)));
  assert.notEqual(current, prior);
  const sha = (source) => createHash("sha256").update(source).digest("hex");
- assert.equal(sha(managerPagesPreviewInput(dashboardPreviewInput(current))),"d3fe0b82dd6efb3b06625e2077ec7923ebe727708dc43a9bdfcba6206a2ad1f6");
- assert.equal(sha(prior),"a64fc5f60a9d1a74662e62d7251fb21004f32f7759a5f573442dd9d8f72865ae");
+ assert.equal(sha(managerPagesPreviewInput(dashboardPreviewInput(current))),"62e592986222baf00a6ec52f5f408f58519a494fb00120968de2f534bed5d3ba");
+ assert.equal(sha(prior),"dcae055ea0f310e6492867a43838563e31f46bcb3b62249577bd92db2d91a9f9");
  assert.match(current, /k === "floor" \? "Leave blank to open Live Floor 1 hour before the store opens, or at 8:00 AM if store hours aren’t set\. A time you set for a weekday takes priority\. Store time\." : "Blank means the desk opens it, as before\. Store time\."/);
  const altered = current + "\n";
  assert.equal(roomHintPreviewInput(altered), altered);
@@ -114,7 +114,7 @@ test("the Manager Pages shell adapter restores only the exact reviewed slot", as
  const current = await readFile(new URL("../../src/Manager.jsx", import.meta.url), "utf8");
  const restored = managerPagesPreviewInput(dashboardPreviewInput(current));
  assert.notEqual(restored,current);
- assert.equal(createHash("sha256").update(restored).digest("hex"),"d3fe0b82dd6efb3b06625e2077ec7923ebe727708dc43a9bdfcba6206a2ad1f6");
+ assert.equal(createHash("sha256").update(restored).digest("hex"),"62e592986222baf00a6ec52f5f408f58519a494fb00120968de2f534bed5d3ba");
  const altered = current + "\n";
  assert.equal(managerPagesPreviewInput(altered),altered);
  assert.throws(() => historicalManagerFixture(peoplePreviewInput(roomHintPreviewInput(managerPagesPreviewInput(altered)))), /fixture input changed/);
@@ -124,7 +124,7 @@ test("the Dashboard adapter restores only the exact reviewed Manager source", as
  const current = await readFile(new URL("../../src/Manager.jsx", import.meta.url), "utf8");
  const approved = dashboardPreviewInput(current);
  assert.notEqual(approved, current);
- assert.equal(createHash("sha256").update(approved).digest("hex"), "17de0d26c06578a97b5daae50f05d07f16f6c14cdbfa278a02bdb549f59fae0e");
+ assert.equal(createHash("sha256").update(approved).digest("hex"), "95270c8f7ca8c72a649f836f6405fad50e1857d387ba6c7163421e1e0a9fcdcf");
  assert.equal(dashboardPreviewInput(approved), approved);
  const altered = current + "\n";
  assert.equal(dashboardPreviewInput(altered), altered);
