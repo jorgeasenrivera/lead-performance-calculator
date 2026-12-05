@@ -77,7 +77,7 @@ html.sage-flight-owned.sage-flight-lock body { width:calc(100% - var(--arrival-s
 .sage-flight-owned .sage-arrival-wait button { margin-top:5px; margin-bottom:5px; }
 .sage-arrival-destination { position:fixed; z-index:301; pointer-events:none; left:var(--jx,50%); top:var(--jy,50%); width:min(680px,calc(100% - 48px)); transform:translate(-50%,-50%); opacity:0; visibility:hidden; transition:opacity 350ms ease,visibility 0s 350ms; }
 .sage-arrival-destination::before { content:''; position:absolute; inset:-100px -24px; background:radial-gradient(ellipse,#152b22 0%,rgba(21,43,34,.92) 25%,rgba(21,43,34,0) 70%); }
-.sage-arrival-destination span { position:relative; display:block; text-align:center; font:600 clamp(24px,4.5vw,48px)/1.12 var(--font-display,'Space Grotesk',sans-serif); letter-spacing:-.035em; color:#eef5dd; overflow-wrap:anywhere; text-wrap:balance; transform:scale(.94); transition:transform 650ms cubic-bezier(.16,1,.3,1); }
+.sage-arrival-destination span { position:relative; display:block; text-align:center; font:600 clamp(24px,4.5vw,48px)/1.12 var(--font-display,'Plus Jakarta Sans',sans-serif); letter-spacing:-.035em; color:#eef5dd; overflow-wrap:anywhere; text-wrap:balance; transform:scale(.94); transition:transform 650ms cubic-bezier(.16,1,.3,1); }
 .sage-arrival-destination[data-state=show] { opacity:1; visibility:visible; transition:opacity 350ms ease; }
 .sage-arrival-destination[data-state=show] span { transform:scale(1); }
 .sage-arrival-destination[data-state=exit] span { transform:scale(1.1); transition:transform 350ms cubic-bezier(.4,0,1,1); }
