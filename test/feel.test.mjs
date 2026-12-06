@@ -230,6 +230,13 @@ test("a new build is taken at the next open, not the one after", () => {
     "the way out is still free, and still taken");
   assert.ok(/await Promise\.all\(PRECACHE\.map\(async \(url\) => \{/.test(sw),
     "and the new build's files are fetched at once rather than one at a time");
+  /* 5 December: a phone kept printing the recap from before the redesign two
+     deploys after it shipped. The page used to fall back to any kept cache,
+     which under a worker already in charge means an older app forever. */
+  assert.ok(/const own = await ownPage\(\);\n\s*if \(own\) return own;\n\s*try \{/.test(sw) &&
+    /caches\.open\(CACHE\)\.then\(\(c\) => c\.match\("\/", \{ ignoreVary: true \}\)\)\n\s*\.then\(\(hit\) => \{ clearTimeout\(t\); resolve\(hit\); \}/.test(sw) &&
+    /\} catch \(err\) \{\n\s*const hit = await cached\("\/", \{ ignoreVary: true \}\);/.test(sw),
+    "the page comes from this build's own cache or the network, and an older build's page only when there is no signal at all");
   assert.ok(/if \(!reg\) return;/.test(main),
     "a webview that resolves register() with nothing is left alone, which it was not, and it crashed the admin store in #367");
 });
