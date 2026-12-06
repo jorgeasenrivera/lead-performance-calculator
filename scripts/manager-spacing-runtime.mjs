@@ -135,7 +135,16 @@ export const SAGE_FONT_PAIR_POLICY=Object.freeze({
  historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
  requireMerge:true,
 });
+// The reviewed anchor includes the freshness driver; only CI wiring may follow it.
+export const HERO_FRESHNESS_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:554,branch:'claude/project-thread-u2l0e2',
+ base:{commit:'643c9ea1e75bd7f3ec783d047bab6593426c4b10',tree:'6e00837841b528064efcce3955dd03f4b98cb5c1'},
+ current:{commit:'6cb1047c54f10154affa3acef9580c1a63ac1eee',tree:'53c3d6b5ab23ab7935d2b19b75b9181a9fa9f3d2',parents:['643c9ea1e75bd7f3ec783d047bab6593426c4b10']},
+ historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
+ requireMerge:true,
+});
 export function policyForPullRequest(number){
+ if(number===HERO_FRESHNESS_POLICY.pullRequest)return HERO_FRESHNESS_POLICY;
  if(number===MONTH_END_RECAP_COPY_POLICY.pullRequest)return MONTH_END_RECAP_COPY_POLICY;
  if(number===SAGE_FONT_PAIR_POLICY.pullRequest)return SAGE_FONT_PAIR_POLICY;
  if(number===STORE_ROOM_VISIBILITY_POLICY.pullRequest)return STORE_ROOM_VISIBILITY_POLICY;
