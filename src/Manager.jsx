@@ -2258,7 +2258,10 @@ const PRINT_FACES = () => {
     face("Plus Jakarta Sans", "400 700", "plus-jakarta-sans-latin.woff2") + face("Plus Jakarta Sans", "400 700", "plus-jakarta-sans-latin-ext.woff2");
 };
 function printPage({ name, width = 850, height = 1050, title, head = "", css = "", body, warn, delay = 400 }) {
-  const w = window.open("", name, `width=${width},height=${height}`);
+  /* A fresh window name every time. With a fixed name, the second press found the
+     tab the first press opened and wrote into it where nobody could see it: iPhone
+     Safari does not bring an existing tab forward, so the button looked dead. */
+  const w = window.open("", name + "_" + Date.now().toString(36), `width=${width},height=${height}`);
   if (!w) { toast(warn || "Allow pop-ups for this site to print."); return null; }
   w.document.open();
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${title}</title>${head}<style>${PRINT_FACES()}${css}</style></head><body>${body}</body></html>`);
@@ -15129,7 +15132,14 @@ function printMonthEndRecap({ store, a, stats, ev, mtd, goalLast, goalThis, base
     warn: "Allow pop-ups to print the month-end recap.", head: HEAD, css: CSS, body: sheet, delay: 900 });
 }
 
-function printAllMonthEndRecaps({ store, config, data }) {
+function printAllMonthEndRecaps(args) {
+  /* A recap that fails to build must say so. A silent throw from a tap reads as a
+     button that does nothing. */
+  try { buildAllMonthEndRecaps(args); }
+  catch (e) { console.error("month-end recaps failed", e); toast("Couldn't build the recaps. " + String((e && e.message) || e).slice(0, 80)); }
+}
+
+function buildAllMonthEndRecaps({ store, config, data }) {
   const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const lm = new Date(); lm.setDate(1); lm.setMonth(lm.getMonth() - 1);
   const lmKey = lm.getFullYear() + "-" + String(lm.getMonth() + 1).padStart(2, "0");
