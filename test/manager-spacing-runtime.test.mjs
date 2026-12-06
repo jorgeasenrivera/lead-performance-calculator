@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {POLICY,PARITY_POLICY,SERVICE_TOTALS_POLICY,PEOPLE_SERVICE_POLICY,DUET_STORE_CARD_POLICY,ROOMS_HINT_POLICY,DUET_COPY_POLICY,PEOPLE_SCHEDULER_COPY_POLICY,STORE_HERO_LAYOUT_POLICY,MANAGER_PAGES_POLICY,STORE_ROOM_VISIBILITY_POLICY,MOTION_KIT_POLICY,MONTH_END_RECAP_COPY_POLICY,SAGE_FONT_PAIR_POLICY,HERO_FRESHNESS_POLICY,policyForPullRequest,validateEvent,runtimeFor,verifyRouted,sealBuild,verifyBuild,verifyServedBuild} from '../scripts/manager-spacing-runtime.mjs';
+import {POLICY,PARITY_POLICY,SERVICE_TOTALS_POLICY,PEOPLE_SERVICE_POLICY,DUET_STORE_CARD_POLICY,ROOMS_HINT_POLICY,DUET_COPY_POLICY,PEOPLE_SCHEDULER_COPY_POLICY,STORE_HERO_LAYOUT_POLICY,MANAGER_PAGES_POLICY,STORE_ROOM_VISIBILITY_POLICY,MOTION_KIT_POLICY,MONTH_END_RECAP_COPY_POLICY,SAGE_FONT_PAIR_POLICY,HERO_FRESHNESS_POLICY,MONTH_END_RECAP_PRINT_POLICY,policyForPullRequest,validateEvent,runtimeFor,verifyRouted,sealBuild,verifyBuild,verifyServedBuild} from '../scripts/manager-spacing-runtime.mjs';
 
 const sha=b=>createHash('sha256').update(b).digest('hex');
 function fixture(extra=false,withSnapshot=false){
@@ -478,7 +478,7 @@ test('Manager Pages and motion kit use the current Pages lanes in Chromium and W
  const steps=runner.split('      - name: ');
  const heat=steps.find(s=>s.startsWith('Exercise Manager Pages navigation'));
  const plain=steps.find(s=>s.startsWith('Exercise the current Calendar entry'));
- const pagesWhen="matrix.runtime == 'current' && (github.event.pull_request.number == "+n+" || github.event.pull_request.number == "+MOTION_KIT_POLICY.pullRequest+" || github.event.pull_request.number == "+MONTH_END_RECAP_COPY_POLICY.pullRequest+" || github.event.pull_request.number == "+SAGE_FONT_PAIR_POLICY.pullRequest+" || github.event.pull_request.number == "+HERO_FRESHNESS_POLICY.pullRequest+")";
+ const pagesWhen="matrix.runtime == 'current' && (github.event.pull_request.number == "+n+" || github.event.pull_request.number == "+MOTION_KIT_POLICY.pullRequest+" || github.event.pull_request.number == "+MONTH_END_RECAP_COPY_POLICY.pullRequest+" || github.event.pull_request.number == "+SAGE_FONT_PAIR_POLICY.pullRequest+" || github.event.pull_request.number == "+HERO_FRESHNESS_POLICY.pullRequest+" || github.event.pull_request.number == "+MONTH_END_RECAP_PRINT_POLICY.pullRequest+")";
  assert.ok(heat.includes("if: "+pagesWhen));
  assert.ok(heat.includes("PROBE_SCHEDULER_FLAG: '0'")&&heat.includes("PROBE_MANAGER_PAGES: '1'"));
  assert.ok(heat.includes('/manager-pages-integration')&&plain.includes('/hero-integration'));
@@ -634,6 +634,24 @@ test('hero freshness routes the reviewed driver without allowing edits after qua
  assert.equal(p.requireMerge,true);
  assert.equal(p.qualification,POLICY.qualification);
  assert.ok(!p.qualification.includes('scripts/hero-freshness.mjs'));
+ assert.equal(p.manifest,POLICY.manifest);
+ assert.equal(runtimeFor('historical',p),POLICY.historical);
+ const route="number == "+n+" && github.head_ref == '"+p.branch+"' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.repo.full_name == github.repository";
+ assert.equal(caller.split(route).length-1,2);
+ assert.ok(runner.includes("number == "+n+" && '"+p.current.commit+"'"));
+ assert.match(runner,/engine: \[chromium, webkit\]/);
+ assert.match(runner,/runtime: \[historical, current\]/);
+});
+
+test('repeat printing qualifies the exact reviewed source and Scheduler pins',()=>{
+ const caller=fs.readFileSync(new URL('../.github/workflows/manager-spacing.yml',import.meta.url),'utf8');
+ const runner=fs.readFileSync(new URL('../.github/workflows/manager-hero-spacing.yml',import.meta.url),'utf8');
+ const p=MONTH_END_RECAP_PRINT_POLICY,n=p.pullRequest;
+ assert.equal(policyForPullRequest(555),p);
+ assert.deepEqual(p.base,{commit:'a2e87863a158d089158263256b59b60135c1899d',tree:'91a4af619a0c81a7951e414b91dd403380e697ec'});
+ assert.deepEqual(p.current,{commit:'446205e416981ea190a4f8d1c773d83cb4c645e2',tree:'08b0cc112efb02866d968f2f54b4fe2b08859cea',parents:['95cbffd7c3bc002f54a02065cb9c52162e18cd64']});
+ assert.equal(p.requireMerge,true);
+ assert.equal(p.qualification,POLICY.qualification);
  assert.equal(p.manifest,POLICY.manifest);
  assert.equal(runtimeFor('historical',p),POLICY.historical);
  const route="number == "+n+" && github.head_ref == '"+p.branch+"' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.repo.full_name == github.repository";

@@ -143,7 +143,16 @@ export const HERO_FRESHNESS_POLICY=Object.freeze({
  historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
  requireMerge:true,
 });
+// Qualify the reviewed print source and fixture hashes without changing the frozen runtime.
+export const MONTH_END_RECAP_PRINT_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:555,branch:'claude/project-thread-u2l0e2',
+ base:{commit:'a2e87863a158d089158263256b59b60135c1899d',tree:'91a4af619a0c81a7951e414b91dd403380e697ec'},
+ current:{commit:'446205e416981ea190a4f8d1c773d83cb4c645e2',tree:'08b0cc112efb02866d968f2f54b4fe2b08859cea',parents:['95cbffd7c3bc002f54a02065cb9c52162e18cd64']},
+ historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
+ requireMerge:true,
+});
 export function policyForPullRequest(number){
+ if(number===MONTH_END_RECAP_PRINT_POLICY.pullRequest)return MONTH_END_RECAP_PRINT_POLICY;
  if(number===HERO_FRESHNESS_POLICY.pullRequest)return HERO_FRESHNESS_POLICY;
  if(number===MONTH_END_RECAP_COPY_POLICY.pullRequest)return MONTH_END_RECAP_COPY_POLICY;
  if(number===SAGE_FONT_PAIR_POLICY.pullRequest)return SAGE_FONT_PAIR_POLICY;
