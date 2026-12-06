@@ -85,6 +85,22 @@ const cached = (key, opts) => new Promise((resolve) => {
     .then((hit) => { clearTimeout(t); resolve(hit); }, () => { clearTimeout(t); resolve(undefined); });
 });
 
+/* The page itself, from THIS build's cache and no other. Assets may come from
+   the previous build's cache, because a page still running that build needs
+   its own chunks. The page may not: served under this worker, an older "/"
+   boots the older app, and nothing ever replaces it, because this worker is
+   already the one in charge and has no newer build waiting behind it. A phone
+   printed the month-end recap from before the redesign on 5 December, two
+   deploys after it went live, and this is the path found that keeps a phone
+   on an older page with no way off it. When this build has no page of
+   its own, the network supplies it; an older page is only for a phone with
+   no signal at all. */
+const ownPage = () => new Promise((resolve) => {
+  const t = setTimeout(() => resolve(undefined), 1500);
+  caches.open(CACHE).then((c) => c.match("/", { ignoreVary: true }))
+    .then((hit) => { clearTimeout(t); resolve(hit); }, () => { clearTimeout(t); resolve(undefined); });
+});
+
 /* The page says when: it holds an installed build until the app is in the
    background or opening fresh. */
 self.addEventListener("message", (e) => {
@@ -109,8 +125,8 @@ self.addEventListener("fetch", (e) => {
      only when the phone has nothing, which is the first open ever. */
   if (req.mode === "navigate") {
     e.respondWith((async () => {
-      const hit = await cached("/", { ignoreVary: true });
-      if (hit) return hit;
+      const own = await ownPage();
+      if (own) return own;
       try {
         const res = await fetch(req);
         /* Cloned NOW, before the response is handed back, because a body can
@@ -120,6 +136,8 @@ self.addEventListener("fetch", (e) => {
         if (copy) caches.open(CACHE).then((c) => c.put("/", copy)).catch(() => {});
         return res;
       } catch (err) {
+        const hit = await cached("/", { ignoreVary: true });
+        if (hit) return hit;
         return new Response("<!doctype html><title>Sage</title><p style=\"font-family:sans-serif;padding:40px\">Sage can't load without a connection yet. Try again when you have signal.</p>",
           { status: 503, headers: { "content-type": "text/html" } });
       }
