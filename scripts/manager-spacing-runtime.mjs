@@ -125,8 +125,47 @@ export const DASHBOARD_TODAY_POLICY=Object.freeze({
  historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
  requireMerge:true,
 });
+// Run the reviewed print-copy source without modifying the historical fixture.
+export const MONTH_END_RECAP_COPY_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:549,branch:'claude/project-thread-u2l0e2',
+ base:{commit:'b0a4fbae23ee97d3d3be87727d068df06c00e1f6',tree:'282b528bb3ea582f4be3bb4ad9d7a5308eeff99b'},
+ current:{commit:'a80aef15bdbcecc1db77b1d951992fca24894c1f',tree:'95b4710a03012e4e3ad9049bf048098485b86136',parents:['69f0fde7ad4b89301e0945be8cb53e99880fd36e','276cbec2fe43715fbe38a49b3421bf6caea3bfbd'],
+  definitionChanges:['.github/workflows/manager-hero-spacing.yml','scripts/manager-spacing-runtime.mjs','test/manager-spacing-runtime.test.mjs']},
+ historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
+ requireMerge:true,
+});
+// Qualify the reviewed font swap without replacing the historical assets.
+export const SAGE_FONT_PAIR_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:550,branch:'claude/project-thread-5t4jtd',
+ base:{commit:'f23475b5b859ca88fc2cd188c4fc0d3f4765454d',tree:'a8e6c2738f21a1a06545f6d6089326b7624cd53a'},
+ current:{commit:'5df6c722cc4d00f7f470c711cb14b33666dd6335',tree:'e85e00767551e15275c2d0afe630fc50b849abda',
+  parents:['56ba670a49847fd3e7086bdfe37350510ebf4d1c','f23475b5b859ca88fc2cd188c4fc0d3f4765454d'],
+  definitionChanges:['.github/workflows/manager-hero-spacing.yml','scripts/manager-spacing-runtime.mjs','test/manager-spacing-runtime.test.mjs']},
+ historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
+ requireMerge:true,
+});
+// The reviewed anchor includes the freshness driver; only CI wiring may follow it.
+export const HERO_FRESHNESS_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:554,branch:'claude/project-thread-u2l0e2',
+ base:{commit:'643c9ea1e75bd7f3ec783d047bab6593426c4b10',tree:'6e00837841b528064efcce3955dd03f4b98cb5c1'},
+ current:{commit:'6cb1047c54f10154affa3acef9580c1a63ac1eee',tree:'53c3d6b5ab23ab7935d2b19b75b9181a9fa9f3d2',parents:['643c9ea1e75bd7f3ec783d047bab6593426c4b10']},
+ historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
+ requireMerge:true,
+});
+// Qualify the reviewed print source and fixture hashes without changing the frozen runtime.
+export const MONTH_END_RECAP_PRINT_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:555,branch:'claude/project-thread-u2l0e2',
+ base:{commit:'a2e87863a158d089158263256b59b60135c1899d',tree:'91a4af619a0c81a7951e414b91dd403380e697ec'},
+ current:{commit:'446205e416981ea190a4f8d1c773d83cb4c645e2',tree:'08b0cc112efb02866d968f2f54b4fe2b08859cea',parents:['95cbffd7c3bc002f54a02065cb9c52162e18cd64']},
+ historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
+ requireMerge:true,
+});
 export function policyForPullRequest(number){
  if(number===DASHBOARD_TODAY_POLICY.pullRequest)return DASHBOARD_TODAY_POLICY;
+ if(number===MONTH_END_RECAP_PRINT_POLICY.pullRequest)return MONTH_END_RECAP_PRINT_POLICY;
+ if(number===HERO_FRESHNESS_POLICY.pullRequest)return HERO_FRESHNESS_POLICY;
+ if(number===MONTH_END_RECAP_COPY_POLICY.pullRequest)return MONTH_END_RECAP_COPY_POLICY;
+ if(number===SAGE_FONT_PAIR_POLICY.pullRequest)return SAGE_FONT_PAIR_POLICY;
  if(number===STORE_ROOM_VISIBILITY_POLICY.pullRequest)return STORE_ROOM_VISIBILITY_POLICY;
  if(number===POLICY.pullRequest)return POLICY;
  if(number===PARITY_POLICY.pullRequest)return PARITY_POLICY;

@@ -3,8 +3,8 @@ import { createHash } from "node:crypto";
 const sha = source => createHash("sha256").update(source).digest("hex");
 // Strip the exact reviewed Dashboard adjustment from the frozen synthetic preview only.
 // In particular, restore the two prior entry anchors before the historical inverse.
-export const DASHBOARD_MANAGER_SHA = "eeb85220279888b5ab3fa9ee5c9de5977d1597974e79594d96c3faa84273f984";
-export const PRIOR_DASHBOARD_MANAGER_SHA = "95270c8f7ca8c72a649f836f6405fad50e1857d387ba6c7163421e1e0a9fcdcf";
+export const DASHBOARD_MANAGER_SHA = "c61ba5c5118185b18cec50059d723078c73a475e52fd17c7e0efbbc0ad6fe93e";
+export const PRIOR_DASHBOARD_MANAGER_SHA = "d154f4379de52ed1c0a434569c8f1495c6f90436d706f2d9597d354ed6554d76";
 const inverses = [
   // The panel keeps its month when focus drops to nowhere (#542, WebKit):
   // put the blur-only close back first, so the entries below meet their source.

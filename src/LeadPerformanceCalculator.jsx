@@ -772,7 +772,7 @@ function useFavicon() {
          moment after the page loaded. */
       document.title = "Sage";
       // Type system, loaded as a stylesheet link rather than an @import so it never
-      // blocks first paint. Space Grotesk is the same face The Board uses on the TV.
+      // blocks first paint. Plus Jakarta Sans is the same face The Board uses on the TV.
       /* The faces are in index.html now, served from public/fonts and kept on
          the phone by the worker. Nothing is fetched from Google at runtime. */
     } catch {}
@@ -13314,8 +13314,8 @@ html.net-stale{ --satx:30px; }
            script for the timers that pace the curtain and the press, and the
            tests hold the two together. A new surface uses these, not a number. */
         --t-press: 70ms; --t-release: 240ms; --t-exit: 140ms; --t-swap: 180ms; --t-settle: 320ms; --t-wipe: 380ms;
-        --font-ui: 'Geist', 'Sora', system-ui, -apple-system, 'Segoe UI', sans-serif;
-        --font-display: 'Space Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif;
+        --font-ui: 'Public Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+        --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
         --font-mono: 'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
         /* Garden sage: the redesign's palette. Structure comes from these four
            greens, warmth from the sand pair, and the three series colors are
@@ -17614,7 +17614,7 @@ html.net-off .q-page.sf{ --glow:rgba(140,150,160,.35); --a1:#7A8794; --a2:#8C97A
    A's tones, the hero coloured by pace, the podium, the trail, and the ground
    breathing behind it all. Motion budget: the ground and the pace glow run
    always; everything else plays once on load or once when something changes. */
-.q-page.sf.mc-shell{ --mc-geist:'Geist','Sora',system-ui,-apple-system,'Segoe UI',sans-serif; }
+.q-page.sf.mc-shell{ --mc-geist:var(--font-display); }
 .mc{ position:relative; }
 .mc > *:not(.mc-aurora):not(.mc-spine):not(.mc-me){ position:relative; z-index:1; }
 .mc-aurora{ position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden; }
@@ -17798,7 +17798,7 @@ html.net-off .q-page.sf{ --glow:rgba(140,150,160,.35); --a1:#7A8794; --a2:#8C97A
 .mc-hero .mc-legend{ margin-top:20px; }
 .mc-legend s.pc{ background:transparent; border-top:1.5px dashed rgba(255,255,255,.6); height:0; border-radius:0; vertical-align:2px; }
 .mc-tx .bar i{ transform-origin:left; animation:mcGrow 1.1s cubic-bezier(.2,.8,.3,1) both .3s; }
-/* type: the card titles in Geist, one voice for the cards */
+/* type: the card titles in the display face, one voice for the cards */
 .mc-shell .mc-tx b, .mc-shell .mc-ptslbl b, .mc-shell .mc-pd b{ font-family:var(--mc-geist); font-weight:600; letter-spacing:-.005em; }
 /* tones: today on sand paper */
 .mc-cap-t{ color:#E4C98D; }
@@ -17883,7 +17883,7 @@ html.net-off .q-page.sf{ --glow:rgba(140,150,160,.35); --a1:#7A8794; --a2:#8C97A
 /* ---- My day, in the corner's clothes ----
    The same page, the same numbers, the same list. It just stopped being the
    only screen in the app still wearing the teal it was drafted in: the aurora
-   ground, Geist on the titles, sand and mint for the accents, and the light
+   ground, the display face on the titles, sand and mint for the accents, and the light
    look when the corner is in it. */
 .sf-day-root.mc-day{ --a1:#56795F; --a2:#E4C98D; --led:#8FD8AF; --glow:rgba(143,216,175,.5); --ld-off:rgba(143,216,175,.14); background:#06090F; }
 .sf-day-root.mc-day::before{ display:none; }
@@ -18007,10 +18007,10 @@ html.net-off .q-page.sf{ --glow:rgba(140,150,160,.35); --a1:#7A8794; --a2:#8C97A
    the glow at the foot of the screen is the garden's, the cards are the
    draft's card, and nothing on either tab is tinted by the old teal. */
 .q-page.sf.mc-shell{
-  /* One face for everything a salesperson reads: Space Grotesk carries the
-     copy as well as the titles on the phone. The mono stays for caps, clocks
-     and counts, which is its own job. */
-  --font-ui: var(--font-display); --sffont: var(--font-display);
+  /* The same pair as the training decks: Plus Jakarta Sans on titles and
+     numbers, Public Sans on the copy a salesperson reads. The mono stays for
+     caps, clocks and counts, which is its own job. */
+  --sffont: var(--font-ui);
   --a1:#6E9678; --a2:#A9C4AC; --led:#8FD8AF; --glow:rgba(127,169,138,.38); --ld-off:rgba(143,216,175,.14);
   --sfink:#EDF2EA; --sfink2:#A7B3A9; --sfink3:#6E7A70; --sfcard:#1C2B23; --sfstroke:rgba(255,255,255,.09);
   background:radial-gradient(closest-side at 50% 112%, rgba(127,169,138,.42), rgba(127,169,138,.12) 55%, transparent 76%), #15211B; }

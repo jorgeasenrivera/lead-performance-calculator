@@ -7,7 +7,18 @@ const url = process.env.FEEL_URL || 'http://127.0.0.1:5178/';
 const browser = await ({ chromium, webkit }[engine]).launch({ headless: true, ...(engine === "webkit" && process.env.FEEL_WEBKIT ? { executablePath: process.env.FEEL_WEBKIT } : {}) });
 const context = await browser.newContext({ viewport: { width: 390, height: 667 },
   isMobile: true, hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
-let fixtureRole='admin', dockFixture=null, stamp='2026-10-14T09:35:00Z', importStamp=null;
+// The fictional day these checks run on. The mock seeds its data from the real
+// date (the last 45 days the store was open), so a fixed calendar date drifts out
+// of the seed and the hero has nothing to stamp: a pinned 14 October started
+// failing every run once the window moved past it. So the day is the most recent
+// Wednesday at least a week back, still well inside the seed, with the day before
+// it in the same month, which is the shape the fixed date had.
+const DAY=(()=>{const d=new Date(new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(new Date())+'T12:00:00Z');
+ d.setUTCDate(d.getUTCDate()-7);while(d.getUTCDay()!==3)d.setUTCDate(d.getUTCDate()-1);if(d.getUTCDate()<3)d.setUTCDate(d.getUTCDate()-7);
+ const before=new Date(d);before.setUTCDate(d.getUTCDate()-1);const iso=x=>x.toISOString().slice(0,10);
+ return {today:iso(d),before:iso(before),beforeLabel:before.toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'})};})();
+const at=(day,time)=>`${day}T${time}:00Z`;
+let fixtureRole='admin', dockFixture=null, stamp=at(DAY.today,'09:35'), importStamp=null;
 await context.route('http://127.0.0.1:5433/rest/v1/profiles?**', async route => {
   const response = await route.fetch(); const data = await response.json();
   const manager = p => ({ ...p, role: fixtureRole, wants: 'manager', onboarded: true,
@@ -74,7 +85,7 @@ async function capture(name,surface){
  return g;
 }
 try{
- await page.clock.setFixedTime(new Date('2026-10-14T14:00:00Z'));
+ await page.clock.setFixedTime(new Date(at(DAY.today,'14:00')));
  await page.goto(url);await page.locator('input[type="password"]').waitFor();await page.locator('input[type="email"],input[autocomplete="username"]').fill('demo@sageonline.app');await page.locator('input[type="password"]').fill('x');await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.locator('.bp-row').first().waitFor();
  for(const mode of (process.env.FRESH_STATES_ONLY?[]:['web','android-inset-contract']))for(const width of (process.env.FRESH_DESKTOP_ONLY?[1280]:[320,360,393,412,1280]))for(const scale of [1,2]){
   const name=`${mode}-${width}-text${scale*100}`;
@@ -97,13 +108,13 @@ try{
   }
  }
  for(const state of (process.env.FRESH_DESKTOP_ONLY?[]:['different-sources','stale','missing','missed'])){
-  const name=`state-${state}`;stamp=state==='different-sources'?'2026-10-14T09:35:00Z':state==='stale'?'2026-10-13T17:05:00Z':null;importStamp=state==='different-sources'?'2026-10-14T10:15:00Z':null;
-  await page.clock.setFixedTime(new Date(state==='missed'?'2026-10-14T22:00:00Z':'2026-10-14T14:00:00Z'));
+  const name=`state-${state}`;stamp=state==='different-sources'?at(DAY.today,'09:35'):state==='stale'?at(DAY.before,'17:05'):null;importStamp=state==='different-sources'?at(DAY.today,'10:15'):null;
+  await page.clock.setFixedTime(new Date(at(DAY.today,state==='missed'?'22:00':'14:00')));
   await page.setViewportSize({width:393,height:900});await page.evaluate(()=>document.documentElement.style.fontSize='16px');await page.reload();await page.locator('.bp-row').first().waitFor();
   const p=await capture(name,'performance');await page.locator('.botnav').getByRole('button',{name:'Activity',exact:true}).click();await page.locator('.co-hero').waitFor();const a=await capture(name,'activity');
   if(process.env.FRESH_ASSERT==='1'){
    if(importStamp){assert.equal(p.update.text.trim(),'Updated 10:15 AM');assert.equal(a.update.text.trim(),'Updated 9:35 AM');}
-   else if(stamp){assert.equal(p.update.text.trim(),'Updated 5:05 PM');assert.equal(a.update.text.trim(),p.update.text.trim());assert.match(p.update.title,/Oct 13/);}
+   else if(stamp){assert.equal(p.update.text.trim(),'Updated 5:05 PM');assert.equal(a.update.text.trim(),p.update.text.trim());assert.ok(p.update.title.includes(DAY.beforeLabel),'stale title names the day before');}
    else {assert.equal(p.update,null);assert.equal(a.update.dot,null);assert.match(a.update.text,state==='missed'?/nothing past/:/no report yet/);}
   }
   await page.locator('.botnav').getByRole('button',{name:'Performance',exact:true}).click();await page.locator('.bp-row').first().waitFor();
