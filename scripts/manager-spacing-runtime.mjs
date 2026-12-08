@@ -119,8 +119,8 @@ export const MOTION_KIT_POLICY=Object.freeze({
 // Qualify the exact Dashboard/Today source separately from the frozen historical runtime.
 export const DASHBOARD_TODAY_POLICY=Object.freeze({
  repository:POLICY.repository,pullRequest:542,branch:'claude/sage-dashboard-people-scheduler-8ntqy6',
- base:{commit:'f23475b5b859ca88fc2cd188c4fc0d3f4765454d',tree:'a8e6c2738f21a1a06545f6d6089326b7624cd53a'},
- current:{commit:'97d0117839ea9214f1063e3e9d3af9a96de68989',tree:'20913afd698d2251b4f590bc73600fae851ba96c',parents:['000e27fc63c6a3af9793b00b7f97dcd4dba1812a','f23475b5b859ca88fc2cd188c4fc0d3f4765454d'],
+ base:{commit:'b11875c06b3105dd71199caf29d5a661c0589623',tree:'127d6498739f3cd64ed403aee1e67becc4e6284b'},
+ current:{commit:'6389784bafcc2857a0f64e3721ab9663e14f24a3',tree:'eef59e372694db89c1c74393610369514c11561f',parents:['24da52953847e6bf7600f9e24eb020148f711c86','b11875c06b3105dd71199caf29d5a661c0589623'],
   definitionChanges:['.github/workflows/manager-hero-spacing.yml','scripts/manager-spacing-runtime.mjs']},
  historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
  requireMerge:true,
