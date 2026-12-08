@@ -116,6 +116,15 @@ export const MOTION_KIT_POLICY=Object.freeze({
  historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
  requireMerge:true,
 });
+// Qualify the exact Dashboard/Today source separately from the frozen historical runtime.
+export const DASHBOARD_TODAY_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:542,branch:'claude/sage-dashboard-people-scheduler-8ntqy6',
+ base:{commit:'b11875c06b3105dd71199caf29d5a661c0589623',tree:'127d6498739f3cd64ed403aee1e67becc4e6284b'},
+ current:{commit:'6389784bafcc2857a0f64e3721ab9663e14f24a3',tree:'eef59e372694db89c1c74393610369514c11561f',parents:['24da52953847e6bf7600f9e24eb020148f711c86','b11875c06b3105dd71199caf29d5a661c0589623'],
+  definitionChanges:['.github/workflows/manager-hero-spacing.yml','scripts/manager-spacing-runtime.mjs']},
+ historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
+ requireMerge:true,
+});
 // Run the reviewed print-copy source without modifying the historical fixture.
 export const MONTH_END_RECAP_COPY_POLICY=Object.freeze({
  repository:POLICY.repository,pullRequest:549,branch:'claude/project-thread-u2l0e2',
@@ -152,6 +161,7 @@ export const MONTH_END_RECAP_PRINT_POLICY=Object.freeze({
  requireMerge:true,
 });
 export function policyForPullRequest(number){
+ if(number===DASHBOARD_TODAY_POLICY.pullRequest)return DASHBOARD_TODAY_POLICY;
  if(number===MONTH_END_RECAP_PRINT_POLICY.pullRequest)return MONTH_END_RECAP_PRINT_POLICY;
  if(number===HERO_FRESHNESS_POLICY.pullRequest)return HERO_FRESHNESS_POLICY;
  if(number===MONTH_END_RECAP_COPY_POLICY.pullRequest)return MONTH_END_RECAP_COPY_POLICY;

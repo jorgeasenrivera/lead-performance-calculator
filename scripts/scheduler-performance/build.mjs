@@ -1,3 +1,4 @@
+import { dashboardPreviewInput } from "./dashboard-preview-input.mjs";
 import {deliveryRoutes} from "./delivery-routing.mjs";
 import {sharedCore,sharedManager,relativeTypography} from "./shared-transform.mjs";
 import { readFile, writeFile, mkdir, cp } from "node:fs/promises";
@@ -15,7 +16,7 @@ import { managerPagesPreviewInput } from "./manager-pages-preview-input.mjs";
 export const MANAGER_SHA =
   "42df0e8b80ece6b49279d9ec5456e6e1a25e91e3469e8921feda37476201ea47";
 export function patchPhoneLayout(source) {
-  if (createHash("sha256").update(source).digest("hex") !== "23694410edb6f6ddf7157081e03cdd146365c8e50bc8e513cb9529bc613546a3") throw Error("Core layout boundary changed. Re-review preview transform.");
+  if (createHash("sha256").update(source).digest("hex") !== "01f89c768741cfc2efc4e2c39769bf1568303c0370f0abdffcd1a31f281c63c0") throw Error("Core layout boundary changed. Re-review preview transform.");
   const old = 'function usePhoneLayout() {\n  const q = "(max-width: 700px)";';
   if (!source.includes(old)) throw Error("Phone layout hook not found");
   return source.replace(old, 'function usePhoneLayout() {\n  const q = "(max-width: 700px) and (hover: none) and (pointer: coarse)";');
@@ -98,7 +99,7 @@ export function patchManager(source) {
 }
 export async function buildPreview() {
   const currentManager=await readFile("src/Manager.jsx","utf8");
-  const previewManager=createHash("sha256").update(currentManager).digest("hex")===MANAGER_SHA?currentManager:historicalManagerFixture(peoplePreviewInput(roomHintPreviewInput(managerPagesPreviewInput(currentManager))));
+  const previewManager=createHash("sha256").update(currentManager).digest("hex")===MANAGER_SHA?currentManager:historicalManagerFixture(peoplePreviewInput(roomHintPreviewInput(managerPagesPreviewInput(dashboardPreviewInput(currentManager)))));
   const seed = buildDemo(new Date("2026-10-14T16:00:00Z"));
   // One synthetic daily-sales source drives the hero roll-up and calendar.
   const total = monthSales(fixtures()[0], "2026-10", "2026-10-14").total;
