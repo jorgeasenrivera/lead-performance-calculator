@@ -11996,6 +11996,9 @@ function Board({ config, store, data, onMove, onSetRestriction, readOnly, filter
      second tap. */
   const [picking, setPicking] = useState(false);
   const [sel, setSel] = useState(() => new Set());
+  // Jorge, 8 December: the month wrap-up starts minimized so it stays out of the way
+  // until a manager taps it. Not remembered, so every visit starts closed.
+  const [recapOpen, setRecapOpen] = useState(false);
   const toggleSel = (key) => setSel((p) => {
     const n = new Set(p); if (n.has(key)) n.delete(key); else n.add(key); return n;
   });
@@ -12169,7 +12172,12 @@ function Board({ config, store, data, onMove, onSetRestriction, readOnly, filter
       )}
       {!query && recap.length > 0 && (
         <div className="da-tbl s2-recap">
-          <div className="warmhead"><PixIcon glyph="report" size={16} style={{ color: "#D0821E" }} />{monthLabel(prevYm())} wrap-up · focus areas <span className="da-count">{recap.length}</span></div>
+          <button type="button" className={"warmhead s2-recaptoggle" + (recapOpen ? " open" : "")} aria-expanded={recapOpen} aria-controls="s2-recap-body"
+            onClick={() => setRecapOpen((v) => !v)}>
+            <PixIcon glyph="report" size={16} style={{ color: "#D0821E" }} />{monthLabel(prevYm())} wrap-up · focus areas <span className="da-count">{recap.length}</span>
+            <PixIcon glyph="tridown" size={10} className="s2-recapcaret" />
+          </button>
+          {recapOpen && <div id="s2-recap-body">
           <p className="da-hint s2-recaphint">Judged by last month's requirements. Use the first {graceDays} days to coach these before restrictions resume.</p>
           {recap.map((r, i) => (
             <div key={i} className="recap-row">
@@ -12182,6 +12190,7 @@ function Board({ config, store, data, onMove, onSetRestriction, readOnly, filter
               </span>
             </div>
           ))}
+          </div>}
         </div>
       )}
       {!query && inGrace && P && recap.length === 0 && (
@@ -25898,6 +25907,10 @@ button.da-lbrow { cursor:pointer; }
         background:rgba(16,32,52,.07); color:var(--ink-2); flex:0 0 auto; }
 .s2-recap { margin-top:12px; }
 .s2-recaphint { padding:10px 16px 0; margin:0; }
+.s2-recaptoggle { width:100%; border:0; border-bottom:1px solid var(--line); color:inherit; text-align:left; cursor:pointer; }
+.s2-recaptoggle:not(.open) { border-bottom-color:transparent; }
+.s2-recapcaret { margin-left:auto; opacity:.55; transform:rotate(-90deg); transition:transform var(--t-swap) var(--spring); }
+.s2-recaptoggle.open .s2-recapcaret { transform:none; }
 .s2-recap .recap-row { padding:8px 16px; }
 @media (max-width:760px) {
         .s2-podium { flex-direction:column; }
