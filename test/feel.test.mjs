@@ -945,8 +945,8 @@ test("the phone is asked for a fix once, by the shell, never by the WebView at t
   const app = fs.readFileSync(new URL("../native/App.js", import.meta.url), "utf8");
   assert.ok(/if \(msg\.type === "loc"\) \{/.test(app) && /Location\.getCurrentPositionAsync\(\{ accuracy: Location\.Accuracy\.High \}\)/.test(app),
     "the shell answers");
-  assert.ok(/const fg = await Location\.requestForegroundPermissionsAsync\(\);\n\s+if \(fg\.granted\) await Location\.requestBackgroundPermissionsAsync\(\);\n\s+\} catch \(e\) \{ \/\* no permission is no fix/.test(app),
-    "and asks once, at first open, for always");
+  assert.ok(/await Location\.requestForegroundPermissionsAsync\(\);\n\s+\} catch \(e\) \{ \/\* no permission is no fix/.test(app),
+    "and asks once, at first open, while in use; Always waits for the floor, next to its reason");
   assert.ok(/useState\(\{ loc: true, platform: Platform\.OS/.test(app), "and says so in the handoff, so an older shell is read the old way");
 });
 
