@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { managerMobileRoomsPreviewInput } from "./manager-mobile-rooms-preview-input.mjs";
 const sha = value => createHash("sha256").update(value).digest("hex");
 // Only the reviewed phone summary is removed when rebuilding historical fixtures.
 const CANDIDATE = "6cee385d1ad34280975cd34717132f3f5812ef79d4cf45f4c7bb51481040d11e";
@@ -46,6 +47,7 @@ const rowSlots = [
   ]
 ];
 export function dailyActivityRowsPreviewInput(source) {
+  source = managerMobileRoomsPreviewInput(source);
   if (sha(source) !== ROWS_CANDIDATE) return source;
   for (const [from, to] of rowSlots) {
     if (source.split(from).length !== 2) throw Error("Daily Activity rows anchor changed.");
