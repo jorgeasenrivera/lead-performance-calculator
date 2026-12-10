@@ -159,7 +159,16 @@ export const MOBILE_DAILY_REPORT_POLICY=Object.freeze({
  historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
  requireMerge:true,
 });
+// Only the approved phone Daily Activity source is used by this current lane.
+export const MOBILE_DAILY_SUMMARY_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:559,branch:'codex/mobile-manager-activity-summary',
+ base:{commit:'21cb2218cad85b0c324bf96ac1e810045ab138c4',tree:'4eda469bd15f940dbd2aa579a4c064a70486e52b'},
+ current:{commit:'0a8a2cb1271b7711d7f2b7922c7c42ba3dfc4453',tree:'0dba7f8bc6144663ecc2c300c922fcd955fdf9a3',parents:['33a0f23f670d66a74d68808f75c08dc70650cafa']},
+ historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
+ requireMerge:true,
+});
 export function policyForPullRequest(number){
+ if(number===MOBILE_DAILY_SUMMARY_POLICY.pullRequest)return MOBILE_DAILY_SUMMARY_POLICY;
  if(number===MOBILE_DAILY_REPORT_POLICY.pullRequest)return MOBILE_DAILY_REPORT_POLICY;
  if(number===MONTH_END_RECAP_PRINT_POLICY.pullRequest)return MONTH_END_RECAP_PRINT_POLICY;
  if(number===HERO_FRESHNESS_POLICY.pullRequest)return HERO_FRESHNESS_POLICY;

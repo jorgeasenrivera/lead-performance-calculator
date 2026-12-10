@@ -5,6 +5,10 @@ import {fixtureEntry} from '../scripts/daily-sales-integrity-proposal.mjs';
 
 function fixture(phone = false) {
   const visible = {getClientRects: () => [{}]};
+  const surface = {...visible,
+    querySelector: selector => ({'.co-day': {innerText: 'Tue, Sep 22'}, '.co-std': {innerText: 'At minimums'}})[selector] ?? null,
+    querySelectorAll: selector => selector === '.co-tools button' ? [{innerText: 'Schedule'}, {innerText: 'Upload'}] : [],
+  };
   const header = {...visible, innerText: 'Daily Activity\nAs of 4:00 PM'};
   const rank = {getAttribute: () => '1'};
   const person = {...visible, innerText: 'Alex\n53 pts', querySelector: () => rank};
@@ -13,7 +17,7 @@ function fixture(phone = false) {
     ownerDocument: {defaultView: {innerWidth: phone ? 390 : 1280}},
     dataset: {fixtureReady: 'true', fixtureStore: 'store-a'},
     querySelector: selector => selector === '.s2-head .s2-idtx' ? header :
-      selector === (phone ? '.co-page' : '.checkout.da-page') ? visible : null,
+      selector === (phone ? '.co-page' : '.checkout.da-page') ? surface : null,
     querySelectorAll: selector => selector === '.da-pod, .da-lbrow' ? [person] : phone ? [{getAttribute: () => '153'}, {getAttribute: () => '25'}] : [],
   };
 }
@@ -34,6 +38,9 @@ test('phone numeric glyphs and their text share the same snapshot', () => {
   assert.equal(result.header, null);
   assert.deepEqual(result.ranks, []);
   assert.equal(result.context.width, 390);
+  assert.equal(result.sections['.co-day'], 'Tue, Sep 22');
+  assert.equal(result.sections['.co-std'], 'At minimums');
+  assert.deepEqual(result.tools, ['Schedule', 'Upload']);
 });
 
 test('wrong or hidden responsive surfaces fail instead of creating an empty snapshot', () => {

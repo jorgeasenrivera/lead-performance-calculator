@@ -1,3 +1,5 @@
+import { selectedDayActivitySummary } from "./daily-activity-top-strip.mjs";
+import "./daily-activity-summary.css";
 import { selectedDayReportFormats, copyDailyReport, mobileReportImageNotice } from "./daily-report-email.mjs";
 import "./daily-report-mobile.css";
 import managerSignalCSS from "./manager-signal.css?inline";
@@ -7416,9 +7418,9 @@ function FloorModule({ config, session, accessibleStores, currentStoreId, isAdmi
    the mono, coloured by its standard. Desktop keeps CheckOutTracker's own
    layout; this takes over at phone width only. */
 function CheckOutPhone({ store, data, std, outreach, day, setDay, activityDays, rows, onRows, anywayRows, offRows,
-  noShowSuspects, toggleOff, confirmOn, cycleQualified, offenders, missLine, tNow, tPrev, dCalls, dVideos,
+  noShowSuspects, toggleOff, confirmOn, cycleQualified, offenders, missLine, tNow, tPrev, dCalls, dVideos, daySummary,
   atMin, withData, qualToday, rockedCount, fresh, taskBar, mtdPoints, monthDays, roster, sumFor,
-  onReport, onRoom, onUpload, onCoach }) {
+  onRoom, onUpload, onCoach }) {
   const [pop, setPop] = useState(null);
   const close = useCallback(() => setPop(null), []);
   const shortName = (n) => { const w = String(n).trim().split(/\s+/); return w.length > 1 ? `${w[0]} ${w[w.length - 1][0]}.` : n; };
@@ -7642,13 +7644,55 @@ function CheckOutPhone({ store, data, std, outreach, day, setDay, activityDays, 
   };
 
   const leader = offenders[0];
+  const summaryMetrics = [
+    ["calls", "Calls", "phone"],
+    ...(outreach ? [["text", "Texts", "report"]] : []),
+    ["video", "Videos", "doc"],
+    ["apptScheduled", "Appts set", "calendar"],
+  ];
   return (
     <div className="bp-page co-page">
-      <div className="bp-hero co-hero">
+      <h2 className="co-daily-title">Daily Activity</h2>
+      <section className="bp-hero co-hero co-daily-summary" aria-label="Reported team activity">
         <div className="co-hh">
-          <button type="button" className="co-day" onClick={() => setPop({ k: "day" })}><PixIcon glyph="calendar" size={11} />{dayLabel(day)}</button>
-          <HeroUpdated className="co-upd" at={fresh.lastAt} fallback={fresh.missed ? `nothing past ${fresh.cutoffLabel}` : "no report yet"} />
+          <button type="button" className="co-day" aria-label={`Report date: ${dayLabel(day, true)}`} onClick={() => setPop({ k: "day" })}><PixIcon glyph="calendar" size={11} />{dayLabel(day)}</button>
+          <div className="co-daily-status">
+            {daySummary.eligible > 0 && <span>{daySummary.reported} of {daySummary.eligible} reported</span>}
+            <HeroUpdated className="co-upd" at={fresh.lastAt} fallback={fresh.missed ? `nothing past ${fresh.cutoffLabel}` : "no report yet"} />
+          </div>
         </div>
+        <dl className="co-daily-totals" style={{ "--activity-columns": summaryMetrics.length }}>
+          {summaryMetrics.map(([key, label, icon]) => <div key={key}><dt><PixIcon glyph={icon} size={12} />{label}</dt>
+            <dd>{daySummary.totals[key] == null
+              ? <><span className="co-daily-sr">Not reported</span><span aria-hidden="true">–</span></>
+              : fmtNum(daySummary.totals[key])}</dd></div>)}
+        </dl>
+      </section>
+      <div className="co-grp co-gon">
+        {groupHead("users", "On today", onRows.length)}
+        {onRows.map(sheetRow)}
+        {onRows.length === 0 && <p className="fr-empty">Nobody on the sheet today.</p>}
+      </div>
+      {anywayRows.length > 0 && (
+        <div className="co-grp co-gany">
+          {groupHead("user", "Off, in anyway", anywayRows.length, "schedule said off")}
+          {anywayRows.map(sheetRow)}
+        </div>
+      )}
+      {offRows.length > 0 && (
+        <div className="co-grp co-goff">
+          {groupHead("clock", "Off today", offRows.length)}
+          <div className="co-offchips">
+            {offRows.map((r) => (
+              <button key={r.a.id} type="button" className="co-offchip" onClick={() => setPop({ k: "person", id: r.a.id })}>
+                <span className="fr-av sm">{initialsOf(r.a.name)}</span>{r.a.name}<em>off</em>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <details className="bp-hero co-hero co-daily-detail">
+        <summary>Team details</summary>
         <div className="co-big">
           <button type="button" onClick={() => setPop({ k: "team" })}><span className="co-ucap"><PixIcon glyph="phone" size={11} />Team calls</span><span className="co-unum"><DotNum value={String(tNow.c)} dot={7} color="#fff" />{delta(dCalls)}</span></button>
           <button type="button" onClick={() => setPop({ k: "team" })}><span className="co-ucap"><PixIcon glyph="doc" size={11} />Team videos</span><span className="co-unum"><DotNum value={String(tNow.v)} dot={7} color="#fff" />{delta(dVideos)}</span></button>
@@ -7675,37 +7719,13 @@ function CheckOutPhone({ store, data, std, outreach, day, setDay, activityDays, 
         <button type="button" className="co-loseline" onClick={() => setPop({ k: "lose" })}>
           <PixIcon glyph="tridown" size={11} />Biggest Loser{leader ? <> · <b>{shortName(leader.a.name)} {leader.points}</b></> : <> · <b>nobody yet</b></>}<span className="co-go">the board</span>
         </button>
-      </div>
+      </details>
 
       <div className="co-tools">
-        <button type="button" className="fr-tool" onClick={onReport}><PixIcon glyph="report" size={16} />Daily report</button>
         <button type="button" className="fr-tool" onClick={() => setPop({ k: "sched" })}><PixIcon glyph="schedule" size={16} />Schedule</button>
         <button type="button" className="fr-tool" onClick={onUpload}><PixIcon glyph="upload" size={16} />Upload</button>
       </div>
 
-      <div className="co-grp co-gon">
-        {groupHead("users", "On today", onRows.length)}
-        {onRows.map(sheetRow)}
-        {onRows.length === 0 && <p className="fr-empty">Nobody on the sheet today.</p>}
-      </div>
-      {anywayRows.length > 0 && (
-        <div className="co-grp co-gany">
-          {groupHead("user", "Off, in anyway", anywayRows.length, "schedule said off")}
-          {anywayRows.map(sheetRow)}
-        </div>
-      )}
-      {offRows.length > 0 && (
-        <div className="co-grp co-goff">
-          {groupHead("clock", "Off today", offRows.length)}
-          <div className="co-offchips">
-            {offRows.map((r) => (
-              <button key={r.a.id} type="button" className="co-offchip" onClick={() => setPop({ k: "person", id: r.a.id })}>
-                <span className="fr-av sm">{initialsOf(r.a.name)}</span>{r.a.name}<em>off</em>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
       <div className="co-legend">
         <span><b>{std.minCalls}</b> calls</span><span><b>{std.minVideos}</b> videos</span><span><b className="co-case">RockEd</b> qualified</span><span><b>{Math.round(taskBar * 100)}%</b> tasks</span>
         {outreach && <span>texts and emails not graded</span>}
@@ -7967,11 +7987,12 @@ function CheckOutTracker({ config, store, data, onChange, query = "", onCoach = 
 
   if (phone) return (<>
     <CheckOutPhone store={store} data={data} std={std} outreach={outreach} day={day} setDay={setDay} activityDays={activityDays}
+      daySummary={selectedDayActivitySummary({ eligibleRoster: roster.map((a) => ({ id: a.id, activityKey: norm(a.name) })), selectedDayRecords: dayData, outreach })}
       rows={rows} onRows={onRows} anywayRows={anywayRows} offRows={offRows} noShowSuspects={noShowSuspects}
       toggleOff={toggleOff} confirmOn={confirmOn} cycleQualified={cycleQualified} offenders={offenders} missLine={missLine}
       tNow={tNow} tPrev={tPrev} dCalls={dCalls} dVideos={dVideos} atMin={atMin} withData={withData} qualToday={qualToday}
       rockedCount={rockedCount} fresh={fresh} taskBar={taskBar} mtdPoints={mtdPoints} monthDays={monthDays} roster={roster} sumFor={sumFor}
-      onReport={() => setShowReport(true)} onRoom={() => setShowRoom(true)} onUpload={() => setShowSchedule(true)} onCoach={onCoach} />
+      onRoom={() => setShowRoom(true)} onUpload={() => setShowSchedule(true)} onCoach={onCoach} />
     {showRoom && <ScheduleRoom store={store} config={config} data={data} onChange={onChange} onClose={() => setShowRoom(false)} />}
     {showSchedule && <ScheduleUpload store={store} roster={roster} data={data} onClose={() => setShowSchedule(false)} onChange={onChange} />}
     {showReport && (

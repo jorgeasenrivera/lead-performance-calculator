@@ -43,7 +43,7 @@ ${decisions.map(([title, body], i) => `<section><h2>${i + 1}. ${title}</h2><p>${
 <script>document.querySelector('#copy').onclick=()=>document.querySelector('#choices').textContent=[...document.querySelectorAll('[data-choice]')].map(x=>x.dataset.choice+': '+x.value).join('\\n');</script></html>`;
 }
 
-export function fixtureEntry() {
+export function fixtureEntry({ realActivityHeader = false } = {}) {
   const demo = buildDemo(new Date("2026-09-22T16:00:00Z"));
   // The shared demo generator timestamps activity at build time. Pin only this
   // fixture's upload stamps so before/after builds cannot differ at a minute edge.
@@ -68,9 +68,9 @@ function Fixture(){const [selected,setSelected]=useState(0),[loaded,setLoaded]=u
   // committed fixture ready. No fixed delay or production readiness hook.
   useEffect(()=>setReady(surfaceKey),[surfaceKey]);
   const props={config,store:stores[selected],data:data[loaded],session:{role,name:'Fictional Tester'},canSetGoal:false,onSaveConfig:noop,onSetRestriction:noop,onCoach:noop,onGoTab:noop,onFilter:noop,onMove:noop,onChange:noop,readOnly:true};
-  return <AppShell session={props.session} isAdmin={role==='admin'} appModule="performance"
+  return <AppShell session={props.session} isAdmin={role==='admin'} appModule={${realActivityHeader} && phone && activity ? "activity" : "performance"}
     onSignOut={noop} onReplayIntro={noop} onHelp={noop} onToolChange={noop} onImport={noop}
-    navItems={[]} navValue={activity?'activity':'dashboard'} navOnChange={noop}
+    navItems={[]} navValue={activity ? (${realActivityHeader} && phone ? 'checkout' : 'activity') : 'dashboard'} navOnChange={noop}
     storeData={props.data} storeName={props.store.name} brand={props.store.brand}>
   <header style={{padding:12,background:'#fff',display:'flex',gap:12,flexWrap:'wrap'}}><b>Fictional approval study</b>
     <button id="store-a" onClick={()=>{setSelected(0);setLoaded(0)}}>Store A</button><button id="store-b" onClick={()=>{setSelected(1);setLoaded(1)}}>Store B</button>
@@ -96,7 +96,7 @@ export async function buildDailyIntegrityProposal({ before = false } = {}) {
       const file = id.replace(/\\/g, "/");
       if (before && file.endsWith("/src/Manager.jsx")) return beforeManager;
       // The after bundle consumes the production Manager exactly as checked in.
-      if (file.endsWith("/src/main.jsx")) return fixtureEntry();
+      if (file.endsWith("/src/main.jsx")) return fixtureEntry({ realActivityHeader: !before });
     },
   }] });
   await fs.writeFile(outDir + "/proposal.html", proposalPage());

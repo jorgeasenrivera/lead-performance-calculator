@@ -36,6 +36,37 @@ const activitySnapshot = async (page, phone = false) => {
   await readySurface(page, phone ? '.co-page' : '.checkout.da-page .s2-head .s2-idtx');
   return page.locator('main').evaluate(collectActivitySnapshot, phone);
 };
+function verifyPreservedPhoneActivity(before, after) {
+  const details = ['.co-big', '.co-std', '.co-wk', '.co-loseline'];
+  for (const section of details) assert.ok(before.sections[section] && after.sections[section], section + ' remains visible when expanded');
+  const team = snapshot => "\n" + details.map(section => snapshot.sections[section]).join("\n") + "\n";
+  const [oldTeam, currentTeam] = normalizePhoneActivityPair(team(before), team(after));
+  assert.equal(currentTeam, oldTeam, 'team details preserve the same metrics and labels');
+  for (const section of ['.co-gon', '.co-gany', '.co-goff', '.co-legend'])
+    assert.equal(after.sections[section], before.sections[section], section + ' retains names, metrics, controls and associations');
+  for (const section of ['.co-day', '.co-upd'])
+    assert.equal(after.sections[section].toUpperCase(), before.sections[section].toUpperCase(), section + ' retains selected date and freshness');
+  assert.deepEqual(before.tools, ['Daily report', 'Schedule', 'Upload']);
+  assert.deepEqual(after.tools, ['Schedule', 'Upload'], 'only the duplicate report tile is removed');
+}
+
+async function verifySelectedDateReport(page) {
+  const report = page.getByRole('button', {name: 'Open the daily report', exact: true});
+  assert.equal(await report.count(), 1, 'one report action in the production-style header');
+  assert.equal(await page.locator('.co-page').getByRole('button', {name: 'Daily report', exact: true}).count(), 0);
+  await page.getByRole('button', {name: /^Report date:/}).click();
+  const prior = page.locator('.co-dlist .co-dr .co-dn').filter({hasText: 'Sep 21'});
+  await prior.click();
+  await report.click();
+  const modal = page.getByRole('dialog', {name: 'Daily report', exact: true});
+  await modal.waitFor({state:'visible'});
+  assert.equal(await modal.locator('time').getAttribute('datetime'), '2026-09-21');
+  await modal.getByRole('button', {name:'Copy report',exact:true}).waitFor({state:'visible'});
+  await modal.getByRole('button', {name:'Save image',exact:true}).waitFor({state:'visible'});
+  await modal.getByRole('button', {name:'Close',exact:true}).click();
+  await modal.waitFor({state:'hidden'});
+}
+
 const noFalseClaims = async (page) => {
   const text = await page.locator("body").innerText();
   assert.ok(!/New sold yesterday|Used sold yesterday|Best day so far|PRIVATE_DIAGNOSTIC/.test(text), "no unsupported count or private flag is visible");
@@ -183,16 +214,26 @@ export async function verifyDailySalesIntegrity(browser) {
     }
     await after.page.setViewportSize({ width: 390, height: 844 });
     await after.page.locator("#activity").click();
+    const details = after.page.locator('.co-daily-detail');
+    await details.locator('summary').waitFor({state:'visible'});
+    assert.equal(await details.evaluate(node => node.open), false, 'Team details starts closed');
+    const totals = after.page.locator('.co-daily-totals');
+    assert.deepEqual(await totals.locator('dt').allTextContents(), ['Calls', 'Videos', 'Appts set']);
+    assert.deepEqual(await totals.locator('dd').allTextContents(), ['153', '25', '15'], 'summary shows observed fixture totals');
+    await details.locator('summary').click();
+    assert.equal(await details.evaluate(node => node.open), true);
     result.preservation.afterPhoneSnapshot = await activitySnapshot(after.page, true);
     result.preservation.afterPhoneActivity = result.preservation.afterPhoneSnapshot.text;
-    const [beforePhone, afterPhone] = normalizePhoneActivityPair(result.preservation.beforePhoneActivity, result.preservation.afterPhoneActivity);
-    assert.equal(afterPhone, beforePhone, 'phone Daily Activity remains exact outside three approved label casing changes');
+    verifyPreservedPhoneActivity(result.preservation.beforePhoneSnapshot, result.preservation.afterPhoneSnapshot);
     result.preservation.afterDailyNumbers = result.preservation.afterPhoneSnapshot.numbers;
     await after.page.setViewportSize({ width: 1280, height: 1000 });
     result.preservation.afterActivity = await activitySnapshot(after.page);
     assert.deepEqual(result.preservation.afterDailyNumbers, result.preservation.beforeDailyNumbers, "working daily calls and video counts remain exact");
     const [beforeActivity, afterActivity] = normalizeActivityPair(result.preservation.beforeActivity, result.preservation.afterActivity);
     assert.equal(afterActivity, beforeActivity, "Daily Activity names, figures, associations and controls remain exact outside approved presentation substitutions");
+    await after.page.setViewportSize({ width: 390, height: 844 });
+    await readySurface(after.page, '.co-daily-summary');
+    await verifySelectedDateReport(after.page);
     assert.deepEqual(after.mutations, [], "opening, resizing and reopening do not write digests");
     assert.deepEqual(after.errors, []);
     await after.context.close();

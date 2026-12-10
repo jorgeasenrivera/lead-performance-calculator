@@ -65,7 +65,7 @@ const insetScript=new Function('insets','return `'+template+'`;');
 async function settle(){await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(200);await page.evaluate(async()=>{await Promise.all(document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{})))});}
 async function capture(name,surface){
  const desktop=page.viewportSize().width>700;
- const hero=page.locator(surface==='performance'?(desktop?'.s2-hero.s2-hasrail':'.bp-hero:not(.co-hero)'):(desktop?'.da-hero':'.co-hero')).first();
+ const hero=page.locator(surface==='performance'?(desktop?'.s2-hero.s2-hasrail':'.bp-hero:not(.co-hero)'):(desktop?'.da-hero':'.co-hero:not(details)')).first();
  await hero.waitFor({state:'visible'});await settle();
  const recap=page.getByRole('button',{name:'Close the round-up',exact:true});if(await recap.isVisible()){await recap.click();await page.locator('.ru-sheet').waitFor({state:'hidden'});await settle();}
  assert.equal(await page.locator('.ru-sheet').count(),0,'hero capture is unobscured');
@@ -92,7 +92,7 @@ try{
   try{
    await page.setViewportSize({width,height:900});await page.evaluate(insetScript(mode==='web'?{top:0,bottom:0,left:0,right:0}:{top:24,bottom:24,left:0,right:0}));await page.evaluate(scale=>{document.documentElement.style.fontSize=`${16*scale}px`;scrollTo(0,0)},scale);
    const p=await capture(name,'performance');
-   await page.setViewportSize({width:Math.min(width,700),height:900});await page.locator('.botnav').getByRole('button',{name:'Activity',exact:true}).click();await page.locator('.co-hero').waitFor();await page.setViewportSize({width,height:900});const a=await capture(name,'activity');
+   await page.setViewportSize({width:Math.min(width,700),height:900});await page.locator('.botnav').getByRole('button',{name:'Activity',exact:true}).click();await page.locator('.co-hero:not(details)').waitFor();await page.setViewportSize({width,height:900});const a=await capture(name,'activity');
    if(process.env.FRESH_ASSERT==='1'&&width<=700){
     assert.equal(p.update.text.trim(),'Updated 9:35 AM');assert.equal(a.update.text.trim(),p.update.text.trim());
     for(const k of ['font','weight','tracking','lineHeight'])assert.equal(a.update[k],p.update[k]);
@@ -111,7 +111,7 @@ try{
   const name=`state-${state}`;stamp=state==='different-sources'?at(DAY.today,'09:35'):state==='stale'?at(DAY.before,'17:05'):null;importStamp=state==='different-sources'?at(DAY.today,'10:15'):null;
   await page.clock.setFixedTime(new Date(at(DAY.today,state==='missed'?'22:00':'14:00')));
   await page.setViewportSize({width:393,height:900});await page.evaluate(()=>document.documentElement.style.fontSize='16px');await page.reload();await page.locator('.bp-row').first().waitFor();
-  const p=await capture(name,'performance');await page.locator('.botnav').getByRole('button',{name:'Activity',exact:true}).click();await page.locator('.co-hero').waitFor();const a=await capture(name,'activity');
+  const p=await capture(name,'performance');await page.locator('.botnav').getByRole('button',{name:'Activity',exact:true}).click();await page.locator('.co-hero:not(details)').waitFor();const a=await capture(name,'activity');
   if(process.env.FRESH_ASSERT==='1'){
    if(importStamp){assert.equal(p.update.text.trim(),'Updated 10:15 AM');assert.equal(a.update.text.trim(),'Updated 9:35 AM');}
    else if(stamp){assert.equal(p.update.text.trim(),'Updated 5:05 PM');assert.equal(a.update.text.trim(),p.update.text.trim());assert.ok(p.update.title.includes(DAY.beforeLabel),'stale title names the day before');}
