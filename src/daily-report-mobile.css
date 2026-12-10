@@ -1,0 +1,22 @@
+.modal.dr-email-mobile{width:min(380px,calc(100vw - 24px));max-height:78dvh;padding:13px;border:1px solid #b9ad9c;border-radius:18px;background:#fbf7ee;color:#173b2a;overflow:auto}
+.dr-email-head,.dr-email-meta,.dr-email-actions{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dr-email-head h2{margin:0;font-size:1.35rem}
+.dr-email-head .btn-x{position:static;min-width:44px;min-height:44px}
+.dr-email-meta,.dr-email-note,.dr-email-status{font-size:.78rem;color:#4b594e}
+.dr-email-meta{margin:2px 0 10px;flex-wrap:wrap}
+.dr-email-scroll{overflow-x:auto}
+.dr-email-table{border-collapse:collapse;width:100%;font-size:.76rem}
+.dr-email-table :is(th,td){padding:7px 4px;border-bottom:1px solid #d7d5c6}
+.dr-email-table th{text-align:left;overflow-wrap:anywhere}
+.dr-email-table td{text-align:center}
+.dr-email-table tbody td{font-variant-numeric:tabular-nums;white-space:nowrap}
+.dr-email-table tbody tr:nth-child(even){background:#eee9da}
+.dr-email-table th small{display:block;font-size:.68rem;font-weight:400;margin-top:3px;color:#586259}
+.dr-email-actions{justify-content:flex-start;margin-top:12px;flex-wrap:wrap}
+.dr-email-actions button{min-height:44px}
+.dr-email-status:empty{display:none}
+.dr-email-mobile textarea{width:100%;font-family:monospace}
+.checkout .co-frq{min-height:44px}
+.co-f.co-frq .co-rqp.co-rocked-rocket{position:relative;background:white;border:1px solid #d8cce9;height:32px;max-height:none;width:32px;min-height:32px}
+.co-f.co-frq[aria-pressed=true] .co-rqp.co-rocked-rocket{border-color:#6030e9;background:#eee6ff;color:#6030e9}
+.co-rocked-rocket span{position:absolute;right:-4px;bottom:-3px;border-radius:50%;width:14px;height:14px;display:grid;place-items:center;background:#6030e9;color:white;font-size:10px}
