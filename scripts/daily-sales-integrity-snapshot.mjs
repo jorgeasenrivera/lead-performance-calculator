@@ -5,7 +5,14 @@ export function collectActivitySnapshot(main, phone) {
   if (!surface || !surface.getClientRects().length) throw new Error('Intended activity surface is not visible');
   const header = phone ? null : main.querySelector('.s2-head .s2-idtx');
   if (!phone && (!header || !header.getClientRects().length)) throw new Error('Desktop activity heading is not visible');
-  return {
+  // Compare the exact contents of the preserved sections, not the approved
+  // change in where the sections sit or whether the disclosure starts open.
+  const sections = phone ? Object.fromEntries(
+    ['.co-day', '.co-upd', '.co-big', '.co-std', '.co-wk', '.co-loseline', '.co-gon', '.co-gany', '.co-goff', '.co-legend'].map(selector =>
+      [selector, surface.querySelector(selector)?.innerText ?? null])
+  ) : null;
+  const tools = phone ? [...surface.querySelectorAll('.co-tools button')].map(button => button.innerText) : null;
+  return { sections, tools,
     text: main.innerText,
     header: header?.innerText ?? null,
     ranks: phone ? [] : [...main.querySelectorAll('.da-pod, .da-lbrow')]
