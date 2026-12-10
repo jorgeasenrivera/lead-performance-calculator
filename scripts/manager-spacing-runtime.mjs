@@ -151,7 +151,16 @@ export const MONTH_END_RECAP_PRINT_POLICY=Object.freeze({
  historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
  requireMerge:true,
 });
+// Qualify the reviewed mobile report source while preserving the frozen runtime.
+export const MOBILE_DAILY_REPORT_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:558,branch:'codex/mobile-manager-daily-activity',
+ base:{commit:'5fadca6a22d0df7aeb610416eaecc311626683eb',tree:'9e7a4859152933d8cfe9308b70f2bf1123b0826f'},
+ current:{commit:'989289fce40f7f16275c123a66b927e67e2f0c31',tree:'bf65f2fb03b802d89d18ef750858a9f3cef1ce76',parents:['6e9a47e873f01d671a3189a0b775e29d3e885ff7'],definitionChanges:['.github/workflows/manager-hero-spacing.yml','scripts/manager-spacing-runtime.mjs','test/manager-spacing-runtime.test.mjs']},
+ historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
+ requireMerge:true,
+});
 export function policyForPullRequest(number){
+ if(number===MOBILE_DAILY_REPORT_POLICY.pullRequest)return MOBILE_DAILY_REPORT_POLICY;
  if(number===MONTH_END_RECAP_PRINT_POLICY.pullRequest)return MONTH_END_RECAP_PRINT_POLICY;
  if(number===HERO_FRESHNESS_POLICY.pullRequest)return HERO_FRESHNESS_POLICY;
  if(number===MONTH_END_RECAP_COPY_POLICY.pullRequest)return MONTH_END_RECAP_COPY_POLICY;

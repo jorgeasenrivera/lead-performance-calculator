@@ -1,3 +1,4 @@
+import { dailyReportPreviewInput } from "../scripts/scheduler-performance/daily-report-preview-input.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -173,7 +174,11 @@ test("the shipped Manager holds every legacy consumer without changing real acti
   for (const [start, end, expected] of preserved) {
     const a = source.indexOf(start), b = source.indexOf(end, a + start.length);
     assert.ok(a >= 0 && b > a, `preservation anchor: ${start}`);
-    let section = source.slice(a, b);
+    // The Daily Report UI candidate can be projected to the old code only
+    // by the separately pinned exact-diff adapter.
+    const input = dailyReportPreviewInput(source);
+    const startAt = input.indexOf(start), endAt = input.indexOf(end, startAt + start.length);
+    let section = input.slice(startAt, endAt);
     if (start === "function CheckOutTracker(") {
       // X11 approves these presentation-only replacements. Undo exactly those
       // spellings for the original fingerprint; every calculation and handler

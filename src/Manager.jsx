@@ -1,3 +1,5 @@
+import { selectedDayReportFormats, copyDailyReport, mobileReportImageNotice } from "./daily-report-email.mjs";
+import "./daily-report-mobile.css";
 import managerSignalCSS from "./manager-signal.css?inline";
 import { ownManagerSignalSurface, recapDue, recapPresented } from "./manager-signal.mjs";
 import { MK, mkLand } from "./motion-kit.mjs";
@@ -7473,8 +7475,8 @@ function CheckOutPhone({ store, data, std, outreach, day, setDay, activityDays, 
           {fig(r.video ?? 0, std.minVideos, r.videoMet, "videos", nd)}
           {outreach && fig(r.text, null, null, "texts", nd)}
           {outreach && fig(r.email, null, null, "emails", nd)}
-          <button type="button" className={"co-f co-frq " + (r.qual === "yes" ? "co-yes" : "co-no")} onClick={() => cycleQualified(k)} aria-label={r.qual === "yes" ? "RockEd qualified. Tap for not yet." : "RockEd not yet. Tap to mark qualified."}>
-            <span className="co-rqp"><PixIcon glyph={r.qual === "yes" ? "check" : "nope"} size={14} /></span><small className="co-case">RockEd</small>
+          <button type="button" className={"co-f co-frq " + (r.qual === "yes" ? "co-yes" : "co-no")} onClick={() => cycleQualified(k)} aria-pressed={r.qual === "yes"} aria-label={r.qual === "yes" ? "RockEd qualified. Tap for not yet." : "RockEd not yet. Tap to mark qualified."}>
+            <span className="co-rqp co-rocked-rocket"><img src="/pix/rocked-mark.svg" width="24" height="24" alt="" />{r.qual === "yes" && <span aria-hidden="true">✓</span>}</span><small className="co-case">RockEd</small>
           </button>
         </div>
       </div>
@@ -7823,7 +7825,7 @@ function CheckOutTracker({ config, store, data, onChange, query = "", onCoach = 
     mtdMiss[a.id] = miss;
   }
 
-  const rows = roster.map((a) => {
+  const reportRows = roster.map((a) => {
     const dp = dayPoints(data, a, day, std);
     const rec = dayData[norm(a.name)] || {};
     const qual = qualState(norm(a.name));
@@ -7840,7 +7842,8 @@ function CheckOutTracker({ config, store, data, onChange, query = "", onCoach = 
       mtd: mtdPoints[a.id] || 0,
       worked: daysWorkedThisMonth(data, a),
     };
-  }).filter((r) => !q || norm(r.a.name).includes(q));
+  });
+  const rows = reportRows.filter((r) => !q || norm(r.a.name).includes(q));
 
   // Biggest Loser: most month-to-date points first. Only people with points show.
   const offenders = roster
@@ -7972,7 +7975,7 @@ function CheckOutTracker({ config, store, data, onChange, query = "", onCoach = 
     {showRoom && <ScheduleRoom store={store} config={config} data={data} onChange={onChange} onClose={() => setShowRoom(false)} />}
     {showSchedule && <ScheduleUpload store={store} roster={roster} data={data} onClose={() => setShowSchedule(false)} onChange={onChange} />}
     {showReport && (
-      <DayReportModal store={store} day={day} rows={rows} offenders={offenders}
+      <DayReportModal store={store} day={day} rows={reportRows} offenders={offenders} compact outreach={outreach}
         streaks={Object.fromEntries(roster.map((a) => [a.id, currentStreak(data, a, std)]))}
         freshness={reportFreshness(store, (data.activity || {})[day])}
         onClose={() => setShowReport(false)} />
@@ -8130,7 +8133,7 @@ function CheckOutTracker({ config, store, data, onChange, query = "", onCoach = 
    names sit together, who is climbing, who is sliding. Canvas rather than a
    screenshot library so there is nothing to load and nothing to go stale, and the
    result is a real PNG on the clipboard. */
-function drawDayReport({ store, dayLabel, clean, flagged, off, offenders, streaks, monthName, takenAt }) {
+function drawDayReport({ store, dayLabel, clean, flagged, off, offenders, streaks, monthName, takenAt, imageNotice = "" }) {
   const S = 2;                                  // draw at 2x for a crisp paste
   const W = 1080;
   const PAD = 40, COLGAP = 30;
@@ -8162,7 +8165,8 @@ function drawDayReport({ store, dayLabel, clean, flagged, off, offenders, streak
   const offLines = off.length ? wrapChips(off.map((r) => r.a.name), chipFont, colW) : 0;
 
   const hLeft = 30
-    + (flagged.length ? 26 + flagged.length * ROW + 10 : 66)
+    + (flagged.length ? 26 + flagged.length * ROW + 10 : 0)
+    + (imageNotice || !flagged.length ? 66 : 0)
     + (clean.length ? 26 + cleanLines * CHIProw + 10 : 0)
     + (off.length ? 26 + offLines * CHIProw + 10 : 0);
   const shown = offenders.slice(0, 14);
@@ -8256,7 +8260,12 @@ function drawDayReport({ store, dayLabel, clean, flagged, off, offenders, streak
 
   label("Today");
   y -= 6;
-  if (!flagged.length) {
+  if (imageNotice) {
+    c.fillStyle = "#F2F3F5"; round(PAD, y - 6, colW, 52, 14); c.fill();
+    c.fillStyle = INK2; c.font = `700 15px ${DISPLAY}`;
+    c.fillText(imageNotice, PAD + 16, y + 25, colW - 32);
+    y += 66;
+  } else if (!flagged.length) {
     // Worth a line of its own. A blank space where the misses usually are reads as
     // missing data, not as a clean day.
     c.fillStyle = "#E6F5EC"; round(PAD, y - 6, colW, 52, 14); c.fill();
@@ -8436,7 +8445,7 @@ function DayReportStreak({ st }) {
   );
 }
 
-function DayReportModal({ store, day, rows, offenders, streaks = {}, freshness, onClose }) {
+function DayReportModal({ store, day, rows, offenders, streaks = {}, freshness, onClose, compact = false, outreach = false }) {
   const dayLabel = new Date(day + "T12:00").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
   const withData = rows.filter((r) => r.hasData && !r.off);
   const clean = withData.filter((r) => r.points === 0);
@@ -8447,8 +8456,24 @@ function DayReportModal({ store, day, rows, offenders, streaks = {}, freshness, 
   const monthName = new Date(day + "T12:00").toLocaleDateString("en-US", { month: "long" });
   const [imgState, setImgState] = useState(null);   // null | working | copied | error
   const [imgErr, setImgErr] = useState("");
+  const [copyState, setCopyState] = useState(null);
+  const note = day !== today()
+    ? "Backfilled report for " + dayLabel + "."
+    : freshness?.missed || freshness?.waiting ? "No activity report has landed today."
+      : freshness?.lateButCounted ? "Report arrived after the " + freshness.cutoffLabel + " cutoff." : "";
+  const showTable = !freshness || day !== today() || (!freshness.missed && !freshness.waiting);
+  const compactReport = compact && showTable ? selectedDayReportFormats({ store, day, reportRows: rows, outreach, reportNote: note }) : null;
+  const copy = async () => {
+    if (!compactReport) return;
+    setCopyState(await copyDailyReport(compactReport, { clipboard: navigator.clipboard, Item: window.ClipboardItem }));
+  };
 
-  const build = () => drawDayReport({ store, dayLabel, clean, flagged, off, offenders, streaks, monthName,
+  // The date in the image header is selected, but the coaching totals are current MTD.
+  const imageMonthName = compact
+    ? new Date(today() + "T12:00").toLocaleDateString("en-US", { month: "long" })
+    : monthName;
+  const imageNotice = compact ? mobileReportImageNotice(rows, !showTable) : "";
+  const build = () => drawDayReport({ store, dayLabel, clean, flagged, off, offenders, streaks, monthName: imageMonthName, imageNotice,
     takenAt: new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).toLowerCase() });
 
   // Canvas silently substitutes a system face for a webfont that has not loaded,
@@ -8502,6 +8527,36 @@ function DayReportModal({ store, day, rows, offenders, streaks = {}, freshness, 
     try { await ready(); build().toBlob((b) => b && download(b), "image/png"); }
     catch (e) { setImgErr("Could not build the image: " + String(e.message || e)); }
   };
+
+  if (compact) return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal dayreport-modal dr-email-mobile" role="dialog" aria-modal="true" aria-labelledby="dr-email-title" onClick={(e) => e.stopPropagation()}>
+        <header className="dr-email-head">
+          <h2 id="dr-email-title">Daily report</h2>
+          <button type="button" className="btn-x" autoFocus onClick={onClose} aria-label="Close"><PixIcon glyph="close" size={15} /></button>
+        </header>
+        <p className="dr-email-meta"><strong>{store.name}</strong><time dateTime={day}>{dayLabel}</time></p>
+        {note && <p className="dr-email-note">{note}</p>}
+        {compactReport && <>
+          <div className="dr-email-scroll" role="region" aria-label="Daily report table" tabIndex={0}>
+            <table className="dr-email-table">
+              <thead><tr>{compactReport.labels.slice(0, -1).map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
+              <tbody>{compactReport.entries.map(([name, ...values], i) => (
+                <tr key={rows[i].a.id}><th scope="row">{name}{values.at(-1) !== "–" && <small>{values.at(-1)}</small>}</th>{values.slice(0,-1).map((value, j) => <td key={compactReport.labels[j+1]}>{value}</td>)}</tr>
+              ))}</tbody>
+            </table>
+          </div>
+          <p className="dr-email-status" role="status">{copyState === "rich" ? "Report copied. Paste it into your email." : copyState === "plain" ? "Copied as a plain-text table." : copyState === "manual" ? "Select and copy the table below." : ""}</p>
+          {copyState === "manual" && <textarea readOnly value={compactReport.plain} aria-label="Daily report plain-text table" rows={6} onFocus={(e) => e.target.select()} />}
+        </>}
+        <div className="dr-email-actions">
+          {compactReport && <button type="button" className="btn" onClick={copy}>Copy report</button>}
+          <button type="button" className="btn secondary" onClick={saveImage}>Save image</button>
+        </div>
+        {imgErr && <p className="sched-err">{imgErr}</p>}
+      </div>
+    </div>
+  );
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
