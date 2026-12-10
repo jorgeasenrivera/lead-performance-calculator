@@ -175,7 +175,16 @@ export const MOBILE_DAILY_ROWS_POLICY=Object.freeze({
  historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
  requireMerge:true,
 });
+// Check the reviewed Rooms source and keep both frozen runtime lanes intact.
+export const MOBILE_MANAGER_ROOMS_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:562,branch:'codex/mobile-manager-rooms',
+ base:{commit:'034ba15698be308e84adbb9419625e9b478ffa74',tree:'8f0392aef905e2f499bb1dbf9dd7217f2bc2c4b7'},
+ current:{commit:'a868d9a22759f9570a9e9137b32274fed38746d3',tree:'558214e2bac4b7e4bb20842ce53c0d9c6d813dc7',parents:['034ba15698be308e84adbb9419625e9b478ffa74']},
+ historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
+ requireMerge:true,
+});
 export function policyForPullRequest(number){
+ if(number===MOBILE_MANAGER_ROOMS_POLICY.pullRequest)return MOBILE_MANAGER_ROOMS_POLICY;
  if(number===MOBILE_DAILY_SUMMARY_POLICY.pullRequest)return MOBILE_DAILY_SUMMARY_POLICY;
  if(number===MOBILE_DAILY_ROWS_POLICY.pullRequest)return MOBILE_DAILY_ROWS_POLICY;
  if(number===MOBILE_DAILY_REPORT_POLICY.pullRequest)return MOBILE_DAILY_REPORT_POLICY;
