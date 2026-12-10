@@ -2728,7 +2728,7 @@ function computeFloorMetrics({ line, roster, data, date, history, oppActions }) 
    It used to ride alongside as its own element, which made the pair read as a chart
    plus a number rather than as one gauge, and cost width in a column that is already
    the first thing on the row. Sized up so a three-digit count still fits the middle. */
-function TaskDial({ done, posted, target = 0.8, size = 38 }) {
+function TaskDial({ done, posted, target = 0.8, size = 38, decorative = false }) {
   const known = posted != null && posted > 0;
   const pct = known ? Math.min(1, (done || 0) / posted) : 0;
   const r = (size - 5) / 2, c = 2 * Math.PI * r;
@@ -2739,7 +2739,7 @@ function TaskDial({ done, posted, target = 0.8, size = 38 }) {
     ? `${done || 0} of ${posted} tasks done, ${left} left. Clear at ${Math.round(target * 100)}%.`
     : "No task count came through for today.";
   return (
-    <span className={"tdial tdial-" + state} tabIndex={0} data-tip={title}>
+    <span className={"tdial tdial-" + state} tabIndex={decorative ? undefined : 0} data-tip={decorative ? undefined : title} aria-hidden={decorative || undefined}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" className="tdial-track" strokeWidth="4" />
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" className="tdial-fg" strokeWidth="4"
@@ -7449,38 +7449,55 @@ function CheckOutPhone({ store, data, std, outreach, day, setDay, activityDays, 
   const delta = (d) => d == null ? null
     : <span className={"co-dlt " + (d >= 0 ? "up" : "dn")}><PixIcon glyph={d >= 0 ? "triup" : "tridown"} size={8} />{Math.abs(d)}%</span>;
   const streakOf = (a) => { const s = currentStreak(data, a, std); return s.dir && s.len >= 3 ? s : null; };
-  const streakMark = (a) => { const s = streakOf(a); return s ? <span className={"co-stk" + (s.dir === "down" ? " dn" : "")}><PixIcon glyph={s.dir === "up" ? "triup" : "tridown"} size={8} />{s.len}</span> : null; };
   const ptCls = (r) => !r.hasData ? "na" : r.points === 0 ? "p0" : r.points === 1 ? "p1" : "p3";
   const ptText = (r) => !r.hasData ? "no data" : `${r.points} ${r.points === 1 ? "pt" : "pts"}`;
 
-  /* a row on the sheet */
-  const fig = (v, min, met, label, nd) => (
-    <span className={"co-f " + (nd ? "co-na" : met == null ? "co-n" : met ? "co-ok" : "co-bad")}>
-      <b>{nd || v == null ? "–" : fmtNum(v)}{min != null && <i>/{min}</i>}</b><small>{label}</small>
-    </span>
-  );
+  const notReported = <><span className="co-daily-sr">Not reported</span><span aria-hidden="true">–</span></>;
+  const score = (value, goal, label) => {
+    const known = Number.isFinite(value);
+    return <span className={"co-ar-score" + (known ? value >= goal ? " co-ok" : " co-bad" : "")}>
+      <span className="co-daily-sr">{label}: {known ? `${fmtNum(value)} of ${goal}, ${value >= goal ? "goal met" : "below goal"}` : "not reported"}.</span>
+      <span aria-hidden="true">{known ? <>{fmtNum(value)}<small>/{goal}</small></> : "–"}</span>
+    </span>;
+  };
+  const rowLabels = <div className="co-ar-columns co-ar-labels" aria-hidden="true">
+    <span>Associate</span><span>Tasks</span><span>Calls</span><span>Videos</span><span /><span>RockEd</span>
+  </div>;
   const sheetRow = (r) => {
-    const nd = !r.hasData;
     const ask = suspect.has(r.a.id);
     const k = norm(r.a.name);
+    const taskKnown = Number.isFinite(r.tasks) && Number.isFinite(r.tasksPosted) && r.tasksPosted > 0;
+    const taskLabel = taskKnown ? `${fmtNum(r.tasks)} of ${fmtNum(r.tasksPosted)} tasks done` : "No task count reported";
+    const more = [
+      ...(outreach ? [["Texts", r.text], ["Emails", r.email]] : []),
+      ["Appts set", r.rec.apptScheduled],
+    ];
     return (
-      <div key={r.a.id} className={"co-row" + (nd ? " co-nd" : "")}>
-        <button type="button" className="co-hd1" onClick={() => setPop({ k: "person", id: r.a.id })}>
-          <span className="co-nm">{r.a.name}{streakMark(r.a)}</span>
-          {ask
-            ? <span className="co-say" onClick={(e) => e.stopPropagation()}><button type="button" onClick={() => toggleOff(r.a)}>Off</button><button type="button" className="co-on" onClick={() => confirmOn(r.a)}>On</button></span>
-            : <span className={"co-pt " + ptCls(r)}>{ptText(r)}</span>}
+      <div key={`${store.id}:${day}:${r.a.id}`} className="co-row co-ar-person">
+        <details className="co-ar-details">
+          <summary className="co-ar-columns">
+            <span className="co-ar-name">{r.a.name}</span>
+            <span className="co-ar-task">
+              <span className="co-daily-sr">{taskLabel}{taskKnown ? `, ${r.tasks / r.tasksPosted >= taskBar ? "goal met" : "below goal"}` : ""}.</span>
+              <TaskDial done={taskKnown ? r.tasks : null} posted={taskKnown ? r.tasksPosted : null} target={taskBar} size={30} decorative />
+            </span>
+            {score(r.calls, std.minCalls, "Calls")}
+            {score(r.video, std.minVideos, "Videos")}
+            <span className="co-ar-chevron" aria-hidden="true">⌄</span>
+          </summary>
+          <div className="co-ar-body">
+            <p>{ask ? "Nothing logged" : ptText(r)} · {taskLabel}</p>
+            <dl>{more.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{Number.isFinite(value) ? fmtNum(value) : notReported}</dd></div>)}</dl>
+            <div className="co-ar-actions">
+              {ask && <button type="button" onClick={() => confirmOn(r.a)}>On today</button>}
+              <button type="button" onClick={() => toggleOff(r.a)}>{ask ? "Off today" : "Mark off"}</button>
+              <button type="button" onClick={() => setPop({ k: "person", id: r.a.id })}>Full activity</button>
+            </div>
+          </div>
+        </details>
+        <button type="button" className="co-ar-rocked" onClick={() => cycleQualified(k)} aria-pressed={r.qual === "yes"} aria-label={`RockEd qualified for ${r.a.name}`}>
+          <span className="co-rqp co-rocked-rocket"><img src="/pix/rocked-mark.svg" width="24" height="24" alt="" />{r.qual === "yes" && <span aria-hidden="true">✓</span>}</span>
         </button>
-        <div className="co-figs">
-          <span className="co-f co-ftk"><TaskDial done={nd ? null : r.tasks} posted={nd ? null : r.tasksPosted} target={taskBar} size={30} /><small>tasks</small></span>
-          {fig(r.calls ?? 0, std.minCalls, r.callsMet, "calls", nd)}
-          {fig(r.video ?? 0, std.minVideos, r.videoMet, "videos", nd)}
-          {outreach && fig(r.text, null, null, "texts", nd)}
-          {outreach && fig(r.email, null, null, "emails", nd)}
-          <button type="button" className={"co-f co-frq " + (r.qual === "yes" ? "co-yes" : "co-no")} onClick={() => cycleQualified(k)} aria-pressed={r.qual === "yes"} aria-label={r.qual === "yes" ? "RockEd qualified. Tap for not yet." : "RockEd not yet. Tap to mark qualified."}>
-            <span className="co-rqp co-rocked-rocket"><img src="/pix/rocked-mark.svg" width="24" height="24" alt="" />{r.qual === "yes" && <span aria-hidden="true">✓</span>}</span><small className="co-case">RockEd</small>
-          </button>
-        </div>
       </div>
     );
   };
@@ -7670,12 +7687,14 @@ function CheckOutPhone({ store, data, std, outreach, day, setDay, activityDays, 
       </section>
       <div className="co-grp co-gon">
         {groupHead("users", "On today", onRows.length)}
+        {onRows.length > 0 && rowLabels}
         {onRows.map(sheetRow)}
         {onRows.length === 0 && <p className="fr-empty">Nobody on the sheet today.</p>}
       </div>
       {anywayRows.length > 0 && (
         <div className="co-grp co-gany">
           {groupHead("user", "Off, in anyway", anywayRows.length, "schedule said off")}
+          {rowLabels}
           {anywayRows.map(sheetRow)}
         </div>
       )}
