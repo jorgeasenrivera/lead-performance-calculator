@@ -668,7 +668,7 @@ test('mobile Daily Report admits only the reviewed source and all four spacing j
  assert.equal(policyForPullRequest(558),p);
  assert.equal(p.branch,'codex/mobile-manager-daily-activity');
  assert.deepEqual(p.base,{commit:'5fadca6a22d0df7aeb610416eaecc311626683eb',tree:'9e7a4859152933d8cfe9308b70f2bf1123b0826f'});
- assert.deepEqual(p.current,{commit:'458d1c4b20d0ac67090e6789c157f1d362b16313',tree:'cc2a926d197a874111097fbcf1b8acabd1d3744e',parents:['9f410ec4166e9925d25e2b460af668e6c029ea67']});
+ assert.deepEqual(p.current,{commit:'6e9a47e873f01d671a3189a0b775e29d3e885ff7',tree:'325e56384c6b11282c178788b53b640869a687b3',parents:['8d1ab4ef979bf8812542557b3a7389506ea3cae0'],definitionChanges:['.github/workflows/manager-hero-spacing.yml','scripts/manager-spacing-runtime.mjs','test/manager-spacing-runtime.test.mjs']});
  assert.match(p.current.commit,/^[a-f0-9]{40}$/);assert.match(p.current.tree,/^[a-f0-9]{40}$/);
  assert.equal(p.requireMerge,true);
  assert.deepEqual(p.qualification,['.github/workflows/manager-spacing.yml','.github/workflows/manager-hero-spacing.yml','scripts/manager-spacing-runtime.mjs','test/manager-spacing-runtime.test.mjs']);
