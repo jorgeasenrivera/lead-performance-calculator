@@ -8462,7 +8462,11 @@ function DayReportModal({ store, day, rows, offenders, streaks = {}, freshness, 
     setCopyState(await copyDailyReport(compactReport, { clipboard: navigator.clipboard, Item: window.ClipboardItem }));
   };
 
-  const build = () => drawDayReport({ store, dayLabel, clean, flagged, off, offenders, streaks, monthName,
+  // The date in the image header is selected, but the coaching totals are current MTD.
+  const imageMonthName = compact
+    ? new Date(today() + "T12:00").toLocaleDateString("en-US", { month: "long" })
+    : monthName;
+  const build = () => drawDayReport({ store, dayLabel, clean, flagged, off, offenders, streaks, monthName: imageMonthName,
     takenAt: new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).toLowerCase() });
 
   // Canvas silently substitutes a system face for a webfont that has not loaded,
@@ -8535,13 +8539,13 @@ function DayReportModal({ store, day, rows, offenders, streaks = {}, freshness, 
               ))}</tbody>
             </table>
           </div>
-          <div className="dr-email-actions">
-            <button type="button" className="btn" onClick={copy}>Copy report</button>
-            <button type="button" className="btn secondary" onClick={saveImage}>Save image</button>
-          </div>
           <p className="dr-email-status" role="status">{copyState === "rich" ? "Report copied. Paste it into your email." : copyState === "plain" ? "Copied as a plain-text table." : copyState === "manual" ? "Select and copy the table below." : ""}</p>
           {copyState === "manual" && <textarea readOnly value={compactReport.plain} aria-label="Daily report plain-text table" rows={6} onFocus={(e) => e.target.select()} />}
         </>}
+        <div className="dr-email-actions">
+          {compactReport && <button type="button" className="btn" onClick={copy}>Copy report</button>}
+          <button type="button" className="btn secondary" onClick={saveImage}>Save image</button>
+        </div>
         {imgErr && <p className="sched-err">{imgErr}</p>}
       </div>
     </div>
