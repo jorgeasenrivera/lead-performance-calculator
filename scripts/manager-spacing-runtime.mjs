@@ -167,8 +167,17 @@ export const MOBILE_DAILY_SUMMARY_POLICY=Object.freeze({
  historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
  requireMerge:true,
 });
+// Qualify the exact compact associate rows without changing the frozen lanes.
+export const MOBILE_DAILY_ROWS_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:560,branch:'codex/mobile-manager-activity-rows',
+ base:{commit:'2ae0eb09b214be32e6ea2aa3890a89465780a410',tree:'68dadc513da80b9e169945de99fff55a60748feb'},
+ current:{commit:'55a440e26fcdd9005c8bc6259b2ff80d70dd3e22',tree:'c1f4bfaebf158943312261438d8ee377a660816b',parents:['2ae0eb09b214be32e6ea2aa3890a89465780a410']},
+ historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
+ requireMerge:true,
+});
 export function policyForPullRequest(number){
  if(number===MOBILE_DAILY_SUMMARY_POLICY.pullRequest)return MOBILE_DAILY_SUMMARY_POLICY;
+ if(number===MOBILE_DAILY_ROWS_POLICY.pullRequest)return MOBILE_DAILY_ROWS_POLICY;
  if(number===MOBILE_DAILY_REPORT_POLICY.pullRequest)return MOBILE_DAILY_REPORT_POLICY;
  if(number===MONTH_END_RECAP_PRINT_POLICY.pullRequest)return MONTH_END_RECAP_PRINT_POLICY;
  if(number===HERO_FRESHNESS_POLICY.pullRequest)return HERO_FRESHNESS_POLICY;
