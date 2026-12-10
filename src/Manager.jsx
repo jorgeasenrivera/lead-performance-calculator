@@ -1,4 +1,4 @@
-import { selectedDayReportFormats, copyDailyReport } from "./daily-report-email.mjs";
+import { selectedDayReportFormats, copyDailyReport, mobileReportImageNotice } from "./daily-report-email.mjs";
 import "./daily-report-mobile.css";
 import managerSignalCSS from "./manager-signal.css?inline";
 import { ownManagerSignalSurface, recapDue, recapPresented } from "./manager-signal.mjs";
@@ -8133,7 +8133,7 @@ function CheckOutTracker({ config, store, data, onChange, query = "", onCoach = 
    names sit together, who is climbing, who is sliding. Canvas rather than a
    screenshot library so there is nothing to load and nothing to go stale, and the
    result is a real PNG on the clipboard. */
-function drawDayReport({ store, dayLabel, clean, flagged, off, offenders, streaks, monthName, takenAt }) {
+function drawDayReport({ store, dayLabel, clean, flagged, off, offenders, streaks, monthName, takenAt, imageNotice = "" }) {
   const S = 2;                                  // draw at 2x for a crisp paste
   const W = 1080;
   const PAD = 40, COLGAP = 30;
@@ -8165,7 +8165,8 @@ function drawDayReport({ store, dayLabel, clean, flagged, off, offenders, streak
   const offLines = off.length ? wrapChips(off.map((r) => r.a.name), chipFont, colW) : 0;
 
   const hLeft = 30
-    + (flagged.length ? 26 + flagged.length * ROW + 10 : 66)
+    + (flagged.length ? 26 + flagged.length * ROW + 10 : 0)
+    + (imageNotice || !flagged.length ? 66 : 0)
     + (clean.length ? 26 + cleanLines * CHIProw + 10 : 0)
     + (off.length ? 26 + offLines * CHIProw + 10 : 0);
   const shown = offenders.slice(0, 14);
@@ -8259,7 +8260,12 @@ function drawDayReport({ store, dayLabel, clean, flagged, off, offenders, streak
 
   label("Today");
   y -= 6;
-  if (!flagged.length) {
+  if (imageNotice) {
+    c.fillStyle = "#F2F3F5"; round(PAD, y - 6, colW, 52, 14); c.fill();
+    c.fillStyle = INK2; c.font = `700 15px ${DISPLAY}`;
+    c.fillText(imageNotice, PAD + 16, y + 25, colW - 32);
+    y += 66;
+  } else if (!flagged.length) {
     // Worth a line of its own. A blank space where the misses usually are reads as
     // missing data, not as a clean day.
     c.fillStyle = "#E6F5EC"; round(PAD, y - 6, colW, 52, 14); c.fill();
@@ -8466,7 +8472,8 @@ function DayReportModal({ store, day, rows, offenders, streaks = {}, freshness, 
   const imageMonthName = compact
     ? new Date(today() + "T12:00").toLocaleDateString("en-US", { month: "long" })
     : monthName;
-  const build = () => drawDayReport({ store, dayLabel, clean, flagged, off, offenders, streaks, monthName: imageMonthName,
+  const imageNotice = compact ? mobileReportImageNotice(rows, !showTable) : "";
+  const build = () => drawDayReport({ store, dayLabel, clean, flagged, off, offenders, streaks, monthName: imageMonthName, imageNotice,
     takenAt: new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).toLowerCase() });
 
   // Canvas silently substitutes a system face for a webfont that has not loaded,

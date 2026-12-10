@@ -85,3 +85,48 @@ test("invalid dates do not silently roll into the next month", () => {
     assert.throws(() => selectedDayReportFormats({store:{name:"Sample"}, day, reportRows:[]}), /report day/);
   }
 });
+
+test("the mobile image paints a neutral no-import or partial-report notice instead of saying all completed", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { runInNewContext } = await import("node:vm");
+  const { mobileReportImageNotice } = await import("../src/daily-report-email.mjs");
+  const source = await readFile(new URL("../src/Manager.jsx", import.meta.url), "utf8");
+  const start = source.indexOf("function drawDayReport(");
+  const end = source.indexOf("\nfunction DayReportStreak(", start);
+  assert.ok(start >= 0 && end > start);
+  const text = [];
+  const context = new Proxy({
+    measureText: (value) => ({ width: String(value).length * 7 }),
+    createLinearGradient: () => ({ addColorStop() {} }),
+    fillText: (value) => text.push(String(value)),
+  }, { get: (value, property) => value[property] ?? (() => {}) });
+  const draw = runInNewContext(source.slice(start, end) + "\ndrawDayReport", {
+    document: { createElement: () => ({ getContext: () => context }) },
+  });
+  const base = {
+    store: { name: "Fictional Store" }, dayLabel: "Thursday, December 10",
+    clean: [], flagged: [], off: [], offenders: [], streaks: {},
+    monthName: "December", takenAt: "9:00 am",
+  };
+  const banner = "All salespeople have completed responsibilities";
+  const checking = { a: { id: "missing", name: "Missing" }, calls: 0, video: null, off: false };
+  const reported = { a: { id: "reported", name: "Reported" }, calls: 15, video: 2, off: false };
+  for (const [rows, waiting, notice] of [
+    [[], true, "No activity report has landed today."],
+    [[checking], false, "Some salespeople do not have a complete report."],
+    [[{ ...checking, calls: null }], false, "No calls or videos are on file for this day."],
+  ]) {
+    text.length = 0;
+    const imageNotice = mobileReportImageNotice(rows, waiting);
+    assert.equal(imageNotice, notice);
+    const image = draw({ ...base, imageNotice });
+    assert.equal(image.width, 2160);
+    assert.ok(image.height > 0 && text.includes(notice));
+    assert.ok(!text.includes(banner));
+  }
+  text.length = 0;
+  assert.equal(mobileReportImageNotice([{ ...reported, calls: 0, video: 0 }], false), "");
+  draw({ ...base, clean: [reported], imageNotice: mobileReportImageNotice([reported], false) });
+  assert.ok(text.includes(banner));
+  assert.match(source.slice(end), /const imageNotice = compact \? mobileReportImageNotice\(rows, !showTable\) : ""/);
+});

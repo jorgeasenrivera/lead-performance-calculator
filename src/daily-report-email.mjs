@@ -75,3 +75,15 @@ export function selectedDayReportFormats({ store, day, reportRows, outreach, rep
   }).format(date);
   return dailyReportFormats({ storeName: store.name, dateLabel, rows: reportRows, outreach, reportNote, includeTasks: false });
 }
+
+export function mobileReportImageNotice(rows, awaitingReport) {
+  if (awaitingReport) return "No activity report has landed today.";
+  const working = rows.filter((row) => !row.off);
+  if (!working.length) return "No salespeople on the report.";
+  const reported = (row) => Number.isFinite(row.calls) && Number.isFinite(row.video);
+  if (!working.some((row) => Number.isFinite(row.calls) || Number.isFinite(row.video))) {
+    return "No calls or videos are on file for this day.";
+  }
+  if (!working.every(reported)) return "Some salespeople do not have a complete report.";
+  return "";
+}
