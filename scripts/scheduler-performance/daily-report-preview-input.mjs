@@ -1,5 +1,6 @@
 // Keep historical fixtures anchored to their original executable input.
 import { createHash } from "node:crypto";
+import { dailyActivitySummaryPreviewInput } from "./daily-activity-summary-preview-input.mjs";
 const sha = source => createHash("sha256").update(source).digest("hex");
 const CANDIDATE = "66811a3e49c8069590597ccb5896622493304e30fa6a8cd085555fa64413bfac";
 const BASE = "6602c799a7aefd3ab20d9a154d652611081de038cf9536ab58126887f1232fac";
@@ -50,6 +51,7 @@ const reviewedInverse = [
   ]
 ];
 export function dailyReportPreviewInput(source) {
+  source = dailyActivitySummaryPreviewInput(source);
   if (sha(source) !== CANDIDATE) return source;
   for (const [reviewed, original] of reviewedInverse) {
     if (source.split(reviewed).length !== 2) throw Error("Daily report reviewed anchor changed.");

@@ -1,0 +1,17 @@
+/* Phone Daily Activity, ported from the accepted Manager preview. */
+.co-page .co-daily-title{margin:0 0 8px;font:750 1.05rem var(--font-ui)}
+.co-page .co-daily-summary{padding:10px 12px;margin-bottom:8px}
+.co-daily-summary .co-hh{justify-content:space-between;flex-wrap:wrap}
+.co-daily-summary .co-day{min-height:44px;font-family:var(--font-ui);font-size:.86rem;text-transform:none;letter-spacing:normal}
+.co-daily-summary .co-daily-status{display:grid;justify-items:end;gap:3px;margin-inline-start:auto;font:.68rem var(--font-mono);color:#deead9}
+.co-daily-summary .co-upd{margin:0;font-size:.64rem;letter-spacing:normal;text-transform:none}
+.co-page .co-daily-totals{display:grid;grid-template-columns:repeat(var(--activity-columns),minmax(0,1fr));gap:7px;margin:8px 0 0;padding-top:8px;border-top:1px solid #aac4aa83;font-variant-numeric:tabular-nums;position:relative}
+.co-daily-totals dt{display:flex;align-items:center;gap:4px;font:.67rem var(--font-ui);color:#e0ecdc}
+.co-daily-totals dt svg{flex:none}
+.co-daily-totals dd{margin:3px 0 0;font:780 1.3rem/1.1 var(--font-mono);color:#f7e3ab;overflow-wrap:anywhere}
+.co-daily-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.co-page .co-daily-detail{padding:0 12px;margin-bottom:8px}
+.co-daily-detail summary{align-content:center;min-height:44px;font:700 .78rem var(--font-ui);cursor:pointer;position:relative;z-index:1}
+.co-daily-detail[open]{padding-bottom:12px}
+.co-daily-detail[open] .co-big{margin-top:4px}
+@media(max-width:355px){.co-daily-totals dt svg{display:none}}
