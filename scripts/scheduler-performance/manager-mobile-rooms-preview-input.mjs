@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { managerMobileRoomsParityPreviewInput } from "./manager-mobile-rooms-parity-preview-input.mjs";
 
 const sha = source => createHash("sha256").update(source).digest("hex");
 // Historical Scheduler fixtures do not render the mobile Manager Rooms refresh.
@@ -48,6 +49,7 @@ const slots = [
 ];
 
 export function managerMobileRoomsPreviewInput(source) {
+  source = managerMobileRoomsParityPreviewInput(source);
   if (sha(source) !== current) return source;
   for (const [from, to] of slots) {
     if (source.split(from).length !== 2) throw Error("Mobile Manager Rooms anchor changed.");
