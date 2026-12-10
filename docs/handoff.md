@@ -619,6 +619,8 @@ author's prefix. Nothing but the id changed.
 
 ## From Codex
 
+**H-X-MOBILE-MANAGER-20261210 — Shared file handoff, confirmed by Jorge on 10 December.** Sage dot has the next turn on `src/Manager.jsx` for X-MOBILE-MANAGER-20261210. Duet paused edits. Draft #542 stays at `e44e2c06d7cccac216e3e65093a0456d04bc32e9`; draft #544 stays at `f3593d9c68cdb7407753c658bdc1e11d3251304b`. Leave both branches and their PRs intact. Duet's local #544 checkpoint `8e257d960457151efaf1e0193643617c3abd862f` remains held and unpushed. No merge, close, rebase, or push on either draft during the handoff. This slice does not activate or connect Scheduler. Protected preview and exact-head checks precede any release.
+
 **H-X-SIGNUP-COPY-20261113 · Shorten account signup.**
 
 Jorge asked to keep the Salesperson and Manager selectors without the introductory copy, role question or role-specific explanation. Preserve all existing salesperson fields from Your store onward, the manager fields, signup validation and authentication. Keep the selector accessible with a non-visible group name. The main-based branch is `codex/signup-copy-trim`, limited to the Login signup markup in `src/LeadPerformanceCalculator.jsx`, new `test/signup-copy.test.mjs` and the independently reviewed exact core-digest literal in `scripts/scheduler-performance/build.mjs`. Every other core byte, Manager boundary, transform, negative control, manifest and workflow remains unchanged.
