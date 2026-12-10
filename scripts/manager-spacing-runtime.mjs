@@ -163,7 +163,7 @@ export const MOBILE_DAILY_REPORT_POLICY=Object.freeze({
 export const MOBILE_DAILY_SUMMARY_POLICY=Object.freeze({
  repository:POLICY.repository,pullRequest:559,branch:'codex/mobile-manager-activity-summary',
  base:{commit:'21cb2218cad85b0c324bf96ac1e810045ab138c4',tree:'4eda469bd15f940dbd2aa579a4c064a70486e52b'},
- current:{commit:'ef99454c784a366c94a34565c695c87842b4d7d7',tree:'889d22cdef44263d2856dde4622cf67a42d40fc5',parents:['21cb2218cad85b0c324bf96ac1e810045ab138c4']},
+ current:{commit:'33a0f23f670d66a74d68808f75c08dc70650cafa',tree:'c7b55bafdf6cc31dc8b7693d0863b60f7ffeffac',parents:['ef99454c784a366c94a34565c695c87842b4d7d7']},
  historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
  requireMerge:true,
 });

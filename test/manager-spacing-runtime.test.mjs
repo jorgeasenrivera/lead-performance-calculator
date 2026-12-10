@@ -698,7 +698,7 @@ test('mobile Daily Activity summary admits only the reviewed source and all four
  assert.equal(policyForPullRequest(559),p);
  assert.equal(p.branch,'codex/mobile-manager-activity-summary');
  assert.deepEqual(p.base,{commit:'21cb2218cad85b0c324bf96ac1e810045ab138c4',tree:'4eda469bd15f940dbd2aa579a4c064a70486e52b'});
- assert.deepEqual(p.current,{commit:'ef99454c784a366c94a34565c695c87842b4d7d7',tree:'889d22cdef44263d2856dde4622cf67a42d40fc5',parents:['21cb2218cad85b0c324bf96ac1e810045ab138c4']});
+ assert.deepEqual(p.current,{commit:'33a0f23f670d66a74d68808f75c08dc70650cafa',tree:'c7b55bafdf6cc31dc8b7693d0863b60f7ffeffac',parents:['ef99454c784a366c94a34565c695c87842b4d7d7']});
  assert.match(p.current.commit,/^[a-f0-9]{40}$/);assert.match(p.current.tree,/^[a-f0-9]{40}$/);
  assert.equal(p.requireMerge,true);
  assert.deepEqual(p.qualification,['.github/workflows/manager-spacing.yml','.github/workflows/manager-hero-spacing.yml','scripts/manager-spacing-runtime.mjs','test/manager-spacing-runtime.test.mjs']);
