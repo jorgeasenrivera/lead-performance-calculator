@@ -2,6 +2,7 @@ import { selectedDayActivitySummary } from "./daily-activity-top-strip.mjs";
 import "./daily-activity-summary.css";
 import { selectedDayReportFormats, copyDailyReport, mobileReportImageNotice } from "./daily-report-email.mjs";
 import "./daily-report-mobile.css";
+import "./manager-mobile-rooms.css";
 import managerSignalCSS from "./manager-signal.css?inline";
 import { ownManagerSignalSurface, recapDue, recapPresented } from "./manager-signal.mjs";
 import { MK, mkLand } from "./motion-kit.mjs";
@@ -3135,6 +3136,12 @@ const stnLeft = (ms) => {
  * coverage simply are not drawn for it. A queue with no seats should not be
  * shown an empty floor plan.
  */
+function MobileRoomLegend({ entries }) {
+  return <ul className="mr-legend" aria-label="Map key">
+    {entries.filter(Boolean).map(([kind, text]) => <li key={kind}><i data-kind={kind} aria-hidden="true" />{text}</li>)}
+  </ul>;
+}
+
 function QueueRoomPhone({ config, store, data, row, line, salesRoster, realName, date, userName,
   variant, busy: tabBusy, onRow, nudge, decline, assignSpecific, assignNext, setFlag,
   removePerson, addPerson, regenToken, upsToday, closeOpp }) {
@@ -3366,6 +3373,11 @@ function QueueRoomPhone({ config, store, data, row, line, salesRoster, realName,
             )}
           </div>
         )}
+        {seats && <MobileRoomLegend entries={[
+          ["free", "Free"], ["guest", "In use"],
+          board.seats.some(s => s.offerTo) && ["offer", "Offered"],
+          board.seats.some(s => s.taken && s.state === "held") && ["held", "Held"],
+        ]} />}
         {/* Only a room that rotates has a line flowing into it. A store
             running no phone up system gets the room and nothing else. */}
         {rotates && (
@@ -4880,7 +4892,7 @@ function FrRail({ people, nameOf, colorOf, lightOf, onPick, onBunch, endLabel = 
 }
 
 function FloorRoomPhone({ config, store, data, row, line, salesRoster, realName, act, busy, date, userName,
-  regenToken, nudge, addPerson, removePerson, decline, setFlag, onData, asking }) {
+  regenToken, nudge, addPerson, removePerson, decline, setFlag, onData, asking, onSettings }) {
   const plan = floorPlanOf(config, store.id);
   const managers = (data.roster || []).filter((a) => a.roleId === "manager").map((a) => ({ id: a.id, name: a.name }));
   const asks = activeAssists(row);
@@ -5382,6 +5394,7 @@ function FloorRoomPhone({ config, store, data, row, line, salesRoster, realName,
       <div className="fr-top">
         <div className="fr-brand"><span className="fr-cap">Sage</span><span className="fr-title">Live Floor</span></div>
         <div className="fr-asks">
+          {onSettings && <button type="button" className="mr-settings" aria-label="Live Floor settings" onClick={onSettings}><PixIcon glyph="gear" size={16} /></button>}
           <button type="button" className={"fr-ask fly" + (flyAsks.length ? "" : " quiet")} onClick={() => openAsks("fly")} aria-label={`FlyBy, ${flyAsks.length} asking`}>
             <PixIcon glyph="bolt" size={16} />FLYBY{flyAsks.length > 0 && <em>{flyAsks.length}</em>}
           </button>
@@ -5423,6 +5436,11 @@ function FloorRoomPhone({ config, store, data, row, line, salesRoster, realName,
           </div>
           {reseat && <button type="button" className="fr-reseat" onClick={() => setReseat(null)}>Re-seating {realName(reseat).split(" ")[0]}: tap a table · cancel</button>}
         </div>
+        <MobileRoomLegend entries={[
+          ["free", "Free"], ["guest", "With guest"],
+          [...byTable.values()].some(a => a.kind !== "to") && ["fly", "Flyby"],
+          [...byTable.values()].some(a => a.kind === "to") && ["to", "T.O."],
+        ]} />
         <FrRail people={waiting} nameOf={realName} colorOf={colorOf} lightOf={lightOf}
           onPick={(id) => setPop({ k: "person", id })} onBunch={() => setPop({ k: "line" })} />
       </div>
@@ -5746,7 +5764,7 @@ function FloorBoard({ config, store, data, onData, userName, onSettings }) {
           realName={realName} act={act} busy={busy} date={date} userName={userName}
           regenToken={regenToken}
           nudge={nudge} addPerson={addPerson} removePerson={removePerson} decline={decline} setFlag={setFlag}
-          onData={onData} asking={asking} />
+          onData={onData} asking={asking} onSettings={onSettings} />
         {toast && <div className="f-toast">{toast}</div>}
       </div>
     );
@@ -7211,6 +7229,19 @@ function FloorLoading({ store, finishing }) {
   );
 }
 
+function MobileRoomBar({ rooms, queue, onToolChange }) {
+  const choices = [["floor", "Live Floor"], ["line", "Phone Line"]].filter(([id]) => rooms.includes(id));
+  if (!choices.some(([id]) => id === queue)) return null;
+  return <header className="mr-bar">
+    <h2>Rooms</h2>
+    {choices.length === 1 ? <span className="mr-only">{choices[0][1]}</span>
+      : <nav aria-label="Rooms" className="mr-switch" data-room={queue}>
+        {choices.map(([id, label]) => <button key={id} type="button" aria-current={queue === id ? "page" : undefined}
+          onClick={() => { if (queue !== id) onToolChange(id); }}>{label}</button>)}
+      </nav>}
+  </header>;
+}
+
 function FloorModule({ config, session, accessibleStores, currentStoreId, isAdmin, queue, onSaveConfig, onToolChange, onImport, shell }) {
   /* A manager only gets the stores that have this room switched on, and none
      at all sends them back to Performance rather than to a room the store
@@ -7367,13 +7398,17 @@ function FloorModule({ config, session, accessibleStores, currentStoreId, isAdmi
   const navItems = hasSub ? [["floor", "Live Floor"], ["settings", "Settings"]] : null;
   const navValue = subtab === "settings" ? "settings" : "floor";
   const navOnChange = (id) => setSubtab(id === "settings" ? "settings" : "board");
+  const rooms = isAdmin ? VIEW_ROOMS : store ? viewRoomsOf(config, store.id) : [];
+  const phone = usePhoneLayout();
+  const roomBar = phone && store && effSub === "board" && (queue === "floor" || queue === "line");
 
   return (
     <AppShell {...shell}
       appModule={queue} onToolChange={onToolChange} onImport={onImport}
-      rooms={isAdmin ? VIEW_ROOMS : store ? viewRoomsOf(config, store.id) : []}
+      rooms={rooms}
       brand={store?.brand}
       navItems={navItems} navValue={navValue} navOnChange={navOnChange}
+      sectionNav={roomBar && hasSub ? <></> : undefined}
       storeName={store?.name || ""}
       right={<>
         {saving && <span className="save-dot">Saving…</span>}
@@ -7390,7 +7425,8 @@ function FloorModule({ config, session, accessibleStores, currentStoreId, isAdmi
         </nav></SignalRoomNav>
       )}
 
-      <div key={(store?.id || "none") + queue + effSub} className="page">
+      {roomBar && <MobileRoomBar rooms={rooms} queue={queue} onToolChange={onToolChange} />}
+      <div key={(store?.id || "none") + queue + effSub} className={roomBar ? "page mr-board" : "page"}>
         {!store ? (
           <div className="checkout"><p className="muted">No store available.</p></div>
         ) : data === null || loadBeat !== "done" ? (

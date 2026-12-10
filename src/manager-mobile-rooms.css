@@ -1,0 +1,30 @@
+/* The Rooms preview is a map first, with the switch beside its heading. */
+.mr-bar,.mr-legend{display:none}
+@media (max-width:700px){
+  .mr-bar{display:flex;align-items:center;justify-content:space-between;gap:4px 10px;flex-wrap:wrap;margin:8px 20px 6px;min-width:0}
+  .mr-bar h2{font:700 1.35rem/1.15 var(--font-display);margin:0;color:#234939}
+  .mr-switch{position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:2px;background:#eee8d8;border:1px solid #c5bda6;border-radius:999px;max-width:100%}
+  .mr-switch::before{content:"";position:absolute;inset:2px auto 2px 2px;width:calc(50% - 2px);border-radius:999px;background:#e4c98d;z-index:-1;transition:transform var(--t-settle,240ms) var(--spring,ease-out);pointer-events:none}
+  .mr-switch[data-room=line]::before{transform:translateX(100%);background:#dce4f0}
+  .mr-switch button,.mr-only{color:#322716;font:700 .8rem/1.2 var(--font-ui);padding:5px 10px}
+  .mr-switch button{min-height:44px;border:0;border-radius:999px;background:transparent;touch-action:manipulation}
+  .mr-switch button:focus-visible{outline:2px solid #234939;outline-offset:-3px}
+  .mr-only{border-radius:999px;background:#eee8d8}
+  .mr-board .fr-page>.fr-top{justify-content:flex-end;padding:0 4px 6px}
+  .mr-board .fr-page>.fr-top>.fr-brand,.mr-board .fr-page>.fr-top:not(:has(> :not(.fr-brand))){display:none}
+  .mr-settings{display:grid;place-items:center;min-width:44px;min-height:44px;padding:0;background:#fffdf4;border:1px solid #d0d7c8;border-radius:13px;color:#234939}
+  .mr-board .fr-page>.fr-hero{padding:6px 6px 8px;border-radius:16px}
+  .mr-board .fr-planvp{border-radius:11px}
+  .mr-board .fr-rail{margin-inline-start:-6px}
+  .mr-board .mr-legend{display:flex;flex-wrap:wrap;gap:4px 12px;list-style:none;margin:0;padding:7px 5px 2px;color:#fffdf4;font:600 .72rem/1.35 var(--font-ui)}
+  .mr-legend li{display:inline-flex;align-items:center;gap:5px}
+  .mr-legend i{width:8px;height:8px;border-radius:2px;border:1px solid #fff9;flex:none}
+  .mr-legend i[data-kind=guest]{background:#e4c98d}
+  .mr-legend i[data-kind=fly]{background:#e8a93c}
+  .mr-legend i[data-kind=to]{background:#d8483c}
+  .mr-legend i[data-kind=offer]{background:#ffffff4d;border-color:#fff}
+  .mr-legend i[data-kind=held]{background:#ffffff9e}
+  .mf-line .mr-legend i[data-kind=guest]{background:#fff}
+  .mf-line .mr-legend i[data-kind=free]{border-style:dashed}
+}
+@media (prefers-reduced-motion:reduce){.mr-switch::before{transition:none}}
