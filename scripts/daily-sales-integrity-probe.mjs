@@ -34,7 +34,22 @@ const readySurface = async (page, selector) => {
 };
 const activitySnapshot = async (page, phone = false) => {
   await readySurface(page, phone ? '.co-page' : '.checkout.da-page .s2-head .s2-idtx');
-  return page.locator('main').evaluate(collectActivitySnapshot, phone);
+  const snapshot = await page.locator('main').evaluate(collectActivitySnapshot, phone);
+  if (phone) snapshot.roster = await page.locator('.co-page').evaluate(surface =>
+    ['.co-gon', '.co-gany'].map(selector => [...surface.querySelectorAll(selector + ' .co-row')].map(row => {
+      const name = row.querySelector('.co-ar-name, .co-nm').firstChild.textContent.trim();
+      const compact = row.classList.contains('co-ar-person');
+      const scores = compact ? [...row.querySelectorAll('.co-ar-score > [aria-hidden=true]')] :
+        [...row.querySelectorAll('.co-figs .co-f > b')].slice(0, 2);
+      const flag = row.querySelector('.co-ar-rocked, .co-frq');
+      return {
+        name, tasks: row.querySelector('.tdial-n').textContent.trim(),
+        scores: scores.map(score => score.textContent.trim().replace(/^–.*$/, '–')),
+        qualified: flag.getAttribute('aria-pressed') ?? String(flag.classList.contains('co-yes')),
+      };
+    }))
+  );
+  return snapshot;
 };
 function verifyPreservedPhoneActivity(before, after) {
   const details = ['.co-big', '.co-std', '.co-wk', '.co-loseline'];
@@ -42,12 +57,53 @@ function verifyPreservedPhoneActivity(before, after) {
   const team = snapshot => "\n" + details.map(section => snapshot.sections[section]).join("\n") + "\n";
   const [oldTeam, currentTeam] = normalizePhoneActivityPair(team(before), team(after));
   assert.equal(currentTeam, oldTeam, 'team details preserve the same metrics and labels');
-  for (const section of ['.co-gon', '.co-gany', '.co-goff', '.co-legend'])
+  assert.deepEqual(after.roster, before.roster, 'on and in-anyway shelves retain the exact names, task values, calls, videos and RockEd states');
+  for (const section of ['.co-goff', '.co-legend'])
     assert.equal(after.sections[section], before.sections[section], section + ' retains names, metrics, controls and associations');
   for (const section of ['.co-day', '.co-upd'])
     assert.equal(after.sections[section].toUpperCase(), before.sections[section].toUpperCase(), section + ' retains selected date and freshness');
   assert.deepEqual(before.tools, ['Daily report', 'Schedule', 'Upload']);
   assert.deepEqual(after.tools, ['Schedule', 'Upload'], 'only the duplicate report tile is removed');
+}
+
+async function verifyCompactRows(page) {
+  const row = page.locator('.co-ar-person').filter({ hasText: 'Coby Alderidge' });
+  const details = row.locator('details');
+  const summary = details.locator('summary');
+  const rock = row.getByRole('button', { name: 'RockEd qualified for Coby Alderidge' });
+  assert.equal(await row.count(), 1);
+  assert.equal(await details.evaluate(node => node.open), false, 'associates start collapsed');
+  assert.equal(await summary.locator('button, [tabindex]').count(), 0, 'no nested interactive controls');
+  assert.equal(await rock.count(), 1, 'RockEd remains a separate direct action');
+  await summary.focus();
+  await page.keyboard.press('Enter');
+  await details.locator('.co-ar-body').waitFor({ state: 'visible' });
+  await details.getByRole('button', { name: 'Mark off', exact: true }).waitFor({ state: 'visible' });
+  await details.getByRole('button', { name: 'Full activity', exact: true }).click();
+  const full = page.locator('.fr-pop.co-sheet, .fr-pop:has(.co-sheet)').filter({ hasText: 'Coby Alderidge' });
+  await full.getByRole('button', { name: 'Coach', exact: true }).waitFor({ state: 'visible' });
+  await page.keyboard.press('Escape');
+  await full.waitFor({ state: 'hidden' });
+  await summary.click();
+  assert.equal(await details.evaluate(node => node.open), false);
+  const blank = page.locator('.co-ar-person').filter({ hasText: 'Alex Reyner' });
+  assert.deepEqual(await blank.locator('.co-ar-score .co-daily-sr').allTextContents(),
+    ['Calls: not reported.', 'Videos: not reported.']);
+  await capture(page, 'compact-associate-rows-390');
+  for (const scale of [100, 200]) {
+    await page.setViewportSize({ width: 320, height: 780 });
+    await page.evaluate(percent => { document.documentElement.style.fontSize = percent + '%'; }, scale);
+    const fit = await summary.evaluate(node => {
+      const key = element => element.getBoundingClientRect();
+      const bounds = key(node);
+      const childFit = [...node.children].every(child => key(child).right <= bounds.right + 1 && child.scrollWidth <= child.clientWidth + 1);
+      return bounds.left >= 0 && bounds.right <= innerWidth && childFit;
+    });
+    assert.ok(fit, 'compact associate row fits a 320px viewport at ' + scale + '%');
+    await capture(page, 'compact-associate-rows-320-' + scale);
+  }
+  await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
+  await page.setViewportSize({ width: 390, height: 844 });
 }
 
 async function verifySelectedDateReport(page) {
@@ -233,6 +289,7 @@ export async function verifyDailySalesIntegrity(browser) {
     assert.equal(afterActivity, beforeActivity, "Daily Activity names, figures, associations and controls remain exact outside approved presentation substitutions");
     await after.page.setViewportSize({ width: 390, height: 844 });
     await readySurface(after.page, '.co-daily-summary');
+    await verifyCompactRows(after.page);
     await verifySelectedDateReport(after.page);
     assert.deepEqual(after.mutations, [], "opening, resizing and reopening do not write digests");
     assert.deepEqual(after.errors, []);
