@@ -209,7 +209,7 @@ export const MOBILE_MANAGER_DASHBOARD_HERO_POLICY=Object.freeze({
  base:{commit:'13852b9815887901b27bce03894d85d8d924f62f',tree:'f3267593e775d3e232a0550a2a88d4f436707f35'},
  current:{commit:'6998f614dab8b4e1350ca2b2f0e87d2e2d16caf5',tree:'d05b6409eb67b939830d957cff11122fabecbf31',parents:['075d70da833ac7cdcd660334aef0ce82fdf1c1d7']},
  historical:POLICY.historical,
- qualification:Object.freeze([...MOBILE_MANAGER_ASSOCIATE_CARD_POLICY.qualification,'scripts/hero-freshness.mjs']),
+ qualification:Object.freeze([...MOBILE_MANAGER_ASSOCIATE_CARD_POLICY.qualification,'scripts/hero-freshness.mjs','scripts/daily-sales-integrity-probe.mjs']),
  manifest:POLICY.manifest,requireMerge:true,
 });
 export function policyForPullRequest(number){

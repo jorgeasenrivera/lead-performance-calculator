@@ -232,7 +232,8 @@ export async function verifyDailySalesIntegrity(browser) {
         await after.page.getByText(/Daily history unavailable/).waitFor({ state: "visible" });
         await noFalseClaims(after.page);
         await after.page.getByRole("button", { name: "Close", exact: true }).click();
-        assert.equal(await monthly(after.page, true), "61");
+        const hasMobileHero = await after.page.locator('.bp-hero.bp-phone-performance').count() === 1;
+        assert.equal(await monthly(after.page, true), hasMobileHero ? "61 units delivered" : "61");
       } else {
         // Signal joins calendar and roster behind the actual schedule control,
         // including compact desktop. Keep the unavailable-day assertion.

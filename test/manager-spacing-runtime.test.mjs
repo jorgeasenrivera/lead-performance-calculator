@@ -877,7 +877,7 @@ test('dashboard hero qualification retains historical spacing and pins the dashb
  assert.equal(p.branch,'codex/mobile-manager-dashboard-hero');
  assert.deepEqual(p.base,{commit:'13852b9815887901b27bce03894d85d8d924f62f',tree:'f3267593e775d3e232a0550a2a88d4f436707f35'});
  assert.deepEqual(p.current,{commit:'6998f614dab8b4e1350ca2b2f0e87d2e2d16caf5',tree:'d05b6409eb67b939830d957cff11122fabecbf31',parents:['075d70da833ac7cdcd660334aef0ce82fdf1c1d7']});
- assert.deepEqual(p.qualification,[...MOBILE_MANAGER_ASSOCIATE_CARD_POLICY.qualification,'scripts/hero-freshness.mjs']);
+ assert.deepEqual(p.qualification,[...MOBILE_MANAGER_ASSOCIATE_CARD_POLICY.qualification,'scripts/hero-freshness.mjs','scripts/daily-sales-integrity-probe.mjs']);
  assert.equal(runtimeFor('historical',p),POLICY.historical);
  assert.equal(p.manifest,POLICY.manifest);
  assert.equal(p.requireMerge,true);
