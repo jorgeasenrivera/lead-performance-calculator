@@ -1001,7 +1001,36 @@ html.manager-signal .bp-h5 .bp-grid i{width:7px;height:7px}
 }
 @media(max-width:760px) and (prefers-reduced-motion:no-preference){
   html.manager-signal:not(.manager-signal-reduce) .botnav::before{
-    transition:transform var(--mk-move,380ms) var(--mk-glide,cubic-bezier(.22,1,.36,1)),
+    transition:transform var(--manager-dock-travel) var(--manager-dock-glide),
       opacity 130ms ease-out;
+  }
+}
+
+/* The new tool arrives in the same render as the dock selection, without a
+   second fading page, stagger, or transition overlay covering its controls. */
+@keyframes managerDockPillArrive {
+  from { transform:translateX(calc(var(--manager-dock-from-slot,var(--manager-dock-slot))*100%)); }
+  to { transform:translateX(calc(var(--manager-dock-slot)*100%)); }
+}
+@keyframes managerDockArrive {
+  from { transform:translate3d(var(--manager-dock-offset),0,0); }
+  to { transform:none; }
+}
+@media(max-width:760px){
+  html.manager-signal{--manager-dock-travel:260ms;--manager-dock-glide:cubic-bezier(.22,1,.36,1)}
+  html.manager-signal.manager-dock-moving .lpc{overflow-x:clip}
+  html.manager-signal.manager-dock-moving .lpc :is(.page,.board-page,.tab-page):not(.page *, .board-page *, .tab-page *){
+    animation:none!important;opacity:1;
+  }
+}
+@media(max-width:760px) and (prefers-reduced-motion:no-preference){
+  html.manager-signal.manager-dock-moving:not(.manager-signal-reduce) .botnav::before{
+    transition:none;
+    animation:managerDockPillArrive var(--manager-dock-travel) var(--manager-dock-glide) backwards;
+  }
+  html.manager-signal.manager-dock-r{--manager-dock-offset:22px}
+  html.manager-signal.manager-dock-l{--manager-dock-offset:-22px}
+  html.manager-signal.manager-dock-moving:not(.manager-signal-reduce) .lpc :is(.page,.board-page,.tab-page):not(.page *, .board-page *, .tab-page *){
+    animation:managerDockArrive var(--manager-dock-travel) var(--manager-dock-glide) backwards!important;
   }
 }
