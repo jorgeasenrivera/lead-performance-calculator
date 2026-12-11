@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, useReducer, useSyncExternalStore } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import ManagerPagesNav from "./ManagerPagesNav.jsx";
 import { managerNavGlyphs } from "./manager-nav-glyphs.mjs";
 import { report, setReportContext } from "./report.js";
@@ -88,11 +88,22 @@ import { reconcile as reconcilePresence, judge as judgePresence, upheldFor, onOf
    arrived means that reload, if there was one, worked. Without this the guard
    set on a kiosk tab's first deploy would silently sit there and block every
    later deploy's self-heal for as long as that tab stays open. */
+let loadedManagerChunk;
 const managerChunk = () => import("./Manager.jsx").then((m) => {
+  loadedManagerChunk = m;
   try { sessionStorage.removeItem("lpcf:board-reloaded"); } catch (e) {}
   return m;
 });
 const lazyManager = (name) => React.lazy(() => managerChunk().then((m) => ({ default: m[name] })));
+// The dock already has this bundle when it is visible. Avoid a second
+// Suspense pass on its first Activity or Rooms press.
+const managerDockPage = (name) => {
+  const Lazy = lazyManager(name);
+  return function ManagerDockPage(props) {
+    const Page = loadedManagerChunk?.[name] || Lazy;
+    return <Page {...props} />;
+  };
+};
 const AccessPanel = lazyManager("AccessPanel");
 const ActivityStandardsEditor = lazyManager("ActivityStandardsEditor");
 const AdminOverview = lazyManager("AdminOverview");
@@ -106,12 +117,12 @@ const BoardLauncher = lazyManager("BoardLauncher");
 const BoardRoomPhone = lazyManager("BoardRoomPhone");
 const BoardScreen = lazyManager("BoardScreen");
 const ChannelPrompt = lazyManager("ChannelPrompt");
-const CheckOutTracker = lazyManager("CheckOutTracker");
+const CheckOutTracker = managerDockPage("CheckOutTracker");
 const ChecklistEditor = lazyManager("ChecklistEditor");
 const CoachingPanel = lazyManager("CoachingPanel");
 const CombinedBoard = lazyManager("CombinedBoard");
 const DeliveryGuideModal = lazyManager("DeliveryGuideModal");
-const FloorModule = lazyManager("FloorModule");
+const FloorModule = managerDockPage("FloorModule");
 const GMSummary = lazyManager("GMSummary");
 const HistoryPanel = lazyManager("HistoryPanel");
 const ImportBadge = lazyManager("ImportBadge");
@@ -119,7 +130,7 @@ const ImportPanel = lazyManager("ImportPanel");
 const NoAccessPanel = lazyManager("NoAccessPanel");
 const PlateTracker = lazyManager("PlateTracker");
 const RepairPanel = lazyManager("RepairPanel");
-const SegControl = lazyManager("SegControl");
+const SegControl = managerDockPage("SegControl");
 const SettingsPanel = lazyManager("SettingsPanel");
 const StoreHero = lazyManager("StoreHero");
 const StoreMismatch = lazyManager("StoreMismatch");
@@ -3670,7 +3681,25 @@ export default function LeadPerformanceCalculator() {
     if (!askSchedulerLeave()) return;
     const root = document.documentElement;
     const dir = WARP_ORDER.indexOf(mod) >= WARP_ORDER.indexOf(appModule) ? "r" : "l";
+    const dock = window.matchMedia("(max-width: 760px)").matches && document.querySelector(".botnav");
+    // Some tools mount a fresh dock. Carry over where the visible pill is,
+    // not a copy of the old page or a timer that delays the switch.
+    const oldPill = dock && getComputedStyle(dock, "::before");
+    const oldSlot = oldPill && parseFloat(oldPill.opacity) > 0 && parseFloat(oldPill.width) > 0
+      && oldPill.transform !== "none" && typeof DOMMatrixReadOnly === "function"
+      ? new DOMMatrixReadOnly(oldPill.transform).m41 / parseFloat(oldPill.width) : null;
     clearToolMove();
+    if (dock) {
+      if (oldSlot !== null) root.style.setProperty("--manager-dock-from-slot", String(oldSlot));
+      root.classList.add("manager-dock-moving", "manager-dock-" + dir);
+      flushSync(() => applyTool(mod, true));
+      toolTimers.push(setTimeout(() => {
+        document.querySelectorAll(".lpc :is(.page,.board-page,.tab-page):not(.page *, .board-page *, .tab-page *)")
+          .forEach((page) => { page.style.animation = "none"; });
+        clearToolMove();
+      }, 300));
+      return;
+    }
     root.classList.add("tool-move", "tool-dir-" + dir, "tool-exit");
     toolTimers.push(setTimeout(() => {
       /* Three beats in order, per Jorge: the page moves out FIRST, THEN the
@@ -3703,8 +3732,8 @@ export default function LeadPerformanceCalculator() {
     }, TOOL_EXIT));
   };
 
-  const applyTool = (mod) => {
-    if (!askSchedulerLeave()) return;
+  const applyTool = (mod, leaveChecked = false) => {
+    if (!leaveChecked && !askSchedulerLeave()) return;
     // These four render their own shell and take no tab.
     if (mod === "board" || mod === "floor" || mod === "line" || mod === "online") {
       setAppModule(mod);
@@ -5966,7 +5995,9 @@ function clearToolMove() {
   toolTimers.forEach(clearTimeout);
   toolTimers = [];
   if (typeof document === "undefined") return;
-  document.documentElement.classList.remove("tool-move", "tool-exit", "tool-enter", "tool-dir-r", "tool-dir-l");
+  document.documentElement.classList.remove("tool-move", "tool-exit", "tool-enter", "tool-dir-r", "tool-dir-l",
+    "manager-dock-moving", "manager-dock-r", "manager-dock-l");
+  document.documentElement.style.removeProperty("--manager-dock-from-slot");
 }
 const WARP_HUE = { perf: "#404E44", activity: "#404E44", board: "#404E44",
   floor: "#10B981", line: "#5566F0", online: "#8B5CF6" };
