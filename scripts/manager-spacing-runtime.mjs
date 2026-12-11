@@ -192,8 +192,8 @@ export const MOBILE_MANAGER_ROOMS_PARITY_POLICY=Object.freeze({
 });
 export const MOBILE_MANAGER_PILL_DOCK_POLICY=Object.freeze({
  repository:POLICY.repository,pullRequest:565,branch:'codex/mobile-manager-pill-dock',
- base:{commit:'90d890368607a65dbdb711382f2cc7d3e2e4aa6c',tree:'c8c03bdaaf8f948fab6abba0ade466813f5206b7'},
- current:{commit:'d749d197b6bc2c261af43d66c8252885b47479c5',tree:'eb8e997f5b7da7b082da553012dd96f249a7dbe5',parents:['f8a480c4564067e5840b58402bc208f604d31921','90d890368607a65dbdb711382f2cc7d3e2e4aa6c']},
+ base:{commit:'cbd40658b84bd98c395c0193daf4f18f3c91d459',tree:'1249a7a869a7a897cf0f1530fea55064b3a2f09e'},
+ current:{commit:'fb50046f6b366dd03b5ee9f8f5ce85de74886fc1',tree:'a1093b004995e7c34fc6ec41961f8037fecf29da',parents:['484d85d3b6c609cc84141e3f56073904ae2087ff','cbd40658b84bd98c395c0193daf4f18f3c91d459']},
  historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
  requireMerge:true,
 });
