@@ -1,0 +1,26 @@
+/* Mobile People starts with performance. Roster uses its existing styles. */
+.mp-people{color:var(--frink,#152d23);min-width:0}
+.mp-people-heading,.mp-people-band,.mp-people-band h3,.mp-people-heading h2{display:flex;align-items:center;gap:.45rem;min-width:0}
+.mp-people-heading,.mp-people-band{justify-content:space-between}
+.mp-people-heading{margin:0 0 .45rem;flex-wrap:wrap}
+.mp-people-heading h2{font:750 1.2rem var(--font-display);margin:0}
+.page .mp-people-heading button{appearance:none;border:0;background:none;box-shadow:none;font:700 .875rem var(--font-ui);min-width:44px;min-height:44px;padding:0 .45rem;color:inherit;text-decoration:underline;text-underline-offset:3px}
+.mp-people-search{display:flex;align-items:center;gap:.55rem;min-height:44px;padding:0 .65rem;margin:0 0 .55rem;border:1px solid #889b8d;border-radius:.65rem;background:#fbf7eb}
+.page .mp-people-search input{flex:1;width:0;appearance:none;box-shadow:none;min-width:0;min-height:42px;font:400 1rem var(--font-ui);color:inherit;background:transparent;border:0}
+.mp-people-group{overflow:hidden;border:1px solid #bcc8b8;border-radius:.7rem;background:#fbf7eb;margin-bottom:.7rem}
+.mp-people-band{background:#e9dfb9;padding:.44rem .65rem}
+.mp-people-band h3{font:750 .875rem var(--font-ui);margin:0;overflow-wrap:anywhere}
+.mp-people-band span{font:650 .7rem var(--font-mono)}
+.page .mp-people-row{appearance:none;border:0;border-radius:0;background:transparent;box-shadow:none;display:grid;grid-template-columns:minmax(0,1fr) max-content auto;align-items:center;gap:.6rem;text-align:left;width:100%;min-height:58px;padding:.43rem .65rem;border-top:1px solid #cdd3c4;color:inherit}
+.page .mp-people-row:focus-visible{outline:2px solid #355e49;outline-offset:-3px}
+.mp-people-who{display:grid;gap:.15rem;min-width:0;overflow-wrap:anywhere}
+.mp-people-who strong{font:750 .875rem var(--font-ui)}
+.mp-people-who small{font:500 .75rem var(--font-ui)}
+.mp-people-usage{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap;font:650 .64rem var(--font-mono)}
+.mp-people-usage>i{height:4px;width:4.7rem;max-width:100%;background:#dce3d7;border-radius:99px}
+.mp-people-usage b{display:block;height:100%;border-radius:99px;background:#788781}
+.mp-people-usage.met b{background:#437357}
+.mp-people-usage.below b{background:#a4660a}
+.mp-people-units{font:800 1.1rem var(--font-display);font-variant-numeric:tabular-nums}
+
+.mp-people-heading svg,.mp-people-band svg,.mp-people-search svg{flex-shrink:0}

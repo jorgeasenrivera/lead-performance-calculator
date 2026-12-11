@@ -1,3 +1,4 @@
+import "./manager-mobile-people.css";
 import { selectedDayActivitySummary } from "./daily-activity-top-strip.mjs";
 import "./daily-activity-summary.css";
 import { selectedDayReportFormats, copyDailyReport, mobileReportImageNotice } from "./daily-report-email.mjs";
@@ -27198,7 +27199,7 @@ html.manager-signal .s2-focusgrid .s2-spot{ border-color:#aebba6;
 `;
 ensureStyleNamed("sage-manager", MANAGER_CSS);
 
-export { AccessPanel, ActivityStandardsEditor, AdminOverview, AppShell, AssistWatcher, AssocSearch, AuditLog, BackupPanel, Board, BoardLauncher, BoardRoomPhone, BoardScreen, ChannelPrompt, CheckOutTracker, ChecklistEditor, CoachingPanel, CombinedBoard, DeliveryGuideModal, FloorModule, GMSummary, HistoryPanel, ImportBadge, ImportPanel, NoAccessPanel, PlateTracker, RepairPanel, SegControl, SettingsPanel, StoreHero, StoreMismatch, StorePeoplePanel, StoreStuck, TargetsEditor, TicketsPanel, TrendsPanel, WelcomeCard, WrongReportStop, printMonthEndRecap, printOnePager };
+export { AccessPanel, ActivityStandardsEditor, AdminOverview, AppShell, AssistWatcher, AssocSearch, AuditLog, BackupPanel, Board, BoardLauncher, BoardRoomPhone, BoardScreen, ChannelPrompt, CheckOutTracker, ChecklistEditor, CoachingPanel, CombinedBoard, MobilePeoplePerformance, DeliveryGuideModal, FloorModule, GMSummary, HistoryPanel, ImportBadge, ImportPanel, NoAccessPanel, PlateTracker, RepairPanel, SegControl, SettingsPanel, StoreHero, StoreMismatch, StorePeoplePanel, StoreStuck, TargetsEditor, TicketsPanel, TrendsPanel, WelcomeCard, WrongReportStop, printMonthEndRecap, printOnePager };
 
 
 // The manager has one approved design. No comparison controls ship with it.
@@ -27410,3 +27411,77 @@ function SignalDataSignal({signalRef, net, back, stale, mins}) {
 }
 
 const signalRecapSeen = new Set();
+
+function MobilePeoplePerformance({ config, store, data, rosterView }) {
+  const [showRoster, setShowRoster] = useState(false);
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState(null);
+  const opener = useRef(null);
+  const month = data.months?.[ym()];
+  const roles = (config.roles || []).filter((r) => r.onBoard !== false);
+  const roleIds = new Set(roles.map((r) => r.id));
+  const results = (data.roster || []).filter((a) => roleIds.has(a.roleId)).map((a) => {
+    const stats = month?.stats?.[norm(a.name)];
+    const ev = evaluateAssociate(stats, config.standards?.[store.id]?.[a.roleId]?.tiers);
+    const units = DELIVERED_UNIT_FIELDS.some((key) => stats?.[key] != null && stats[key] !== "" && Number.isFinite(Number(stats[key])))
+      ? unitsOf(stats) : null;
+    const shortfall = (ev.failures || []).filter((f) => f.val != null && f.min > 0)
+      .sort((a, b) => (a.val * (a.def.kind === "pct" ? 100 : 1) / a.min) - (b.val * (b.def.kind === "pct" ? 100 : 1) / b.min))[0];
+    const restriction = data.restrictions?.[a.id];
+    const restricted = restriction && (!restriction.until || new Date(restriction.until) > new Date());
+    const signal = restricted ? "Off leads" : shortfall
+      ? `${shortfall.def.short || shortfall.def.label} ${shortfall.def.kind === "pct" ? fmtPct(shortfall.val) : shortfall.val} · goal ${shortfall.min}${shortfall.def.kind === "pct" ? "%" : ""}`
+      : ev.status === "pass" ? "Meeting standards"
+      : ev.status === "fail" ? "Missing standard figures" : stats ? "Report on file" : "No figures";
+    return { a, stats, ev, units, signal, tone: restricted ? "below" : ev.status === "pass" ? "met" : shortfall ? "below" : "neutral" };
+  });
+  const filtered = results.filter(({ a }) => norm(a.name).includes(norm(query)))
+    .sort((a, b) => (b.units ?? -Infinity) - (a.units ?? -Infinity) || a.a.name.localeCompare(b.a.name));
+  const person = selected && results.find((p) => p.a.id === selected.id);
+  const close = () => {
+    setSelected(null);
+    requestAnimationFrame(() => opener.current?.isConnected && opener.current.focus({ preventScroll: true }));
+  };
+
+  if (data.__storeId && data.__storeId !== store.id) return <p role="status">Loading associates…</p>;
+
+  return <section className="mp-people" aria-label="People">
+    <div className="mp-people-heading">
+      <h2><PixIcon glyph="users" size={17} />{showRoster ? "Roster" : "Associates"}</h2>
+      <button type="button" onClick={() => { setShowRoster(!showRoster); setSelected(null); }}>{showRoster ? "Associates" : "Roster"}</button>
+    </div>
+    {showRoster ? rosterView : <>
+      <label className="mp-people-search">
+        <PixIcon glyph="users" size={16} />
+        <input type="search" aria-label="Search associates" placeholder="Search associates" value={query} onChange={(e) => setQuery(e.target.value)} />
+      </label>
+      {filtered.length === 0 && <p className="fr-empty" role="status">{query.trim() ? "No associates match." : "No associates on the board."}</p>}
+      {roles.map((role) => {
+        const rows = filtered.filter((p) => p.a.roleId === role.id);
+        if (!rows.length) return null;
+        return <section key={role.id} className="mp-people-group" aria-label={role.name}>
+          <div className="mp-people-band"><h3><PixIcon glyph="users" size={14} />{role.name} <span>{rows.length}</span></h3><span>Sold</span></div>
+          {rows.map(({ a, stats, ev, units, signal, tone }) => {
+            const hasUsage = Number.isFinite(stats?.opps) && Number.isFinite(ev.cap) && ev.cap > 0;
+            return <button className="mp-people-row" type="button" key={a.id} onClick={(e) => {
+              opener.current = e.currentTarget;
+              const { left, top, width, height } = e.currentTarget.getBoundingClientRect();
+              setSelected({ id: a.id, origin: { rect: { left, top, width, height }, x: left + width / 2, y: top + height / 2 } });
+            }}>
+              <span className="mp-people-who"><strong>{a.name}</strong><small>{signal}</small>
+                {hasUsage && <span className={"mp-people-usage " + tone}>
+                  <i aria-hidden="true"><b style={{ width: `${Math.max(0, Math.min(100, stats.opps / ev.cap * 100))}%` }} /></i>
+                  <span>{fmtNum(stats.opps)} / {fmtNum(ev.cap)} leads</span>
+                </span>}
+              </span>
+              <span className="mp-people-units" aria-label={units == null ? "Sales not reported" : `${fmtNum(units)} sold`}>{units == null ? "–" : fmtNum(units)}</span>
+              <PixIcon glyph="arrow" size={13} />
+            </button>;
+          })}
+        </section>;
+      })}
+      {person && <AssocCard key={person.a.id} a={person.a} stats={person.stats} ev={person.ev} data={data} config={config}
+        thresholds={store.thresholds} origin={selected.origin} onClose={close} />}
+    </>}
+  </section>;
+}

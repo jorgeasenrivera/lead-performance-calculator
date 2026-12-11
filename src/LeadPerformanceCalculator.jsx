@@ -135,6 +135,7 @@ const SettingsPanel = lazyManager("SettingsPanel");
 const StoreHero = lazyManager("StoreHero");
 const StoreMismatch = lazyManager("StoreMismatch");
 const StorePeoplePanel = lazyManager("StorePeoplePanel");
+const MobilePeoplePerformance = lazyManager("MobilePeoplePerformance");
 const StoreStuck = lazyManager("StoreStuck");
 const TargetsEditor = lazyManager("TargetsEditor");
 const TicketsPanel = lazyManager("TicketsPanel");
@@ -4096,9 +4097,14 @@ export default function LeadPerformanceCalculator() {
                 {tab === "standards" && isAdmin && <div className="tab-page"><TargetsEditor config={config} storeId={view} data={storeData} onChange={persistConfig} /></div>}
                 {tab === "roster" && (
                   <div className="tab-page">
-                    <StorePeoplePanel config={config} data={storeData} storeId={view}
-                      storeName={currentStore?.name} allStores={accessibleStores}
-                      onChange={(d, audit) => persistStore(view, d, audit)} userName={session.name} />
+                    {(() => {
+                      const rosterView = <StorePeoplePanel config={config} data={storeData} storeId={view}
+                        storeName={currentStore?.name} allStores={accessibleStores}
+                        onChange={(d, audit) => persistStore(view, d, audit)} userName={session.name} />;
+                      return phone && currentStore
+                        ? <MobilePeoplePerformance key={view} config={config} store={currentStore} data={storeData} rosterView={rosterView} />
+                        : rosterView;
+                    })()}
                   </div>
                 )}
               </>

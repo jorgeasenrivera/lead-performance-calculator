@@ -1,3 +1,4 @@
+import { mobilePeopleManagerInput } from "./mobile-people-preview-input.mjs";
 import { createHash } from "node:crypto";
 
 // Keep historical Scheduler fixtures on their verified mobile Rooms baseline.
@@ -93,6 +94,7 @@ const dashboardHeroInverse = [
   ]
 ];
 export function managerMobileRoomsParityPreviewInput(source) {
+  source = mobilePeopleManagerInput(source);
   if (sha(source) === dashboardHeroInput) {
     for (const [from, to] of dashboardHeroInverse) {
       if (source.split(from).length !== 2) throw Error("Dashboard hero preview anchor changed.");
