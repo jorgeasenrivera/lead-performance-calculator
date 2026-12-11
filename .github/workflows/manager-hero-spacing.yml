@@ -373,6 +373,14 @@ jobs:
             node "$DRIVERS/manager-spacing.mjs"
           fi
           if [ "$SEARCH_RUNTIME_SHA" = "f00eda5756b2e0ad96dfe129c307302ae18142d8" ]; then
+            # Independent simulated store data for the People probe. Earlier
+            # navigation measurements deliberately change the shared mock.
+            kill "${pids[0]}"
+            wait "${pids[0]}" 2>/dev/null || true
+            SALESPERSON=1 node scripts/mock-supabase.mjs > "$LOG_DIR/people-mock.log" 2>&1 &
+            pids+=($!)
+            for i in $(seq 1 100); do curl -sf 'http://127.0.0.1:5433/rest/v1/app_data?key=eq.lpc:config:v2' > /dev/null && break; sleep 0.2; done
+            curl -sf 'http://127.0.0.1:5433/rest/v1/app_data?key=eq.lpc:config:v2' > /dev/null
             FEEL_URL=http://127.0.0.1:5178/ PEOPLE_PLAYWRIGHT="$GITHUB_WORKSPACE/spacing-runtime/node_modules/playwright/index.mjs" node "$DRIVERS/mobile-people-probe.mjs"
           fi
       - name: Exercise Manager Pages navigation using fictional loopback data

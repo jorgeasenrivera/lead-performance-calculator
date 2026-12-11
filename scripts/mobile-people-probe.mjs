@@ -32,11 +32,11 @@ try {
       const response = await route.fetch({ url: second ? u.replaceAll("people-demo-2", "sage-demo") : u });
       const d = await response.json();
       const amend = row => {
-        if (row?.value?.stores) return { ...row, value: { ...row.value,
+        if (row?.key === "lpc:config:v2" && Array.isArray(row?.value?.stores)) return { ...row, value: { ...row.value,
           stores: [...row.value.stores, { ...row.value.stores[0], id: "people-demo-2", name: "People Demo Two" }],
-          standards: { ...row.value.standards, "people-demo-2": row.value.standards["sage-demo"] },
+          standards: { ...row.value.standards, "people-demo-2": row.value.standards?.["sage-demo"] },
         } };
-        if (!row?.value?.months) return row;
+        if (!/^lpc:store:sage-demo:v[12]$/.test(row?.key || "") || !row?.value?.months) return row;
         const storeId = second ? "people-demo-2" : "sage-demo", v = row.value, current = v.months[month] || {};
         const roster = [
           ...v.roster,
