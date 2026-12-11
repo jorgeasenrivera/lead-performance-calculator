@@ -961,3 +961,165 @@ html.manager-signal .bp-h5 .bp-l2{grid-column:1/-1;padding-top:0}
 html.manager-signal .bp-h5 :is(.bp-l3,.bp-r3){padding-top:0}
 html.manager-signal .bp-h5 .bp-grid{grid-template-columns:repeat(7,10px);gap:3px;margin-top:6px}
 html.manager-signal .bp-h5 .bp-grid i{width:7px;height:7px}
+
+/* The Performance hero keeps its existing forest and scanline texture.
+   Neutral borders share a tone; category colors are not status colors. */
+html.manager-signal .s2-hero.s2-hasrail {
+  --sage-hero-control-border: #81a18b;
+  --sage-hero-attention: #f0c467;
+  --sage-hero-on-target: #6bc9a7;
+  --sage-hero-below: #f08d83;
+  --sage-hero-new: #f5f4e5;
+  --sage-hero-used: #93bfd9;
+}
+html.manager-signal .s2-hero.s2-hasrail :is(.s2-ru,.s2-rota,.s2-goalask,.s2-goaledit,.s2-imp,.sc-entry[data-layout="panel"] > .sc-toggle) {
+  border-color: var(--sage-hero-control-border);
+}
+html.manager-signal .s2-hero.s2-hasrail .sc-entry[data-layout="panel"] {
+  box-shadow: 0 0 0 4px #234939, 0 0 0 5px var(--sage-hero-control-border);
+}
+html.manager-signal .s2-hero.s2-hasrail .s2-split > .nw { background-color: var(--sage-hero-new); }
+html.manager-signal .s2-hero.s2-hasrail .s2-split > .us { background-color: var(--sage-hero-used); }
+html.manager-signal .s2-hero.s2-hasrail .s2-imp:not(.done) {
+  background-color: var(--sage-hero-attention);
+}
+html.manager-signal .s2-hero.s2-hasrail .s2-imp.done {
+  background-color: var(--sage-hero-on-target);
+}
+html.manager-signal .s2-hero.s2-hasrail .s2-imp .s2-lamp {
+  background-color: #234939;
+}
+html.manager-signal .s2-hero.s2-hasrail .s2-imp .s2-lamp.y { color: var(--sage-hero-attention); }
+html.manager-signal .s2-hero.s2-hasrail .s2-imp .s2-lamp.g { color: var(--sage-hero-on-target); }
+
+/* Status colors are attached to the existing tiers, not their thresholds or
+   separate channel identity dots. An unknown channel has no shortfall band. */
+html.manager-signal .s2-hero.s2-hasrail .s2-hcol:has(> .s2-hgap) > i:not(.tier-miss),
+html.manager-signal .s2-hero.s2-hasrail .s2-mark > svg:not(.tier-miss,.tier-hit,.tier-hit2) { --sage-tier-color: var(--sage-hero-attention); }
+html.manager-signal .s2-hero.s2-hasrail :is(.s2-hcol > i,.s2-mark > svg).tier-miss { --sage-tier-color: var(--sage-hero-below); }
+html.manager-signal .s2-hero.s2-hasrail :is(.s2-hcol > i,.s2-mark > svg):is(.tier-hit,.tier-hit2) { --sage-tier-color: var(--sage-hero-on-target); }
+/* The bar sets its legacy color inline alongside its data-driven height. */
+html.manager-signal .s2-hero.s2-hasrail .s2-hcol:has(> .s2-hgap) > i,
+html.manager-signal .s2-hero.s2-hasrail .s2-hcol > i:is(.tier-hit,.tier-hit2) { background-color: var(--sage-tier-color) !important; }
+html.manager-signal .s2-hero.s2-hasrail .s2-mark .s2-dialrev { stroke: var(--sage-tier-color); }
+html.manager-signal .s2-hero.s2-hasrail .s2-imp .s2-imp-tx i { color: #234939; }
+html.manager-signal .s2-hero.s2-hasrail .s2-split > .us { box-shadow: inset 2px 0 #234939; }
+
+/* Keep just the due count visible on the Performance hero. The report names
+   remain in the existing button's accessible name and on the Import page. */
+html.manager-signal .s2-hero.s2-hasrail .s2-imp:not(.done) .s2-imp-tx > i {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The fill meets the inside corner of the one-pixel frame. Neither the
+   measure nor the target tick changes. */
+html.manager-signal .s2-hero.s2-hasrail .s2-hcol > i {
+  border-end-start-radius: 2px;
+  border-end-end-radius: 2px;
+}
+
+@media screen and (min-width: 80em) {
+  html.manager-signal .s2-hero.s2-hasrail {
+    --sage-hero-rail-width: 200px;
+    --sage-hero-column-gap: 28px;
+    grid-template-columns: minmax(0, 1fr) var(--sage-hero-rail-width);
+    column-gap: var(--sage-hero-column-gap);
+  }
+  html.manager-signal .s2-hero.s2-hasrail .s2-head { border-bottom-color: transparent; }
+
+  /* The status remains the same focusable control. Its popup opens upward
+     from the new corner, without covering the Calendar entry when closed. */
+  html.manager-signal .s2-hero.s2-hasrail > .s2-rail { padding-block-end: 24px; }
+  html.manager-signal .s2-hero.s2-hasrail .s2-head > .sg-data-signal {
+    position: absolute;
+    inset: auto calc(0px - var(--sage-hero-rail-width) - var(--sage-hero-column-gap)) -15px auto;
+  }
+  html.manager-signal .s2-hero.s2-hasrail .sg-data-signal .sg-signal-detail {
+    top: auto;
+    bottom: calc(100% + 5px);
+  }
+
+  @supports (grid-template-rows: subgrid) and (width: 1cqw) {
+    /* Both columns use the Channels row to place the goal, and the
+       Video Standards row to place pace. No estimated text-height offsets. */
+    html.manager-signal .s2-hero.s2-hasrail .s2-body:has(> .s2-right > .s2-group:nth-child(2)) {
+      grid-template-rows: auto auto auto auto;
+      row-gap: 0;
+      align-items: stretch;
+      --sage-hero-metric-gap: 22px;
+    }
+    html.manager-signal .s2-hero.s2-hasrail .s2-body:has(> .s2-right > .s2-group:nth-child(2)) > :is(.s2-left,.s2-right) {
+      display: grid;
+      grid-row: 1 / 5;
+      grid-template-rows: subgrid;
+      row-gap: 0;
+      align-items: start;
+    }
+    html.manager-signal .s2-hero.s2-hasrail .s2-body:has(> .s2-right > .s2-group:nth-child(2)) > .s2-left {
+      grid-column: 1;
+      padding-block-start: 0;
+    }
+    html.manager-signal .s2-hero.s2-hasrail .s2-body:has(> .s2-right > .s2-group:nth-child(2)) > .s2-right {
+      grid-column: 2;
+    }
+    html.manager-signal .s2-hero.s2-hasrail .s2-right:has(> .s2-group:nth-child(2)) > .s2-group:first-child { grid-row: 1; }
+    html.manager-signal .s2-hero.s2-hasrail .s2-right > .s2-group:nth-child(2) {
+      grid-row: 2 / 5;
+      margin-block-start: var(--sage-hero-metric-gap);
+    }
+    html.manager-signal .s2-hero.s2-hasrail .s2-body:has(> .s2-right > .s2-group:nth-child(2)) .s2-big {
+      grid-row: 1;
+      align-self: end;
+      container-type: inline-size;
+      display: grid;
+      grid-template-columns: minmax(0,1fr) max-content minmax(0,1fr);
+      align-items: end;
+      margin-block: 0;
+    }
+    html.manager-signal .s2-hero.s2-hasrail .s2-body:has(> .s2-right > .s2-group:nth-child(2)) .s2-big > .dotnum {
+      --sage-hero-digits: 2;
+      --sage-hero-goal-room: 10rem;
+      --sage-hero-min-dot: 8px;
+      --sage-hero-dot: clamp(var(--sage-hero-min-dot), calc((100cqw - var(--sage-hero-goal-room)) / (6 * var(--sage-hero-digits))), 17px);
+      grid-column: 2;
+      grid-row: 1;
+      justify-self: center;
+      gap: calc(1.1 * var(--sage-hero-dot)) !important;
+      transform: translateY(calc(0px - var(--sage-hero-dot) + 1px));
+    }
+    html.manager-signal .s2-hero.s2-hasrail .s2-body:has(> .s2-right > .s2-group:nth-child(2)) .s2-big > .dotnum:has(> svg:nth-child(3)) { --sage-hero-digits: 3; --sage-hero-goal-room: 13rem; --sage-hero-min-dot: 5px; }
+    html.manager-signal .s2-hero.s2-hasrail .s2-body:has(> .s2-right > .s2-group:nth-child(2)) .s2-big > .dotnum:has(> svg:nth-child(4)) { --sage-hero-digits: 4; --sage-hero-goal-room: 2.5rem; }
+    html.manager-signal .s2-hero.s2-hasrail .s2-body:has(> .s2-right > .s2-group:nth-child(2)) .s2-big > .dotnum:has(> svg:nth-child(5)) { --sage-hero-digits: 5; }
+    html.manager-signal .s2-hero.s2-hasrail .s2-big > .dotnum > svg {
+      inline-size: calc(5 * var(--sage-hero-dot));
+      block-size: calc(7 * var(--sage-hero-dot));
+    }
+    html.manager-signal .s2-hero.s2-hasrail .s2-body:has(> .s2-right > .s2-group:nth-child(2)) .s2-big > .s2-den {
+      grid-column: 3;
+      justify-self: end;
+      margin: 0;
+      white-space: nowrap;
+      text-align: right;
+    }
+    /* Larger totals use the goal's own row rather than competing for the
+       same columns. The goal still meets the Channel-label edge. */
+    html.manager-signal .s2-hero.s2-hasrail .s2-body:has(> .s2-right > .s2-group:nth-child(2)) .s2-big:has(> .dotnum > svg:nth-child(4)) { column-gap: 0; }
+    html.manager-signal .s2-hero.s2-hasrail .s2-body:has(> .s2-right > .s2-group:nth-child(2)) .s2-big:has(> .dotnum > svg:nth-child(4)) > .s2-den {
+      grid-column: 1 / -1;
+      grid-row: 2;
+    }
+    html.manager-signal .s2-hero.s2-hasrail .s2-big > .s2-goalset { grid-column: 1 / -1; justify-self: center; }
+    html.manager-signal .s2-hero.s2-hasrail .s2-left > .s2-pacewrap { grid-row: 2; margin-block-start: calc(var(--sage-hero-metric-gap, 20px) + 2px); }
+    html.manager-signal .s2-hero.s2-hasrail .s2-left > .s2-splitwrap { grid-row: 3; }
+    html.manager-signal .s2-hero.s2-hasrail .s2-left:not(:has(> .s2-pacewrap)) > .s2-splitwrap {
+      grid-row: 2;
+      margin-block-start: var(--sage-hero-metric-gap, 13px);
+    }
+    html.manager-signal .s2-hero.s2-hasrail .s2-left > .s2-vitals { grid-row: 4; }
+  }
+}
