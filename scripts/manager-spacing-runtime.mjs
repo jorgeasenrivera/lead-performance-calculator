@@ -190,7 +190,15 @@ export const MOBILE_MANAGER_ROOMS_PARITY_POLICY=Object.freeze({
  historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
  requireMerge:true,
 });
+export const MOBILE_MANAGER_PILL_DOCK_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:565,branch:'codex/mobile-manager-pill-dock',
+ base:{commit:'20bc2484c1d2e9b39ea3519fd541588e1e96d450',tree:'a03cf6550946517a05d5369c0cd2df900c43fd3b'},
+ current:{commit:'23380c9f01087f374da0e177ded4053675c2bdf4',tree:'47ba2ea610898217f0742065e0eb4f4b07d8f18b',parents:['20bc2484c1d2e9b39ea3519fd541588e1e96d450']},
+ historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
+ requireMerge:true,
+});
 export function policyForPullRequest(number){
+ if(number===MOBILE_MANAGER_PILL_DOCK_POLICY.pullRequest)return MOBILE_MANAGER_PILL_DOCK_POLICY;
  if(number===MOBILE_MANAGER_ROOMS_PARITY_POLICY.pullRequest)return MOBILE_MANAGER_ROOMS_PARITY_POLICY;
  if(number===MOBILE_MANAGER_ROOMS_POLICY.pullRequest)return MOBILE_MANAGER_ROOMS_POLICY;
  if(number===MOBILE_DAILY_SUMMARY_POLICY.pullRequest)return MOBILE_DAILY_SUMMARY_POLICY;
