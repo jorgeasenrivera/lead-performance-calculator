@@ -183,7 +183,15 @@ export const MOBILE_MANAGER_ROOMS_POLICY=Object.freeze({
  historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
  requireMerge:true,
 });
+export const MOBILE_MANAGER_ROOMS_PARITY_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:564,branch:'codex/mobile-manager-rooms-parity',
+ base:{commit:'4f3aa4a873d745063cb948bd4918d2d5195d4083',tree:'366e041f56f200aa5ff01d61df91e7c7fa032098'},
+ current:{commit:'a301955ee0ec5f4d26a25ff992cc065b084cc767',tree:'92b9f9fc142f5a0060c247741d7b1a8084ea48cd',parents:['4f3aa4a873d745063cb948bd4918d2d5195d4083']},
+ historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
+ requireMerge:true,
+});
 export function policyForPullRequest(number){
+ if(number===MOBILE_MANAGER_ROOMS_PARITY_POLICY.pullRequest)return MOBILE_MANAGER_ROOMS_PARITY_POLICY;
  if(number===MOBILE_MANAGER_ROOMS_POLICY.pullRequest)return MOBILE_MANAGER_ROOMS_POLICY;
  if(number===MOBILE_DAILY_SUMMARY_POLICY.pullRequest)return MOBILE_DAILY_SUMMARY_POLICY;
  if(number===MOBILE_DAILY_ROWS_POLICY.pullRequest)return MOBILE_DAILY_ROWS_POLICY;
