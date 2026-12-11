@@ -192,9 +192,9 @@ export const MOBILE_MANAGER_ROOMS_PARITY_POLICY=Object.freeze({
 });
 export const MOBILE_MANAGER_PILL_DOCK_POLICY=Object.freeze({
  repository:POLICY.repository,pullRequest:565,branch:'codex/mobile-manager-pill-dock',
- base:{commit:'cbd40658b84bd98c395c0193daf4f18f3c91d459',tree:'1249a7a869a7a897cf0f1530fea55064b3a2f09e'},
- current:{commit:'fb50046f6b366dd03b5ee9f8f5ce85de74886fc1',tree:'a1093b004995e7c34fc6ec41961f8037fecf29da',parents:['484d85d3b6c609cc84141e3f56073904ae2087ff','cbd40658b84bd98c395c0193daf4f18f3c91d459']},
- historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
+ base:{commit:'7f82e78263c4a4aa96a4bbe852eba2170febe5aa',tree:'fd441495f05ce0181cad97bcd1309e08a47e6ec3'},
+ current:{commit:'c8ace8b5eea3a5ab16fd4aa47cadaf09ef88b5bf',tree:'198ed88d2e343ea1ec7b7c2c609d07c3659083fd',parents:['5e57aeef0169359bf22f253ded946f2f8096d101','7f82e78263c4a4aa96a4bbe852eba2170febe5aa']},
+ historical:POLICY.historical,qualification:Object.freeze([...POLICY.qualification,'scripts/manager-nav-current/color-phone.mjs']),manifest:POLICY.manifest,
  requireMerge:true,
 });
 export function policyForPullRequest(number){

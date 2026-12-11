@@ -817,11 +817,15 @@ test('mobile Manager pill dock admit only the reviewed source and all four spaci
  const p=MOBILE_MANAGER_PILL_DOCK_POLICY,n=p.pullRequest;
  assert.equal(policyForPullRequest(565),p);
  assert.equal(p.branch,'codex/mobile-manager-pill-dock');
- assert.deepEqual(p.base,{commit:'cbd40658b84bd98c395c0193daf4f18f3c91d459',tree:'1249a7a869a7a897cf0f1530fea55064b3a2f09e'});
- assert.deepEqual(p.current,{commit:'fb50046f6b366dd03b5ee9f8f5ce85de74886fc1',tree:'a1093b004995e7c34fc6ec41961f8037fecf29da',parents:['484d85d3b6c609cc84141e3f56073904ae2087ff','cbd40658b84bd98c395c0193daf4f18f3c91d459']});
+ assert.deepEqual(p.base,{commit:'7f82e78263c4a4aa96a4bbe852eba2170febe5aa',tree:'fd441495f05ce0181cad97bcd1309e08a47e6ec3'});
+ assert.deepEqual(p.current,{commit:'c8ace8b5eea3a5ab16fd4aa47cadaf09ef88b5bf',tree:'198ed88d2e343ea1ec7b7c2c609d07c3659083fd',parents:['5e57aeef0169359bf22f253ded946f2f8096d101','7f82e78263c4a4aa96a4bbe852eba2170febe5aa']});
  assert.match(p.current.commit,/^[a-f0-9]{40}$/);assert.match(p.current.tree,/^[a-f0-9]{40}$/);
  assert.equal(p.requireMerge,true);
- assert.deepEqual(p.qualification,['.github/workflows/manager-spacing.yml','.github/workflows/manager-hero-spacing.yml','scripts/manager-spacing-runtime.mjs','test/manager-spacing-runtime.test.mjs']);
+ assert.deepEqual(p.qualification,['.github/workflows/manager-spacing.yml','.github/workflows/manager-hero-spacing.yml','scripts/manager-spacing-runtime.mjs','test/manager-spacing-runtime.test.mjs','scripts/manager-nav-current/color-phone.mjs']);
+ assert.ok(!POLICY.qualification.includes('scripts/manager-nav-current/color-phone.mjs'));
+ const color=fs.readFileSync(new URL('../scripts/manager-nav-current/color-phone.mjs',import.meta.url),'utf8');
+ assert.ok(color.includes("const APPROVED_DOCK_SHA='"+p.current.commit+"';"));
+ assert.ok(color.includes('const floatingDock=process.env.SEARCH_RUNTIME_SHA===APPROVED_DOCK_SHA;'));
  assert.equal(p.manifest,POLICY.manifest);
  assert.equal(runtimeFor('historical',p),POLICY.historical);
  const route="number == "+n+" && github.head_ref == '"+p.branch+"' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.repo.full_name == github.repository";
