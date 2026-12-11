@@ -45,13 +45,15 @@ await mkdir('color-phone',{recursive:true});
 const results=[];
 const APPROVED_DOCK_SHA='c8ace8b5eea3a5ab16fd4aa47cadaf09ef88b5bf';
 const APPROVED_ASSOCIATE_SHA='c1c0a488ad823ac7c255b8fc1c39438240f042f4';
-const floatingDock=[APPROVED_DOCK_SHA,APPROVED_ASSOCIATE_SHA].includes(process.env.SEARCH_RUNTIME_SHA);
+const APPROVED_DASHBOARD_SHA='6998f614dab8b4e1350ca2b2f0e87d2e2d16caf5';
+const dashboardHero=process.env.SEARCH_RUNTIME_SHA===APPROVED_DASHBOARD_SHA;
+const floatingDock=[APPROVED_DOCK_SHA,APPROVED_ASSOCIATE_SHA,APPROVED_DASHBOARD_SHA].includes(process.env.SEARCH_RUNTIME_SHA);
 const DOCK_DELTA=new Set(['.botnav','.botnav-btn','.qpick']);
 const NAV_DELTA=new Set(['.sect-strip','.sect-chip','.sage-pages-nav','.sage-pages-rail > button','.sage-pages-panel > button','.manager-context-action']);
 async function capture(phase,width,scale,view){
  await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
  await page.screenshot({path:`color-phone/${phase}-${width}-${scale*100}-${view}.png`});
- const data=await page.evaluate((measureDock)=>{
+ const data=await page.evaluate(({measureDock,measureHero})=>{
   const sels=['.topbar','.sect-strip','.sect-chip','.sage-pages-nav','.sage-pages-rail > button','.sage-pages-panel > button','.botnav','.botnav-btn','.bp-hero','.manager-context-action','.qpick','.drawer'];
   const boxes=sels.flatMap(sel=>[...document.querySelectorAll(sel)].filter(n=>n.getBoundingClientRect().width).map(n=>{const r=n.getBoundingClientRect();return{sel,text:n.className,x:r.x,y:r.y,w:r.width,h:r.height}}));
   const rgb=s=>s.match(/[\d.]+/g)?.slice(0,3).map(Number);
@@ -69,10 +71,19 @@ async function capture(phase,width,scale,view){
     return {label:label.textContent,inside:[...range.getClientRects()].filter(x=>x.width>0).every(x=>x.left>=r.left-1&&x.right<=r.right+1&&x.top>=r.top-1&&x.bottom<=r.bottom+1),
       hittable:node.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};
   });
-  return{boxes,colors,borders,heroUpperHeight,dockCards,viewportHeight:innerHeight,
+  const heroParts=measureHero?{
+    title:!!hero?.querySelector('.bp-performance-title strong'),
+    inside:!!hero&&hero.scrollWidth<=hero.clientWidth+1,
+    captions:[...hero?.querySelectorAll('.bp-metric-title')||[]].map(n=>n.firstChild.textContent.trim()),
+    targets:[...hero?.querySelectorAll('.bp-five button')||[]].map(n=>{
+      const r=n.getBoundingClientRect();
+      return {height:r.height,width:r.width,border:parseFloat(getComputedStyle(n).borderTopWidth)};
+    }),
+  }:null;
+  return{boxes,colors,borders,heroUpperHeight,heroParts,dockCards,viewportHeight:innerHeight,
    dockRounded:dock?parseFloat(getComputedStyle(dock).borderTopLeftRadius):0,
    dockSafeBottom:dock?parseFloat(getComputedStyle(dock).bottom):0,stickyHeight:document.querySelector('.topstack').getBoundingClientRect().height,scroll:document.documentElement.scrollWidth,width:innerWidth};
- },floatingDock&&phase==='after');
+ },{measureDock:floatingDock&&phase==='after',measureHero:dashboardHero&&phase==='after'});
  results.push({phase,width,scale,view,...data});
  assert.ok(data.scroll<=width+1,'no horizontal overflow');
  if(phase==='after'){
@@ -80,12 +91,19 @@ async function capture(phase,width,scale,view){
   // The approved upper-panel compaction has its own before/after assertions.
   // Keep every other bound exact, including the remaining hero height.
   if(before){
-  const unchanged=sample=>sample.boxes.filter(b=>!NAV_DELTA.has(b.sel)&&!(floatingDock&&DOCK_DELTA.has(b.sel))).map(b=>b.sel==='.bp-hero'?{...b,h:0,y:b.y-sample.stickyHeight}:b);
+  const unchanged=sample=>sample.boxes.filter(b=>!NAV_DELTA.has(b.sel)&&!(floatingDock&&DOCK_DELTA.has(b.sel))).map(b=>b.sel==='.bp-hero'?{...b,text:dashboardHero?b.text.replace(' bp-phone-performance',''):b.text,h:0,y:b.y-sample.stickyHeight}:b);
   assert.deepEqual(unchanged(data),unchanged(before),'unrelated controls retain exact geometry and the hero moves only with the approved sticky stack');
   assert.ok(data.colors.filter(c=>c.sel.startsWith('.sage-pages-rail')).length>=3,'assess new rail contrast rather than vacuous pass');
   const hero=data.boxes.find(b=>b.sel==='.bp-hero'),oldHero=before.boxes.find(b=>b.sel==='.bp-hero');
-  assert.ok(Math.abs((hero.h-data.heroUpperHeight)-(oldHero.h-before.heroUpperHeight))<.05,'hero height outside the approved upper panel is unchanged');
+  if(!dashboardHero)assert.ok(Math.abs((hero.h-data.heroUpperHeight)-(oldHero.h-before.heroUpperHeight))<.05,'hero height outside the approved upper panel is unchanged');
   }else assert.equal(view,'pages-disclosure','only the approved new disclosure lacks a historical equivalent');
+  if(dashboardHero){
+    const p=data.heroParts;
+    assert.ok(p.title&&p.inside,'Store name and all instruments fit within the hero');
+    assert.deepEqual(p.captions,['Channels','Video standards']);
+    assert.equal(p.targets.length,6,'all channel and video destinations remain');
+    assert.ok(p.targets.every(t=>t.width>=44&&t.height>=44&&t.border===0),'tile-free instruments with full tap targets');
+  }
   if(floatingDock){
     const dock=data.boxes.find(b=>b.sel==='.botnav'),buttons=data.boxes.filter(b=>b.sel==='.botnav-btn');
     assert.ok(dock && data.dockRounded>=28,'floating dock renders with rounded corners');

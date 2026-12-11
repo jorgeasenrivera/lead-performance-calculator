@@ -17686,12 +17686,15 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
 
   return (
     <div className="bp-page" data-scheduler-enabled={SCHEDULER_CALENDAR || undefined}>
-      <div className="bp-hero" role="region" aria-label={`Performance for ${store.name}`}>
-        <HeroUpdated className="bp-upd" at={updatedAt} />
+      <div className="bp-hero bp-phone-performance" role="region" aria-label={`Performance for ${store.name}`}>
+        <div className="bp-performance-title">
+          <strong>{store.name}</strong>
+          <HeroUpdated className="bp-upd" at={updatedAt} />
+        </div>
         <div className="bp-h5">
           <button type="button" className="bp-l1" onClick={() => setPop({ k: "units" })}>
-            <span className="bp-num"><DotNum value={String(Math.round(totalUnits))} dot={9} color="#fff" /></span>
-            <span className="bp-goal">{goalUnits ? `/ ${fmtNum(goalBar)} goal` : canSetGoal ? "/ set a goal" : ""}</span>
+            <span className="bp-num"><DotNum value={String(Math.round(totalUnits))} dot={9} color="#fffdf4" label={`${fmtNum(Math.round(totalUnits))} units delivered`} /></span>
+            <span className="bp-goal">{goalUnits ? `of ${fmtNum(goalBar)} goal` : canSetGoal ? "/ set a goal" : ""}</span>
           </button>
           <button type="button" className="bp-r1" onClick={() => setPop({ k: "month" })}>
             <span className="bp-mo"><PixIcon glyph="calendar" size={12} />{new Date().toLocaleDateString("en-US", { month: "short", year: "numeric" }).toUpperCase()}</span>
@@ -17719,6 +17722,7 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
         </div>
         <div className="bp-secdiv" />
         <div className="bp-five">
+          <div className="bp-metric-title">Channels</div>
           {closing.map((c) => {
             const target = thr[c.id].green;
             const pctV = c.pct == null ? null : c.pct * 100;
@@ -17736,7 +17740,8 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
               </button>
             );
           })}
-          <span className="bp-sep" />
+          <span className="bp-sep" aria-hidden="true" />
+          {videoDials.length > 0 && <div className="bp-metric-title">Video standards <span>% of target</span></div>}
           {videoDials.map((v) => {
             const t = goalTier(v.mean, 1);
             return (

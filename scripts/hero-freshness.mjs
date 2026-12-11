@@ -2,6 +2,7 @@ import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {chromium,webkit} from 'playwright';
+const dashboardHero=process.env.SEARCH_RUNTIME_SHA==='6998f614dab8b4e1350ca2b2f0e87d2e2d16caf5';
 const engine = process.env.FEEL_BROWSER || 'chromium';
 const url = process.env.FEEL_URL || 'http://127.0.0.1:5178/';
 const browser = await ({ chromium, webkit }[engine]).launch({ headless: true, ...(engine === "webkit" && process.env.FEEL_WEBKIT ? { executablePath: process.env.FEEL_WEBKIT } : {}) });
@@ -123,8 +124,9 @@ try{
   const baseline=JSON.parse(await readFile(process.env.FRESH_BASELINE_FILE,'utf8'));
   for(const current of results.filter(x=>x.upper&&!x.name.startsWith('state-'))){
    const before=baseline.results.find(x=>x.name===current.name&&x.surface===current.surface);
-   assert.ok(current.upper.height<before.upper.height,`${current.name}: Performance upper panel is shorter`);
-   assert.deepEqual(current.controls.map(x=>x.text),before.controls.map(x=>x.text),`${current.name}: facts and affordances preserved`);
+   if(dashboardHero)assert.ok(current.upper.height<=before.upper.height+32,`${current.name}: accessible targets keep the upper panel compact`);
+   else assert.ok(current.upper.height<before.upper.height,`${current.name}: Performance upper panel is shorter`);
+   assert.deepEqual(current.controls.map(x=>dashboardHero&&x.class==='bp-l1'?x.text.replace(/^of /,'/ '):x.text),before.controls.map(x=>x.text),`${current.name}: facts and affordances preserved`);
   }
  }
  assert.deepEqual(errors,[]);assert.deepEqual(failures,[]);

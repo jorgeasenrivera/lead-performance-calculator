@@ -204,7 +204,16 @@ export const MOBILE_MANAGER_ASSOCIATE_CARD_POLICY=Object.freeze({
  historical:POLICY.historical,qualification:MOBILE_MANAGER_PILL_DOCK_POLICY.qualification,manifest:POLICY.manifest,
  requireMerge:true,
 });
+export const MOBILE_MANAGER_DASHBOARD_HERO_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:567,branch:'codex/mobile-manager-dashboard-hero',
+ base:{commit:'13852b9815887901b27bce03894d85d8d924f62f',tree:'f3267593e775d3e232a0550a2a88d4f436707f35'},
+ current:{commit:'6998f614dab8b4e1350ca2b2f0e87d2e2d16caf5',tree:'d05b6409eb67b939830d957cff11122fabecbf31',parents:['075d70da833ac7cdcd660334aef0ce82fdf1c1d7']},
+ historical:POLICY.historical,
+ qualification:Object.freeze([...MOBILE_MANAGER_ASSOCIATE_CARD_POLICY.qualification,'scripts/hero-freshness.mjs','scripts/daily-sales-integrity-probe.mjs']),
+ manifest:POLICY.manifest,requireMerge:true,
+});
 export function policyForPullRequest(number){
+ if(number===MOBILE_MANAGER_DASHBOARD_HERO_POLICY.pullRequest)return MOBILE_MANAGER_DASHBOARD_HERO_POLICY;
  if(number===MOBILE_MANAGER_ASSOCIATE_CARD_POLICY.pullRequest)return MOBILE_MANAGER_ASSOCIATE_CARD_POLICY;
  if(number===MOBILE_MANAGER_PILL_DOCK_POLICY.pullRequest)return MOBILE_MANAGER_PILL_DOCK_POLICY;
  if(number===MOBILE_MANAGER_ROOMS_PARITY_POLICY.pullRequest)return MOBILE_MANAGER_ROOMS_PARITY_POLICY;
