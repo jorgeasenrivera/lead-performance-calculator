@@ -76,7 +76,30 @@ const associateCardInverse = [
     "          </span>\n        </>)}\n        {actions}\n      </div>\n"
   ]
 ];
+const dashboardHeroInput = "bbdc2affc9d5205eb42af9e1470241c553a4dde13a1330b9fdc6e4379408845a";
+const dashboardHeroBefore = "247a55a39d1af91d14f75c6d6b01813520ad1c2094faa2b67616aa822a2bb00a";
+const dashboardHeroInverse = [
+  [
+    "  return (\n    <div className=\"bp-page\" data-scheduler-enabled={SCHEDULER_CALENDAR || undefined}>\n      <div className=\"bp-hero bp-phone-performance\" role=\"region\" aria-label={`Performance for ${store.name}`}>\n        <div className=\"bp-performance-title\">\n          <span>Store performance</span>\n          <HeroUpdated className=\"bp-upd\" at={updatedAt} />\n          <strong>{store.name}</strong>\n        </div>\n        <div className=\"bp-h5\">\n          <button type=\"button\" className=\"bp-l1\" onClick={() => setPop({ k: \"units\" })}>\n            <span className=\"bp-num\"><DotNum value={String(Math.round(totalUnits))} dot={9} color=\"#fffdf4\" label={`${fmtNum(Math.round(totalUnits))} units delivered`} /></span>\n            <span className=\"bp-goal\">{goalUnits ? `of ${fmtNum(goalBar)} goal` : canSetGoal ? \"/ set a goal\" : \"\"}</span>\n          </button>\n          <button type=\"button\" className=\"bp-r1\" onClick={() => setPop({ k: \"month\" })}>\n",
+    "  return (\n    <div className=\"bp-page\" data-scheduler-enabled={SCHEDULER_CALENDAR || undefined}>\n      <div className=\"bp-hero\" role=\"region\" aria-label={`Performance for ${store.name}`}>\n        <HeroUpdated className=\"bp-upd\" at={updatedAt} />\n        <div className=\"bp-h5\">\n          <button type=\"button\" className=\"bp-l1\" onClick={() => setPop({ k: \"units\" })}>\n            <span className=\"bp-num\"><DotNum value={String(Math.round(totalUnits))} dot={9} color=\"#fff\" /></span>\n            <span className=\"bp-goal\">{goalUnits ? `/ ${fmtNum(goalBar)} goal` : canSetGoal ? \"/ set a goal\" : \"\"}</span>\n          </button>\n          <button type=\"button\" className=\"bp-r1\" onClick={() => setPop({ k: \"month\" })}>\n"
+  ],
+  [
+    "        <div className=\"bp-secdiv\" />\n        <div className=\"bp-five\">\n          <div className=\"bp-metric-title\">Channels</div>\n          {closing.map((c) => {\n            const target = thr[c.id].green;\n",
+    "        <div className=\"bp-secdiv\" />\n        <div className=\"bp-five\">\n          {closing.map((c) => {\n            const target = thr[c.id].green;\n"
+  ],
+  [
+    "            );\n          })}\n          <span className=\"bp-sep\" aria-hidden=\"true\" />\n          {videoDials.length > 0 && <div className=\"bp-metric-title\">Video standards <span>% of target</span></div>}\n          {videoDials.map((v) => {\n            const t = goalTier(v.mean, 1);\n",
+    "            );\n          })}\n          <span className=\"bp-sep\" />\n          {videoDials.map((v) => {\n            const t = goalTier(v.mean, 1);\n"
+  ]
+];
 export function managerMobileRoomsParityPreviewInput(source) {
+  if (sha(source) === dashboardHeroInput) {
+    for (const [from, to] of dashboardHeroInverse) {
+      if (source.split(from).length !== 2) throw Error("Dashboard hero preview anchor changed.");
+      source = source.replace(from, to);
+    }
+    if (sha(source) !== dashboardHeroBefore) throw Error("Dashboard hero did not restore the reviewed fixture.");
+  }
   if (sha(source) === associateCardInput) {
     for (const [from, to] of associateCardInverse) {
       if (source.split(from).length !== 2) throw Error("Associate card preview anchor changed.");
