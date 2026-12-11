@@ -194,7 +194,7 @@ export const MOBILE_MANAGER_PILL_DOCK_POLICY=Object.freeze({
  repository:POLICY.repository,pullRequest:565,branch:'codex/mobile-manager-pill-dock',
  base:{commit:'cbd40658b84bd98c395c0193daf4f18f3c91d459',tree:'1249a7a869a7a897cf0f1530fea55064b3a2f09e'},
  current:{commit:'3f8bbdbd3ec3d13e2d10e10b67b85beb1c544433',tree:'efdd5eb6f6438f4ca5ea40a6f56b769b6f52f155',parents:['6d285a0e3087039ea367602295035928c0731197']},
- historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
+ historical:POLICY.historical,qualification:Object.freeze([...POLICY.qualification,'scripts/manager-nav-current/color-phone.mjs']),manifest:POLICY.manifest,
  requireMerge:true,
 });
 export function policyForPullRequest(number){

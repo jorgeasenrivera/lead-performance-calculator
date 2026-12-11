@@ -821,7 +821,11 @@ test('mobile Manager pill dock admit only the reviewed source and all four spaci
  assert.deepEqual(p.current,{commit:'3f8bbdbd3ec3d13e2d10e10b67b85beb1c544433',tree:'efdd5eb6f6438f4ca5ea40a6f56b769b6f52f155',parents:['6d285a0e3087039ea367602295035928c0731197']});
  assert.match(p.current.commit,/^[a-f0-9]{40}$/);assert.match(p.current.tree,/^[a-f0-9]{40}$/);
  assert.equal(p.requireMerge,true);
- assert.deepEqual(p.qualification,['.github/workflows/manager-spacing.yml','.github/workflows/manager-hero-spacing.yml','scripts/manager-spacing-runtime.mjs','test/manager-spacing-runtime.test.mjs']);
+ assert.deepEqual(p.qualification,['.github/workflows/manager-spacing.yml','.github/workflows/manager-hero-spacing.yml','scripts/manager-spacing-runtime.mjs','test/manager-spacing-runtime.test.mjs','scripts/manager-nav-current/color-phone.mjs']);
+ assert.ok(!POLICY.qualification.includes('scripts/manager-nav-current/color-phone.mjs'));
+ const color=fs.readFileSync(new URL('../scripts/manager-nav-current/color-phone.mjs',import.meta.url),'utf8');
+ assert.ok(color.includes("const APPROVED_DOCK_SHA='"+p.current.commit+"';"));
+ assert.ok(color.includes('const floatingDock=process.env.SEARCH_RUNTIME_SHA===APPROVED_DOCK_SHA;'));
  assert.equal(p.manifest,POLICY.manifest);
  assert.equal(runtimeFor('historical',p),POLICY.historical);
  const route="number == "+n+" && github.head_ref == '"+p.branch+"' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.repo.full_name == github.repository";
