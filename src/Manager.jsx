@@ -45,7 +45,8 @@ import { roomListOf, openRoom, roomsOf, hoursOf, DAY_KEYS, DAY_SHORT, VIEW_ROOMS
 import { liveEnvelope } from "../api/_live-standing.mjs";
 import { registrationBody } from "../api/_device.mjs";
 import { storeDaysInMonth, storeDaysDone, storeGoalFor } from "../api/_store-month.mjs";
-import { deliveredUnits } from "../api/_delivered-units.mjs";
+import { deliveredUnits, DELIVERED_UNIT_FIELDS } from "../api/_delivered-units.mjs";
+import "./manager-associate-card.css";
 import { doorCheck, readingVerdict, settle, watchCircle } from "../api/_geofence.mjs";
 import { assistWhere } from "../api/_queue-notify.mjs";
 import { setStatus as setPersonStatus, statusOf, everyone as everyPerson, unclaimed,
@@ -12708,6 +12709,8 @@ function createSignalCardMotion(el, origin, onClose, env = window) {
   }};
 }
 function AssocCard({ a, stats, ev, data, config, thresholds, origin, onClose, actions = null }) {
+  const phone = usePhoneLayout();
+  const Extra = phone ? "details" : React.Fragment;
   const signalMotion = useRef(null), signalOrigin = useRef(origin);
   const signalClose = useRef(onClose); signalClose.current = onClose;
   const thr = normThresholds(thresholds);
@@ -12761,11 +12764,13 @@ function AssocCard({ a, stats, ev, data, config, thresholds, origin, onClose, ac
     const y = Math.max(-80, Math.min(r.height + 80, origin.y - r.top));
     el.style.transformOrigin = `${x.toFixed(0)}px ${y.toFixed(0)}px`;
   }, [true ? null : origin]);
+  useSelectorFocus(phone, boxRef, shut);
   useEffect(() => {
+    if (phone) return;
     const onKey = (e) => { if (e.key === "Escape") shut(); };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, []); // eslint-disable-line
+  }, [phone]); // eslint-disable-line
 
   const ini = a.name.split(" ").filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
   const units = unitsOf(stats) || 0;
@@ -12798,21 +12803,58 @@ function AssocCard({ a, stats, ev, data, config, thresholds, origin, onClose, ac
     return { metric: r.metric, def, shown, min: r.min, ratio: shown / (r.min || 1) };
   }).filter(Boolean).sort((x, y) => y.ratio - x.ratio)[0];
 
+  const reported = (value) => value != null && value !== "" && Number.isFinite(Number(value));
+  const soldReported = DELIVERED_UNIT_FIELDS.some((key) => reported(stats?.[key]));
+  const mixReported = reported(nw) && reported(us) && Number(nw) >= 0 && Number(us) >= 0;
+  const newCount = Number(nw), usedCount = Number(us);
+  const rateRows = [
+    ["Closing rates", [["Internet", "internetPct"], ["Phone", "phonePct"], ["Showroom", "showroomPct"]]],
+    ["Video rates", [["BH Lead", "bhVideoPct"], ["Engaged", "engagedVideoPct"], ["Appointment", "apptVideoDayPct"]]],
+  ];
+  const unreported = <><span className="ac-sr">Not reported</span><span aria-hidden="true">–</span></>;
   return createPortal(
     <div className="acard-scrim" onClick={(e) => { if (e.target === e.currentTarget) shut(); }}>
-      <div ref={boxRef} className={"acard" + (closing ? " closing" : "")} role="dialog" aria-label={a.name}>
+      <div ref={boxRef} className={"acard" + (phone ? " acard-phone-summary" : "") + (closing ? " closing" : "")} role="dialog" aria-modal={phone || undefined} aria-label={a.name}>
         <button className="ac-x x-close" onClick={shut} aria-label="Close"><PixIcon glyph="close" size={15} /></button>
         <div className="ac-head">
-          <span className="ac-ava">{ini}</span>
+          {!phone && <span className="ac-ava">{ini}</span>}
           <div>
             <div className="ac-name">{a.name}</div>
             <div className="ac-sub">
               {ev?.cap != null ? <>{ev.opps ?? 0}/{ev.cap} leads held</> : "no cap set"}
-              {units > 0 ? <> · {fmtNum(units)} out</> : null}
+              {!phone && units > 0 ? <> · {fmtNum(units)} out</> : null}
             </div>
           </div>
         </div>
 
+        {phone && (
+          <section className="ac-phone-numbers" aria-label="Month-to-date performance">
+            <div className="ac-month">{monthLabel(ym())}</div>
+            <div className="ac-sold"><strong>{soldReported ? fmtNum(units) : unreported}</strong><span>Sold</span></div>
+            {mixReported ? (
+              <>
+                <div className="ac-mix" aria-hidden="true">
+                  {newCount + usedCount > 0 && <><i style={{ flexGrow: newCount }} /><i style={{ flexGrow: usedCount }} /></>}
+                </div>
+                <div className="ac-mix-label">
+                  <span><i aria-hidden="true" />{fmtNum(newCount)} new</span>
+                  <span><i aria-hidden="true" />{fmtNum(usedCount)} used</span>
+                </div>
+              </>
+            ) : <div className="ac-unreported">Sales mix not reported</div>}
+            {rateRows.map(([title, rates]) => (
+              <section className="ac-rate-group" key={title}>
+                <h3>{title}</h3>
+                <dl>{rates.map(([label, key]) => (
+                  <div key={key}><dt>{label}</dt><dd>{reported(stats?.[key]) ? fmtPct(stats[key]) : unreported}</dd></div>
+                ))}</dl>
+              </section>
+            ))}
+          </section>
+        )}
+
+        <Extra {...(phone ? { className: "ac-extra" } : {})}>
+        {phone && <summary tabIndex={0}>More performance detail</summary>}
         {ch.some((c) => c.n > 0) && (<>
           <div className="ac-cap">Sold by channel</div>
           <div className="ac-ch">
@@ -12825,7 +12867,7 @@ function AssocCard({ a, stats, ev, data, config, thresholds, origin, onClose, ac
           </div>
         </>)}
 
-        {hasSplit && (<>
+        {!phone && hasSplit && (<>
           <div className="ac-cap">New vs used</div>
           <div className="s2-split ac-split">
             <i className="nw" style={{ flex: Math.max(nw, 0.01) }} />
@@ -12873,6 +12915,7 @@ function AssocCard({ a, stats, ev, data, config, thresholds, origin, onClose, ac
             {" vs "}{best.def.kind === "pct" ? best.min + "%" : best.min}
           </span>
         </>)}
+        </Extra>
         {actions}
       </div>
     </div>, document.body);
