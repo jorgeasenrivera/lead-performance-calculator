@@ -48,6 +48,13 @@ const slots = [
 ];
 
 export function managerMobileRoomsParityPreviewInput(source) {
+  // Undo only the exact production Help focus selector for the frozen preview.
+  if (sha(source) === "d807cc65e233fab24e106760370859b1098f01bdb70b4a766f468d8d57f5eb35") {
+    const liveHelp = "document.querySelector('.help-back:not([data-mk-ghost]) .help-sheet')";
+    if (source.split(liveHelp).length !== 2) throw Error("Manager Help preview anchor changed.");
+    source = source.replace(liveHelp, "document.querySelector('.help-sheet')");
+    if (sha(source) !== current) throw Error("Manager Help did not restore the reviewed fixture.");
+  }
   if (sha(source) !== current) return source;
   for (const [from, to] of slots) {
     if (source.split(from).length !== 2) throw Error("Mobile Rooms parity anchor changed.");

@@ -23003,7 +23003,7 @@ function TubeGlass() {
 /* Keep the existing HelpPanel and callbacks; add manager-shell keyboard ownership. */
 function ManagerHelpAccess({ children, onClose }) {
   const panelRef = useRef(null);
-  useLayoutEffect(() => { panelRef.current = document.querySelector('.help-sheet'); }, []);
+  useLayoutEffect(() => { panelRef.current = document.querySelector('.help-back:not([data-mk-ghost]) .help-sheet'); }, []);
   useSelectorFocus(true, panelRef, onClose);
   return children;
 }

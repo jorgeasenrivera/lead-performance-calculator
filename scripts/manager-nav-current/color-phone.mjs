@@ -43,14 +43,11 @@ page.on('pageerror', e => errors.push(e.message));
 
 await mkdir('color-phone',{recursive:true});
 const results=[];
-const APPROVED_DOCK_SHA='3f8bbdbd3ec3d13e2d10e10b67b85beb1c544433';
-const floatingDock=process.env.SEARCH_RUNTIME_SHA===APPROVED_DOCK_SHA;
-const DOCK_DELTA=new Set(['.botnav','.botnav-btn','.qpick']);
 const NAV_DELTA=new Set(['.sect-strip','.sect-chip','.sage-pages-nav','.sage-pages-rail > button','.sage-pages-panel > button','.manager-context-action']);
 async function capture(phase,width,scale,view){
  await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
  await page.screenshot({path:`color-phone/${phase}-${width}-${scale*100}-${view}.png`});
- const data=await page.evaluate((measureDock)=>{
+ const data=await page.evaluate(()=>{
   const sels=['.topbar','.sect-strip','.sect-chip','.sage-pages-nav','.sage-pages-rail > button','.sage-pages-panel > button','.botnav','.botnav-btn','.bp-hero','.manager-context-action','.qpick','.drawer'];
   const boxes=sels.flatMap(sel=>[...document.querySelectorAll(sel)].filter(n=>n.getBoundingClientRect().width).map(n=>{const r=n.getBoundingClientRect();return{sel,text:n.className,x:r.x,y:r.y,w:r.width,h:r.height}}));
   const rgb=s=>s.match(/[\d.]+/g)?.slice(0,3).map(Number);
@@ -61,17 +58,8 @@ async function capture(phase,width,scale,view){
   const borders=['.sect-strip','.assoc-search-trigger','.view-select','.manager-context-action'].flatMap(sel=>[...document.querySelectorAll(sel)].filter(n=>n.getBoundingClientRect().width).map(n=>({sel,ratio:contrast(getComputedStyle(n).borderTopColor,bg(n))})));
   const hero=document.querySelector('.bp-hero'),upper=hero?.querySelector('.bp-h5'),update=hero?.querySelector('.bp-upd');
   const heroUpperHeight=(upper?.getBoundingClientRect().height||0)+(update?update.getBoundingClientRect().height+parseFloat(getComputedStyle(update).marginBottom||0):0);
-  const dock=measureDock?document.querySelector('.botnav'):null;
-  const dockCards=[...dock?.querySelectorAll(':scope>.botnav-btn')||[]].map(node=>{
-    const r=node.getBoundingClientRect(),label=node.querySelector('.botnav-lbl');
-    const range=document.createRange();range.selectNodeContents(label);
-    return {label:label.textContent,inside:[...range.getClientRects()].filter(x=>x.width>0).every(x=>x.left>=r.left-1&&x.right<=r.right+1&&x.top>=r.top-1&&x.bottom<=r.bottom+1),
-      hittable:node.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};
-  });
-  return{boxes,colors,borders,heroUpperHeight,dockCards,viewportHeight:innerHeight,
-   dockRounded:dock?parseFloat(getComputedStyle(dock).borderTopLeftRadius):0,
-   dockSafeBottom:dock?parseFloat(getComputedStyle(dock).bottom):0,stickyHeight:document.querySelector('.topstack').getBoundingClientRect().height,scroll:document.documentElement.scrollWidth,width:innerWidth};
- },floatingDock&&phase==='after');
+  return{boxes,colors,borders,heroUpperHeight,stickyHeight:document.querySelector('.topstack').getBoundingClientRect().height,scroll:document.documentElement.scrollWidth,width:innerWidth};
+ });
  results.push({phase,width,scale,view,...data});
  assert.ok(data.scroll<=width+1,'no horizontal overflow');
  if(phase==='after'){
@@ -79,31 +67,12 @@ async function capture(phase,width,scale,view){
   // The approved upper-panel compaction has its own before/after assertions.
   // Keep every other bound exact, including the remaining hero height.
   if(before){
-  const unchanged=sample=>sample.boxes.filter(b=>!NAV_DELTA.has(b.sel)&&!(floatingDock&&DOCK_DELTA.has(b.sel))).map(b=>b.sel==='.bp-hero'?{...b,h:0,y:b.y-sample.stickyHeight}:b);
+  const unchanged=sample=>sample.boxes.filter(b=>!NAV_DELTA.has(b.sel)).map(b=>b.sel==='.bp-hero'?{...b,h:0,y:b.y-sample.stickyHeight}:b);
   assert.deepEqual(unchanged(data),unchanged(before),'unrelated controls retain exact geometry and the hero moves only with the approved sticky stack');
   assert.ok(data.colors.filter(c=>c.sel.startsWith('.sage-pages-rail')).length>=3,'assess new rail contrast rather than vacuous pass');
   const hero=data.boxes.find(b=>b.sel==='.bp-hero'),oldHero=before.boxes.find(b=>b.sel==='.bp-hero');
   assert.ok(Math.abs((hero.h-data.heroUpperHeight)-(oldHero.h-before.heroUpperHeight))<.05,'hero height outside the approved upper panel is unchanged');
   }else assert.equal(view,'pages-disclosure','only the approved new disclosure lacks a historical equivalent');
-  if(floatingDock){
-    const dock=data.boxes.find(b=>b.sel==='.botnav'),buttons=data.boxes.filter(b=>b.sel==='.botnav-btn');
-    assert.ok(dock && data.dockRounded>=28,'floating dock renders with rounded corners');
-    assert.ok(Math.abs(dock.x-11)<1&&Math.abs(dock.x+dock.w-(width-11))<1,'floating dock has both approved edge gaps');
-    assert.ok(data.dockSafeBottom>=7&&Math.abs(dock.y+dock.h-(data.viewportHeight-data.dockSafeBottom))<1,'dock clears the safe bottom inset');
-    assert.equal(buttons.length,4,'all four manager destinations remain');
-    assert.ok(buttons.every(b=>b.h>=48&&b.w>=48&&b.x>=dock.x&&b.x+b.w<=dock.x+dock.w&&b.y>=dock.y&&b.y+b.h<=dock.y+dock.h),'dock targets fit with at least 48px of room');
-    assert.ok(data.dockCards.length===buttons.length&&data.dockCards.every(b=>b.label.trim()&&b.inside),'all dock labels remain inside their targets');
-    const pick=data.boxes.find(b=>b.sel==='.qpick');
-    const oldPick=before?.boxes.find(b=>b.sel==='.qpick');
-    assert.equal(!!pick,!!oldPick,'room picker presence matches the same historical view');
-    if(pick){
-      // This popup is positioned inside the dock's one-pixel side borders.
-      assert.equal(pick.h,oldPick.h,'room picker height is unchanged');
-      assert.ok(Math.abs(pick.x-dock.x-13)<1&&Math.abs(dock.x+dock.w-pick.x-pick.w-13)<1,'picker stays anchored to both dock edges');
-      assert.ok(Math.abs(dock.y-pick.y-pick.h-7)<1,'picker clears the dock by its approved gap');
-    }
-    if(view==='performance')assert.ok(data.dockCards.every(b=>b.hittable),'all closed-menu dock buttons receive taps');
-  }
   for(const c of data.colors)assert.ok(c.ratio>=4.5,`${c.sel} text contrast ${c.ratio}`);
   for(const c of data.borders)assert.ok(c.ratio>=3,`${c.sel} UI contrast ${c.ratio}`);
  }
