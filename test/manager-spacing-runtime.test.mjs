@@ -818,7 +818,7 @@ test('mobile Manager pill dock admit only the reviewed source and all four spaci
  assert.equal(policyForPullRequest(565),p);
  assert.equal(p.branch,'codex/mobile-manager-pill-dock');
  assert.deepEqual(p.base,{commit:'cbd40658b84bd98c395c0193daf4f18f3c91d459',tree:'1249a7a869a7a897cf0f1530fea55064b3a2f09e'});
- assert.deepEqual(p.current,{commit:'fb50046f6b366dd03b5ee9f8f5ce85de74886fc1',tree:'a1093b004995e7c34fc6ec41961f8037fecf29da',parents:['484d85d3b6c609cc84141e3f56073904ae2087ff','cbd40658b84bd98c395c0193daf4f18f3c91d459']});
+ assert.deepEqual(p.current,{commit:'3f8bbdbd3ec3d13e2d10e10b67b85beb1c544433',tree:'efdd5eb6f6438f4ca5ea40a6f56b769b6f52f155',parents:['6d285a0e3087039ea367602295035928c0731197']});
  assert.match(p.current.commit,/^[a-f0-9]{40}$/);assert.match(p.current.tree,/^[a-f0-9]{40}$/);
  assert.equal(p.requireMerge,true);
  assert.deepEqual(p.qualification,['.github/workflows/manager-spacing.yml','.github/workflows/manager-hero-spacing.yml','scripts/manager-spacing-runtime.mjs','test/manager-spacing-runtime.test.mjs']);
