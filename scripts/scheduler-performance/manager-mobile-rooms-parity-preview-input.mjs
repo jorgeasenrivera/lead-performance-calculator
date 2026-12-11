@@ -47,7 +47,43 @@ const slots = [
   ]
 ];
 
+// The associate display is outside the frozen Scheduler design fixture.
+const associateCardInput = "247a55a39d1af91d14f75c6d6b01813520ad1c2094faa2b67616aa822a2bb00a";
+const associateCardBefore = "d807cc65e233fab24e106760370859b1098f01bdb70b4a766f468d8d57f5eb35";
+const associateCardInverse = [
+  [
+    "import { registrationBody } from \"../api/_device.mjs\";\nimport { storeDaysInMonth, storeDaysDone, storeGoalFor } from \"../api/_store-month.mjs\";\nimport { deliveredUnits, DELIVERED_UNIT_FIELDS } from \"../api/_delivered-units.mjs\";\nimport \"./manager-associate-card.css\";\nimport { doorCheck, readingVerdict, settle, watchCircle } from \"../api/_geofence.mjs\";\nimport { assistWhere } from \"../api/_queue-notify.mjs\";\n",
+    "import { registrationBody } from \"../api/_device.mjs\";\nimport { storeDaysInMonth, storeDaysDone, storeGoalFor } from \"../api/_store-month.mjs\";\nimport { deliveredUnits } from \"../api/_delivered-units.mjs\";\nimport { doorCheck, readingVerdict, settle, watchCircle } from \"../api/_geofence.mjs\";\nimport { assistWhere } from \"../api/_queue-notify.mjs\";\n"
+  ],
+  [
+    "}\nfunction AssocCard({ a, stats, ev, data, config, thresholds, origin, onClose, actions = null }) {\n  const phone = usePhoneLayout();\n  const Extra = phone ? \"details\" : React.Fragment;\n  const signalMotion = useRef(null), signalOrigin = useRef(origin);\n  const signalClose = useRef(onClose); signalClose.current = onClose;\n",
+    "}\nfunction AssocCard({ a, stats, ev, data, config, thresholds, origin, onClose, actions = null }) {\n  const signalMotion = useRef(null), signalOrigin = useRef(origin);\n  const signalClose = useRef(onClose); signalClose.current = onClose;\n"
+  ],
+  [
+    "    el.style.transformOrigin = `${x.toFixed(0)}px ${y.toFixed(0)}px`;\n  }, [true ? null : origin]);\n  useSelectorFocus(phone, boxRef, shut);\n  useEffect(() => {\n    if (phone) return;\n    const onKey = (e) => { if (e.key === \"Escape\") shut(); };\n    document.addEventListener(\"keydown\", onKey);\n    return () => document.removeEventListener(\"keydown\", onKey);\n  }, [phone]); // eslint-disable-line\n\n  const ini = a.name.split(\" \").filter(Boolean).map((w) => w[0]).join(\"\").slice(0, 2).toUpperCase();\n",
+    "    el.style.transformOrigin = `${x.toFixed(0)}px ${y.toFixed(0)}px`;\n  }, [true ? null : origin]);\n  useEffect(() => {\n    const onKey = (e) => { if (e.key === \"Escape\") shut(); };\n    document.addEventListener(\"keydown\", onKey);\n    return () => document.removeEventListener(\"keydown\", onKey);\n  }, []); // eslint-disable-line\n\n  const ini = a.name.split(\" \").filter(Boolean).map((w) => w[0]).join(\"\").slice(0, 2).toUpperCase();\n"
+  ],
+  [
+    "  }).filter(Boolean).sort((x, y) => y.ratio - x.ratio)[0];\n\n  const reported = (value) => value != null && value !== \"\" && Number.isFinite(Number(value));\n  const soldReported = DELIVERED_UNIT_FIELDS.some((key) => reported(stats?.[key]));\n  const mixReported = reported(nw) && reported(us) && Number(nw) >= 0 && Number(us) >= 0;\n  const newCount = Number(nw), usedCount = Number(us);\n  const rateRows = [\n    [\"Closing rates\", [[\"Internet\", \"internetPct\"], [\"Phone\", \"phonePct\"], [\"Showroom\", \"showroomPct\"]]],\n    [\"Video rates\", [[\"BH Lead\", \"bhVideoPct\"], [\"Engaged\", \"engagedVideoPct\"], [\"Appointment\", \"apptVideoDayPct\"]]],\n  ];\n  const unreported = <><span className=\"ac-sr\">Not reported</span><span aria-hidden=\"true\">–</span></>;\n  return createPortal(\n    <div className=\"acard-scrim\" onClick={(e) => { if (e.target === e.currentTarget) shut(); }}>\n      <div ref={boxRef} className={\"acard\" + (phone ? \" acard-phone-summary\" : \"\") + (closing ? \" closing\" : \"\")} role=\"dialog\" aria-modal={phone || undefined} aria-label={a.name}>\n        <button className=\"ac-x x-close\" onClick={shut} aria-label=\"Close\"><PixIcon glyph=\"close\" size={15} /></button>\n        <div className=\"ac-head\">\n          {!phone && <span className=\"ac-ava\">{ini}</span>}\n          <div>\n            <div className=\"ac-name\">{a.name}</div>\n            <div className=\"ac-sub\">\n              {ev?.cap != null ? <>{ev.opps ?? 0}/{ev.cap} leads held</> : \"no cap set\"}\n              {!phone && units > 0 ? <> · {fmtNum(units)} out</> : null}\n            </div>\n          </div>\n        </div>\n\n        {phone && (\n          <section className=\"ac-phone-numbers\" aria-label=\"Month-to-date performance\">\n            <div className=\"ac-month\">{monthLabel(ym())}</div>\n            <div className=\"ac-sold\"><strong>{soldReported ? fmtNum(units) : unreported}</strong><span>Sold</span></div>\n            {mixReported ? (\n              <>\n                <div className=\"ac-mix\" aria-hidden=\"true\">\n                  {newCount + usedCount > 0 && <><i style={{ flexGrow: newCount }} /><i style={{ flexGrow: usedCount }} /></>}\n                </div>\n                <div className=\"ac-mix-label\">\n                  <span><i aria-hidden=\"true\" />{fmtNum(newCount)} new</span>\n                  <span><i aria-hidden=\"true\" />{fmtNum(usedCount)} used</span>\n                </div>\n              </>\n            ) : <div className=\"ac-unreported\">Sales mix not reported</div>}\n            {rateRows.map(([title, rates]) => (\n              <section className=\"ac-rate-group\" key={title}>\n                <h3>{title}</h3>\n                <dl>{rates.map(([label, key]) => (\n                  <div key={key}><dt>{label}</dt><dd>{reported(stats?.[key]) ? fmtPct(stats[key]) : unreported}</dd></div>\n                ))}</dl>\n              </section>\n            ))}\n          </section>\n        )}\n\n        <Extra {...(phone ? { className: \"ac-extra\" } : {})}>\n        {phone && <summary tabIndex={0}>More performance detail</summary>}\n        {ch.some((c) => c.n > 0) && (<>\n          <div className=\"ac-cap\">Sold by channel</div>\n",
+    "  }).filter(Boolean).sort((x, y) => y.ratio - x.ratio)[0];\n\n  return createPortal(\n    <div className=\"acard-scrim\" onClick={(e) => { if (e.target === e.currentTarget) shut(); }}>\n      <div ref={boxRef} className={\"acard\" + (closing ? \" closing\" : \"\")} role=\"dialog\" aria-label={a.name}>\n        <button className=\"ac-x x-close\" onClick={shut} aria-label=\"Close\"><PixIcon glyph=\"close\" size={15} /></button>\n        <div className=\"ac-head\">\n          <span className=\"ac-ava\">{ini}</span>\n          <div>\n            <div className=\"ac-name\">{a.name}</div>\n            <div className=\"ac-sub\">\n              {ev?.cap != null ? <>{ev.opps ?? 0}/{ev.cap} leads held</> : \"no cap set\"}\n              {units > 0 ? <> · {fmtNum(units)} out</> : null}\n            </div>\n          </div>\n        </div>\n\n        {ch.some((c) => c.n > 0) && (<>\n          <div className=\"ac-cap\">Sold by channel</div>\n"
+  ],
+  [
+    "        </>)}\n\n        {!phone && hasSplit && (<>\n          <div className=\"ac-cap\">New vs used</div>\n          <div className=\"s2-split ac-split\">\n",
+    "        </>)}\n\n        {hasSplit && (<>\n          <div className=\"ac-cap\">New vs used</div>\n          <div className=\"s2-split ac-split\">\n"
+  ],
+  [
+    "          </span>\n        </>)}\n        </Extra>\n        {actions}\n      </div>\n",
+    "          </span>\n        </>)}\n        {actions}\n      </div>\n"
+  ]
+];
 export function managerMobileRoomsParityPreviewInput(source) {
+  if (sha(source) === associateCardInput) {
+    for (const [from, to] of associateCardInverse) {
+      if (source.split(from).length !== 2) throw Error("Associate card preview anchor changed.");
+      source = source.replace(from, to);
+    }
+    if (sha(source) !== associateCardBefore) throw Error("Associate card did not restore the reviewed fixture.");
+  }
   // Undo only the exact production Help focus selector for the frozen preview.
   if (sha(source) === "d807cc65e233fab24e106760370859b1098f01bdb70b4a766f468d8d57f5eb35") {
     const liveHelp = "document.querySelector('.help-back:not([data-mk-ghost]) .help-sheet')";

@@ -197,7 +197,15 @@ export const MOBILE_MANAGER_PILL_DOCK_POLICY=Object.freeze({
  historical:POLICY.historical,qualification:Object.freeze([...POLICY.qualification,'scripts/manager-nav-current/color-phone.mjs']),manifest:POLICY.manifest,
  requireMerge:true,
 });
+export const MOBILE_MANAGER_ASSOCIATE_CARD_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:566,branch:'codex/mobile-manager-associate-card',
+ base:{commit:'20afb7359c1321005a64f41c7c18d65f8020cb8f',tree:'96c44ce30beed624fe82378b9ed97cd7295b7eb6'},
+ current:{commit:'c1c0a488ad823ac7c255b8fc1c39438240f042f4',tree:'3cfb88f9cb11d59df4372ed3fa62bb4c0f9e2517',parents:['20afb7359c1321005a64f41c7c18d65f8020cb8f']},
+ historical:POLICY.historical,qualification:MOBILE_MANAGER_PILL_DOCK_POLICY.qualification,manifest:POLICY.manifest,
+ requireMerge:true,
+});
 export function policyForPullRequest(number){
+ if(number===MOBILE_MANAGER_ASSOCIATE_CARD_POLICY.pullRequest)return MOBILE_MANAGER_ASSOCIATE_CARD_POLICY;
  if(number===MOBILE_MANAGER_PILL_DOCK_POLICY.pullRequest)return MOBILE_MANAGER_PILL_DOCK_POLICY;
  if(number===MOBILE_MANAGER_ROOMS_PARITY_POLICY.pullRequest)return MOBILE_MANAGER_ROOMS_PARITY_POLICY;
  if(number===MOBILE_MANAGER_ROOMS_POLICY.pullRequest)return MOBILE_MANAGER_ROOMS_POLICY;

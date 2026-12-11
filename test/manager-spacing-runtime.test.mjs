@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {POLICY,PARITY_POLICY,SERVICE_TOTALS_POLICY,PEOPLE_SERVICE_POLICY,DUET_STORE_CARD_POLICY,ROOMS_HINT_POLICY,DUET_COPY_POLICY,PEOPLE_SCHEDULER_COPY_POLICY,STORE_HERO_LAYOUT_POLICY,MANAGER_PAGES_POLICY,STORE_ROOM_VISIBILITY_POLICY,MOTION_KIT_POLICY,MONTH_END_RECAP_COPY_POLICY,SAGE_FONT_PAIR_POLICY,HERO_FRESHNESS_POLICY,MONTH_END_RECAP_PRINT_POLICY,MOBILE_DAILY_REPORT_POLICY,MOBILE_DAILY_SUMMARY_POLICY,MOBILE_DAILY_ROWS_POLICY,MOBILE_MANAGER_ROOMS_POLICY,MOBILE_MANAGER_ROOMS_PARITY_POLICY,MOBILE_MANAGER_PILL_DOCK_POLICY,policyForPullRequest,validateEvent,runtimeFor,verifyRouted,sealBuild,verifyBuild,verifyServedBuild} from '../scripts/manager-spacing-runtime.mjs';
+import {POLICY,PARITY_POLICY,SERVICE_TOTALS_POLICY,PEOPLE_SERVICE_POLICY,DUET_STORE_CARD_POLICY,ROOMS_HINT_POLICY,DUET_COPY_POLICY,PEOPLE_SCHEDULER_COPY_POLICY,STORE_HERO_LAYOUT_POLICY,MANAGER_PAGES_POLICY,STORE_ROOM_VISIBILITY_POLICY,MOTION_KIT_POLICY,MONTH_END_RECAP_COPY_POLICY,SAGE_FONT_PAIR_POLICY,HERO_FRESHNESS_POLICY,MONTH_END_RECAP_PRINT_POLICY,MOBILE_DAILY_REPORT_POLICY,MOBILE_DAILY_SUMMARY_POLICY,MOBILE_DAILY_ROWS_POLICY,MOBILE_MANAGER_ROOMS_POLICY,MOBILE_MANAGER_ROOMS_PARITY_POLICY,MOBILE_MANAGER_PILL_DOCK_POLICY,MOBILE_MANAGER_ASSOCIATE_CARD_POLICY,policyForPullRequest,validateEvent,runtimeFor,verifyRouted,sealBuild,verifyBuild,verifyServedBuild} from '../scripts/manager-spacing-runtime.mjs';
 
 const sha=b=>createHash('sha256').update(b).digest('hex');
 function fixture(extra=false,withSnapshot=false){
@@ -478,7 +478,7 @@ test('Manager Pages and motion kit use the current Pages lanes in Chromium and W
  const steps=runner.split('      - name: ');
  const heat=steps.find(s=>s.startsWith('Exercise Manager Pages navigation'));
  const plain=steps.find(s=>s.startsWith('Exercise the current Calendar entry'));
- const pagesWhen="matrix.runtime == 'current' && (github.event.pull_request.number == "+n+" || github.event.pull_request.number == "+MOTION_KIT_POLICY.pullRequest+" || github.event.pull_request.number == "+MONTH_END_RECAP_COPY_POLICY.pullRequest+" || github.event.pull_request.number == "+SAGE_FONT_PAIR_POLICY.pullRequest+" || github.event.pull_request.number == "+HERO_FRESHNESS_POLICY.pullRequest+" || github.event.pull_request.number == "+MONTH_END_RECAP_PRINT_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_DAILY_REPORT_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_DAILY_SUMMARY_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_DAILY_ROWS_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_MANAGER_ROOMS_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_MANAGER_ROOMS_PARITY_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_MANAGER_PILL_DOCK_POLICY.pullRequest+")";
+ const pagesWhen="matrix.runtime == 'current' && (github.event.pull_request.number == "+n+" || github.event.pull_request.number == "+MOTION_KIT_POLICY.pullRequest+" || github.event.pull_request.number == "+MONTH_END_RECAP_COPY_POLICY.pullRequest+" || github.event.pull_request.number == "+SAGE_FONT_PAIR_POLICY.pullRequest+" || github.event.pull_request.number == "+HERO_FRESHNESS_POLICY.pullRequest+" || github.event.pull_request.number == "+MONTH_END_RECAP_PRINT_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_DAILY_REPORT_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_DAILY_SUMMARY_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_DAILY_ROWS_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_MANAGER_ROOMS_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_MANAGER_ROOMS_PARITY_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_MANAGER_PILL_DOCK_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_MANAGER_ASSOCIATE_CARD_POLICY.pullRequest+")";
  assert.ok(heat.includes("if: "+pagesWhen));
  assert.ok(heat.includes("PROBE_SCHEDULER_FLAG: '0'")&&heat.includes("PROBE_MANAGER_PAGES: '1'"));
  assert.ok(heat.includes('/manager-pages-integration')&&plain.includes('/hero-integration'));
@@ -825,7 +825,7 @@ test('mobile Manager pill dock admit only the reviewed source and all four spaci
  assert.ok(!POLICY.qualification.includes('scripts/manager-nav-current/color-phone.mjs'));
  const color=fs.readFileSync(new URL('../scripts/manager-nav-current/color-phone.mjs',import.meta.url),'utf8');
  assert.ok(color.includes("const APPROVED_DOCK_SHA='"+p.current.commit+"';"));
- assert.ok(color.includes('const floatingDock=process.env.SEARCH_RUNTIME_SHA===APPROVED_DOCK_SHA;'));
+ assert.ok(color.includes('const floatingDock=[APPROVED_DOCK_SHA,APPROVED_ASSOCIATE_SHA].includes(process.env.SEARCH_RUNTIME_SHA);'));
  assert.equal(p.manifest,POLICY.manifest);
  assert.equal(runtimeFor('historical',p),POLICY.historical);
  const route="number == "+n+" && github.head_ref == '"+p.branch+"' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.repo.full_name == github.repository";
@@ -842,5 +842,31 @@ test('mobile Manager pill dock admit only the reviewed source and all four spaci
    const bad=structuredClone(good);change(bad);assert.throws(()=>validateEvent(bad,f.env,p));
   }
   assert.throws(()=>validateEvent(good,{...f.env,VITE_SCHEDULER_DRAFT_PILOT:'1'},p),/scheduler remains OFF/);
+ }finally{f.close();}
+});
+
+test('associate card qualification preserves the dock on the exact reviewed app only',()=>{
+ const p=MOBILE_MANAGER_ASSOCIATE_CARD_POLICY;
+ assert.equal(policyForPullRequest(566),p);
+ assert.equal(p.branch,'codex/mobile-manager-associate-card');
+ assert.deepEqual(p.base,{commit:'20afb7359c1321005a64f41c7c18d65f8020cb8f',tree:'96c44ce30beed624fe82378b9ed97cd7295b7eb6'});
+ assert.deepEqual(p.current,{commit:'c1c0a488ad823ac7c255b8fc1c39438240f042f4',tree:'3cfb88f9cb11d59df4372ed3fa62bb4c0f9e2517',parents:['20afb7359c1321005a64f41c7c18d65f8020cb8f']});
+ assert.equal(p.qualification,MOBILE_MANAGER_PILL_DOCK_POLICY.qualification);
+ assert.equal(runtimeFor('historical',p),POLICY.historical);
+ assert.equal(p.manifest,POLICY.manifest);
+ assert.equal(p.requireMerge,true);
+ const driver=fs.readFileSync(new URL('../scripts/manager-nav-current/color-phone.mjs',import.meta.url),'utf8');
+ assert.ok(driver.includes("const APPROVED_ASSOCIATE_SHA='"+p.current.commit+"';"));
+ const caller=fs.readFileSync(new URL('../.github/workflows/manager-spacing.yml',import.meta.url),'utf8');
+ const route="number == "+p.pullRequest+" && github.head_ref == '"+p.branch+"' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.repo.full_name == github.repository";
+ assert.equal(caller.split(route).length-1,2);
+ const runner=fs.readFileSync(new URL('../.github/workflows/manager-hero-spacing.yml',import.meta.url),'utf8');
+ assert.ok(runner.includes("number == "+p.pullRequest+" && '"+p.current.commit+"'"));
+ const f=fixture();try{
+  const good=structuredClone(f.event);good.number=p.pullRequest;good.pull_request.head.ref=p.branch;good.pull_request.base.sha=p.base.commit;
+  assert.equal(validateEvent(good,f.env,p),good.pull_request);
+  for(const change of [e=>e.number=565,e=>e.pull_request.head.ref='other',e=>e.pull_request.base.sha='c'.repeat(40)]){
+   const bad=structuredClone(good);change(bad);assert.throws(()=>validateEvent(bad,f.env,p));
+  }
  }finally{f.close();}
 });
