@@ -290,6 +290,11 @@ try {
     await page.screenshot({path:`manager-spacing/after-tab-${label.toLowerCase()}.png`});
   }
   await pagesNav.activate(page,'People','Enter');
+  if(process.env.SEARCH_RUNTIME_SHA==='f00eda5756b2e0ad96dfe129c307302ae18142d8'){
+    await page.getByRole('searchbox',{name:'Search associates'}).waitFor();
+    await page.locator('.mp-people-row').first().waitFor();
+    await page.getByRole('button',{name:'Roster',exact:true}).click();
+  }
   await page.locator('.pe-phone .pe-row').first().waitFor();
   await page.waitForFunction(()=>!document.documentElement.matches('.tool-move,.tab-move'));
   await page.locator('.pe-phone .pe-row').first().evaluate(n=>n.scrollIntoView({block:'center',behavior:'instant'}));

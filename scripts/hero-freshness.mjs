@@ -2,7 +2,7 @@ import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {chromium,webkit} from 'playwright';
-const dashboardHero=process.env.SEARCH_RUNTIME_SHA==='6998f614dab8b4e1350ca2b2f0e87d2e2d16caf5';
+const dashboardHero=['6998f614dab8b4e1350ca2b2f0e87d2e2d16caf5','f00eda5756b2e0ad96dfe129c307302ae18142d8'].includes(process.env.SEARCH_RUNTIME_SHA);
 const engine = process.env.FEEL_BROWSER || 'chromium';
 const url = process.env.FEEL_URL || 'http://127.0.0.1:5178/';
 const browser = await ({ chromium, webkit }[engine]).launch({ headless: true, ...(engine === "webkit" && process.env.FEEL_WEBKIT ? { executablePath: process.env.FEEL_WEBKIT } : {}) });
