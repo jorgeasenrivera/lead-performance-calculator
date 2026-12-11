@@ -1034,3 +1034,18 @@ html.manager-signal .bp-h5 .bp-grid i{width:7px;height:7px}
     animation:managerDockArrive var(--manager-dock-travel) var(--manager-dock-glide) backwards!important;
   }
 }
+
+/* Keep the Manager menus in place when the shared motion kit is on. */
+@media(prefers-reduced-motion:no-preference){
+  html.manager-signal.mk-on :is(.qpick:not([data-mk-ghost]),.drawer-root.open .drawer){
+    animation:sageManagerMenuIn 180ms ease-out both!important;
+  }
+  html.manager-signal.mk-on .drawer-root.mk-closing:not(.open) .drawer{
+    animation:mkFadeOut 140ms ease-out both!important;
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  html.manager-signal.mk-on :is(.qpick,.drawer-root.open .drawer,.drawer-root.mk-closing .drawer){
+    animation:none!important;
+  }
+}
