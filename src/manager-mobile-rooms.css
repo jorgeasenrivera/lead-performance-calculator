@@ -28,3 +28,47 @@
   .mf-line .mr-legend i[data-kind=free]{border-style:dashed}
 }
 @media (prefers-reduced-motion:reduce){.mr-switch::before{transition:none}}
+
+/* Proposed Rooms treatment over the store's own plan coordinates. */
+@media (max-width:700px){
+  .mr-board .fr-page{--room-base:#174634;--room-map:#112f25;--room-grain:#e0f2d514;--room-line:#789c84;--room-free:#315744;--room-busy:#e1cb94;--room-muted:#c8deca}
+  .mr-board .fr-page.qr{--room-base:#223e65;--room-map:#142a48;--room-grain:#c6e3ff16;--room-line:#7896b9;--room-free:#2e4c70;--room-busy:#9bcced;--room-muted:#d0e3f9}
+  html.manager-signal .mr-board .fr-page>.mr-map-card{margin:0 -12px 8px;padding:5px 5px 7px;background:repeating-linear-gradient(0deg,transparent 0 4px,#07171129 4px 5px),var(--room-base);border:1px solid var(--room-line);border-radius:15px;box-shadow:none}
+  html.manager-signal .mr-board .fr-page>.mr-map-card::after{display:none}
+  .mr-board .fr-page>.mr-map-card .fr-planvp{background:repeating-linear-gradient(90deg,transparent 0 15px,var(--room-grain) 15px 16px),repeating-linear-gradient(0deg,transparent 0 15px,var(--room-grain) 15px 16px),var(--room-map);border-color:var(--room-line);border-radius:9px}
+  .mr-board .mr-map-card :is(.fbp-scroll,.fbp){height:100%;border-radius:0}
+  .mr-board .mr-map-card .fbp-zone{color:var(--room-muted);border-color:var(--room-grain)}
+  .mr-board .mr-map-card .fbp-tbl{background:var(--room-free);border-color:var(--room-line)}
+  .mr-board .mr-map-card .fbp-tbl:is(.seated,.stn-on){background:var(--room-busy);color:#10283a;border-color:var(--room-busy)}
+  .mr-board .mr-map-card .fbp-tbl.stn-held{background:#748aa3;border-style:dashed}
+  .mr-board .mr-map-card .fbp-tbl.longsit{background:#d0821e;color:#fff}
+  .mr-board .mr-map-card .fbp-tbl.fly{background:#f5cc72;color:#342918;border-color:#ffe6a3}
+  .mr-board .mr-map-card .fbp-tbl.to{background:#dfaacf;color:#442238;border-color:#f1c5e4}
+  .mr-board .mr-map-card .fbp-tbl.stn-due{border:2px dashed #d0e3f9}
+  .mr-board .mf-line .mr-map-card .fbp-tbl::before{content:"";width:20%;height:6px;border:1px solid var(--room-line);border-top:0;border-radius:0 0 4px 4px;position:absolute;left:40%;top:100%;pointer-events:none}
+  .mr-board .mr-map-card .mr-legend{color:var(--room-muted);padding:6px 3px}
+  .mr-board .mr-map-card .mr-legend i[data-kind=guest]{background:var(--room-busy)}
+  .mr-board .mr-map-card .mr-legend i[data-kind=fly]{background:#f5cc72}
+  .mr-board .mr-map-card .mr-legend i[data-kind=to]{background:#dfaacf}
+  .mr-board .mr-map-card .mr-legend i[data-kind=offer]{border-style:dashed;background:var(--room-free)}
+  .mr-rail{display:grid;grid-template-columns:minmax(92px,.7fr) minmax(0,1.3fr);align-items:center;min-height:48px;background:#080d15a0;border:1px solid var(--room-grain);border-radius:7px 21px 21px 7px}
+  .mr-rail-open{min-width:0;min-height:44px;position:relative;text-align:start;align-self:stretch;background:none;border:0;border-radius:8px;color:#fffdf4;padding:4px 18px 4px 8px;font:600 .76rem/1.25 var(--font-ui)}
+  .mr-rail-open small{display:block;color:var(--room-muted);font-size:.66rem}
+  .mr-rail-open svg{position:absolute;right:5px;top:calc(50% - 5px);rotate:90deg}
+  .mr-rail .fr-rail{margin:0 14px 0 0;background:none;height:44px}
+  .mr-rail .fr-pip{width:26px;height:26px}
+  .mr-rail .fr-pip.hd{width:32px;height:32px}
+  .mr-rail .fr-raildoor,.mr-rail .lt:not(button){display:none}
+  .mr-rail .fr-pip:focus-visible,.mr-rail-open:focus-visible{outline:2px solid #fff4ce;outline-offset:-2px}
+}
+
+@media (max-width:700px){
+  html.manager-signal .mr-bar h2{color:#163a2b;opacity:1}
+  .mr-rail-open svg{transform:rotate(90deg);rotate:none}
+  .mr-desk-body{padding:14px 16px;min-width:min(82vw,270px)}
+  .mr-desk-body h3{margin:0 0 8px;font:700 1rem/1.2 var(--font-display);color:#163a2b}
+  .mr-desk-list{margin:0;padding-inline-start:24px}
+  .mr-desk-list li{padding:4px 0;color:#193427;overflow-wrap:anywhere}
+  .fr-k-deskline .fr-x{min-width:44px;min-height:44px}
+  .fr-page.qr .mr-rail .fr-pip.hd:not(.tg){background:#9bcced;color:#10283a}
+}

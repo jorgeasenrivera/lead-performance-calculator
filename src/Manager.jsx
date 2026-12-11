@@ -3136,6 +3136,15 @@ const stnLeft = (ms) => {
  * coverage simply are not drawn for it. A queue with no seats should not be
  * shown an empty floor plan.
  */
+function MobileWaitingRail({ label, count, onOpen, children }) {
+  return <div className="mr-rail">
+    <button type="button" className="mr-rail-open" aria-haspopup="dialog" onClick={onOpen}>
+      <strong>{count} waiting</strong><small>{label}</small><PixIcon glyph="moveup" size={11} />
+    </button>
+    {children}
+  </div>;
+}
+
 function MobileRoomLegend({ entries }) {
   return <ul className="mr-legend" aria-label="Map key">
     {entries.filter(Boolean).map(([kind, text]) => <li key={kind}><i data-kind={kind} aria-hidden="true" />{text}</li>)}
@@ -3152,7 +3161,7 @@ function QueueRoomPhone({ config, store, data, row, line, salesRoster, realName,
   const { plan, mode, board, occ, hours, busy, pick, setPick, warn, setWarn, seat, skip, release } = R;
   const rotates = mode === "rotation";
   const close = useCallback(() => { setPop(null); setWarn(null); setPick(null); }, [setWarn, setPick]);
-  const { vpRef, vpW, natW, natH, fit, z, bump } = usePlanViewport(plan, zoom, setZoom);
+  const { vpRef, vpW, natW, natH, fit, z, bump } = usePlanViewport(plan, zoom, setZoom, seats ? { natH: 435 } : undefined);
 
   const waiting = withoutTest(line).filter((p) => p.status === "waiting");
   const nextP = waiting[0] || null;
@@ -3322,31 +3331,23 @@ function QueueRoomPhone({ config, store, data, row, line, salesRoster, realName,
       case "seat": return seatPop(pop.n);
       case "person": return personPop(pop.id);
       case "line": return linePop();
+      case "deskline": return <div className="qr-pb mr-desk-body">
+        <h3>Waiting for a desk</h3>
+        {board.queued.length ? <ol className="mr-desk-list">
+          {board.queued.map((p) => <li key={p.id}>{realName(p.id)}</li>)}
+        </ol> : <p className="qr-pmuted">Nobody is waiting for a desk.</p>}
+      </div>;
       case "day": return dayPop();
       case "opps": return <OppsTally history={row && row.history} nameOf={realName} accent={variant.accent} onCloseOpp={closeOpp} />;
       default: return null;
     }
   };
   const popTitle = pop ? ({ seat: `Desk ${pop.n}`, person: "In line", line: variant.label,
-    day: "The day so far", opps: "Opportunities today" })[pop.k] : "";
+    day: "The day so far", opps: "Opportunities today", deskline: "Waiting for a desk" })[pop.k] : "";
 
   return (
     <div className="fr-page qr">
-      <div className="fr-top">
-        <div className="fr-brand">
-          <span className="fr-cap">Sage</span>
-          <span className="fr-title">{variant.label}</span>
-        </div>
-        {rotates && (
-          <button type="button" className="qr-assign" disabled={tabBusy || !nextP} onClick={assignNext}>
-            <PixIcon glyph="bolt" size={15} />
-            {nextP ? stnFirst(realName(nextP.id)) : "Nobody"}
-            <em>{variant.kind === "online" ? "lead" : "call"}</em>
-          </button>
-        )}
-      </div>
-
-      <div className="fr-hero">
+      <div className={"fr-hero" + (seats ? " mr-map-card" : "")}>
         {seats && (
           <div className="fr-planbox">
             <div className="fr-planvp" ref={vpRef} style={{ height: vpW > 0 ? Math.min(280, Math.round(natH * fit)) : 220 }}>
@@ -3378,14 +3379,31 @@ function QueueRoomPhone({ config, store, data, row, line, salesRoster, realName,
           board.seats.some(s => s.offerTo) && ["offer", "Offered"],
           board.seats.some(s => s.taken && s.state === "held") && ["held", "Held"],
         ]} />}
-        {/* Only a room that rotates has a line flowing into it. A store
-            running no phone up system gets the room and nothing else. */}
+        {seats && rotates && <MobileWaitingRail label="For a desk" count={board.queued.length} onOpen={() => setPop({ k: "deskline" })}>
+          <FrRail people={board.queued} nameOf={realName} colorOf={colorOf} lightOf={lightOf}
+            endLabel="DESK" onPick={() => setPop({ k: "deskline" })} onBunch={() => setPop({ k: "deskline" })} />
+        </MobileWaitingRail>}
+      </div>
+
+      <div className="fr-top">
+        <div className="fr-brand">
+          <span className="fr-cap">Sage</span>
+          <span className="fr-title">{variant.label}</span>
+        </div>
+        {rotates && (
+          <button type="button" className="qr-assign" disabled={tabBusy || !nextP} onClick={assignNext}>
+            <PixIcon glyph="bolt" size={15} />
+            {nextP ? stnFirst(realName(nextP.id)) : "Nobody"}
+            <em>{variant.kind === "online" ? "lead" : "call"}</em>
+          </button>
+        )}
+      </div>
+
         {rotates && (
           <FrRail people={waiting} nameOf={realName} colorOf={colorOf} lightOf={lightOf}
             endLabel={variant.kind === "online" ? "LEAD" : "CALL"}
             onPick={(id) => setPop({ k: "person", id })} onBunch={() => setPop({ k: "line" })} />
         )}
-      </div>
 
       <div className="fr-card">
         {seats && occ && (
@@ -3411,7 +3429,7 @@ function QueueRoomPhone({ config, store, data, row, line, salesRoster, realName,
         </div>
       </div>
 
-      {pop && <FrPop title={popTitle} onClose={close} cls={"fr-k-" + pop.k}>{popBody()}</FrPop>}
+      {pop && <FrPop title={popTitle} onClose={close} cls={"fr-k-" + pop.k} singleAction={pop.k === "deskline"}>{popBody()}</FrPop>}
     </div>
   );
 }
@@ -4718,8 +4736,24 @@ const FR_MOVE_REASONS = ["Language match", "Closer", "Manager call"];
 
 const FR_UP_ACTIONS = new Set(["assigned", "auto-checkin", "auto-appt-show"]);
 
-function FrPop({ title, onClose, children, cls }) {
+function FrPop({ title, onClose, children, cls, singleAction = false }) {
   const sheetRef = useRef(null);
+  useLayoutEffect(() => {
+    if (!singleAction) return;
+    const opener = document.activeElement;
+    const closeButton = sheetRef.current?.querySelector(".fr-x");
+    if (!closeButton) return;
+    closeButton.focus({ preventScroll: true });
+    // The waiting list has only a close action. Keep focus in the sheet.
+    const keepFocus = (e) => {
+      if (e.key === "Tab") { e.preventDefault(); closeButton.focus({ preventScroll: true }); }
+    };
+    document.addEventListener("keydown", keepFocus);
+    return () => {
+      document.removeEventListener("keydown", keepFocus);
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, [singleAction]);
   useEffect(() => {
     const onKey = (e) => { if (e.key === "Escape") onClose(); };
     document.addEventListener("keydown", onKey);
@@ -4735,7 +4769,7 @@ function FrPop({ title, onClose, children, cls }) {
   }, []);
   return createPortal(
     <div className="fr-pop" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className={"fr-sheet" + (cls ? " " + cls : "")} role="dialog" aria-label={title} ref={sheetRef}>
+      <div className={"fr-sheet" + (cls ? " " + cls : "")} role="dialog" aria-label={title} aria-modal={singleAction || undefined} ref={sheetRef}>
         <button type="button" className="fr-x x-close" onClick={onClose} aria-label="Close"><PixIcon glyph="close" size={15} /></button>
         {children}
       </div>
@@ -5023,7 +5057,7 @@ function FloorRoomPhone({ config, store, data, row, line, salesRoster, realName,
   };
 
   /* ---- the plan, zoomed and panned ---- */
-  const { vpRef, vpW, natW, natH, fit, z, bump } = usePlanViewport(plan, zoom, setZoom);
+  const { vpRef, vpW, natW, natH, fit, z, bump } = usePlanViewport(plan, zoom, setZoom, { natH: 435 });
 
   /* ---- the day ---- */
   const hours = useMemo(() => coverageByHour({ store, line, history: row.history }), [store, line, row.history]);
@@ -5391,22 +5425,9 @@ function FloorRoomPhone({ config, store, data, row, line, salesRoster, realName,
 
   return (
     <div className={"fr-page" + (reseat ? " reseating" : "")}>
-      <div className="fr-top">
-        <div className="fr-brand"><span className="fr-cap">Sage</span><span className="fr-title">Live Floor</span></div>
-        <div className="fr-asks">
-          {onSettings && <button type="button" className="mr-settings" aria-label="Live Floor settings" onClick={onSettings}><PixIcon glyph="gear" size={16} /></button>}
-          <button type="button" className={"fr-ask fly" + (flyAsks.length ? "" : " quiet")} onClick={() => openAsks("fly")} aria-label={`FlyBy, ${flyAsks.length} asking`}>
-            <PixIcon glyph="bolt" size={16} />FLYBY{flyAsks.length > 0 && <em>{flyAsks.length}</em>}
-          </button>
-          <button type="button" className={"fr-ask to" + (toAsks.length ? "" : " quiet")} onClick={() => openAsks("to")} aria-label={`T.O., ${toAsks.length} asking`}>
-            <PixIcon glyph="swap" size={16} />T.O.{toAsks.length > 0 && <em>{toAsks.length}</em>}
-          </button>
-        </div>
-      </div>
-
-      <div className="fr-hero">
+      <div className="fr-hero mr-map-card">
         <div className="fr-planbox">
-          <div className="fr-planvp" ref={vpRef} style={{ height: vpW > 0 ? Math.min(280, Math.round(natH * fit)) : 220 }}>
+          <div className="fr-planvp" ref={vpRef} style={{ height: vpW > 0 ? Math.min(280, Math.round(natH * fit)) : 235 }}>
             <div className="fr-planwrap" style={{ width: natW * z, height: natH * z }}>
               <div className="fr-planin" style={{ width: natW || "100%", height: natH, transform: `scale(${z})` }}>
                 {vpW > 0 && (
@@ -5441,8 +5462,23 @@ function FloorRoomPhone({ config, store, data, row, line, salesRoster, realName,
           [...byTable.values()].some(a => a.kind !== "to") && ["fly", "Flyby"],
           [...byTable.values()].some(a => a.kind === "to") && ["to", "T.O."],
         ]} />
+        <MobileWaitingRail label="Up line" count={waiting.length} onOpen={() => setPop({ k: "line" })}>
         <FrRail people={waiting} nameOf={realName} colorOf={colorOf} lightOf={lightOf}
           onPick={(id) => setPop({ k: "person", id })} onBunch={() => setPop({ k: "line" })} />
+        </MobileWaitingRail>
+      </div>
+
+      <div className="fr-top">
+        <div className="fr-brand"><span className="fr-cap">Sage</span><span className="fr-title">Live Floor</span></div>
+        <div className="fr-asks">
+          {onSettings && <button type="button" className="mr-settings" aria-label="Live Floor settings" onClick={onSettings}><PixIcon glyph="gear" size={16} /></button>}
+          <button type="button" className={"fr-ask fly" + (flyAsks.length ? "" : " quiet")} onClick={() => openAsks("fly")} aria-label={`FlyBy, ${flyAsks.length} asking`}>
+            <PixIcon glyph="bolt" size={16} />FLYBY{flyAsks.length > 0 && <em>{flyAsks.length}</em>}
+          </button>
+          <button type="button" className={"fr-ask to" + (toAsks.length ? "" : " quiet")} onClick={() => openAsks("to")} aria-label={`T.O., ${toAsks.length} asking`}>
+            <PixIcon glyph="swap" size={16} />T.O.{toAsks.length > 0 && <em>{toAsks.length}</em>}
+          </button>
+        </div>
       </div>
 
       <div className="fr-card">
