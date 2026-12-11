@@ -17688,9 +17688,8 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
     <div className="bp-page" data-scheduler-enabled={SCHEDULER_CALENDAR || undefined}>
       <div className="bp-hero bp-phone-performance" role="region" aria-label={`Performance for ${store.name}`}>
         <div className="bp-performance-title">
-          <span>Store performance</span>
-          <HeroUpdated className="bp-upd" at={updatedAt} />
           <strong>{store.name}</strong>
+          <HeroUpdated className="bp-upd" at={updatedAt} />
         </div>
         <div className="bp-h5">
           <button type="button" className="bp-l1" onClick={() => setPop({ k: "units" })}>

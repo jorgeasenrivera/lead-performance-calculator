@@ -1060,16 +1060,16 @@ html.manager-signal .bp-h5 .bp-grid i{width:7px;height:7px}
     align-items:baseline;padding-bottom:8px;border-bottom:1px solid #aec5a34d;
     margin-bottom:8px;
   }
-  .bp-performance-title>span,.bp-phone-performance .bp-metric-title{
+  .bp-phone-performance .bp-metric-title{
     font:700 .6875rem/1.35 var(--font-mono);text-transform:uppercase;
     letter-spacing:.07em;color:#e3ecdb;overflow-wrap:anywhere;
   }
   .bp-performance-title>strong{
-    flex:0 0 100%;font:700 1.125rem/1.2 var(--font-ui);color:#fffdf4;
+    flex:1 1 9rem;min-width:0;font:700 1.375rem/1.15 var(--font-ui);color:#fffdf4;
     overflow-wrap:anywhere;
   }
   html.manager-signal .bp-phone-performance .bp-performance-title .bp-upd{
-    position:static;align-items:baseline;margin-left:auto;max-width:100%;font-size:.6875rem;
+    position:static;align-items:baseline;margin-left:auto;max-width:100%;
   }
   html.manager-signal .bp-phone-performance .bp-h5{
     grid-template-columns:minmax(0,1fr) minmax(86px,auto);row-gap:6px;
