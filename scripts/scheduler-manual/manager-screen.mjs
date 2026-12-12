@@ -480,6 +480,7 @@ try{
  });
  let other;
  await check(`the manager puts someone else on for ${openDay}, sets Sam off, saves and publishes again`,async()=>{
+  const savedBefore=(await stored(month)).revision;
   await goTo(month);await editing();
   const day=planner().locator('#sheet');
   // The day's sheet takes two passes, as a manager would: a recorded day off is cleared to
@@ -504,7 +505,7 @@ try{
   await page.getByRole('button',{name:'Save draft',exact:true}).click();
   // Once a month is published, a save says the team keeps the published copy until the next publish.
   await waitText(status(),/^The team has the .+ schedule until you publish again\.$/,'second save');
-  assert.equal((await stored(month)).revision,2,'saved again');
+  assert.equal((await stored(month)).revision,savedBefore+1,'saved again');
   await confirmPublish();
   await waitText(status(),new RegExp(`^The team has ${monthLabel} on their phones\\.$`),'second publish');
   await shot('republished');
