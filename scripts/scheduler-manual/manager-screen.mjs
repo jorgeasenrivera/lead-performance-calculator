@@ -95,12 +95,13 @@ try{
  assert.ok(storeRow.roster.some(p=>p.id===SAM),'Sam Demo is on the demo roster');
 
  // Accounts and grants. The demo manager may save, read and publish the demo
- // store only. Sam is a salesperson there. The South manager has another store.
+ // store only (the draft pilot scope holds one manager). Sam is a salesperson
+ // there. The South manager may publish another store and nothing here.
  for(const id of Object.values(ids))await q('INSERT INTO auth.users VALUES($1)',[id]);
  await q(`INSERT INTO public.profiles(id,role,stores,active,pending) VALUES($1,'manager',ARRAY['${STORE}'],true,false),($2,'manager','{}',true,false),($3,'manager',ARRAY['${SOUTH}'],true,false)`,[ids.manager,ids.sam,ids.southManager]);
  await q(`INSERT INTO public.floor_people VALUES('${STORE}:${SAM}',$1,'${STORE}','${SAM}')`,[ids.sam]);
- await q(`INSERT INTO scheduler_policy.pilot_scope(actor_id,approved_store_ids,enabled) VALUES('${ids.manager}',ARRAY['${STORE}'],true),('${ids.southManager}',ARRAY['${SOUTH}'],true);
-  INSERT INTO scheduler_policy.draft_grants VALUES('${ids.manager}','${STORE}','draft-save',true),('${ids.manager}','${STORE}','draft-read',true),('${ids.southManager}','${SOUTH}','draft-save',true),('${ids.southManager}','${SOUTH}','draft-read',true);
+ await q(`INSERT INTO scheduler_policy.pilot_scope(actor_id,approved_store_ids,enabled) VALUES('${ids.manager}',ARRAY['${STORE}'],true);
+  INSERT INTO scheduler_policy.draft_grants VALUES('${ids.manager}','${STORE}','draft-save',true),('${ids.manager}','${STORE}','draft-read',true);
   INSERT INTO scheduler_policy.publication_scope_v2 VALUES('${STORE}',true),('${SOUTH}',true);
   INSERT INTO scheduler_policy.publication_grants_v2 VALUES('${ids.manager}','${STORE}',true),('${ids.southManager}','${SOUTH}',true)`);
 
@@ -109,9 +110,10 @@ try{
  await q('INSERT INTO public.app_data(key,value) VALUES($1,$2::jsonb)',[storeKey(STORE),JSON.stringify(storeRow)]);
  const peopleFor=monthPeople(storeRow);
  const history=[{day:easternDay(new Date(Date.now()-86400000)),state:'known',units:6,source:'fictional daily history'}];
+ const memberships=storeRow.roster.map(p=>({storeId:STORE,personId:p.id,teamIds:[],unknown:false,from:'2014-01-01',to:'2100-12-31',source:{kind:'fictional no-team membership'}}));
  const baseStore={id:STORE,name:'Sage Demo Motors',timezone:zone,people:peopleFor(month).map(p=>({...p,start:9,end:17,off:[],maxHours:40,maxHoursSource:'manager-confirmed'})),
-  teams:[],memberships:[],rules:[{effective:'2014-01-01',open:9,close:17,minimum:1,capacity:4,useCapacity:false,closedDays:[0,1,2,3,4,5,6],holidays:{}}],history,planningPolicy:null};
- await q('INSERT INTO scheduler_private.capture_inputs_v1 VALUES($1,$2::jsonb)',[STORE,JSON.stringify({version:'scheduler-source-inputs/1',baseStore,teamState:{teams:[],memberships:[]},months:Object.fromEntries(span.months.map(m=>[m,{history,planningPolicy:null}]))})]);
+  teams:[],memberships,rules:[{effective:'2014-01-01',open:9,close:17,minimum:1,capacity:4,useCapacity:false,closedDays:[0,1,2,3,4,5,6],holidays:{}}],history,planningPolicy:null};
+ await q('INSERT INTO scheduler_private.capture_inputs_v1 VALUES($1,$2::jsonb)',[STORE,JSON.stringify({version:'scheduler-source-inputs/1',baseStore,teamState:{teams:[],memberships},months:Object.fromEntries(span.months.map(m=>[m,{history,planningPolicy:null}]))})]);
 
  // The real handler, behind a stand-in for Supabase sign-in.
  const runtime=new pg.Pool({...options,options:'-c role=scheduler_runtime'});pools.push(runtime);runtime.on('error',()=>{});
