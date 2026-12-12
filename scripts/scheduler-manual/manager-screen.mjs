@@ -323,11 +323,25 @@ try{
     await view('month');
    };
    await addShift(SAM,'09:00','17:00');
+   // The first coworker the old schedule left open takes 12 to 5. Anyone it already gave a
+   // choice is skipped, the way a manager would pick someone else.
+   const tryShift=async(id,from,to)=>{
+    await planner().locator('#day-'+openDay).click();
+    await planner().locator('#direct-add').click();
+    await planner().locator('#direct-person').selectOption(id);
+    await planner().locator('#direct-start').fill(from);await planner().locator('#direct-end').fill(to);
+    await planner().locator('#direct-review-button').click();
+    await planner().locator('#direct-apply:visible, #direct-error:not(:empty)').first().waitFor();
+    if(await planner().locator('#direct-error').innerText()){
+     page.once('dialog',d=>d.accept());await planner().locator('#direct-close').click();await view('month');return false;
+    }
+    await planner().locator('#direct-apply').click();await view('month');return true;
+   };
    await planner().locator('#day-'+openDay).click();await planner().locator('#direct-add').click();
-   partner=(await planner().locator('#direct-person option').evaluateAll(o=>o.map(x=>x.value))).find(v=>v&&v!==SAM);
+   const coworkers=(await planner().locator('#direct-person option').evaluateAll(o=>o.map(x=>x.value))).filter(v=>v&&v!==SAM);
    await planner().locator('#direct-close').click();await view('month');
-   assert.ok(partner,'a coworker for the open day');
-   await addShift(partner,'12:00','17:00');
+   for(const id of coworkers)if(await tryShift(id,'12:00','17:00')){partner=id;break;}
+   assert.ok(partner,'a coworker the old schedule left open on '+openDay);
    // Everyone else is off that day. Sam and the coworker stay On with their hours.
    await dayChoices(openDay,true);
   }
