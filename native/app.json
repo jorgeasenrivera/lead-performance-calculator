@@ -19,18 +19,17 @@
       "supportsTablet": false,
       "infoPlist": {
         "UIBackgroundModes": [
-          "remote-notification",
-          "location"
+          "remote-notification"
         ],
-        "NSLocationWhenInUseUsageDescription": "Sage checks you are at the store when you get on the floor.",
+        "NSLocationWhenInUseUsageDescription": "Sage checks you are on the lot when you join the floor, and while Sage is open.",
         "ITSAppUsesNonExemptEncryption": false,
         "NSSupportsLiveActivities": true,
         "WKAppBoundDomains": [
           "sageonline.io"
         ],
         "NSSupportsLiveActivitiesFrequentUpdates": true,
-        "NSLocationAlwaysAndWhenInUseUsageDescription": "Sage notices when you leave the lot so it can ask whether you are done for the day.",
-        "NSLocationAlwaysUsageDescription": "Sage notices when you leave the lot so it can ask whether you are done for the day."
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "While you're on Live Floor or the phone line, Sage notices when you leave the lot and marks you away until you're back.",
+        "NSLocationAlwaysUsageDescription": "While you're on Live Floor or the phone line, Sage notices when you leave the lot and marks you away until you're back."
       }
     },
     "android": {
@@ -44,7 +43,6 @@
         "VIBRATE",
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION",
-        "ACCESS_BACKGROUND_LOCATION",
         "POST_PROMOTED_NOTIFICATIONS"
       ],
       "edgeToEdgeEnabled": true
@@ -61,9 +59,11 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Sage checks you are at the store when you get on the floor.",
-          "locationAlwaysAndWhenInUsePermission": "Sage notices when you leave the lot so it can ask whether you are done for the day.",
-          "isIosBackgroundLocationEnabled": true
+          "locationWhenInUsePermission": "Sage checks you are on the lot when you join the floor, and while Sage is open.",
+          "locationAlwaysAndWhenInUsePermission": "While you're on Live Floor or the phone line, Sage notices when you leave the lot and marks you away until you're back.",
+          "locationAlwaysPermission": "While you're on Live Floor or the phone line, Sage notices when you leave the lot and marks you away until you're back.",
+          "isIosBackgroundLocationEnabled": false,
+          "isAndroidBackgroundLocationEnabled": false
         }
       ],
       "./plugins/withSwiftTypeCheckWarning.js",

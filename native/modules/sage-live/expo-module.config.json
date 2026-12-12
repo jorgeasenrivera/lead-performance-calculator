@@ -1,7 +1,8 @@
 {
   "platforms": ["apple", "android"],
   "apple": {
-    "modules": ["SageLiveModule"]
+    "modules": ["SageLiveModule"],
+    "appDelegateSubscribers": ["SageLotAppDelegate"]
   },
   "android": {
     "modules": ["com.sageonline.sagelive.SageLiveModule"]
