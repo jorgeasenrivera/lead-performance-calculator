@@ -169,12 +169,65 @@ BEGIN
  RETURN jsonb_build_object('version','scheduler-own/2','revision',v_rev,'days',days);
 EXCEPTION WHEN NO_DATA_FOUND OR TOO_MANY_ROWS THEN RAISE EXCEPTION 'scheduler:forbidden';
 END $$;
-REVOKE ALL ON FUNCTION scheduler_gateway.publish_v2(jsonb,text,jsonb,jsonb),scheduler_gateway.own_published_v2(uuid,text,text) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION scheduler_gateway.publish_v2(jsonb,text,jsonb,jsonb),scheduler_gateway.own_published_v2(uuid,text,text) TO scheduler_runtime;
+-- What a manager's editor needs on opening a month, and the outcome of one
+-- publish attempt whose answer never reached the phone. Same authority as
+-- publish. With a key, the check settles that attempt for good: if no publish
+-- committed under it, the key is closed, so a late arrival of the same request
+-- is refused and "not published" stays true.
+CREATE FUNCTION scheduler_gateway.publication_status_v2(a jsonb,p_key text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE p record; h scheduler_private.heads%ROWTYPE; r scheduler_private.receipts%ROWTYPE;
+ v_store text; v_month text; uid uuid; kh text; entry jsonb; attempt jsonb:=NULL;
+ closed constant text:=repeat('0',64);
+BEGIN
+ IF NOT scheduler_private.object_keys(a,ARRAY['actorId','action','storeId','month','readKind'])
+ OR a->>'action' IS DISTINCT FROM 'publish' OR a->'readKind' IS DISTINCT FROM 'null'::jsonb THEN RAISE EXCEPTION 'scheduler:forbidden';END IF;
+ uid:=(a->>'actorId')::uuid;v_store:=a->>'storeId';v_month:=a->>'month';
+ SELECT id,role,stores,active,pending INTO p FROM public.profiles WHERE id=uid FOR SHARE;
+ IF NOT FOUND OR p.active IS DISTINCT FROM true OR p.pending IS DISTINCT FROM false OR p.role NOT IN('manager','admin')
+ OR (v_store=ANY(p.stores)) IS DISTINCT FROM true THEN RAISE EXCEPTION 'scheduler:forbidden';END IF;
+ PERFORM 1 FROM scheduler_policy.publication_scope_v2 WHERE store_id=v_store AND enabled FOR SHARE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'scheduler:forbidden';END IF;
+ PERFORM 1 FROM scheduler_policy.publication_grants_v2 WHERE actor_id=uid AND store_id=v_store AND enabled FOR SHARE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'scheduler:forbidden';END IF;
+ IF p_key IS NOT NULL THEN
+  PERFORM scheduler_private.require_key(a,p_key);
+  kh:=encode(sha256(convert_to(p_key,'UTF8')),'hex');
+  -- The lock publish_v2 takes: a publish under this key is either committed
+  -- and visible here, or it waits and then finds the key closed.
+  PERFORM pg_advisory_xact_lock(hashtextextended('sage-scheduler:'||v_store,0));
+  SELECT * INTO r FROM scheduler_private.receipts WHERE store_id=v_store AND month=v_month AND actor_id=uid::text AND key_digest=kh;
+  IF FOUND THEN
+   IF r.request_key IS DISTINCT FROM p_key THEN RAISE EXCEPTION 'scheduler:idempotency-conflict';END IF;
+   attempt:=CASE WHEN r.fingerprint=closed THEN jsonb_build_object('published',false)
+    ELSE jsonb_build_object('published',true,'head',r.result->'head') END;
+  ELSE
+   -- No heads row means no publish could commit under this key later either:
+   -- publish_v2 refuses a month without one, and a save that creates it moves
+   -- the draft past any reviewed context.
+   IF EXISTS(SELECT 1 FROM scheduler_private.heads WHERE store_id=v_store AND month=v_month) THEN
+    INSERT INTO scheduler_private.receipts VALUES(v_store,v_month,uid::text,kh,p_key,closed,jsonb_build_object('closed',true));
+   END IF;
+   attempt:=jsonb_build_object('published',false);
+  END IF;
+ END IF;
+ SELECT * INTO h FROM scheduler_private.heads WHERE store_id=v_store AND month=v_month;
+ IF FOUND AND h.published_rev>0 THEN
+  SELECT x.entry INTO entry FROM scheduler_private.audit x WHERE x.store_id=v_store AND x.month=v_month
+   AND x.entry->>'action'='publish' AND x.entry->'subject'->'rev'=to_jsonb(h.published_rev) ORDER BY x.revision DESC LIMIT 1;
+ END IF;
+ RETURN jsonb_build_object('version','scheduler-publication-status/1',
+  'draftRev',COALESCE(h.draft_rev,0),'publishedRev',COALESCE(h.published_rev,0),
+  'publishedAt',COALESCE(entry->'at','null'::jsonb),'publishedDraftRev',COALESCE(entry->'toRev','null'::jsonb),
+  'attempt',COALESCE(attempt,'null'::jsonb));
+END $$;
+REVOKE ALL ON FUNCTION scheduler_gateway.publish_v2(jsonb,text,jsonb,jsonb),scheduler_gateway.own_published_v2(uuid,text,text),scheduler_gateway.publication_status_v2(jsonb,text) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION scheduler_gateway.publish_v2(jsonb,text,jsonb,jsonb),scheduler_gateway.own_published_v2(uuid,text,text),scheduler_gateway.publication_status_v2(jsonb,text) TO scheduler_runtime;
 GRANT scheduler_executor TO CURRENT_USER WITH INHERIT FALSE, SET TRUE;
 GRANT CREATE ON SCHEMA scheduler_gateway TO scheduler_executor;
 ALTER FUNCTION scheduler_gateway.publish_v2(jsonb,text,jsonb,jsonb) OWNER TO scheduler_executor;
 ALTER FUNCTION scheduler_gateway.own_published_v2(uuid,text,text) OWNER TO scheduler_executor;
+ALTER FUNCTION scheduler_gateway.publication_status_v2(jsonb,text) OWNER TO scheduler_executor;
 REVOKE CREATE ON SCHEMA scheduler_gateway FROM scheduler_executor;
 REVOKE scheduler_executor FROM CURRENT_USER;
 COMMIT;

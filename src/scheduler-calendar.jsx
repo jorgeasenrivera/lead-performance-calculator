@@ -109,16 +109,18 @@ function PlannerHost(){
     const s=session.current;if(!current(s))return;
     const month=s.api.currentViewMonth();if(!validMonth(month))return;
     s.errors.delete(month);s.requested.add(month);s.review=null;setSourceReview(null);
-    // A new load or save starts over; only a confirmed publish is remembered.
-    const last=s.publish.get(month);if(last)s.publish.set(month,{status:'idle',published:last.published||null});
+    // A new load or save clears the last publish message. What is known of the
+    // month's publication stays, and an attempt still being checked is kept.
+    const last=s.publish.get(month);
+    if(last&&!['publishing','checking','unconfirmed'].includes(last.status))s.publish.set(month,{...last,status:'idle',missing:[]});
     let action;try{action=s.binding[kind](month);}catch(error){s.errors.set(month,error?.code||'unavailable');}
     refresh();
-    Promise.resolve(action).catch(error=>{if(current(s))s.errors.set(month,error?.code||'unavailable');}).finally(()=>{if(current(s))refresh();});
+    Promise.resolve(action).catch(error=>{if(current(s))s.errors.set(month,error?.code||'unavailable');}).finally(()=>{if(current(s)){refresh();if(kind==='load')readStatus(s,month);}});
   };
   const ready=api=>{
     if(!connection||!valid(props))return;
     let binding;try{binding=api.connectDraft(connection);}catch{setDraft({key:props.key,message:'Draft connection unavailable.',canLoad:false,canSave:false,canRetry:false,canReview:false});return;}
-    const s={api,binding,props,closed:false,errors:new Map(),requested:new Set(),review:null,publish:new Map()};session.current=s;
+    const s={api,binding,props,closed:false,errors:new Map(),requested:new Set(),review:null,publish:new Map(),statusRead:new Set()};session.current=s;
     const off=binding.subscribe(refresh);refresh();
     const month=api.currentViewMonth();if(validMonth(month))run('load');
     return()=>{if(s.closed)return;s.closed=true;s.review=null;off();s.errors.clear();s.requested.clear();if(session.current===s){session.current=null;setDraft(null);setSourceReview(null);}};
@@ -146,22 +148,57 @@ function PlannerHost(){
     if(result?.ok!==true)s.errors.set(r.month,result?.reason||'source-review-changed');else s.errors.delete(r.month);
     refresh();
   };
+  const epochOf=s=>s.props.dataEpoch??auth.getSnapshot().principalEpoch;
+  // The month's publication as the server has it, read once when the month
+  // loads in this window. Until it answers the top bar shows no label.
+  const readStatus=async(s,month,again=false)=>{
+    if(!current(s)||!publisher||(!again&&s.statusRead.has(month)))return;
+    s.statusRead.add(month);
+    s.publish.set(month,{status:'idle',published:null,missing:[],...s.publish.get(month),reading:true});refresh();
+    const result=await publisher.status({storeId:s.props.store.id,month,expectedEpoch:epochOf(s)});
+    if(!current(s))return;
+    const last=s.publish.get(month)||{status:'idle',published:null};
+    const known=result.ok?result.status.published:last.published;
+    // A publish confirmed in this window while the read was out wins over an older answer.
+    const published=last.published&&known&&(last.published.rev??0)>known.rev?last.published:known;
+    s.publish.set(month,{...last,reading:false,unknown:!result.ok&&!published,published:published||null});refresh();
+  };
+  // Settles a publish whose answer never arrived, by asking the server about
+  // that exact attempt. Nothing new is offered until it answers.
+  const checkAttempt=async(s,month)=>{
+    const entry=s.publish.get(month);if(!current(s)||!publisher||!entry?.attempt)return;
+    s.publish.set(month,{...entry,status:'checking'});refresh();
+    const result=await publisher.check({attempt:entry.attempt,expectedEpoch:entry.epoch});
+    if(!current(s))return;
+    const last=s.publish.get(month)||entry;
+    if(!result.ok){s.publish.set(month,{...last,status:'unconfirmed'});refresh();return;}
+    if(result.published)s.binding.published(month,{reviewedRev:result.reviewedRev,head:result.head});
+    s.publish.set(month,{status:result.published?'published':'failed',missing:[],reading:false,unknown:false,
+      published:result.status.published||last.published||null});
+    refresh();
+  };
   const publishMonth=async()=>{
     const s=session.current;if(!current(s)||!publisher)return;
     const month=s.api.currentViewMonth();if(!validMonth(month))return;
     const shown=manualDraftView(s.binding.getSnapshot(),month,s.errors.get(month)),last=s.publish.get(month)||null;
     const state=publishView(shown,last,s.props.data.roster);setConfirming(null);
     if(!state.canPublish&&!state.retry)return;
-    const prior=last?.published||null,epoch=s.props.dataEpoch??auth.getSnapshot().principalEpoch;
-    s.publish.set(month,{status:'publishing',published:prior});refresh();
+    const prior=last?.published||null,epoch=epochOf(s);
+    s.publish.set(month,{...last,status:'publishing',published:prior});refresh();
     const result=await publisher.publish({storeId:s.props.store.id,month,expectedRev:shown.revision,expectedEpoch:epoch});
     if(!current(s))return;
-    // Published only on the server's word. Anything else keeps the draft and
-    // says the team still has the last schedule.
-    if(result.ok){s.binding.published(month,{reviewedRev:result.reviewedRev,head:result.head});s.publish.set(month,{status:'published',published:{at:Date.now(),draftRev:result.head.draftRev}});}
-    else s.publish.set(month,{status:result.reason==='missing-hours'?'missing-hours':'failed',missing:result.missing||[],published:prior});
+    // Published only on the server's word. A refusal keeps the draft and says
+    // the team still has the last schedule; a lost answer is checked first.
+    if(result.ok){
+      s.binding.published(month,{reviewedRev:result.reviewedRev,head:result.head});
+      s.publish.set(month,{status:'published',missing:[],reading:false,unknown:false,published:{rev:result.head.publishedRev,at:new Date().toISOString(),draftRev:result.head.draftRev}});
+      refresh();readStatus(s,month,true);return;
+    }
+    if(result.reason==='unconfirmed'){s.publish.set(month,{...s.publish.get(month),status:'checking',attempt:result.attempt,epoch,published:prior});refresh();checkAttempt(s,month);return;}
+    s.publish.set(month,{...s.publish.get(month),status:result.reason==='missing-hours'?'missing-hours':'failed',missing:result.missing||[],published:prior});
     refresh();
   };
+  const checkAgain=()=>{const s=session.current;if(!current(s))return;const month=s.api.currentViewMonth();if(validMonth(month))checkAttempt(s,month);};
   useLayoutEffect(()=>{
     if(!view.open)return;
     const off=registerLeaveGuard(()=>{
@@ -178,7 +215,7 @@ function PlannerHost(){
   const shown=connection&&draft?.key===props.key?draft:null;
   return <ScheduleDialog hidden={!view.visible} closeRef={close} onClose={requestClose} storeName={props.store.name}
     draft={shown} onDraftAction={run} onReviewSources={reviewSources} confirming={shown&&confirming===shown.month} onPublish={()=>{if(shown?.month)setConfirming(shown.month);}}
-    onConfirmPublish={publishMonth} onCancelPublish={()=>setConfirming(null)} sourceReview={sourceReview?.key===props.key?sourceReview:null}
+    onConfirmPublish={publishMonth} onCheckPublish={checkAgain} onCancelPublish={()=>setConfirming(null)} sourceReview={sourceReview?.key===props.key?sourceReview:null}
     onIncludeSources={includeSources} onCancelSources={()=>{if(session.current)session.current.review=null;setSourceReview(null);}} people={props.data.roster}>
     <EditorBoundary key={props.key}>
       <Suspense fallback={<p role="status">Opening the planner.</p>}>
@@ -198,7 +235,7 @@ const teamNames=people=>{
   return shown.length<3?shown.join(' and '):shown.slice(0,-1).join(', ')+' and '+shown.at(-1);
 };
 
-function ScheduleDialog({hidden,closeRef,onClose,storeName,children,draft,onDraftAction,onReviewSources,sourceReview,onIncludeSources,onCancelSources,people,confirming,onPublish,onConfirmPublish,onCancelPublish}){
+function ScheduleDialog({hidden,closeRef,onClose,storeName,children,draft,onDraftAction,onReviewSources,sourceReview,onIncludeSources,onCancelSources,people,confirming,onPublish,onConfirmPublish,onCheckPublish,onCancelPublish}){
   const box=useRef(null);
   const published=draft?publishView(draft,draft.publish,people):null;
   useLayoutEffect(()=>{
@@ -229,7 +266,8 @@ function ScheduleDialog({hidden,closeRef,onClose,storeName,children,draft,onDraf
         {draft.canRetry&&<button type="button" onClick={()=>onDraftAction('retry')}>Retry same save</button>}
         <button type="button" disabled={!draft.canReview} onClick={onReviewSources}>Review existing schedule</button>
         {published.retry&&<button type="button" onClick={onConfirmPublish}>Try again</button>}
-        <button type="button" className="sc-publish" disabled={!published.canPublish} onClick={onPublish}>{published.buttonText}</button>
+        {published.check?<button type="button" className="sc-publish" onClick={onCheckPublish}>Check again</button>
+          :<button type="button" className="sc-publish" disabled={!published.canPublish} onClick={onPublish}>{published.buttonText}</button>}
       </div>}
       {draft&&confirming&&published.canPublish&&<section className="sc-publish-confirm" role="alertdialog" aria-labelledby="sc-publish-title" aria-describedby="sc-publish-body">
         <h3 id="sc-publish-title">Publish {monthName(draft.month)} to the team?</h3>

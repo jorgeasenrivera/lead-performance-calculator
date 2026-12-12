@@ -90,3 +90,53 @@ test('after a confirmed publish the editor follows the draft forward only when n
   assert.equal(edited.acceptPublished({reviewedRev:2,head:{draftRev:3,publishedRev:1}}),false,'unsaved edits keep the old revision');
   assert.equal(edited.getSnapshot().draftRev,2);
 });
+
+const statusBody=(extra={})=>({version:'scheduler-publication-status/1',draftRev:3,publishedRev:1,publishedAt:'2026-12-12T20:40:00.000Z',publishedDraftRev:3,attempt:null,...extra});
+test('a lost or 5xx publish answer is unconfirmed, a refusal is a no, and only a refusal skips the check',async()=>{
+  for(const last of [reply(503,{error:'storage-unavailable'}),reply(502,{}),reply(200,{ok:true}),new TypeError('network')]){
+    const {impl}=fetchWith([reply(200,{contextId:context,draftRevision:2,days:[]}),last]);
+    const result=await createSchedulerPublisher({auth:auth(),fetchImpl:impl,requestId:ids()}).publish({storeId:'north',month:'2026-12',expectedRev:2,expectedEpoch:3});
+    assert.equal(result.reason,'unconfirmed',JSON.stringify(result));
+    assert.deepEqual(result.attempt,{storeId:'north',month:'2026-12',expectedRev:2,requestId:'req2'});
+  }
+  for(const [last,reason] of [[reply(409,{error:'conflict'}),'changed'],[reply(403,{error:'forbidden'}),'forbidden'],[reply(401,{error:'unauthenticated'}),'unauthenticated']]){
+    const {impl}=fetchWith([reply(200,{contextId:context,draftRevision:2,days:[]}),last]);
+    const result=await createSchedulerPublisher({auth:auth(),fetchImpl:impl,requestId:ids()}).publish({storeId:'north',month:'2026-12',expectedRev:2,expectedEpoch:3});
+    assert.equal(result.reason,reason);assert.equal(result.attempt,undefined);
+  }
+});
+
+test('the check asks about that exact attempt and believes only a well formed answer',async()=>{
+  const attempt={storeId:'north',month:'2026-12',expectedRev:2,requestId:'req2'};
+  const went=fetchWith([reply(200,statusBody({attempt:{published:true,head:{draftRev:3,publishedRev:1}}}))]);
+  const yes=await createSchedulerPublisher({auth:auth(),fetchImpl:went.impl,requestId:ids()}).check({attempt,expectedEpoch:3});
+  assert.equal(yes.published,true);assert.deepEqual(yes.head,{draftRev:3,publishedRev:1});assert.equal(yes.reviewedRev,2);
+  assert.deepEqual(yes.status.published,{rev:1,at:'2026-12-12T20:40:00.000Z',draftRev:3});
+  assert.deepEqual(went.calls[0].body,{action:'outcome',storeId:'north',month:'2026-12',requestId:'req2'});
+  const not=fetchWith([reply(200,statusBody({draftRev:2,publishedRev:0,publishedAt:null,publishedDraftRev:null,attempt:{published:false}}))]);
+  const no=await createSchedulerPublisher({auth:auth(),fetchImpl:not.impl,requestId:ids()}).check({attempt,expectedEpoch:3});
+  assert.equal(no.ok,true);assert.equal(no.published,false);assert.equal(no.status.published,null);
+  for(const bad of [reply(503,{error:'storage-unavailable'}),reply(200,statusBody()),reply(200,statusBody({attempt:{published:true,head:{draftRev:5,publishedRev:1}}})),new TypeError('network')]){
+    const {impl}=fetchWith([bad]);
+    assert.equal((await createSchedulerPublisher({auth:auth(),fetchImpl:impl,requestId:ids()}).check({attempt,expectedEpoch:3})).ok,false);
+  }
+});
+
+test('opening a month reads what is published, so the top bar keeps the time after a reload',async()=>{
+  const {calls,impl}=fetchWith([reply(200,statusBody())]);
+  const read=await createSchedulerPublisher({auth:auth(),fetchImpl:impl,requestId:ids()}).status({storeId:'north',month:'2026-12',expectedEpoch:3});
+  assert.deepEqual(calls[0].body,{action:'status',storeId:'north',month:'2026-12'});
+  const v=publishView({...saved,revision:3},{status:'idle',published:read.status.published},people);
+  assert.equal(v.label,'Published Dec 12, 3:40 PM');assert.equal(v.canPublish,false);
+  assert.equal(publishView(saved,{status:'idle',reading:true,published:null},people).label,'');
+  assert.equal(publishView(saved,{status:'idle',unknown:true,published:null},people).label,'Not sure if published');
+  const failing=fetchWith([reply(200,statusBody({publishedAt:null}))]);
+  assert.equal((await createSchedulerPublisher({auth:auth(),fetchImpl:failing.impl,requestId:ids()}).status({storeId:'north',month:'2026-12',expectedEpoch:3})).ok,false);
+});
+
+test('while an unconfirmed publish is checked, nothing new can be published',()=>{
+  let v=publishView(saved,{status:'checking',published:null},people);
+  assert.equal(v.message,'Publish not confirmed while Sage checks whether the team has December.');assert.equal(v.canPublish,false);assert.equal(v.check,false);
+  v=publishView(saved,{status:'unconfirmed',published:null},people);
+  assert.equal(v.message,'Publish not confirmed, so check again before you publish December.');assert.equal(v.canPublish,false);assert.equal(v.check,true);assert.equal(v.retry,false);
+});

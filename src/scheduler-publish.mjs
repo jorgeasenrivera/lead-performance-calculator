@@ -13,24 +13,40 @@ export function createSchedulerPublisher({auth, fetchImpl, requestId, timeoutMs 
       || typeof fetchImpl !== 'function' || typeof requestId !== 'function'
       || !Number.isFinite(timeoutMs) || timeoutMs <= 0) throw Error('configuration');
   const id = () => { const value = requestId(); if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(value)) throw Error('request-id'); return value; };
+  // One signed call to the manual endpoint, dropped if the signed-in person
+  // changes while it is in flight.
+  const session = expectedEpoch => {
+    const abort = new AbortController(), timer = setTimeout(() => abort.abort(), timeoutMs);
+    const current = () => !abort.signal.aborted && !auth.getSnapshot().disposed && auth.getSnapshot().principalEpoch === expectedEpoch;
+    const call = async body => {
+      const token = await auth.getAccessToken({expectedEpoch, signal: abort.signal});
+      if (!current()) throw Error('stale');
+      if (typeof token !== 'string' || !/^[A-Za-z0-9._~-]{1,8192}$/.test(token)) throw Error('unauthenticated');
+      const response = await fetchImpl('/api/scheduler-manual', {method: 'POST', cache: 'no-store', credentials: 'same-origin', redirect: 'error',
+        mode: 'same-origin', headers: {'Content-Type': 'application/json', Authorization: `Bearer ${token}`}, body: JSON.stringify(body), signal: abort.signal});
+      const payload = copyDraftJson(await response.json());
+      if (!current()) throw Error('stale');
+      return {status: response.status, payload};
+    };
+    return {call, end: () => { clearTimeout(timer); abort.abort(); }};
+  };
+  const head = h => fields(h, ['draftRev', 'publishedRev']) && revision(h.draftRev) && revision(h.publishedRev) && h.publishedRev >= 1;
+  const statusOf = payload => {
+    if (!fields(payload, ['version', 'draftRev', 'publishedRev', 'publishedAt', 'publishedDraftRev', 'attempt'])
+        || payload.version !== 'scheduler-publication-status/1' || !revision(payload.draftRev) || !revision(payload.publishedRev)) return null;
+    const published = payload.publishedRev > 0;
+    if (published ? typeof payload.publishedAt !== 'string' || !Number.isFinite(Date.parse(payload.publishedAt)) || !revision(payload.publishedDraftRev)
+      : payload.publishedAt !== null || payload.publishedDraftRev !== null) return null;
+    return Object.freeze({draftRev: payload.draftRev, publishedRev: payload.publishedRev,
+      published: published ? Object.freeze({rev: payload.publishedRev, at: payload.publishedAt, draftRev: payload.publishedDraftRev}) : null});
+  };
   return Object.freeze({
     // expectedRev is the saved revision on screen. A review of any other
     // revision is not what the manager is looking at, so it is not published.
     async publish({storeId, month, expectedRev, expectedEpoch}) {
       if (!revision(expectedRev) || expectedRev < 1 || !revision(expectedEpoch)) return failed('not-saved');
-      const abort = new AbortController(), timer = setTimeout(() => abort.abort(), timeoutMs);
-      const current = () => !abort.signal.aborted && !auth.getSnapshot().disposed && auth.getSnapshot().principalEpoch === expectedEpoch;
-      const call = async body => {
-        const token = await auth.getAccessToken({expectedEpoch, signal: abort.signal});
-        if (!current()) throw Error('stale');
-        if (typeof token !== 'string' || !/^[A-Za-z0-9._~-]{1,8192}$/.test(token)) throw Error('unauthenticated');
-        const response = await fetchImpl('/api/scheduler-manual', {method: 'POST', cache: 'no-store', credentials: 'same-origin', redirect: 'error',
-          mode: 'same-origin', headers: {'Content-Type': 'application/json', Authorization: `Bearer ${token}`}, body: JSON.stringify(body), signal: abort.signal});
-        const payload = copyDraftJson(await response.json());
-        if (!current()) throw Error('stale');
-        return {status: response.status, payload};
-      };
-      let stage = 'review';
+      const {call, end} = session(expectedEpoch);
+      let attempt = null;
       try {
         const review = await call({action: 'review', storeId, month, requestId: id()});
         if (review.status === 422) {
@@ -40,18 +56,44 @@ export function createSchedulerPublisher({auth, fetchImpl, requestId, timeoutMs 
         }
         if (review.status !== 200 || !/^[0-9a-f]{64}$/.test(review.payload?.contextId || '')) return failed(review.payload?.error || 'review-failed');
         if (review.payload.draftRevision !== expectedRev) return failed('changed');
-        stage = 'publish';
-        const published = await call({action: 'publish', storeId, month, requestId: id(), contextId: review.payload.contextId});
-        const head = published.payload?.result?.head;
-        if (published.status !== 200 || !fields(published.payload, ['result', 'replayed']) || !fields(head, ['draftRev', 'publishedRev'])
-            || !revision(head.draftRev) || !revision(head.publishedRev) || head.publishedRev < 1 || head.draftRev !== expectedRev + 1)
-          return failed(published.status === 409 ? 'changed' : published.payload?.error || 'publish-failed', {uncertain: published.status >= 500});
-        return Object.freeze({ok: true, reviewedRev: expectedRev, head: Object.freeze({draftRev: head.draftRev, publishedRev: head.publishedRev})});
+        attempt = Object.freeze({storeId, month, expectedRev, requestId: id()});
+        const published = await call({action: 'publish', storeId, month, requestId: attempt.requestId, contextId: review.payload.contextId});
+        const result = published.payload?.result?.head;
+        if (published.status === 200 && fields(published.payload, ['result', 'replayed']) && head(result) && result.draftRev === expectedRev + 1)
+          return Object.freeze({ok: true, reviewedRev: expectedRev, head: Object.freeze({draftRev: result.draftRev, publishedRev: result.publishedRev})});
+        // A refusal is an answer: nothing went out. Anything else may have
+        // committed before the answer was lost, so it is checked, never guessed.
+        if ([400, 401, 403, 409, 422].includes(published.status)) return failed(published.status === 409 ? 'changed' : published.payload?.error || 'publish-failed');
+        return failed('unconfirmed', {attempt});
       } catch {
-        // A lost publish response may still have committed. It is reported as not
-        // published; trying again is refused as changed rather than doubled.
-        return failed(stage === 'publish' ? 'publish-unknown' : 'review-failed', {uncertain: stage === 'publish'});
-      } finally { clearTimeout(timer); abort.abort(); }
+        return attempt ? failed('unconfirmed', {attempt}) : failed('review-failed');
+      } finally { end(); }
+    },
+    // Settles one unconfirmed publish on the server. published: true carries
+    // the head that publish wrote; published: false means it never went out and
+    // never will, since the server closes that attempt when it answers.
+    async check({attempt, expectedEpoch}) {
+      if (!fields(attempt, ['storeId', 'month', 'expectedRev', 'requestId']) || !revision(expectedEpoch)) return failed('check-failed');
+      const {call, end} = session(expectedEpoch);
+      try {
+        const answer = await call({action: 'outcome', storeId: attempt.storeId, month: attempt.month, requestId: attempt.requestId});
+        const status = answer.status === 200 ? statusOf(answer.payload) : null, a = answer.payload?.attempt;
+        if (!status) return failed('check-failed');
+        if (fields(a, ['published']) && a.published === false) return Object.freeze({ok: true, published: false, status});
+        if (fields(a, ['published', 'head']) && a.published === true && head(a.head) && a.head.draftRev === attempt.expectedRev + 1)
+          return Object.freeze({ok: true, published: true, reviewedRev: attempt.expectedRev, head: Object.freeze({draftRev: a.head.draftRev, publishedRev: a.head.publishedRev}), status});
+        return failed('check-failed');
+      } catch { return failed('check-failed'); } finally { end(); }
+    },
+    // What is published for the month now, read when the editor opens it.
+    async status({storeId, month, expectedEpoch}) {
+      if (!revision(expectedEpoch)) return failed('status-failed');
+      const {call, end} = session(expectedEpoch);
+      try {
+        const answer = await call({action: 'status', storeId, month});
+        const status = answer.status === 200 && answer.payload?.attempt === null ? statusOf(answer.payload) : null;
+        return status ? Object.freeze({ok: true, status}) : failed('status-failed');
+      } catch { return failed('status-failed'); } finally { end(); }
     },
   });
 }
@@ -84,22 +126,27 @@ const timeText = at => new Date(at).toLocaleTimeString('en-US', {hour: 'numeric'
 const dateText = at => new Date(at).toLocaleDateString('en-US', {month: 'short', day: 'numeric', timeZone: 'America/New_York'});
 
 // What the top bar, the status line and the Publish button say, from the saved
-// draft's view and this window's last publish for the month. Publication is only
-// known after this window confirms one; a reopened month reads Draft.
+// draft's view and what is known of the month's publication: read from the
+// server when the month opens, or confirmed by a publish from this window.
 export function publishView(draft, publish, people) {
   const month = draft?.month, name = month ? monthName(month) : 'This month';
   const published = publish?.published || null;
   const unchanged = Boolean(published && draft?.revision === published.draftRev && !draft.dirty && !draft.pending);
-  const label = published ? (unchanged ? `Published ${dateText(published.at)}, ${timeText(published.at)}` : 'Changed since published') : 'Draft';
+  // Blank while the server is read, and never Draft on a guess.
+  const label = publish?.reading ? '' : published ? (unchanged ? `Published ${dateText(published.at)}, ${timeText(published.at)}` : 'Changed since published')
+    : publish?.unknown ? 'Not sure if published' : 'Draft';
   const saved = ['ready', 'saved'].includes(draft?.phase) && revision(draft?.revision) && draft.revision > 0;
   const settled = saved && draft.active === true && draft.loaded === true && !draft.blocked && !draft.dirty && !draft.pending && !draft.busy && !draft.issue;
-  const working = publish?.status === 'publishing';
+  const working = ['publishing', 'checking'].includes(publish?.status), unconfirmed = publish?.status === 'unconfirmed';
   let message = null, retry = false;
-  if (working) message = `Publishing ${name}.`;
+  if (publish?.status === 'publishing') message = `Publishing ${name}.`;
+  else if (publish?.status === 'checking') message = `Publish not confirmed while Sage checks whether the team has ${name}.`;
+  else if (unconfirmed) message = `Publish not confirmed, so check again before you publish ${name}.`;
   else if (publish?.status === 'missing-hours') message = missingHoursMessage(publish.missing, people, month);
   else if (publish?.status === 'failed') { message = `${name} didn't publish, so the team still has the last schedule.`; retry = settled; }
   else if (draft?.dirty || draft?.pending) message = 'Save before you publish.';
   else if (unchanged) message = `The team has ${name} on their phones.`;
   else if (published && saved) message = `The team has the ${timeText(published.at)} schedule until you publish again.`;
-  return Object.freeze({label, message, retry, buttonText: `Publish ${name}`, canPublish: settled && !working && !unchanged});
+  return Object.freeze({label, message, retry, check: unconfirmed, buttonText: `Publish ${name}`,
+    canPublish: settled && !working && !unconfirmed && !unchanged});
 }

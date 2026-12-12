@@ -272,6 +272,55 @@ try{
   const again=await clientFor(mgr).publish({storeId:north,month,expectedRev:6,expectedEpoch:1});
   assert.equal(again.ok,false,'an old screen cannot publish over the newer revision');
  });
+
+ // A publish whose answer never arrives. The client cannot tell a write that
+ // never happened from a write whose reply was lost, so it says "not confirmed"
+ // and asks the server about that exact attempt before anything else is offered.
+ const hooked=(token,hook)=>createSchedulerPublisher({auth:{getSnapshot:()=>({principalEpoch:1,disposed:false}),getAccessToken:async()=>token},
+  fetchImpl:async(path,init)=>{const body=JSON.parse(init.body);const go=()=>fetch(url,{...init,mode:undefined,credentials:undefined,cache:undefined});return body.action==='publish'?hook(go,body):go();},requestId:rid});
+ const up=async()=>{for(let i=0;i<5;i++)if((await call(mgr,{action:'load',storeId:north,month})).status===200)return;throw new Error('database did not come back');};
+ await check('on reopening, the month reads its published revision and time from the server',async()=>{
+  const read=await clientFor(mgr).status({storeId:north,month,expectedEpoch:1});
+  assert.equal(read.ok,true,JSON.stringify(read));
+  assert.equal(read.status.draftRev,7);assert.equal(read.status.publishedRev,2);
+  assert.equal(read.status.published.rev,2);assert.equal(read.status.published.draftRev,7);
+  assert.ok(Date.now()-Date.parse(read.status.published.at)<120000,read.status.published.at);
+  assert.equal((await call(sam,{action:'status',storeId:north,month})).status,403);
+  assert.equal((await call(other,{action:'status',storeId:north,month})).status,403);
+  assert.equal((await call(avery,{action:'status',storeId:north,month})).status,403);
+ });
+ let lostBody;
+ await check('outage before the write: Publish is not confirmed, the check says it did not publish, and the late request is refused',async()=>{
+  const saved=await call(mgr,{action:'save',storeId:north,month,draft:draftFor(month,dec7(540,900)),baseRev:7,requestId:rid()});
+  assert.equal(saved.status,200,JSON.stringify(saved.body));assert.equal(saved.body.result.head.draftRev,8);
+  const client=hooked(mgr,async(go,body)=>{lostBody=body;await pgctl(['-w','-t','15','-m','fast','stop']);try{return await go();}finally{await pgctl(['-l',root+'/postgres.log','-w','-t','15','start']);}});
+  const result=await client.publish({storeId:north,month,expectedRev:8,expectedEpoch:1});
+  assert.equal(result.reason,'unconfirmed',JSON.stringify(result));
+  await up();
+  const outcome=await client.check({attempt:result.attempt,expectedEpoch:1});
+  assert.equal(outcome.ok,true,JSON.stringify(outcome));assert.equal(outcome.published,false);
+  assert.equal(outcome.status.publishedRev,2);assert.equal(outcome.status.draftRev,8);
+  const late=await call(mgr,lostBody);
+  assert.equal(late.status,409,'the same attempt cannot land after the check said no: '+JSON.stringify(late.body));
+  signOut(avery);avery=signIn('avery');
+  const own=await call(avery,{action:'own',storeId:north,month});
+  assert.equal(own.body.revision,2);assert.deepEqual(own.body.days.find(d=>d.date==='2026-12-07').intervals,[[600,960]]);
+ });
+ await check('reply lost after the write: Publish is not confirmed, the check finds it published, and Avery sees it',async()=>{
+  const client=hooked(mgr,async go=>{const r=await go();await r.text();throw new TypeError('network connection lost');});
+  const result=await client.publish({storeId:north,month,expectedRev:8,expectedEpoch:1});
+  assert.equal(result.reason,'unconfirmed',JSON.stringify(result));
+  const outcome=await client.check({attempt:result.attempt,expectedEpoch:1});
+  assert.equal(outcome.published,true,JSON.stringify(outcome));assert.deepEqual(outcome.head,{draftRev:9,publishedRev:3});
+  assert.equal((await client.check({attempt:result.attempt,expectedEpoch:1})).published,true,'asking twice gives the same answer');
+  assert.equal((await call(other,{action:'outcome',storeId:north,month,requestId:result.attempt.requestId})).status,403);
+  assert.equal((await call(mgr,{action:'outcome',storeId:north,month,requestId:''})).status,400);
+  signOut(avery);avery=signIn('avery');
+  const own=await call(avery,{action:'own',storeId:north,month});
+  assert.equal(own.body.revision,3);assert.deepEqual(own.body.days.find(d=>d.date==='2026-12-07').intervals,[[540,900]]);
+  const read=await clientFor(mgr).status({storeId:north,month,expectedEpoch:1});
+  assert.equal(read.status.publishedRev,3);assert.equal(read.status.published.draftRev,9);
+ });
 }finally{
  if(server)await new Promise(r=>server.close(r));
  for(const p of pools){try{await p.end();}catch{}}

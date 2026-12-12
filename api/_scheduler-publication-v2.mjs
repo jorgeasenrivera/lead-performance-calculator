@@ -25,6 +25,21 @@ export function createPublicationV2({enabled=false,identity,transport,capturedCo
    if(!fields(result,['result','replayed'])||typeof result.replayed!=='boolean'||!fields(result.result,['head'])||!isDeepStrictEqual(result.result.head,c.plan.resultingHead))fail('storage-unavailable');
    return result;
   },
+  // The month's head and the time of its last publish, for an editor that has
+  // just opened; with a requestId, the settled outcome of that one publish.
+  status: async function status(token,request){
+   scope(request);if(!fields(request,['storeId','month','requestId'])||(request.requestId!==null&&(typeof request.requestId!=='string'||!/^[A-Za-z0-9_-]{1,80}$/.test(request.requestId))))fail('invalid-request');
+   const id=await actor(token);
+   const key=request.requestId===null?null:JSON.stringify([id,request.storeId,request.month,request.requestId]);
+   const result=await rpc('publication_status_v2',{p_authority:{actorId:id,action:'publish',storeId:request.storeId,month:request.month,readKind:null},p_key:key});
+   if(!fields(result,['version','draftRev','publishedRev','publishedAt','publishedDraftRev','attempt'])||result.version!=='scheduler-publication-status/1'
+    ||!c113.validRev(result.draftRev,0)||!c113.validRev(result.publishedRev,0))fail('storage-unavailable');
+   const at=result.publishedAt,toRev=result.publishedDraftRev;
+   if(result.publishedRev>0?(typeof at!=='string'||!Number.isFinite(Date.parse(at))||!c113.validRev(toRev,1)):(at!==null||toRev!==null))fail('storage-unavailable');
+   const a=result.attempt;
+   if(key===null?a!==null:!(fields(a,['published'])&&a.published===false||fields(a,['published','head'])&&a.published===true&&fields(a.head,['draftRev','publishedRev'])&&c113.validRev(a.head.draftRev,1)&&c113.validRev(a.head.publishedRev,1)))fail('storage-unavailable');
+   return {version:result.version,draftRev:result.draftRev,publishedRev:result.publishedRev,publishedAt:at,publishedDraftRev:toRev,attempt:a};
+  },
   own: async function own(token,request){
    scope(request);if(!fields(request,['storeId','month']))fail('invalid-request');
    const result=await rpc('own_published_v2',{p_actor_id:await actor(token),p_store_id:request.storeId,p_month:request.month});
