@@ -251,7 +251,21 @@ try{
    await sheet().locator('form button.primary').click();
   }
   if(m===month){
-   await planner().locator('#day-'+openDay).click();
+   // Tapping a day while editing opens that day's sheet. Everyone but Sam is
+   // set Off and Sam On; if Sam has a recorded day off the sheet asks for
+   // Unknown first, the way a manager clears it. Then Sam's 9 to 5 goes on.
+   const day=planner().locator('#sheet');
+   const applyDay=async samStatus=>{
+    await planner().locator('#day-'+openDay).click();
+    await day.locator('[data-status-person]').first().waitFor();
+    for(const control of await day.locator('[data-status-person]').all())
+     await control.selectOption((await control.getAttribute('data-status-person'))===SAM?samStatus:'Off');
+    await day.locator('.day-commit button.primary').click();
+    const blocked=await day.locator(`[data-status-person="${SAM}"]`).evaluate(e=>e.validationMessage).catch(()=>'');
+    const problem=await day.locator('#day-error').innerText().catch(()=>'');assert.equal(problem,'','day applies: '+problem);
+    return blocked;
+   };
+   if(await applyDay('On')){assert.equal(await applyDay('Unknown'),'');assert.equal(await applyDay('On'),'','Sam can be put on after Unknown');}
    await planner().locator('#direct-add').click();
    await planner().locator('#direct-person').selectOption(SAM);
    await planner().locator('#direct-start').fill('09:00');await planner().locator('#direct-end').fill('17:00');
@@ -259,14 +273,6 @@ try{
    await planner().locator('#direct-apply:visible, #direct-error:not(:empty)').first().waitFor();
    const refused=await planner().locator('#direct-error').innerText();assert.equal(refused,'','shift review: '+refused);
    await planner().locator('#direct-apply').click();
-   await view('week');
-   await planner().locator('#schedule-edit-day:enabled').click();
-   const day=planner().locator('#sheet');
-   for(const control of await day.locator('[data-status-person]').all())
-    if(await control.getAttribute('data-status-person')!==SAM)await control.selectOption('Off');
-   assert.equal(await day.locator(`[data-status-person="${SAM}"]`).inputValue(),'On');
-   await day.locator('.day-commit button.primary').click();
-   const problem=await day.locator('#day-error').innerText().catch(()=>'');assert.equal(problem,'','day applies: '+problem);
    await view('month');
   }
   await shot('set-up-'+m);
