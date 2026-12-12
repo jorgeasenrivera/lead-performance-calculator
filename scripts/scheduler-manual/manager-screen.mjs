@@ -136,7 +136,7 @@ try{
  // Faults, queued by action. "outage" stops the database before the handler
  // runs and starts it again before answering. "drop" lets the handler finish,
  // then closes the connection with no reply.
- const faults=[];
+ const faults=[];let lastDrop=null;
  const diagnose=async scope=>{
   const raw=await createSchedulerCapturePort({query:q}).snapshot(scope);
   try{assembleManualSource(raw);return {scope,code:'none'};}
@@ -164,7 +164,12 @@ try{
  const api=async(req,res)=>{
   let text='';for await(const part of req)text+=part;
   let body;try{body=JSON.parse(text);}catch{body=text;}
-  const fault=faults[0]?.action===body?.action?faults.shift().mode:null;
+  // A browser resends a request at once when the connection closes with no
+  // bytes back, so a dropped reply also drops that same request's resend for a
+  // moment. Without this the resend is answered and the reply is never lost.
+  const resent=lastDrop&&lastDrop.action===body?.action&&lastDrop.requestId===body?.requestId&&Date.now()-lastDrop.at<2000;
+  const fault=resent?'drop':faults[0]?.action===body?.action?faults.shift().mode:null;
+  if(fault==='drop'&&!resent)lastDrop={action:body?.action,requestId:body?.requestId,at:Date.now()};
   let out;
   if(fault==='outage'){await pgctl(['-w','-t','15','-m','fast','stop']);try{out=await callHandler(req,body);}finally{await restart();}}
   else out=await callHandler(req,body);
