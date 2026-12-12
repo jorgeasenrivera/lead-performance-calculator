@@ -252,8 +252,9 @@ try{
   }
   if(m===month){
    // Tapping a day while editing opens that day's sheet. Everyone but Sam is
-   // set Off and Sam On; if Sam has a recorded day off the sheet asks for
-   // Unknown first, the way a manager clears it. Then Sam's 9 to 5 goes on.
+   // set Off. Sam is put On to clear what the old schedule recorded for the
+   // day (a recorded day off asks for Unknown first), then Unknown, then the
+   // 9 to 5 shift is added.
    const day=planner().locator('#sheet');
    const applyDay=async samStatus=>{
     await planner().locator('#day-'+openDay).click();
@@ -266,6 +267,9 @@ try{
     return blocked;
    };
    if(await applyDay('On')){assert.equal(await applyDay('Unknown'),'');assert.equal(await applyDay('On'),'','Sam can be put on after Unknown');}
+   // On with no times is a conflict once hours are required, so Sam goes back
+   // to Unknown, now with nothing recorded, and the shift is added from there.
+   assert.equal(await applyDay('Unknown'),'');
    await planner().locator('#direct-add').click();
    await planner().locator('#direct-person').selectOption(SAM);
    await planner().locator('#direct-start').fill('09:00');await planner().locator('#direct-end').fill('17:00');
