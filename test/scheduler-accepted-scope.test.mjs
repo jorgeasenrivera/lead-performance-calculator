@@ -36,7 +36,21 @@ test('explicit facts from another store or date fail closed',async()=>{
 
 test('direct add and adjustment refuse even falsy existing off or unknown evidence without mutation',async()=>{
  const {createPlanner}=await import('../scripts/scheduler-performance/month-model.mjs');const day='2026-11-03',s={id:'fictional',timezone:'America/New_York',people:[{id:'a',name:'A',start:0,end:24,off:[],maxHours:40}],teams:[],memberships:[],rules:[{effective:'2014-01-01',open:9,close:17,minimum:1,closedDays:[],holidays:{}}],history:[]};
- for(const field of ['absences','unknownNotes'])for(const adjust of [false,true]){const shift={storeId:'fictional',personId:'a',date:day,endDate:day,timezone:'America/New_York',startMinute:540,endMinute:720},record={on:adjust?['a']:[],off:[],shifts:adjust?[shift]:[],[field]:{a:null}},before=JSON.stringify(record),p=createPlanner([s],{explicitAssignmentForDay:d=>d===day?{storeId:'fictional',day,record}:null});const cmd={index:0,day,personId:'a',startMinute:540,endMinute:720,...(adjust?{original:shift}:{})};assert.throws(()=>p.reviewDirectShift(cmd),/off or unknown|existing conflicts/i);assert.equal(JSON.stringify(record),before);assert.equal(p.revision,0);}
+ // Adding a shift over an Unknown is allowed (Jorge, 12 Dec), so only that one pairing is left out here; the next test covers it.
+ for(const field of ['absences','unknownNotes'])for(const adjust of [false,true]){if(field==='unknownNotes'&&!adjust)continue;const shift={storeId:'fictional',personId:'a',date:day,endDate:day,timezone:'America/New_York',startMinute:540,endMinute:720},record={on:adjust?['a']:[],off:[],shifts:adjust?[shift]:[],[field]:{a:null}},before=JSON.stringify(record),p=createPlanner([s],{explicitAssignmentForDay:d=>d===day?{storeId:'fictional',day,record}:null});const cmd={index:0,day,personId:'a',startMinute:540,endMinute:720,...(adjust?{original:shift}:{})};assert.throws(()=>p.reviewDirectShift(cmd),/off or unknown|existing conflicts/i);assert.equal(JSON.stringify(record),before);assert.equal(p.revision,0);}
+});
+
+test('direct add answers an Unknown from the old schedule, keeps its note with the shift, and still refuses a recorded day off',async()=>{
+ const {createPlanner}=await import('../scripts/scheduler-performance/month-model.mjs');const day='2026-11-03',s={id:'fictional',timezone:'America/New_York',people:[{id:'a',name:'A',start:0,end:24,off:[],maxHours:40},{id:'b',name:'B',start:0,end:24,off:[],maxHours:40}],teams:[],memberships:[],rules:[{effective:'2014-01-01',open:9,close:17,minimum:1,closedDays:[],holidays:{}}],history:[]};
+ for(const note of [{source:{kind:'legacy',reason:'Legacy data contains no explicit working intervals'}},null]){
+  const record={on:[],off:[],absences:{},unknownNotes:{a:note,b:{source:{kind:'legacy'}}}},before=JSON.stringify(record),p=createPlanner([s],{strictHours:true,explicitAssignmentForDay:d=>({storeId:'fictional',day:d,record:d===day?record:{on:[],off:['a','b']}})});
+  const token=p.reviewDirectShift({index:0,day,personId:'a',startMinute:540,endMinute:1020});assert.equal(token.mode,'add');assert.equal(JSON.stringify(record),before);assert.equal(p.revision,0);
+  p.applyDirectShift(token);const after=p.record(0,day);
+  assert.deepEqual(after.on,['a']);assert.deepEqual(after.shifts.map(x=>[x.personId,x.startMinute,x.endMinute]),[['a',540,1020]]);assert.deepEqual(after.shifts[0].source.priorUnknown,note);
+  assert.equal(Object.hasOwn(after.unknownNotes,'a'),false);assert.deepEqual(after.unknownNotes.b,{source:{kind:'legacy'}});assert.equal(JSON.stringify(record),before);
+ }
+ const off={on:[],off:['a'],absences:{a:{kind:'off',source:{kind:'legacy'}}},unknownNotes:{}},p=createPlanner([s],{strictHours:true,explicitAssignmentForDay:d=>d===day?{storeId:'fictional',day,record:off}:null});
+ assert.throws(()=>p.reviewDirectShift({index:0,day,personId:'a',startMinute:540,endMinute:1020}),/off or unknown|existing conflicts/i);assert.equal(p.revision,0);
 });
 
 test('live mounting fails closed until strict source and time contracts are verified',()=>{

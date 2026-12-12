@@ -209,7 +209,10 @@ export function createPlanner(stores, { assignmentForDay = () => null, explicitA
     if(!row||row.state!=='open')throw Error('Choose an open day with confirmed store hours.');
     if(row.conflicts?.[personId]?.length)throw Error('Resolve this person’s existing conflicts first.');
     const record=structuredClone(prior||{on:[],off:[]}),shifts=record.shifts||[];
-    if ((record.off||[]).includes(personId) || Object.hasOwn(record.absences||{},personId) || Object.hasOwn(record.unknownNotes||{},personId)) throw Error('Review the existing off or unknown choice first.');
+    // A recorded day off or absence still has to be cleared on purpose. An Unknown only says the old schedule had no
+    // hours for this person, so adding a shift is how the manager answers it; the note travels with the new shift.
+    const priorUnknown=Object.hasOwn(record.unknownNotes||{},personId)?structuredClone(record.unknownNotes[personId]):undefined;
+    if ((record.off||[]).includes(personId) || Object.hasOwn(record.absences||{},personId) || (original && priorUnknown!==undefined)) throw Error('Review the existing off or unknown choice first.');
     if(original){
       if(!(record.on||[]).includes(personId))throw Error('Confirm this person is on before adjusting.');
       const matches=shifts.map((shift,i)=>({shift,i})).filter(x=>x.shift.personId===personId&&x.shift.startMinute===original.startMinute&&x.shift.endMinute===original.endMinute);
@@ -218,8 +221,9 @@ export function createPlanner(stores, { assignmentForDay = () => null, explicitA
       shifts[i]={...shift,startMinute,endMinute,source:{...structuredClone(shift.source||{}),adjustment:{kind:'manager preview',originalStart:shift.startMinute,originalEnd:shift.endMinute,...(shift.source?.adjustment?{previous:structuredClone(shift.source.adjustment)}:{})}}};
     }else{
       if((record.on||[]).includes(personId)||shifts.some(shift=>shift.personId===personId)||(record.generationLocks||[]).includes(personId)||(record.generation?.unlocked||[]).includes(personId)||Object.hasOwn(record.teamSnapshot||{},personId))throw Error('This person already has a choice. Review it first.');
-      shifts.push({storeId:c.store.id,personId,date:day,endDate:day,timezone:strictHours?c.store.timezone:storeTimezone(c.store),startMinute,endMinute,source:{kind:'manager preview'}});
+      shifts.push({storeId:c.store.id,personId,date:day,endDate:day,timezone:strictHours?c.store.timezone:storeTimezone(c.store),startMinute,endMinute,source:{kind:'manager preview',...(priorUnknown!==undefined?{priorUnknown}:{})}});
       record.on=[...new Set([...(record.on||[]),personId])];
+      if(priorUnknown!==undefined)delete record.unknownNotes[personId];
     }
     record.shifts=shifts;record.generationLocks=[...new Set([...(record.generationLocks||[]),personId])];
     const changed=shifts.filter(shift=>shift.personId===personId);if(changed.some(shift=>shiftProblem(shift,c.store,day,{strictHours})))throw Error('Enter valid same-day start and end times.');

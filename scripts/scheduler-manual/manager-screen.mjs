@@ -51,10 +51,15 @@ const ids={
 };
 const SAM='demo-sam';
 
-// Eastern today, and the day the shift goes on: three days out, so it is never
-// a past day for the editor.
+// The shift goes on the Wednesday of the next Monday to Sunday week that sits
+// inside one month, so it is never a past day for the editor. Weekly hours are
+// only known when every day of Sam's week is known, so that whole week is the
+// part of the month the manager opens and fills in.
 const easternDay=at=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(at);
-const openDay=easternDay(new Date(Date.now()+3*86400000)),month=openDay.slice(0,7);
+const plusDays=(d,n)=>{const t=new Date(d+'T12:00:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10);};
+let monday=plusDays(easternDay(new Date()),1);
+while(new Date(monday+'T12:00:00Z').getUTCDay()!==1||plusDays(monday,6).slice(0,7)!==monday.slice(0,7))monday=plusDays(monday,1);
+const week=[...Array(7)].map((_,i)=>plusDays(monday,i)),openDay=week[2],month=openDay.slice(0,7);
 const span=review.reviewSpan(month);
 const monthsToSave=[month,...span.months.filter(m=>m!==month)];
 const monthLabel=new Date(month+'-01T12:00:00Z').toLocaleDateString('en-US',{month:'long',timeZone:'UTC'});
@@ -233,15 +238,20 @@ try{
   await page.getByRole('button',{name:'Include reviewed facts',exact:true}).click();
   assert.doesNotMatch(await status().innerText(),/need another review|Review the existing/,'facts included');
   await editing();
-  await setup('#rules');
-  for(const [name,value] of [['open','9'],['close','17'],['minimum','1'],['capacity','4']])await sheet().locator(`[name=${name}]`).fill(value);
-  for(const box of await sheet().locator('[name=closedDays]').all())await box.check();
-  if(m===month){
-   await sheet().locator('[name=editHoliday]').check();
-   await sheet().locator('[name=holiday]').fill(openDay);
-   await sheet().locator('[name=holidayState]').selectOption('open');
+  // Every weekday closed, and in the shift's month the week of the shift open
+  // as special days, one save each.
+  for(const special of m===month?week:[null]){
+   await setup('#rules');
+   for(const [name,value] of [['open','9'],['close','17'],['minimum','1'],['capacity','4']])await sheet().locator(`[name=${name}]`).fill(value);
+   for(const box of await sheet().locator('[name=closedDays]').all())await box.check();
+   if(special){
+    await sheet().locator('[name=editHoliday]').check();
+    await sheet().locator('[name=holiday]').fill(special);
+    await sheet().locator('[name=holidayState]').selectOption('open');
+   }
+   await sheet().locator('button.primary').click();await sheet().locator('form').waitFor({state:'hidden'}).catch(()=>{});
+   const refused=await sheet().locator('#error').innerText().catch(()=>'');assert.equal(refused,'','store hours save: '+refused);
   }
-  await sheet().locator('button.primary').click();await sheet().locator('form').waitFor({state:'hidden'}).catch(()=>{});
   await setup('#people');
   const people=await sheet().locator('#person option').evaluateAll(options=>options.map(o=>o.value));
   for(const [i,id] of people.entries()){
@@ -252,27 +262,34 @@ try{
    await sheet().locator('form button.primary').click();
   }
   if(m===month){
-   // The old schedule's facts mark everyone Unknown on an open day, and Add
-   // shift will not overwrite an Unknown. Importing a schedule file is how a
-   // manager puts timed shifts over those facts, so Sam's 9 to 5 comes in as
-   // a one-line file.
-   await planner().locator('#import-schedule').click();
-   await planner().locator('#schedule-file').setInputFiles({name:'sam.csv',mimeType:'text/csv',buffer:Buffer.from(`Person ID,Date,Start,End\n${SAM},${openDay},09:00,17:00\n`)});
-   await planner().locator('.import-row').first().waitFor({timeout:10000}).catch(async()=>{throw new Error('import not reviewed: '+await planner().locator('#import-sheet').innerText().catch(()=>'(no import sheet)'));});
-   const apply=planner().locator('#apply-import');
-   if(await apply.isDisabled())throw new Error('import blocked: '+await planner().locator('#import-sheet').innerText());
-   await apply.click();
-   // Everyone else is off that day. Sam stays On with the 9 to 5.
    const day=planner().locator('#sheet');
+   // One day's choices from its own sheet. Sam keeps whatever the sheet shows
+   // when samOn is set; everyone else, and Sam otherwise, is Off.
+   const dayChoices=async(date,samOn)=>{
+    await planner().locator('#day-'+date).click();
+    await day.locator('[data-status-person]').first().waitFor();
+    for(const control of await day.locator('[data-status-person]').all()){
+     const id=await control.getAttribute('data-status-person');
+     if(samOn&&id===SAM)assert.equal(await control.inputValue(),'On',date+' Sam is On');else await control.selectOption('Off');
+    }
+    await day.locator('.day-commit button.primary').click();
+    const problem=await day.locator('#day-error').innerText().catch(()=>'');assert.equal(problem,'',date+' applies: '+problem);
+    await view('month');
+   };
+   // The rest of Sam's week is off for the whole team.
+   for(const date of week)if(date!==openDay)await dayChoices(date,false);
+   // Sam's 9 to 5 goes in through Add shift, over the old schedule's Unknown.
    await planner().locator('#day-'+openDay).click();
-   await day.locator('[data-status-person]').first().waitFor();
-   for(const control of await day.locator('[data-status-person]').all()){
-    const id=await control.getAttribute('data-status-person');
-    if(id===SAM)assert.equal(await control.inputValue(),'On');else await control.selectOption('Off');
-   }
-   await day.locator('.day-commit button.primary').click();
-   const problem=await day.locator('#day-error').innerText().catch(()=>'');assert.equal(problem,'','day applies: '+problem);
+   await planner().locator('#direct-add').click();
+   await planner().locator('#direct-person').selectOption(SAM);
+   await planner().locator('#direct-start').fill('09:00');await planner().locator('#direct-end').fill('17:00');
+   await planner().locator('#direct-review-button').click();
+   await planner().locator('#direct-apply:visible, #direct-error:not(:empty)').first().waitFor();
+   const refused=await planner().locator('#direct-error').innerText();assert.equal(refused,'','shift review: '+refused);
+   await planner().locator('#direct-apply').click();
    await view('month');
+   // Everyone else is off that day. Sam stays On with the 9 to 5.
+   await dayChoices(openDay,true);
   }
   await shot('set-up-'+m);
   await page.getByRole('button',{name:'Save draft',exact:true}).click();
