@@ -222,7 +222,7 @@ try{
  const editing=async()=>{const w=planner().locator('#workspace');if((await w.getAttribute('aria-label'))!=='Return to manager view')await w.click();
   await planner().locator('#setup').waitFor();};
  const view=async v=>{const s=planner().locator('[data-view-switch]:visible');if(await s.inputValue()!==v)await s.selectOption(v);};
- const goTo=async m=>{await view('month');for(let i=0;i<4&&await shownMonth()!==m;i++)await planner().locator(await shownMonth()<m?'#next':'#prev').click();
+ const goTo=async m=>{await view('month');for(let i=0;i<4&&await shownMonth()!==m;i++)await planner().locator(await shownMonth()<m?'#next':'#previous').click();
   assert.equal(await shownMonth(),m,'editor shows '+m);};
  const sheet=()=>planner().locator('#settings-sheet');
  const setup=async button=>{await planner().locator('#setup').click();await planner().locator('#editor-setup '+button).click();await sheet().locator('form').waitFor();};
