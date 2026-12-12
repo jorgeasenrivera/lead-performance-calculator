@@ -53,9 +53,9 @@ const ids={
 const SAM='demo-sam';
 
 // The shift goes on the Wednesday of the next Monday to Sunday week that sits
-// inside one month, so it is never a past day for the editor. Weekly hours are
-// only known when every day of Sam's week is known, so that whole week is the
-// part of the month the manager opens and fills in.
+// inside one month, so it is never a past day for the editor. Every other day
+// is closed, and a closed day counts as nobody working, so Sam's week is known
+// once that one day is filled in.
 const easternDay=at=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(at);
 const plusDays=(d,n)=>{const t=new Date(d+'T12:00:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10);};
 let monday=plusDays(easternDay(new Date()),1);
@@ -262,9 +262,9 @@ try{
   await page.getByRole('button',{name:'Include reviewed facts',exact:true}).click();
   assert.doesNotMatch(await status().innerText(),/need another review|Review the existing/,'facts included');
   await editing();
-  // Every weekday closed, and in the shift's month the week of the shift open
-  // as special days, one save each.
-  for(const special of m===month?week:[null]){
+  // Every weekday closed, and in the shift's month the shift's day open as a
+  // special day.
+  for(const special of m===month?[openDay]:[null]){
    await setup('#rules');
    for(const [name,value] of [['open','9'],['close','17'],['minimum','1'],['capacity','4']])await sheet().locator(`[name=${name}]`).fill(value);
    for(const box of await sheet().locator('[name=closedDays]').all())await box.check();
@@ -300,8 +300,6 @@ try{
     const problem=await day.locator('#day-error').innerText().catch(()=>'');assert.equal(problem,'',date+' applies: '+problem);
     await view('month');
    };
-   // The rest of Sam's week is off for the whole team.
-   for(const date of week)if(date!==openDay)await dayChoices(date,false);
    // Sam's 9 to 5 goes in through Add shift, over the old schedule's Unknown.
    await planner().locator('#day-'+openDay).click();
    await planner().locator('#direct-add').click();
