@@ -3,9 +3,10 @@ import {createPortal} from 'react-dom';
 import {createRoot} from 'react-dom/client';
 import css from './scheduler-calendar.css?inline';
 import {calendarCells,deliveriesMonth,monthText,STORE_TIME_ZONE} from './scheduler-calendar-model.mjs';
-import {createLegacyScheduleResolver,editorStore,zonedToday} from './scheduler-editor-adapter.mjs';
+import {createLegacyScheduleResolver,editorStore} from './scheduler-editor-adapter.mjs';
 import {currentReportedAuth,registerLeaveGuard,trustedFor} from './scheduler-load-context.mjs';
 import {useReportedMonth} from './use-reported-month.mjs';
+import {useZonedToday} from './zoned-today.mjs';
 import {createLocalManualDraftConnection,createPilotDraftConnection,manualDraftView} from './scheduler-manual-setup.mjs';
 import {validMonth} from '../scripts/scheduler-performance/month-model.mjs';
 import {timeLabel} from '../scripts/scheduler-performance/shift-intervals.mjs';
@@ -218,7 +219,8 @@ export function SchedulerCalendarEntry({store,data,principalEpoch=null,canOpenSt
   const scopeKey=JSON.stringify([store?.id,identity.principalEpoch]);
   const [expansion,setExpansion]=useState(()=>({...heroExpansion}));
   const timezone=store?.timezone||STORE_TIME_ZONE;
-  const today=zonedToday(timezone,new Date()),month=today?.slice(0,7);
+  // Moves on at midnight in the store's zone, and again when a sleeping tab wakes.
+  const today=useZonedToday(timezone),month=today?.slice(0,7);
   const trusted=Boolean(store && identity.sessionReady===true && principalEpoch===identity.principalEpoch
     && canOpenStore?.(store.id)===true && trustedFor(data,store.id,auth).ok);
   const expanded=trusted&&expansion.key===scopeKey&&expansion.expanded;
