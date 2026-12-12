@@ -11598,6 +11598,37 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
       .catch(() => {});
     return () => { dead = true; };
   }, [store]);
+  /* My own published schedule for this store and month (SCHEDULER-PHONE-OWN-READ). Only a
+     build with the Scheduler on asks, and only for an account. It is read again whenever the
+     app comes back to the front, so a schedule republished in the same month shows up then.
+     The draft never comes this way, and anything the published month can't answer leaves the
+     board's days off above in charge. The helper loads only when it is needed. */
+  const [ownSnap, setOwnSnap] = useState(null);   // { at, lib, snap }; at is the store, account and month it answers
+  const ownMonth = date.slice(0, 7);
+  const ownAt = store + "|" + account + "|" + ownMonth;
+  const ownOn = import.meta.env.VITE_SCHEDULER_CALENDAR === "1" && !!account;
+  useEffect(() => {
+    if (!ownOn) return undefined;
+    let dead = false, lib = null;
+    const read = async () => {
+      let got = null;
+      try {
+        lib = lib || await import("./scheduler-own-day.mjs");
+        got = await lib.readOwnMonth({ storeId: store, accountId: account, month: ownMonth,
+          request: lib.ownMonthRequest({ getToken: async () => (await getTokens())?.access_token }) });
+      } catch (e) {}
+      if (dead) return;
+      setOwnSnap((cur) => {
+        const prev = cur && cur.at === ownAt ? cur : null;
+        if (!lib || !got) return prev || { at: ownAt, lib, snap: null };
+        return { at: ownAt, lib, snap: lib.keepOwnSnapshot(prev && prev.snap, got, lib.ownReadKey({ storeId: store, accountId: account, month: ownMonth })) };
+      });
+    };
+    read();
+    const onShow = () => { if (!document.hidden) read(); };
+    document.addEventListener("visibilitychange", onShow);
+    return () => { dead = true; document.removeEventListener("visibilitychange", onShow); };
+  }, [ownOn, ownAt]);   // eslint-disable-line
   useEffect(() => { loadShared("lpc:config:v2", null).then(setCfg).catch(() => {}); }, []);
   const std = { ...DEFAULT_ACTIVITY_STANDARDS, ...(((cfg && cfg.stores) || []).find((s) => s.id === store)?.activityStandards || {}) };
 
@@ -11730,8 +11761,15 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
       else if (!localStorage.getItem(k)) localStorage.setItem(k, String(Math.floor(myUnits / 5) * 5));
     } catch (e) {}
   }, [myUnits, myGoal, meId]);   // eslint-disable-line
-  const myOff = (boardExtra.off[norm(meFull)] || boardExtra.off[norm(meLabel)] || []);
-  const offToday = myOff.includes(date);
+  /* The board's days off, with my published schedule over them where it has an answer. A store
+     closure counts as off here, but it only shows the day-off card where the board already did.
+     Until the first read answers, the card waits, so it never shows and then vanishes. */
+  const boardOff = (boardExtra.off[norm(meFull)] || boardExtra.off[norm(meLabel)] || []);
+  const own = ownSnap && ownSnap.at === ownAt && ownSnap.lib ? ownSnap : null;
+  const ownArgs = { snapshot: own && own.snap, storeId: store, accountId: account, legacyOff: boardOff };
+  const myOff = own ? own.lib.ownDaysOff({ ...ownArgs, month: ownMonth }) : boardOff;
+  const offToday = own ? own.lib.offTodayFor({ ...ownArgs, date })
+    : ownOn && !(ownSnap && ownSnap.at === ownAt) ? false : boardOff.includes(date);
   const activityNow = !!(mine && ((mine.calls || 0) > 0 || (mine.video || 0) > 0 || (mine.units || 0) > 0));
   const answerOff = async (working) => {
     let nextState = working ? "in" : (offState === "no1" && activityNow ? "no2" : "no1");

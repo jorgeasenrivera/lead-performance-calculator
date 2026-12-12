@@ -46,21 +46,64 @@ export async function readOwnMonth({ storeId, accountId, month, request }) {
   }
 }
 
-// 'on', 'off', or null when the published month has nothing to say about this person today.
-export function publishedDay(snapshot, { storeId, accountId, date } = {}) {
-  if (!snapshot || !snapshot.own || !DATE.test(date || '')) return null;
-  if (snapshot.key !== ownReadKey({ storeId, accountId, month: date.slice(0, 7) })) return null;
+// 'on', 'off', 'closed', or null when the published month has nothing to say about this
+// person on that day. A closed store is its own answer: it counts as a day off for staffing,
+// but it is the store's closure, not the person's day off.
+function publishedMonth(snapshot, { storeId, accountId, month } = {}) {
+  if (!snapshot || !snapshot.own || !MONTH.test(month || '')) return null;
+  if (snapshot.key !== ownReadKey({ storeId, accountId, month })) return null;
   if (snapshot.own.revision === 0) return null;
-  const day = snapshot.own.days.find((d) => d.date === date);
-  if (!day || !ANSWERED.has(day.status)) return null;
-  return day.status === 'working' ? 'on' : 'off';
+  return snapshot.own;
+}
+const answerOf = (day) => !day || !ANSWERED.has(day.status) ? null : day.status === 'working' ? 'on' : day.status === 'closed' ? 'closed' : 'off';
+
+export function publishedDay(snapshot, { storeId, accountId, date } = {}) {
+  if (!DATE.test(date || '')) return null;
+  const own = publishedMonth(snapshot, { storeId, accountId, month: date.slice(0, 7) });
+  return own ? answerOf(own.days.find((d) => d.date === date)) : null;
 }
 
+// Whether today's day-off card shows. A published day on or off decides it. A store closure
+// leaves the card where the old days off put it, so a closure never newly asks "I'm in today".
 export function offTodayFor({ snapshot, storeId, accountId, date, legacyOff = [] } = {}) {
   const published = publishedDay(snapshot, { storeId, accountId, date });
   if (published === 'on') return false;
   if (published === 'off') return true;
   return Array.isArray(legacyOff) && legacyOff.includes(date);
+}
+
+// The days off the phone counts for this month, a closure included: the old list, less the
+// days the published month has me working, plus the days it has me off or the store closed.
+// Days it leaves Unknown, and every other month, stay as the old list has them.
+export function ownDaysOff({ snapshot, storeId, accountId, month, legacyOff = [] } = {}) {
+  const legacy = Array.isArray(legacyOff) ? legacyOff : [];
+  const own = publishedMonth(snapshot, { storeId, accountId, month });
+  if (!own) return legacy;
+  const out = new Set(legacy);
+  for (const day of own.days) {
+    const answer = answerOf(day);
+    if (answer === 'on') out.delete(day.date);
+    else if (answer) out.add(day.date);
+  }
+  return [...out].sort();
+}
+
+// The request readOwnMonth takes, for the phone: the signed-in session's token, a POST to the
+// scheduler endpoint, and the reply kept only when it is a 200 with JSON. A refusal or an
+// outage comes back as no answer, never as an error report, since the endpoint is off in
+// production and the old days off carry on.
+export function ownMonthRequest({ getToken, fetchImpl = globalThis.fetch } = {}) {
+  return async (body) => {
+    const token = await getToken();
+    if (!token) return { ok: false, status: 401, body: null };
+    const r = await fetchImpl('/api/scheduler-manual', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!r.ok) return { ok: false, status: r.status, body: null };
+    return { ok: true, status: r.status, body: await r.json().catch(() => null) };
+  };
 }
 
 // Which snapshot the phone keeps when a reply arrives. A reply for a store, account or month

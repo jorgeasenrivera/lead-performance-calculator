@@ -8,7 +8,10 @@
 // add a shift, save, close and reopen, publish. Two faults are put on the
 // publish: the database down before the write, and the reply lost after it.
 // The published shift is then read the way the salesperson's phone reads it,
-// with a separate fresh sign-in.
+// with a separate fresh sign-in, and then on the phone screen itself: Sam signs
+// in at phone size, the day-off card follows the published day, a store closure
+// adds no new card, and a republish in the same month reaches the open phone
+// when it comes back to the front.
 //
 // Every store, person and account is fictional. Nothing leaves this machine.
 //
@@ -403,6 +406,124 @@ try{
   assert.deepEqual(own.body.days.find(d=>d.date===openDay),{date:openDay,status:'working',intervals:[[540,1020]],timezone:zone});
   assert.equal((await call(sam0,{action:'own',storeId:STORE,month})).status,401,'the signed-out token reads nothing');
  });
+ // The salesperson's phone, in a browser at phone size, signed in fresh as Sam. The page's
+ // clock is set to a day in the published week, so "today" is a day the schedule speaks to.
+ // The board's old days off give Sam the open day and the Thursday after it; the published
+ // month has Sam on 9 to 5 on the open day, and the store closed every other day.
+ const normName=v=>String(v||'').trim().toLowerCase().replace(/\s+/g,' ');
+ const samName=storeRow.roster.find(p=>p.id===SAM).name,thursday=week[3],friday=week[4];
+ const boardOff=[openDay,thursday];
+ const mockRows=async(table,rows)=>{const r=await fetch(MOCK+'/rest/v1/'+table,{method:'POST',headers:{'content-type':'application/json',prefer:'resolution=merge-duplicates'},body:JSON.stringify(rows)});assert.ok(r.ok,table+' '+r.status);};
+ const boardKey='lpc:board:'+STORE+':v1';
+ const board=(await (await fetch(MOCK+'/rest/v1/app_data?key=eq.'+encodeURIComponent(boardKey))).json())[0];
+ assert.ok(board?.value,'the demo board row');
+ await mockRows('app_data',[{...board,value:{...board.value,off:{...(board.value.off||{}),[normName(samName)]:boardOff}}}]);
+ await mockRows('profiles',[{id:ids.sam,email:'sam@sageonline.app',name:samName,role:'associate',active:true,pending:false,stores:[STORE],wants:'associate'}]);
+ await mockRows('floor_people',[{id:'link-sam',user_id:ids.sam,store:STORE,person_id:SAM}]);
+ const at=d=>new Date(d+'T15:00:00Z');
+ const phone=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true,serviceWorkers:'block'});
+ await phone.clock.install({time:at(openDay)});
+ const samUser={id:ids.sam,email:'sam@sageonline.app',aud:'authenticated',role:'authenticated',app_metadata:{},user_metadata:{},created_at:'2026-01-01T00:00:00Z'};
+ const samSession=()=>{const sid=randomBytes(16).toString('hex').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,'$1-$2-$3-$4-$5'),exp=Math.floor(at(week[6]).getTime()/1000)+86400;
+  const token=`${b64({alg:'none',typ:'JWT'})}.${b64({sub:ids.sam,session_id:sid,exp})}.x`;sessions.set(token,ids.sam);
+  return {access_token:token,token_type:'bearer',expires_in:3600,expires_at:exp,refresh_token:'synthetic-refresh-sam',user:samUser};};
+ await phone.route('**/*',async route=>{
+  const url=new URL(route.request().url());
+  if(url.origin!==base&&url.origin!==MOCK){blocked.push(url.origin+url.pathname);return route.abort('blockedbyclient');}
+  if(url.origin===MOCK&&url.pathname==='/auth/v1/token')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(samSession())});
+  if(url.origin===MOCK&&url.pathname==='/auth/v1/user')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(samUser)});
+  return route.continue();
+ });
+ await phone.routeWebSocket(/.*/,socket=>{if(new URL(socket.url()).origin.replace(/^ws/,'http')!==MOCK)blocked.push(socket.url());socket.close();});
+ // Opens on the floor room, as the feel harness does, and notes whether the day-off card was
+ // ever on the page, so a card that shows and then vanishes is caught too.
+ await phone.addInitScript(s=>{
+  try{localStorage.setItem(`lpcf:room:${s}`,'floor');localStorage.setItem(`lpcf:pref:open:${s}`,'floor');}catch{}
+  window.__offSeen=false;
+  new MutationObserver(()=>{if(document.querySelector('.mc-offc'))window.__offSeen=true;}).observe(document,{childList:true,subtree:true});
+ },STORE);
+ const pp=await phone.newPage();
+ pp.on('pageerror',error=>errors.push('phone: '+String(error)));
+ pp.on('dialog',dialog=>dialog.dismiss());
+ const phoneShot=name=>pp.screenshot({path:path.join(EVIDENCE,'phone-'+name+'.png')}).catch(()=>{});
+ const samReads=()=>requests.filter(r=>r.action==='own'&&r.from===ids.sam&&r.status===200).length;
+ const corner=()=>pp.locator('.mc-head:visible').first().waitFor({timeout:40000});
+ // After a load or a return to the front: the corner is up, a new read of Sam's month has
+ // been answered, and the page has had a moment to draw what it answered.
+ const settled=async(before,label)=>{const until=Date.now()+30000;
+  while(samReads()<=before){if(Date.now()>until)throw new Error('no own read answered for Sam ('+label+'): '+JSON.stringify(requests.slice(-6)));await pp.waitForTimeout(100);}
+  await pp.waitForTimeout(800);};
+ const card=()=>pp.locator('.mc-offc:visible');
+ const noCard=async label=>{assert.equal(await card().count(),0,label+': no day-off card');assert.equal(await pp.evaluate(()=>window.__offSeen),false,label+': the card never showed, not even for a moment');};
+ const dayOffCard=async label=>{await card().first().waitFor({timeout:10000});const text=await card().first().innerText();
+  assert.match(text,/Day off today/,label);assert.match(text,/I’m in today/,label);return text;};
+ const openOn=async(day,label)=>{const before=samReads();await phone.clock.setSystemTime(at(day));await pp.reload({waitUntil:'domcontentloaded'});await corner();await settled(before,label);};
+ await check(`Sam signs in fresh on the phone on ${openDay}: published 9 to 5 beats the board's day off, so no day-off card`,async()=>{
+  const before=samReads();
+  await pp.goto(base,{waitUntil:'domcontentloaded'});
+  await pp.locator('input[type=email],input[autocomplete=username]').fill('sam@sageonline.app');
+  await pp.locator('input[type=password]').fill('fictional');
+  await pp.getByRole('button',{name:'Sign in',exact:true}).click();
+  await corner();await settled(before,'sign-in');
+  await phoneShot('open-day-working');
+  await noCard(openDay);
+ });
+ await check(`on ${friday}, a store closure the board never had off: no day-off card, so no new "I'm in today"`,async()=>{
+  await openOn(friday,friday);await phoneShot('closed-day');
+  await noCard(friday);
+ });
+ await check(`on ${thursday}, a store closure the board already had off: the same day-off card as before`,async()=>{
+  await openOn(thursday,thursday);await dayOffCard(thursday);await phoneShot('closed-day-board-off');
+ });
+ await check(`back on ${openDay}, with the phone left open on the published 9 to 5`,async()=>{
+  await openOn(openDay,'back on '+openDay);await noCard('back on '+openDay);
+ });
+ let other;
+ await check(`the manager gives ${openDay} to someone else 9 to 5, sets Sam off, saves and publishes again`,async()=>{
+  await goTo(month);await editing();
+  await planner().locator('#day-'+openDay).click();
+  await planner().locator('#direct-add').click();
+  other=(await planner().locator('#direct-person option').evaluateAll(o=>o.map(x=>x.value))).find(v=>v&&v!==SAM);
+  assert.ok(other,'another person to put on');
+  await planner().locator('#direct-person').selectOption(other);
+  await planner().locator('#direct-start').fill('09:00');await planner().locator('#direct-end').fill('17:00');
+  await planner().locator('#direct-review-button').click();
+  await planner().locator('#direct-apply:visible, #direct-error:not(:empty)').first().waitFor();
+  const refused=await planner().locator('#direct-error').innerText();assert.equal(refused,'','shift review: '+refused);
+  await planner().locator('#direct-apply').click();
+  await view('month');
+  const day=planner().locator('#sheet');
+  await planner().locator('#day-'+openDay).click();
+  await day.locator('[data-status-person]').first().waitFor();
+  for(const control of await day.locator('[data-status-person]').all()){
+   const id=await control.getAttribute('data-status-person');
+   if(id===other)assert.equal(await control.inputValue(),'On',openDay+' '+other+' is On');else await control.selectOption('Off');
+  }
+  await day.locator('.day-commit button.primary').click();
+  const problem=await day.locator('#day-error').innerText().catch(()=>'');assert.equal(problem,'',openDay+' applies: '+problem);
+  await view('month');
+  await shot('republish-set');
+  await page.getByRole('button',{name:'Save draft',exact:true}).click();
+  await waitText(status(),/ saved\.$/,'second save');
+  assert.equal((await stored(month)).revision,2,'saved again');
+  await confirmPublish();
+  await waitText(status(),new RegExp(`^The team has ${monthLabel} on their phones\\.$`),'second publish');
+  await shot('republished');
+  const own=await call(signIn('sam'),{action:'own',storeId:STORE,month});
+  assert.equal(own.body.days.find(d=>d.date===openDay).status,'off','Sam is off on '+openDay+' in the new publish');
+ });
+ await check(`the phone, brought back to the front on ${openDay}, picks up the republish and shows the usual day-off card`,async()=>{
+  const before=samReads();
+  // The browser's own signal that the app came back to the front. Headless pages are always
+  // in front, so the signal is sent by hand; the app's handler and the read are the real ones.
+  await pp.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  await settled(before,'foreground');
+  await dayOffCard('after the republish');await phoneShot('republished-foreground');
+ });
+ await check(`a refresh on ${openDay} still shows the republished day off`,async()=>{
+  await openOn(openDay,'refresh');await dayOffCard('after a refresh');await phoneShot('republished-refresh');
+ });
+ await phone.close();
  await check('a manager from another store cannot read, check or publish this store',async()=>{
   const other=signIn('southManager');
   for(const body of [{action:'load',storeId:STORE,month},{action:'status',storeId:STORE,month},{action:'own',storeId:STORE,month},

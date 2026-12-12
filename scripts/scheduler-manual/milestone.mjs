@@ -28,7 +28,7 @@ import {createSchedulerCapturePort} from '../../api/_scheduler-capture-port.mjs'
 import {createManualSchedulerServer} from '../../api/_scheduler-manual-server.mjs';
 import {monthPeople} from '../../src/scheduler-editor-adapter.mjs';
 import {createSchedulerPublisher,missingHoursMessage} from '../../src/scheduler-publish.mjs';
-import {readOwnMonth,offTodayFor} from '../../src/scheduler-own-day.mjs';
+import {readOwnMonth,offTodayFor,ownDaysOff} from '../../src/scheduler-own-day.mjs';
 import * as review from '../scheduler-delivery-local/provider/scripts/scheduler-performance/month-review-provenance.mjs';
 
 const run=promisify(execFile);
@@ -198,6 +198,9 @@ try{
   const live=await read(avery);
   assert.equal(offTodayFor({snapshot:live,storeId:north,accountId:'avery',date:'2026-12-07',legacyOff}),false,'published 9:30 to 4:30 beats the old day off');
   assert.equal(offTodayFor({snapshot:live,storeId:north,accountId:'avery',date:'2026-12-08',legacyOff}),true,'published day off');
+  // The month's days off: every day but Dec 7 (this draft marks everyone off on closed days).
+  assert.deepEqual(ownDaysOff({snapshot:live,storeId:north,accountId:'avery',month,legacyOff}).filter(d=>d<'2026-12-10'),
+   ['2026-12-01','2026-12-02','2026-12-03','2026-12-04','2026-12-05','2026-12-06','2026-12-08','2026-12-09']);
   const signedOut=await read('not-a-token');
   assert.equal(signedOut.own,null);
   assert.equal(offTodayFor({snapshot:signedOut,storeId:north,accountId:'avery',date:'2026-12-07',legacyOff}),true,'no read, old list decides');

@@ -2,7 +2,7 @@
 // as the fallback. Fictional store, people and dates only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ownReadKey, validOwnMonth, readOwnMonth, publishedDay, offTodayFor, keepOwnSnapshot } from '../src/scheduler-own-day.mjs';
+import { ownReadKey, validOwnMonth, readOwnMonth, publishedDay, offTodayFor, ownDaysOff, ownMonthRequest, keepOwnSnapshot } from '../src/scheduler-own-day.mjs';
 
 const zone = 'America/New_York';
 const day = (date, status, intervals = []) => ({ date, status, intervals, timezone: zone });
@@ -25,11 +25,49 @@ test('a published working day overrides an old day off', () => {
   assert.equal(off('2026-12-16'), false);
 });
 
-test('a published day off, vacation or closed day reads as off even where the old list has nothing', () => {
-  for (const date of ['2026-12-17', '2026-12-19', '2026-12-20']) {
+test('a published day off or vacation reads as off even where the old list has nothing', () => {
+  for (const date of ['2026-12-17', '2026-12-19']) {
     assert.equal(legacyOff.includes(date), false, date);
+    assert.equal(publishedDay(snap(published), { ...who, date }), 'off', date);
     assert.equal(off(date), true, date);
   }
+});
+
+test('a store closure counts as a day off but never newly shows the day-off card', () => {
+  assert.equal(publishedDay(snap(published), { ...who, date: '2026-12-20' }), 'closed');
+  assert.equal(off('2026-12-20'), false, 'the old list has nothing that day, so no "I\'m in today"');
+  assert.equal(offTodayFor({ snapshot: snap(published), ...who, date: '2026-12-20', legacyOff: ['2026-12-20'] }), true,
+    'where the old list already had the day off, the card stays as it was');
+  assert.ok(ownDaysOff({ snapshot: snap(published), ...who, month: '2026-12', legacyOff }).includes('2026-12-20'), 'counted as off');
+});
+
+test("the month's days off: old list, less published working days, plus published off and closed days", () => {
+  assert.deepEqual(ownDaysOff({ snapshot: snap(published), ...who, month: '2026-12', legacyOff }),
+    ['2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22']);
+  // Nothing published, the wrong account, or another month: the old list as it is.
+  for (const args of [{ snapshot: snap(month(0, [])), ...who, month: '2026-12' }, { snapshot: null, ...who, month: '2026-12' },
+    { snapshot: snap(published), storeId: who.storeId, accountId: 'acct-dev', month: '2026-12' }, { snapshot: snap(published), ...who, month: '2027-01' }])
+    assert.deepEqual(ownDaysOff({ ...args, legacyOff }), legacyOff);
+  assert.deepEqual(ownDaysOff({ snapshot: snap(published), ...who, month: '2026-12', legacyOff: null }),
+    ['2026-12-17', '2026-12-19', '2026-12-20']);
+});
+
+test('the phone request sends the session token and turns any refusal into no answer', async () => {
+  const seen = [];
+  const reply = (status, json) => async (url, init) => { seen.push([url, init]); return { ok: status === 200, status, json: async () => json }; };
+  const body = { action: 'own', storeId: who.storeId, month: '2026-12' };
+  const good = await ownMonthRequest({ getToken: async () => 'tok', fetchImpl: reply(200, published) })(body);
+  assert.deepEqual(good, { ok: true, status: 200, body: published });
+  assert.equal(seen[0][0], '/api/scheduler-manual');
+  assert.equal(seen[0][1].method, 'POST');
+  assert.equal(seen[0][1].headers.Authorization, 'Bearer tok');
+  assert.deepEqual(JSON.parse(seen[0][1].body), body);
+  assert.deepEqual(await ownMonthRequest({ getToken: async () => 'tok', fetchImpl: reply(503, { error: 'storage-unavailable' }) })(body), { ok: false, status: 503, body: null });
+  const before = seen.length;
+  assert.deepEqual(await ownMonthRequest({ getToken: async () => null, fetchImpl: reply(200, published) })(body), { ok: false, status: 401, body: null });
+  assert.equal(seen.length, before, 'signed out sends nothing');
+  const read = await readOwnMonth({ ...who, month: '2026-12', request: ownMonthRequest({ getToken: async () => 'tok', fetchImpl: async () => { throw new Error('offline'); } }) });
+  assert.equal(read.own, null, 'no connection falls back');
 });
 
 test('an Unknown or unentered day, or a day the month leaves out, falls back to the old days off', () => {
