@@ -1,3 +1,4 @@
+import {scheduleRoomSaveManagerInput} from "./schedule-room-save-preview-input.mjs";
 import { mobilePeopleManagerInput } from "./mobile-people-preview-input.mjs";
 import { createHash } from "node:crypto";
 
@@ -94,7 +95,7 @@ const dashboardHeroInverse = [
   ]
 ];
 export function managerMobileRoomsParityPreviewInput(source) {
-  source = mobilePeopleManagerInput(source);
+  source = mobilePeopleManagerInput(scheduleRoomSaveManagerInput(source));
   if (sha(source) === dashboardHeroInput) {
     for (const [from, to] of dashboardHeroInverse) {
       if (source.split(from).length !== 2) throw Error("Dashboard hero preview anchor changed.");
