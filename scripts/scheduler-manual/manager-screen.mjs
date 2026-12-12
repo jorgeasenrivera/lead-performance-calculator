@@ -32,6 +32,8 @@ import {createSchedulerCapturePort} from '../../api/_scheduler-capture-port.mjs'
 import {createManualSchedulerServer} from '../../api/_scheduler-manual-server.mjs';
 import {monthPeople} from '../../src/scheduler-editor-adapter.mjs';
 import * as review from '../scheduler-delivery-local/provider/scripts/scheduler-performance/month-review-provenance.mjs';
+import {assembleManualSource} from './contract.mjs';
+import {assembleSource} from '../scheduler-source-capture/adapter.mjs';
 
 const run=promisify(execFile);
 if(process.getuid?.()===0)throw new Error('run as a non-root user: PostgreSQL refuses to start as root');
@@ -66,7 +68,7 @@ const monthLabel=new Date(month+'-01T12:00:00Z').toLocaleDateString('en-US',{mon
 
 const root=await mkdtemp('/tmp/sage-manager-screen-'),env={PATH:'/usr/bin:/bin',LANG:'C',HOME:root+'/home'};
 await mkdir(root+'/home');await mkdir(root+'/socket',{mode:0o700});
-const results=[],requests=[],errors=[],blocked=[];
+const results=[],requests=[],errors=[],blocked=[],diagnoses=[];
 let started=false,pools=[],server,mock,browser,page,step='startup';
 const pgctl=args=>run(bin+'/pg_ctl',['-D',root+'/data',...args],{env});
 const check=async(name,fn)=>{step=name;await fn();results.push(name);console.log('PASS',name);};
@@ -136,6 +138,21 @@ try{
  // runs and starts it again before answering. "drop" lets the handler finish,
  // then closes the connection with no reply.
  const faults=[];
+ const diagnose=async scope=>{
+  const raw=await createSchedulerCapturePort({query:q}).snapshot(scope);
+  try{assembleManualSource(raw);return {scope,code:'none'};}
+  catch(error){
+   const out={scope,code:error?.code||String(error?.message||error).slice(0,200)};
+   if(out.code==='MANUAL_REVIEW_ISSUES'){
+    const assembled=assembleSource(raw,{explicitManual:true});
+    assembled.snapshot.reviewInput.base=Object.fromEntries(review.reviewSpan(scope.month).days.map(d=>[d,null]));
+    const checked=review.reviewMonth(assembled.snapshot.reviewInput);
+    out.rowIssues=checked.rows.flatMap(r=>r.issues.map(i=>({date:r.day??r.date,issue:typeof i==='string'?i:JSON.stringify(i).slice(0,160)}))).slice(0,20);
+    out.completeness=checked.completenessIssues.slice(0,20);
+   }
+   return out;
+  }
+ };
  const restart=async()=>{await pgctl(['-l',root+'/postgres.log','-w','-t','15','start']);for(let i=0;i<20;i++){try{await runtime.query('SELECT 1');return;}catch{await new Promise(r=>setTimeout(r,100));}}};
  const callHandler=async(req,body)=>{const out={code:0,headers:{},value:null};
   const shim={setHeader:(k,v)=>{out.headers[k]=v;},status(c){out.code=c;return shim;},json(v){out.value=v;return shim;}};
@@ -148,6 +165,9 @@ try{
   if(fault==='outage'){await pgctl(['-w','-t','15','-m','fast','stop']);try{out=await callHandler(req,body);}finally{await restart();}}
   else out=await callHandler(req,body);
   requests.push({action:body?.action,month:body?.month,status:out.code,fault,error:out.value?.error||null,from:sessions.get((req.headers.authorization||'').slice(7))||'browser'});
+  // The handler says only "review-incomplete" when no day is missing. The probe
+  // reruns the same review on the same stored rows to say which check stopped it.
+  if(body?.action==='review'&&out.code===422&&!out.value?.missing)diagnoses.push(await diagnose({storeId:body.storeId,month:body.month}));
   if(fault==='drop'){res.destroy();return;}
   res.writeHead(out.code,{...out.headers,'content-type':'application/json','cache-control':'no-store'}).end(JSON.stringify(out.value));
  };
@@ -388,6 +408,7 @@ try{
  if(page){fs.writeFileSync(path.join(EVIDENCE,'failure-body.txt'),await page.locator('body').innerText().catch(()=>''));await shot('failure');}
  console.error('FAIL '+step+'\n'+String(error?.stack||error));
  console.error('requests '+JSON.stringify(requests.slice(-30)));
+ console.error('review diagnosis '+JSON.stringify(diagnoses));
  if(errors.length)console.error('errors '+JSON.stringify(errors.slice(0,10)));
  process.exitCode=1;
 }finally{
@@ -395,6 +416,6 @@ try{
  for(const p of pools){try{await p.end();}catch{}}
  if(started){try{await pgctl(['-w','-t','15','-m','fast','stop']);}catch{}}
  await rm(root,{recursive:true,force:true});
- fs.writeFileSync(path.join(EVIDENCE,'result.json'),JSON.stringify({passed:results,step,requests,errors,blocked,cleanedUp:!existsSync(root)},null,2));
+ fs.writeFileSync(path.join(EVIDENCE,'result.json'),JSON.stringify({passed:results,step,requests,diagnoses,errors,blocked,cleanedUp:!existsSync(root)},null,2));
  console.log(JSON.stringify({passed:results.length,failed:process.exitCode?1:0,cleanedUp:!existsSync(root)}));
 }
