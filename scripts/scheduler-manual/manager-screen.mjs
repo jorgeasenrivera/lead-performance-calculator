@@ -482,18 +482,24 @@ try{
  await check(`the manager puts someone else on for ${openDay}, sets Sam off, saves and publishes again`,async()=>{
   await goTo(month);await editing();
   const day=planner().locator('#sheet');
-  // One pass through the day's sheet: the other person goes from Off to On, which the planner
-  // reads as the store's full hours, and Sam goes Off, with his 9 to 5 removed on purpose.
-  await planner().locator('#day-'+openDay).click();
-  await day.locator('[data-status-person]').first().waitFor();
-  other=(await day.locator('[data-status-person]').evaluateAll(c=>c.map(x=>x.getAttribute('data-status-person')))).find(v=>v&&v!==SAM);
-  assert.ok(other,'another person to put on');
-  await day.locator(`[data-status-person="${other}"]`).selectOption('On');
-  await day.locator(`[data-status-person="${SAM}"]`).selectOption('Off');
-  for(const id of [other,SAM]){const removal=day.locator(`[data-confirm-remove="${id}"]`);if(await removal.isVisible().catch(()=>false))await removal.check();}
-  await day.locator('.day-commit button.primary').click();
-  const problem=await day.locator('#day-error').innerText().catch(()=>'');assert.equal(problem,'',openDay+' applies: '+problem);
-  await view('month');
+  // The day's sheet takes two passes, as a manager would: a recorded day off is cleared to
+  // Unknown on purpose before anyone can be put on. First pass: the other person goes from Off
+  // to Unknown, and Sam goes Off, with his 9 to 5 removed on purpose. Second pass: the other
+  // person goes On, which the planner reads as the store's full hours.
+  const pass=async(choices,label)=>{
+   await planner().locator('#day-'+openDay).click();
+   await day.locator('[data-status-person]').first().waitFor();
+   if(!other)other=(await day.locator('[data-status-person]').evaluateAll(c=>c.map(x=>x.getAttribute('data-status-person')))).find(v=>v&&v!==SAM);
+   assert.ok(other,'another person to put on');
+   for(const [id,value] of choices())await day.locator(`[data-status-person="${id}"]`).selectOption(value);
+   for(const id of [other,SAM]){const removal=day.locator(`[data-confirm-remove="${id}"]`);if(await removal.isVisible().catch(()=>false))await removal.check();}
+   await day.locator('.day-commit button.primary').click();
+   const problem=await day.locator('#day-error').innerText().catch(()=>'');assert.equal(problem,'',label+': '+problem);
+   const invalid=await day.locator('[data-status-person]').evaluateAll(c=>c.map(x=>x.validationMessage).filter(Boolean));assert.deepEqual(invalid,[],label+' refused');
+   await view('month');
+  };
+  await pass(()=>[[other,'Unknown'],[SAM,'Off']],'clear the other day off, Sam off');
+  await pass(()=>[[other,'On']],'the other person on');
   await shot('republish-set');
   await page.getByRole('button',{name:'Save draft',exact:true}).click();
   await waitText(status(),/ saved\.$/,'second save');
