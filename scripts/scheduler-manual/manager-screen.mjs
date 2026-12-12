@@ -364,11 +364,11 @@ try{
   if(await roundup.isVisible())await roundup.click();
   await shot('dashboard');
  });
- await check(`the manager sets store hours and people, adds Sam 9 to 5 on ${openDay}, and saves ${monthsToSave.join(', ')}`,async()=>{
+ await check(`the manager sets store hours and people, adds Sam 9 to 5 and a coworker 12 to 5 on ${openDay}, and saves ${monthsToSave.join(', ')}`,async()=>{
   await openPlanner();
   for(const m of monthsToSave)await setUpMonth(m);
   const saved=await stored(month),record=saved.draft.overrides[openDay];
-  assert.deepEqual(record.shifts.map(s=>[s.personId,s.startMinute,s.endMinute]),[[SAM,540,1020]]);
+  assert.deepEqual(record.shifts.map(s=>[s.personId,s.startMinute,s.endMinute]),[[SAM,540,1020],[partner,720,1020]]);
   assert.equal(saved.published,0);
  });
  const sam0=signIn('sam');
