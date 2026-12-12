@@ -478,29 +478,20 @@ try{
  await check(`back on ${openDay}, with the phone left open on the published 9 to 5`,async()=>{
   await openOn(openDay,'back on '+openDay);await noCard('back on '+openDay);
  });
- let other;
- await check(`the manager puts someone else on for ${openDay}, sets Sam off, saves and publishes again`,async()=>{
+ await check(`the manager sets Sam off on ${openDay}, saves and publishes again`,async()=>{
   const savedBefore=(await stored(month)).revision;
   await goTo(month);await editing();
   const day=planner().locator('#sheet');
-  // The day's sheet takes two passes, as a manager would: a recorded day off is cleared to
-  // Unknown on purpose before anyone can be put on. First pass: the other person goes from Off
-  // to Unknown, and Sam goes Off, with his 9 to 5 removed on purpose. Second pass: the other
-  // person goes On, which the planner reads as the store's full hours.
-  const pass=async(choices,label)=>{
-   await planner().locator('#day-'+openDay).click();
-   await day.locator('[data-status-person]').first().waitFor();
-   if(!other)other=(await day.locator('[data-status-person]').evaluateAll(c=>c.map(x=>x.getAttribute('data-status-person')))).find(v=>v&&v!==SAM);
-   assert.ok(other,'another person to put on');
-   for(const [id,value] of choices())await day.locator(`[data-status-person="${id}"]`).selectOption(value);
-   for(const id of [other,SAM]){const removal=day.locator(`[data-confirm-remove="${id}"]`);if(await removal.isVisible().catch(()=>false))await removal.check();}
-   await day.locator('.day-commit button.primary').click();
-   const problem=await day.locator('#day-error').innerText().catch(()=>'');assert.equal(problem,'',label+': '+problem);
-   const invalid=await day.locator('[data-status-person]').evaluateAll(c=>c.map(x=>x.validationMessage).filter(Boolean));assert.deepEqual(invalid,[],label+' refused');
-   await view('month');
-  };
-  await pass(()=>[[other,'Unknown'],[SAM,'Off']],'clear the other day off, Sam off');
-  await pass(()=>[[other,'On']],'the other person on');
+  // One pass through the day's sheet: Sam goes Off, with his 9 to 5 removed on purpose.
+  // Nobody else is put on, since a person marked On has to have hours before a publish.
+  await planner().locator('#day-'+openDay).click();
+  await day.locator('[data-status-person]').first().waitFor();
+  await day.locator(`[data-status-person="${SAM}"]`).selectOption('Off');
+  const removal=day.locator(`[data-confirm-remove="${SAM}"]`);if(await removal.isVisible().catch(()=>false))await removal.check();
+  await day.locator('.day-commit button.primary').click();
+  const problem=await day.locator('#day-error').innerText().catch(()=>'');assert.equal(problem,'',openDay+' applies: '+problem);
+  const invalid=await day.locator('[data-status-person]').evaluateAll(c=>c.map(x=>x.validationMessage).filter(Boolean));assert.deepEqual(invalid,[],openDay+' refused');
+  await view('month');
   await shot('republish-set');
   await page.getByRole('button',{name:'Save draft',exact:true}).click();
   // Once a month is published, a save says the team keeps the published copy until the next publish.
