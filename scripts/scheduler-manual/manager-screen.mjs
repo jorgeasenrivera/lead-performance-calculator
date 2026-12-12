@@ -167,7 +167,7 @@ try{
   // A browser resends a request at once when the connection closes with no
   // bytes back, so a dropped reply also drops that same request's resend for a
   // moment. Without this the resend is answered and the reply is never lost.
-  const resent=lastDrop&&lastDrop.action===body?.action&&lastDrop.requestId===body?.requestId&&Date.now()-lastDrop.at<2000;
+  const resent=lastDrop&&lastDrop.action===body?.action&&lastDrop.requestId===body?.requestId&&Date.now()-lastDrop.at<250;
   const fault=resent?'drop':faults[0]?.action===body?.action?faults.shift().mode:null;
   if(fault==='drop'&&!resent)lastDrop={action:body?.action,requestId:body?.requestId,at:Date.now()};
   let out;
