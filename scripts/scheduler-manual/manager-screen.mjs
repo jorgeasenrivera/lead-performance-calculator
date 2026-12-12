@@ -502,7 +502,8 @@ try{
   await pass(()=>[[other,'On']],'the other person on');
   await shot('republish-set');
   await page.getByRole('button',{name:'Save draft',exact:true}).click();
-  await waitText(status(),/ saved\.$/,'second save');
+  // Once a month is published, a save says the team keeps the published copy until the next publish.
+  await waitText(status(),/^The team has the .+ schedule until you publish again\.$/,'second save');
   assert.equal((await stored(month)).revision,2,'saved again');
   await confirmPublish();
   await waitText(status(),new RegExp(`^The team has ${monthLabel} on their phones\\.$`),'second publish');
