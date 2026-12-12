@@ -23,7 +23,11 @@ export function weeklyHoursAudit(day, personId, resolveDay) {
       days.push({ date, knownMinutes: 0, reasons: ['Store identity or timezone unknown'] });
       continue;
     }
-    if (!person || !record) reasons.push('Assignment data missing');
+    // A closed store day counts as nobody working (Jorge, 12 Dec): no hours and nothing left to answer.
+    const rule = ruleFor(store.rules, date);
+    const closed = !assigned && Boolean(rule) && (rule.holidays?.[date] || (rule.closedDays?.includes(weekday(date)) ? 'closed' : 'open')) === 'closed';
+    if (closed) {}
+    else if (!person || !record) reasons.push('Assignment data missing');
     else if (Object.hasOwn(record.unknownNotes || {}, personId)) reasons.push('Assignment status unknown');
     else if (!assigned && !(record.off || []).includes(personId)) reasons.push('Assignment status unknown');
     if (shifts.length) {
@@ -34,7 +38,6 @@ export function weeklyHoursAudit(day, personId, resolveDay) {
     } else if (assigned && strictHours) {
       reasons.push('Shift duration unknown');
     } else if (assigned) {
-      const rule = ruleFor(store.rules, date);
       if (Number.isInteger(rule?.open * 60) && Number.isInteger(rule?.close * 60) && rule.open >= 0 && rule.close <= 24 && rule.close > rule.open) intervals.push([rule.open * 60, rule.close * 60]);
       else reasons.push('Shift duration unknown');
     }

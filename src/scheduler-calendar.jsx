@@ -3,10 +3,12 @@ import {createPortal} from 'react-dom';
 import {createRoot} from 'react-dom/client';
 import css from './scheduler-calendar.css?inline';
 import {calendarCells,deliveriesMonth,monthText,STORE_TIME_ZONE} from './scheduler-calendar-model.mjs';
-import {createLegacyScheduleResolver,editorStore,zonedToday} from './scheduler-editor-adapter.mjs';
+import {createLegacyScheduleResolver,editorStore} from './scheduler-editor-adapter.mjs';
 import {currentReportedAuth,registerLeaveGuard,trustedFor} from './scheduler-load-context.mjs';
 import {useReportedMonth} from './use-reported-month.mjs';
+import {useZonedToday} from './zoned-today.mjs';
 import {createLocalManualDraftConnection,createPilotDraftConnection,manualDraftView} from './scheduler-manual-setup.mjs';
+import {createSchedulerPublisher,monthName,publishView} from './scheduler-publish.mjs';
 import {validMonth} from '../scripts/scheduler-performance/month-model.mjs';
 import {timeLabel} from '../scripts/scheduler-performance/shift-intervals.mjs';
 import {glyphs} from '../scripts/scheduler-performance/sage-icons.mjs';
@@ -92,11 +94,14 @@ function PlannerHost(){
     selection:{mode:import.meta.env.MODE,calendarFlag:import.meta.env.VITE_SCHEDULER_CALENDAR,pilotFlag:import.meta.env.VITE_SCHEDULER_DRAFT_PILOT,pilotStoreId:import.meta.env.VITE_SCHEDULER_DRAFT_PILOT_STORE_ID,storeId:props?.store?.id,origin:window.location.origin},
     auth,fetchImpl:window.fetch.bind(window),requestId:()=>window.crypto.randomUUID(),
   }):null,[view.open,props?.key,auth]);
+  const publisher=useMemo(()=>connection?createSchedulerPublisher({auth,fetchImpl:window.fetch.bind(window),requestId:()=>window.crypto.randomUUID()}):null,[connection,auth]);
+  const [confirming,setConfirming]=useState(null);
   const current=s=>Boolean(s&&session.current===s&&!s.closed&&valid(s.props));
   const refresh=()=>{
     const s=session.current;if(!current(s))return;
     const month=s.api.currentViewMonth();if(!validMonth(month))return;
-    setDraft({...manualDraftView(s.binding.getSnapshot(),month,s.errors.get(month)),key:s.props.key});
+    setDraft({...manualDraftView(s.binding.getSnapshot(),month,s.errors.get(month)),key:s.props.key,publish:s.publish.get(month)||null});
+    setConfirming(previous=>previous&&previous!==month?null:previous);
     if(s.review&&s.review.month!==month)s.review=null;
     setSourceReview(previous=>previous&&previous.month!==month?null:previous);
   };
@@ -104,14 +109,18 @@ function PlannerHost(){
     const s=session.current;if(!current(s))return;
     const month=s.api.currentViewMonth();if(!validMonth(month))return;
     s.errors.delete(month);s.requested.add(month);s.review=null;setSourceReview(null);
+    // A new load or save clears the last publish message. What is known of the
+    // month's publication stays, and an attempt still being checked is kept.
+    const last=s.publish.get(month);
+    if(last&&!['publishing','checking','unconfirmed'].includes(last.status))s.publish.set(month,{...last,status:'idle',missing:[]});
     let action;try{action=s.binding[kind](month);}catch(error){s.errors.set(month,error?.code||'unavailable');}
     refresh();
-    Promise.resolve(action).catch(error=>{if(current(s))s.errors.set(month,error?.code||'unavailable');}).finally(()=>{if(current(s))refresh();});
+    Promise.resolve(action).catch(error=>{if(current(s))s.errors.set(month,error?.code||'unavailable');}).finally(()=>{if(current(s)){refresh();if(kind==='load')readStatus(s,month);}});
   };
   const ready=api=>{
     if(!connection||!valid(props))return;
     let binding;try{binding=api.connectDraft(connection);}catch{setDraft({key:props.key,message:'Draft connection unavailable.',canLoad:false,canSave:false,canRetry:false,canReview:false});return;}
-    const s={api,binding,props,closed:false,errors:new Map(),requested:new Set(),review:null};session.current=s;
+    const s={api,binding,props,closed:false,errors:new Map(),requested:new Set(),review:null,publish:new Map(),statusRead:new Set()};session.current=s;
     const off=binding.subscribe(refresh);refresh();
     const month=api.currentViewMonth();if(validMonth(month))run('load');
     return()=>{if(s.closed)return;s.closed=true;s.review=null;off();s.errors.clear();s.requested.clear();if(session.current===s){session.current=null;setDraft(null);setSourceReview(null);}};
@@ -139,6 +148,57 @@ function PlannerHost(){
     if(result?.ok!==true)s.errors.set(r.month,result?.reason||'source-review-changed');else s.errors.delete(r.month);
     refresh();
   };
+  const epochOf=s=>s.props.dataEpoch??auth.getSnapshot().principalEpoch;
+  // The month's publication as the server has it, read once when the month
+  // loads in this window. Until it answers the top bar shows no label.
+  const readStatus=async(s,month,again=false)=>{
+    if(!current(s)||!publisher||(!again&&s.statusRead.has(month)))return;
+    s.statusRead.add(month);
+    s.publish.set(month,{status:'idle',published:null,missing:[],...s.publish.get(month),reading:true});refresh();
+    const result=await publisher.status({storeId:s.props.store.id,month,expectedEpoch:epochOf(s)});
+    if(!current(s))return;
+    const last=s.publish.get(month)||{status:'idle',published:null};
+    const known=result.ok?result.status.published:last.published;
+    // A publish confirmed in this window while the read was out wins over an older answer.
+    const published=last.published&&known&&(last.published.rev??0)>known.rev?last.published:known;
+    s.publish.set(month,{...last,reading:false,unknown:!result.ok&&!published,published:published||null});refresh();
+  };
+  // Settles a publish whose answer never arrived, by asking the server about
+  // that exact attempt. Nothing new is offered until it answers.
+  const checkAttempt=async(s,month)=>{
+    const entry=s.publish.get(month);if(!current(s)||!publisher||!entry?.attempt)return;
+    s.publish.set(month,{...entry,status:'checking'});refresh();
+    const result=await publisher.check({attempt:entry.attempt,expectedEpoch:entry.epoch});
+    if(!current(s))return;
+    const last=s.publish.get(month)||entry;
+    if(!result.ok){s.publish.set(month,{...last,status:'unconfirmed'});refresh();return;}
+    if(result.published)s.binding.published(month,{reviewedRev:result.reviewedRev,head:result.head});
+    s.publish.set(month,{status:result.published?'published':'failed',missing:[],reading:false,unknown:false,
+      published:result.status.published||last.published||null});
+    refresh();
+  };
+  const publishMonth=async()=>{
+    const s=session.current;if(!current(s)||!publisher)return;
+    const month=s.api.currentViewMonth();if(!validMonth(month))return;
+    const shown=manualDraftView(s.binding.getSnapshot(),month,s.errors.get(month)),last=s.publish.get(month)||null;
+    const state=publishView(shown,last,s.props.data.roster);setConfirming(null);
+    if(!state.canPublish&&!state.retry)return;
+    const prior=last?.published||null,epoch=epochOf(s);
+    s.publish.set(month,{...last,status:'publishing',published:prior});refresh();
+    const result=await publisher.publish({storeId:s.props.store.id,month,expectedRev:shown.revision,expectedEpoch:epoch});
+    if(!current(s))return;
+    // Published only on the server's word. A refusal keeps the draft and says
+    // the team still has the last schedule; a lost answer is checked first.
+    if(result.ok){
+      s.binding.published(month,{reviewedRev:result.reviewedRev,head:result.head});
+      s.publish.set(month,{status:'published',missing:[],reading:false,unknown:false,published:{rev:result.head.publishedRev,at:new Date().toISOString(),draftRev:result.head.draftRev}});
+      refresh();readStatus(s,month,true);return;
+    }
+    if(result.reason==='unconfirmed'){s.publish.set(month,{...s.publish.get(month),status:'checking',attempt:result.attempt,epoch,published:prior});refresh();checkAttempt(s,month);return;}
+    s.publish.set(month,{...s.publish.get(month),status:result.reason==='missing-hours'?'missing-hours':'failed',missing:result.missing||[],published:prior});
+    refresh();
+  };
+  const checkAgain=()=>{const s=session.current;if(!current(s))return;const month=s.api.currentViewMonth();if(validMonth(month))checkAttempt(s,month);};
   useLayoutEffect(()=>{
     if(!view.open)return;
     const off=registerLeaveGuard(()=>{
@@ -154,7 +214,8 @@ function PlannerHost(){
   if(!view.open || !props || !valid(props))return null;
   const shown=connection&&draft?.key===props.key?draft:null;
   return <ScheduleDialog hidden={!view.visible} closeRef={close} onClose={requestClose} storeName={props.store.name}
-    draft={shown} onDraftAction={run} onReviewSources={reviewSources} sourceReview={sourceReview?.key===props.key?sourceReview:null}
+    draft={shown} onDraftAction={run} onReviewSources={reviewSources} confirming={shown&&confirming===shown.month} onPublish={()=>{if(shown?.month)setConfirming(shown.month);}}
+    onConfirmPublish={publishMonth} onCheckPublish={checkAgain} onCancelPublish={()=>setConfirming(null)} sourceReview={sourceReview?.key===props.key?sourceReview:null}
     onIncludeSources={includeSources} onCancelSources={()=>{if(session.current)session.current.review=null;setSourceReview(null);}} people={props.data.roster}>
     <EditorBoundary key={props.key}>
       <Suspense fallback={<p role="status">Opening the planner.</p>}>
@@ -166,8 +227,17 @@ function PlannerHost(){
   </ScheduleDialog>;
 }
 
-function ScheduleDialog({hidden,closeRef,onClose,storeName,children,draft,onDraftAction,onReviewSources,sourceReview,onIncludeSources,onCancelSources,people}){
+// Names on the confirm sheet: the store's people, shortened past four.
+const teamNames=people=>{
+  const names=(people||[]).map(p=>p?.name).filter(n=>typeof n==='string'&&n.trim());
+  if(!names.length)return 'Your team';
+  const shown=names.length>4?[...names.slice(0,3),`${names.length-3} others`]:names;
+  return shown.length<3?shown.join(' and '):shown.slice(0,-1).join(', ')+' and '+shown.at(-1);
+};
+
+function ScheduleDialog({hidden,closeRef,onClose,storeName,children,draft,onDraftAction,onReviewSources,sourceReview,onIncludeSources,onCancelSources,people,confirming,onPublish,onConfirmPublish,onCheckPublish,onCancelPublish}){
   const box=useRef(null);
+  const published=draft?publishView(draft,draft.publish,people):null;
   useLayoutEffect(()=>{
     const was=document.body.style.overflow;document.body.style.overflow='hidden';
     const old=new Map();
@@ -188,14 +258,22 @@ function ScheduleDialog({hidden,closeRef,onClose,storeName,children,draft,onDraf
   return createPortal(<div className="sc-scrim" style={hidden?{display:'none'}:undefined} onClick={event=>{if(event.target===event.currentTarget)onClose();}}>
     <style>{css}</style>
     <section className="sc-planner-dialog" ref={box} role="dialog" aria-modal="true" aria-label={`${storeName}, schedule`}>
-      <header className="sc-dialog-bar"><h2>{storeName}</h2><span>{draft?'Local draft':'Not saved'}</span><button type="button" ref={closeRef} className="sc-close" onClick={onClose}>Close</button></header>
+      <header className="sc-dialog-bar"><h2>{storeName}</h2><span>{published?published.label:'Draft'}</span><button type="button" ref={closeRef} className="sc-close" onClick={onClose}>Close</button></header>
       {draft&&<div className="sc-draft-controls" data-draft-state={draft.phase}>
-        <p role="status" aria-live="polite">{draft.month?monthText(draft.month)+': ':''}{draft.message}</p>
+        <p role="status" aria-live="polite">{published.message||draft.message}</p>
         <button type="button" disabled={!draft.canLoad} onClick={()=>onDraftAction('load')}>Load draft</button>
         <button type="button" disabled={!draft.canSave} onClick={()=>onDraftAction('save')}>Save draft</button>
         {draft.canRetry&&<button type="button" onClick={()=>onDraftAction('retry')}>Retry same save</button>}
         <button type="button" disabled={!draft.canReview} onClick={onReviewSources}>Review existing schedule</button>
+        {published.retry&&<button type="button" onClick={onConfirmPublish}>Try again</button>}
+        {published.check?<button type="button" className="sc-publish" onClick={onCheckPublish}>Check again</button>
+          :<button type="button" className="sc-publish" disabled={!published.canPublish} onClick={onPublish}>{published.buttonText}</button>}
       </div>}
+      {draft&&confirming&&published.canPublish&&<section className="sc-publish-confirm" role="alertdialog" aria-labelledby="sc-publish-title" aria-describedby="sc-publish-body">
+        <h3 id="sc-publish-title">Publish {monthName(draft.month)} to the team?</h3>
+        <p id="sc-publish-body">{teamNames(people)} see these shifts as soon as you publish.</p>
+        <button type="button" onClick={onCancelPublish}>Not yet</button><button type="button" className="sc-publish" onClick={onConfirmPublish}>Publish</button>
+      </section>}
       {draft&&sourceReview&&<section className="sc-source-review" aria-label="Review existing schedule facts">
         <h3>Include these recorded facts in this draft?</h3><p>These are the source facts captured when you opened the store. No working hours are inferred. This does not save the draft.</p>
         <ul>{sourceReview.token.dates.map(date=>{const r=sourceReview.token.records[date],name=id=>people?.find(p=>p.id===id)?.name||id;
@@ -210,7 +288,7 @@ function ScheduleDialog({hidden,closeRef,onClose,storeName,children,draft,onDraf
   </div>,container);
 }
 
-export function SchedulerCalendarEntry({store,data,principalEpoch=null,canOpenStore,layout='panel'}){
+export function SchedulerCalendarEntry({store,data,principalEpoch=null,canOpenStore,layout='panel',label='Today’s schedule'}){
   const auth=currentReportedAuth()||NO_AUTH;
   const identity=useSyncExternalStore(auth.subscribe,auth.getSnapshot,auth.getSnapshot);
   const button=useRef(null),opener=useRef(null),id=useId();
@@ -218,7 +296,8 @@ export function SchedulerCalendarEntry({store,data,principalEpoch=null,canOpenSt
   const scopeKey=JSON.stringify([store?.id,identity.principalEpoch]);
   const [expansion,setExpansion]=useState(()=>({...heroExpansion}));
   const timezone=store?.timezone||STORE_TIME_ZONE;
-  const today=zonedToday(timezone,new Date()),month=today?.slice(0,7);
+  // Moves on at midnight in the store's zone, and again when a sleeping tab wakes.
+  const today=useZonedToday(timezone),month=today?.slice(0,7);
   const trusted=Boolean(store && identity.sessionReady===true && principalEpoch===identity.principalEpoch
     && canOpenStore?.(store.id)===true && trustedFor(data,store.id,auth).ok);
   const expanded=trusted&&expansion.key===scopeKey&&expansion.expanded;
@@ -262,7 +341,13 @@ export function SchedulerCalendarEntry({store,data,principalEpoch=null,canOpenSt
   const toggle=()=>{if(!trusted)return;const next={key:scopeKey,expanded:!expanded};heroExpansion=next;setExpansion(next);};
   return <div className="sc-entry" data-layout={layout} data-delivery-status={reported.status} data-calendar-weeks={weeks.length}>
     <style>{css}</style>
-    {layout==='compact'?<>
+    {/* Today's schedule opens the month with today picked (approved Dec 12),
+        not the day page. The planner reads today from its own clock as it opens,
+        so a tab that slept past midnight still lands on the new day. */}
+    {layout==='today'?<button type="button" ref={button} className="sc-toggle sc-today-open" aria-haspopup="dialog" disabled={!trusted||!today} onClick={event=>open(null,event.currentTarget)} title={trusted?'Open today’s schedule':'This sign-in’s store data is not ready.'}>
+      <svg className="sc-calendar-icon" viewBox="0 0 7 7" aria-hidden="true" focusable="false" fill="currentColor">{glyphs.calendar.flatMap((row,y)=>[...row].flatMap((value,x)=>value==='1'?[<circle key={x+':'+y} cx={x+.5} cy={y+.5} r=".48"/>]:[]))}</svg>
+      <strong>{label}</strong>
+    </button>:layout==='compact'?<>
       <button type="button" ref={button} className="sc-toggle" aria-label={(month?monthText(month):'Month')+', calendar'} aria-expanded={expanded} aria-controls={id+'-dates'} disabled={!trusted||!today} onClick={toggle}>
         <svg className="sc-calendar-icon" viewBox="0 0 7 7" aria-hidden="true" focusable="false" fill="currentColor">{glyphs.calendar.flatMap((row,y)=>[...row].flatMap((value,x)=>value==='1'?[<circle key={x+':'+y} cx={x+.5} cy={y+.5} r=".48"/>]:[]))}</svg>
         <strong>{month?monthText(month):'Month'}</strong>

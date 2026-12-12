@@ -55,6 +55,7 @@ import { setStatus as setPersonStatus, statusOf, everyone as everyPerson, unclai
   packUp, transferOut, likelyMatches, sameAs, servedOn,
   manglings, mergeManglings, folds, unfold, transferIn } from "../api/_people-status.mjs";
 import { mergeAgainstServer, normTag } from "../api/_store-merge.mjs";
+import { scheduleRoomSave } from "./schedule-room-save.mjs";
 import { notesFor, owesNote, makeNote, addNote,
   makeLift, isLifted, readFloorDays, standingFor, gates as gatesMyDay } from "../api/_goal-standing.mjs";
 import { reconcile as reconcilePresence, judge as judgePresence, upheldFor, onOffDayWorked } from "../api/_floor-presence.mjs";
@@ -9513,17 +9514,8 @@ function ScheduleRoom({ store, config, data, onChange, onClose }) {
   }, [draft, saved, roster, dim]); // eslint-disable-line
 
   const save = () => {
-    const next = JSON.parse(JSON.stringify(data));
-    next.daysOff = next.daysOff || {};
-    next.daysOffAt = next.daysOffAt || {};
-    const stamp = new Date().toISOString();
-    for (const a of roster) {
-      const other = (next.daysOff[a.id] || []).filter((d) => !inMonth(d));
-      const mine = [...(draft[a.id] || [])];
-      next.daysOff[a.id] = [...other, ...mine].sort();
-      if (((saved[a.id] && saved[a.id].size) || 0) !== mine.length
-        || mine.some((d) => !(saved[a.id] || new Set()).has(d))) next.daysOffAt[a.id] = stamp;
-    }
+    // Also takes Mark off away from a day put back on here; see schedule-room-save.
+    const next = scheduleRoomSave({ data, roster, month: mk, draft, saved, stamp: new Date().toISOString() });
     onChange(next, { action: "Edited schedule",
       detail: `${store.name} · ${monthLabel(mk)} · ${changed} change${changed === 1 ? "" : "s"}` });
   };

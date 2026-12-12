@@ -58,7 +58,7 @@ test('loaded data is distinguished from a saved receipt and pending or newer edi
   assert.match(manualDraftView(snapshot('ready'),month).message,/loaded/);
   assert.doesNotMatch(manualDraftView(snapshot('ready'),month).message,/saved/);
   assert.match(manualDraftView(snapshot('saved'),month).message,/saved/);
-  assert.match(manualDraftView(snapshot('saved',{dirty:true}),month).message,/not saved/);
+  assert.match(manualDraftView(snapshot('saved',{dirty:true}),month).message,/Save before you publish/);
   assert.match(manualDraftView(snapshot('saved',{pending:true}),month).message,/not saved/);
   assert.equal(manualDraftView(snapshot('saved',{pending:true}),month).canSave,false);
   assert.equal(manualDraftView(snapshot('ready'),month).canSave,false,'clean confirmed draft is not resubmitted');
@@ -69,11 +69,11 @@ test('loaded data is distinguished from a saved receipt and pending or newer edi
 });
 test('uncertain and conflict states cannot become a fresh save or an implicit reload',()=>{
   const uncertain=manualDraftView(snapshot('uncertain',{awaiting:true,dirty:true}),month);
-  assert.match(uncertain.message,/not confirmed/);assert.equal(uncertain.canRetry,true);assert.equal(uncertain.canSave,false);assert.equal(uncertain.canLoad,false);
+  assert.match(uncertain.message,/didn't go through, and your changes are still on screen/);assert.equal(uncertain.canRetry,true);assert.equal(uncertain.canSave,false);assert.equal(uncertain.canLoad,false);
   const running=manualDraftView(snapshot('saving',{operation:'retry',awaiting:true}),month);
   assert.equal(running.canRetry,false);assert.equal(running.canSave,false);
   const conflict=manualDraftView(snapshot('conflict',{dirty:true}),month);
-  assert.match(conflict.message,/still here/);assert.equal(conflict.canLoad,false);assert.equal(conflict.canSave,false);assert.equal(conflict.canRetry,false);
+  assert.match(conflict.message,/saved a newer .*close and reopen/);assert.equal(conflict.canLoad,false);assert.equal(conflict.canSave,false);assert.equal(conflict.canRetry,false);
 });
 test('status is scoped to its actual month and does not hide another retained save',()=>{
   const view=manualDraftView(snapshot('ready',{other:[{month:'2026-12',operation:null,awaitingAcknowledgement:true,controller:{status:'uncertain'}}]}),month);

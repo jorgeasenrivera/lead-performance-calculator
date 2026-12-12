@@ -1,0 +1,585 @@
+// The Manager screen, end to end on a throwaway local PostgreSQL.
+//
+// Same private cluster as milestone.mjs (a new /tmp folder, Unix socket only),
+// the same scheduler SQL, and the real manual scheduler handler. What is new is
+// the front: the app is built with the planner on, served from this script,
+// signed in against the local Supabase stand-in, and driven in a browser the way
+// a manager uses it. Open the dashboard's schedule, set store hours and people,
+// add a shift, save, close and reopen, publish. Two faults are put on the
+// publish: the database down before the write, and the reply lost after it.
+// The published shift is then read the way the salesperson's phone reads it,
+// with a separate fresh sign-in, and then on the phone screen itself: Sam signs
+// in at phone size, the day-off card follows the published day, a store closure
+// adds no new card, a first read held open lets the board's day-off card show
+// until the published day lands, and a republish in the same month reaches the
+// open phone when it comes back to the front.
+//
+// Every store, person and account is fictional. Nothing leaves this machine.
+//
+// Run as a non-root user with PostgreSQL 16 or 17 server binaries and Playwright:
+//   FEEL_PLAYWRIGHT=/path/to/playwright/index.mjs node scripts/scheduler-manual/manager-screen.mjs
+
+import assert from 'node:assert/strict';
+import {mkdtemp,mkdir,readFile,writeFile,rm} from 'node:fs/promises';
+import fs,{existsSync} from 'node:fs';
+import {execFile,spawn} from 'node:child_process';
+import {promisify} from 'node:util';
+import {randomBytes} from 'node:crypto';
+import http from 'node:http';
+import path from 'node:path';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import pg from 'pg';
+import {originalC113 as c113} from '../../api/_scheduler-c113.mjs';
+import {storeKey} from '../../api/_store-keys.mjs';
+import {createSchedulerPgTransport,createDraftPermissionFor} from '../../api/_scheduler-pg-transport.mjs';
+import {createSchedulerCapturePort} from '../../api/_scheduler-capture-port.mjs';
+import {createManualSchedulerServer} from '../../api/_scheduler-manual-server.mjs';
+import {monthPeople} from '../../src/scheduler-editor-adapter.mjs';
+import * as review from '../scheduler-delivery-local/provider/scripts/scheduler-performance/month-review-provenance.mjs';
+import {assembleManualSource} from './contract.mjs';
+
+const run=promisify(execFile);
+if(process.getuid?.()===0)throw new Error('run as a non-root user: PostgreSQL refuses to start as root');
+const bin=process.env.SCHEDULER_PG_BIN||['17','16'].map(v=>'/usr/lib/postgresql/'+v+'/bin').find(d=>existsSync(d+'/initdb'));
+if(!bin)throw new Error('postgres-server-binaries-required');
+const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
+const MOCK='http://127.0.0.1:5433',STORE='sage-demo',SOUTH='demo-south',zone='America/New_York';
+const EVIDENCE=path.resolve(process.env.MANAGER_SCREEN_EVIDENCE||path.join(ROOT,'manager-screen-evidence'));
+fs.mkdirSync(EVIDENCE,{recursive:true});
+
+// The demo sign-in (mock-supabase's manager account), and two more fictional
+// accounts that exist only in this cluster.
+const ids={
+ manager:'00000000-0000-4000-8000-000000000001',
+ sam:'00000000-0000-4000-8000-0000000000a2',      // salesperson, linked to roster "demo-sam"
+ southManager:'00000000-0000-4000-8000-0000000000b1',
+};
+const SAM='demo-sam';
+
+// The shift goes on the Wednesday of the next Monday to Sunday week that sits
+// inside one month, so it is never a past day for the editor. Every other day
+// is closed, and a closed day counts as nobody working, so Sam's week is known
+// once that one day is filled in.
+const easternDay=at=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(at);
+const plusDays=(d,n)=>{const t=new Date(d+'T12:00:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10);};
+let monday=plusDays(easternDay(new Date()),1);
+while(new Date(monday+'T12:00:00Z').getUTCDay()!==1||plusDays(monday,6).slice(0,7)!==monday.slice(0,7))monday=plusDays(monday,1);
+const week=[...Array(7)].map((_,i)=>plusDays(monday,i)),openDay=week[2],month=openDay.slice(0,7);
+const span=review.reviewSpan(month);
+const monthsToSave=[month,...span.months.filter(m=>m!==month)];
+const monthLabel=new Date(month+'-01T12:00:00Z').toLocaleDateString('en-US',{month:'long',timeZone:'UTC'});
+
+const root=await mkdtemp('/tmp/sage-manager-screen-'),env={PATH:'/usr/bin:/bin',LANG:'C',HOME:root+'/home'};
+await mkdir(root+'/home');await mkdir(root+'/socket',{mode:0o700});
+const results=[],requests=[],errors=[],blocked=[],diagnoses=[];
+let started=false,pools=[],server,mock,browser,page,step='startup';
+const pgctl=args=>run(bin+'/pg_ctl',['-D',root+'/data',...args],{env});
+const check=async(name,fn)=>{step=name;await fn();results.push(name);console.log('PASS',name);};
+const shot=name=>page?.screenshot({path:path.join(EVIDENCE,name+'.png')}).catch(()=>{});
+
+try{
+ // Database: the same install order as milestone.mjs.
+ await run(bin+'/initdb',['-D',root+'/data','-U','screen_owner','--auth-local=trust','--auth-host=reject','--no-instructions'],{env});
+ await writeFile(root+'/data/postgresql.conf',`listen_addresses=''\nunix_socket_directories='${root}/socket'\nunix_socket_permissions=0700\n`);
+ await pgctl(['-l',root+'/postgres.log','-w','-t','15','start']);started=true;
+ const options={host:root+'/socket',port:5432,database:'postgres',user:'screen_owner',ssl:false,max:4,connectionTimeoutMillis:3000};
+ const owner=new pg.Pool(options);pools.push(owner);owner.on('error',()=>{});
+ const q=(text,values)=>owner.query(text,values);
+ assert.equal((await q("SELECT current_setting('listen_addresses') AS l")).rows[0].l,'');
+ const sql=async rel=>q(await readFile(new URL(rel,import.meta.url),'utf8'));
+ await sql('../../test/matching-profile-fixture.sql');
+ await q('DELETE FROM public.profiles;DELETE FROM auth.users');
+ await q('CREATE TABLE public.floor_people(id text PRIMARY KEY,user_id uuid REFERENCES public.profiles(id),store text,person_id text,UNIQUE(store,user_id),UNIQUE(store,person_id));ALTER TABLE public.floor_people ENABLE ROW LEVEL SECURITY');
+ await sql('../../supabase/reference/scheduler-draft-structure.sql');
+ await sql('../scheduler-delivery-relational/publication-v2.sql');
+ await sql('../scheduler-source-capture/capture.sql');
+
+ // The local Supabase stand-in the app signs in to and reads the store from.
+ const reachable=async()=>{try{await fetch(MOCK+'/auth/v1/user');return true;}catch{return false;}};
+ assert.equal(await reachable(),false,'port 5433 must be free for the local stand-in');
+ mock=spawn(process.execPath,['scripts/mock-supabase.mjs'],{cwd:ROOT,stdio:'ignore'});
+ for(let i=0;i<60&&!await reachable();i++)await new Promise(r=>setTimeout(r,100));
+ assert.equal(await reachable(),true,'local stand-in started');
+ const storeRow=(await (await fetch(MOCK+'/rest/v1/app_data?key=eq.'+encodeURIComponent(storeKey(STORE)))).json())[0]?.value;
+ assert.ok(Array.isArray(storeRow?.roster),'demo store row');
+ assert.ok(storeRow.roster.some(p=>p.id===SAM),'Sam Demo is on the demo roster');
+
+ // Accounts and grants. The demo manager may save, read and publish the demo
+ // store only (the draft pilot scope holds one manager). Sam is a salesperson
+ // there. The South manager may publish another store and nothing here.
+ for(const id of Object.values(ids))await q('INSERT INTO auth.users VALUES($1)',[id]);
+ await q(`INSERT INTO public.profiles(id,role,stores,active,pending) VALUES($1,'manager',ARRAY['${STORE}'],true,false),($2,'manager','{}',true,false),($3,'manager',ARRAY['${SOUTH}'],true,false)`,[ids.manager,ids.sam,ids.southManager]);
+ await q(`INSERT INTO public.floor_people VALUES('${STORE}:${SAM}',$1,'${STORE}','${SAM}')`,[ids.sam]);
+ await q(`INSERT INTO scheduler_policy.pilot_scope(actor_id,approved_store_ids,enabled) VALUES('${ids.manager}',ARRAY['${STORE}'],true);
+  INSERT INTO scheduler_policy.draft_grants VALUES('${ids.manager}','${STORE}','draft-save',true),('${ids.manager}','${STORE}','draft-read',true);
+  INSERT INTO scheduler_policy.publication_scope_v2 VALUES('${STORE}',true),('${SOUTH}',true);
+  INSERT INTO scheduler_policy.publication_grants_v2 VALUES('${ids.manager}','${STORE}',true),('${ids.southManager}','${SOUTH}',true)`);
+
+ // The store row as the app reads it, and the planning inputs capture reads
+ // beside it. Store hours and availability come from the screen, not from here.
+ await q('INSERT INTO public.app_data(key,value) VALUES($1,$2::jsonb)',[storeKey(STORE),JSON.stringify(storeRow)]);
+ const peopleFor=monthPeople(storeRow);
+ const history=[{day:easternDay(new Date(Date.now()-86400000)),state:'known',units:6,source:'fictional daily history'}];
+ const memberships=storeRow.roster.map(p=>({storeId:STORE,personId:p.id,teamIds:[],unknown:false,from:'2014-01-01',to:'2100-12-31',source:{kind:'fictional no-team membership'}}));
+ const baseStore={id:STORE,name:'Sage Demo Motors',timezone:zone,people:peopleFor(month).map(p=>({...p,start:9,end:17,off:[],maxHours:40,maxHoursSource:'manager-confirmed'})),
+  teams:[],memberships,rules:[{effective:'2014-01-01',open:9,close:17,minimum:1,capacity:4,useCapacity:false,closedDays:[0,1,2,3,4,5,6],holidays:{}}],history,planningPolicy:null};
+ await q('INSERT INTO scheduler_private.capture_inputs_v1 VALUES($1,$2::jsonb)',[STORE,JSON.stringify({version:'scheduler-source-inputs/1',baseStore,teamState:{teams:[],memberships},months:Object.fromEntries(span.months.map(m=>[m,{history,planningPolicy:null}]))})]);
+
+ // The real handler, behind a stand-in for Supabase sign-in.
+ const runtime=new pg.Pool({...options,options:'-c role=scheduler_runtime'});pools.push(runtime);runtime.on('error',()=>{});
+ const transport=createSchedulerPgTransport({pool:runtime,publicationV2:true});
+ const sessions=new Map();
+ const signIn=who=>{const token='session-'+randomBytes(18).toString('hex');sessions.set(token,ids[who]);return token;};
+ const identityDb={auth:{getUser:async token=>sessions.has(token)?{data:{user:{id:sessions.get(token)}},error:null}:{data:{user:null},error:{status:401}}},
+  from:()=>({select:()=>({eq:(_k,id)=>({maybeSingle:async()=>({data:(await q('SELECT id::text,role,stores,active,pending FROM public.profiles WHERE id=$1',[id])).rows[0]||null,error:null})})})})};
+ const handler=createManualSchedulerServer({enabled:true,identityDb,transport,capturePort:createSchedulerCapturePort({query:q}),
+  draftPermissionFor:createDraftPermissionFor(transport),
+  publishPermissionFor:async a=>(await q('SELECT 1 FROM scheduler_policy.publication_grants_v2 WHERE actor_id=$1 AND store_id=$2 AND enabled',[a.actorId,a.storeId])).rowCount===1,
+  now:()=>new Date().toISOString()});
+
+ // Faults, queued by action. "outage" stops the database before the handler
+ // runs and starts it again before answering. "drop" lets the handler finish,
+ // then closes the connection with no reply.
+ const faults=[];let lastDrop=null;
+ const diagnose=async scope=>{
+  const raw=await createSchedulerCapturePort({query:q}).snapshot(scope);
+  try{assembleManualSource(raw);return {scope,code:'none'};}
+  catch(error){
+   const out={scope,code:error?.code||String(error?.message||error).slice(0,200)};
+   if(out.code==='MANUAL_REVIEW_ISSUES'||out.code==='SOURCE_REVIEW_ISSUES'){
+    // The same review input that assembleSource builds for a manual draft.
+    const span=review.reviewSpan(scope.month),sup=raw.supplement,months={};
+    for(const m of span.months){const rev=raw.heads[m]?.draft_rev;const v=raw.versions.find(v=>v.store_id===scope.storeId&&v.month===m&&v.kind==='draft'&&v.rev===rev);
+     const d=c113.deserializeVersion(v.version_text,{storeId:scope.storeId,month:m,kind:'draft',rev}).draft;
+     months[m]={store:{...d.store,id:scope.storeId,history:sup.months[m].history,planningPolicy:sup.months[m].planningPolicy},overrides:d.overrides};}
+    const checked=review.reviewMonth({definition:'month-review/1',scope,baseStore:sup.baseStore,teamState:sup.teamState,months,base:Object.fromEntries(span.days.map(d=>[d,null]))});
+    // Grouped by wording, with a count and the first few dates, so one run says it all.
+    const group=list=>{const g={};for(const {date,text} of list){const k=text.slice(0,160);(g[k]??={count:0,dates:[]}).count++;if(g[k].dates.length<6)g[k].dates.push(date);}return g;};
+    out.rowIssues=group(checked.rows.flatMap(r=>r.issues.map(i=>({date:r.day??r.date,text:typeof i==='string'?i:JSON.stringify(i)}))));
+    out.completeness=group(checked.completenessIssues.map(c=>({date:c.date+' '+c.personId,text:c.reason})));
+   }
+   return out;
+  }
+ };
+ const restart=async()=>{await pgctl(['-l',root+'/postgres.log','-w','-t','15','start']);for(let i=0;i<20;i++){try{await runtime.query('SELECT 1');return;}catch{await new Promise(r=>setTimeout(r,100));}}};
+ const callHandler=async(req,body)=>{const out={code:0,headers:{},value:null};
+  const shim={setHeader:(k,v)=>{out.headers[k]=v;},status(c){out.code=c;return shim;},json(v){out.value=v;return shim;}};
+  await handler({method:req.method,headers:req.headers,query:{},body},shim);return out;};
+ const api=async(req,res)=>{
+  let text='';for await(const part of req)text+=part;
+  let body;try{body=JSON.parse(text);}catch{body=text;}
+  // A browser resends a request at once when the connection closes with no
+  // bytes back, so a dropped reply also drops that same request's resend for a
+  // moment. Without this the resend is answered and the reply is never lost.
+  const resent=lastDrop&&lastDrop.action===body?.action&&lastDrop.requestId===body?.requestId&&Date.now()-lastDrop.at<250;
+  const fault=resent?'drop':faults[0]?.action===body?.action?faults.shift().mode:null;
+  if(fault==='drop'&&!resent)lastDrop={action:body?.action,requestId:body?.requestId,at:Date.now()};
+  let out;
+  if(fault==='outage'){await pgctl(['-w','-t','15','-m','fast','stop']);try{out=await callHandler(req,body);}finally{await restart();}}
+  else out=await callHandler(req,body);
+  requests.push({action:body?.action,month:body?.month,status:out.code,fault,error:out.value?.error||null,from:sessions.get((req.headers.authorization||'').slice(7))||'browser'});
+  // The handler says only "review-incomplete" when no day is missing. The probe
+  // reruns the same review on the same stored rows to say which check stopped it.
+  if(body?.action==='review'&&out.code===422&&!out.value?.missing)diagnoses.push(await diagnose({storeId:body.storeId,month:body.month}).catch(e=>({diagnoseFailed:String(e?.message||e).slice(0,300)})));
+  if(fault==='drop'){res.destroy();return;}
+  res.writeHead(out.code,{...out.headers,'content-type':'application/json','cache-control':'no-store'}).end(JSON.stringify(out.value));
+ };
+
+ // The app, built with the planner and the local draft connection on.
+ const {build}=await import(pathToFileURL(path.join(ROOT,'node_modules/vite/dist/node/index.js')));
+ Object.assign(process.env,{VITE_SUPABASE_URL:MOCK,VITE_SUPABASE_ANON_KEY:'synthetic-anon',VITE_SCHEDULER_CALENDAR:'1',VITE_SCHEDULER_DRAFT_LOCAL:'1',VITE_SCHEDULER_DRAFT_PILOT:'0'});
+ const dist=path.join(root,'dist');
+ await build({root:ROOT,mode:'scheduler-local-test',logLevel:'error',build:{outDir:dist,emptyOutDir:true}});
+ const bundle=fs.readdirSync(path.join(dist,'assets')).filter(f=>f.endsWith('.js')).map(f=>fs.readFileSync(path.join(dist,'assets',f),'utf8')).join('\n');
+ assert.ok(bundle.includes(MOCK));assert.ok(!bundle.includes('dydfevdnpppvxgdptiwv'),'the build points at nothing live');
+ const types={'.js':'text/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2','.json':'application/json'};
+ server=http.createServer(async(req,res)=>{
+  try{
+   const u=new URL(req.url,'http://local');
+   if(u.pathname==='/api/scheduler-manual')return await api(req,res);
+   if(u.pathname.startsWith('/api/')){res.writeHead(404,{'content-type':'application/json'}).end('{"error":"unavailable"}');return;}
+   let file=path.resolve(dist,'.'+decodeURIComponent(u.pathname));
+   if(!file.startsWith(dist+path.sep)||!fs.existsSync(file)||fs.statSync(file).isDirectory()){
+    if(path.extname(u.pathname)){res.writeHead(404).end();return;}
+    file=path.join(dist,'index.html');
+   }
+   res.writeHead(200,{'content-type':types[path.extname(file)]||'application/octet-stream'}).end(fs.readFileSync(file));
+  }catch(error){errors.push('server: '+String(error?.stack||error));if(!res.destroyed&&!res.headersSent)res.writeHead(500).end();}
+ });
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const base=`http://127.0.0.1:${server.address().port}`;
+ const call=async(token,body)=>{const r=await fetch(base+'/api/scheduler-manual',{method:'POST',headers:{'content-type':'application/json',...(token?{authorization:'Bearer '+token}:{})},body:JSON.stringify(body)});return {status:r.status,body:await r.json()};};
+
+ // What is stored for a month, read as the owner, for checks only.
+ const stored=async m=>{
+  const head=(await q('SELECT draft_rev,published_rev FROM scheduler_private.heads WHERE store_id=$1 AND month=$2',[STORE,m])).rows[0]||{draft_rev:0,published_rev:0};
+  const rev=Number(head.draft_rev);if(!rev)return {revision:0,published:Number(head.published_rev),draft:null};
+  const text=(await q("SELECT version_text FROM scheduler_private.versions WHERE store_id=$1 AND month=$2 AND kind='draft' AND rev=$3",[STORE,m,rev])).rows[0].version_text;
+  const decoded=c113.deserializeVersion(text,{storeId:STORE,month:m,kind:'draft',rev});assert.equal(decoded.ok,true);
+  return {revision:rev,published:Number(head.published_rev),draft:decoded.draft};
+ };
+
+ // Browser. Every request stays on this machine.
+ const pw=await import(pathToFileURL(process.env.FEEL_PLAYWRIGHT||path.join(ROOT,'node_modules/playwright/index.mjs')));
+ browser=await pw.chromium.launch(process.env.FEEL_CHROME?{executablePath:process.env.FEEL_CHROME}:{});
+ const context=await browser.newContext({viewport:{width:1280,height:900},serviceWorkers:'block'});
+ const b64=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
+ const session=()=>{const sid=randomBytes(16).toString('hex').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,'$1-$2-$3-$4-$5'),exp=Math.floor(Date.now()/1000)+3600;
+  const token=`${b64({alg:'none',typ:'JWT'})}.${b64({sub:ids.manager,session_id:sid,exp})}.x`;sessions.set(token,ids.manager);
+  return {access_token:token,token_type:'bearer',expires_in:3600,expires_at:exp,refresh_token:'synthetic-refresh',user:{id:ids.manager,email:'demo@sageonline.app',aud:'authenticated',role:'authenticated',app_metadata:{},user_metadata:{},created_at:'2026-01-01T00:00:00Z'}};};
+ await context.route('**/*',async route=>{
+  const request=route.request(),url=new URL(request.url());
+  if(url.origin!==base&&url.origin!==MOCK){blocked.push(url.origin+url.pathname);return route.abort('blockedbyclient');}
+  if(url.origin===MOCK&&url.pathname==='/auth/v1/token')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(session())});
+  return route.continue();
+ });
+ await context.routeWebSocket(/.*/,socket=>{if(new URL(socket.url()).origin.replace(/^ws/,'http')!==MOCK)blocked.push(socket.url());socket.close();});
+ page=await context.newPage();
+ page.on('pageerror',error=>errors.push(String(error)));
+ // Dialogs are turned down, except the one a step says it expects to accept.
+ let acceptNext=false;
+ page.on('dialog',dialog=>{if(acceptNext){acceptNext=false;return dialog.accept();}return dialog.dismiss();});
+
+ const planner=()=>page.frameLocator('iframe[title="Schedule editor"]');
+ const status=()=>page.locator('.sc-draft-controls [role=status]');
+ const barLabel=()=>page.locator('.sc-dialog-bar > span');
+ const shownMonth=()=>planner().locator('#app').getAttribute('data-haptic-month');
+ const draftState=()=>page.locator('[data-draft-state]').getAttribute('data-draft-state');
+ const waitState=async(states,label)=>{const want=[].concat(states);const until=Date.now()+30000;
+  while(!want.includes(await draftState().catch(()=>null))){if(Date.now()>until)throw new Error('Timed out waiting for draft '+want.join('/')+' ('+label+'), last message: '+await status().innerText().catch(()=>''));await page.waitForTimeout(100);}};
+ const waitText=async(locator,pattern,label)=>{const until=Date.now()+30000;let last='';
+  while(!pattern.test(last=await locator.innerText().catch(()=>''))){if(Date.now()>until)throw new Error(`Timed out waiting for ${label}: saw "${last}"`);await page.waitForTimeout(100);}return last;};
+ const openPlanner=async()=>{
+  await page.locator('.sc-toggle:visible:enabled').first().click();await page.locator('.sc-planner-dialog').waitFor();
+  await planner().locator('#app [data-view-switch]:visible').waitFor({timeout:30000});
+ };
+ const closePlanner=async()=>{await page.locator('.sc-close').click();await page.locator('.sc-planner-dialog').waitFor({state:'detached'});};
+ const editing=async()=>{const w=planner().locator('#workspace');if((await w.getAttribute('aria-label'))!=='Return to manager view')await w.click();
+  await planner().locator('#setup').waitFor();};
+ const view=async v=>{const s=planner().locator('[data-view-switch]:visible');if(await s.inputValue()!==v)await s.selectOption(v);};
+ const goTo=async m=>{await view('month');for(let i=0;i<4&&await shownMonth()!==m;i++)await planner().locator(await shownMonth()<m?'#next':'#previous').click();
+  assert.equal(await shownMonth(),m,'editor shows '+m);};
+ const sheet=()=>planner().locator('#settings-sheet');
+ const setup=async button=>{await planner().locator('#setup').click();await planner().locator('#editor-setup '+button).click();await sheet().locator('form').waitFor();};
+
+ // One month, set the way a manager would: store hours with every weekday
+ // closed, each person's availability, and for the shift's month one open day
+ // with Sam on 9 to 5 and everyone else off.
+ let partner;
+ const setUpMonth=async m=>{
+  await goTo(m);await waitState(['absent','ready'],'load '+m);
+  // The old schedule's facts are reviewed and taken in first, as the screen
+  // asks before anything is saved.
+  await page.getByRole('button',{name:'Review existing schedule',exact:true}).click();
+  await page.getByRole('button',{name:'Include reviewed facts',exact:true}).click();
+  assert.doesNotMatch(await status().innerText(),/need another review|Review the existing/,'facts included');
+  await editing();
+  // Every weekday closed, and in the shift's month the shift's day open as a
+  // special day.
+  for(const special of m===month?[openDay]:[null]){
+   await setup('#rules');
+   for(const [name,value] of [['open','9'],['close','17'],['minimum','1'],['capacity','4']])await sheet().locator(`[name=${name}]`).fill(value);
+   for(const box of await sheet().locator('[name=closedDays]').all())await box.check();
+   if(special){
+    await sheet().locator('[name=editHoliday]').check();
+    await sheet().locator('[name=holiday]').fill(special);
+    await sheet().locator('[name=holidayState]').selectOption('open');
+   }
+   await sheet().locator('button.primary').click();await sheet().locator('form').waitFor({state:'hidden'}).catch(()=>{});
+   const refused=await sheet().locator('#error').innerText().catch(()=>'');assert.equal(refused,'','store hours save: '+refused);
+  }
+  await setup('#people');
+  const people=await sheet().locator('#person option').evaluateAll(options=>options.map(o=>o.value));
+  for(const [i,id] of people.entries()){
+   if(i)await setup('#people');
+   await sheet().locator('#person').selectOption(id);
+   for(const [name,value] of [['start','9'],['end','17'],['maxHours','40']])await sheet().locator(`form [name=${name}]`).fill(value);
+   await sheet().locator('[name=confirmCap]').check();
+   await sheet().locator('form button.primary').click();
+  }
+  if(m===month){
+   const day=planner().locator('#sheet');
+   // One day's choices from its own sheet. Sam keeps whatever the sheet shows
+   // when samOn is set; everyone else, and Sam otherwise, is Off.
+   const dayChoices=async(date,samOn)=>{
+    await planner().locator('#day-'+date).click();
+    await day.locator('[data-status-person]').first().waitFor();
+    for(const control of await day.locator('[data-status-person]').all()){
+     const id=await control.getAttribute('data-status-person');
+     if(samOn&&(id===SAM||id===partner))assert.equal(await control.inputValue(),'On',date+' '+id+' is On');else await control.selectOption('Off');
+    }
+    await day.locator('.day-commit button.primary').click();
+    const problem=await day.locator('#day-error').innerText().catch(()=>'');assert.equal(problem,'',date+' applies: '+problem);
+    await view('month');
+   };
+   // Sam's 9 to 5 goes in through Add shift, over the old schedule's Unknown, and so does
+   // one coworker's, so the day still has someone on when Sam is later taken off it.
+   const addShift=async(id,from,to)=>{
+    await planner().locator('#day-'+openDay).click();
+    await planner().locator('#direct-add').click();
+    await planner().locator('#direct-person').selectOption(id);
+    await planner().locator('#direct-start').fill(from);await planner().locator('#direct-end').fill(to);
+    await planner().locator('#direct-review-button').click();
+    await planner().locator('#direct-apply:visible, #direct-error:not(:empty)').first().waitFor();
+    const refused=await planner().locator('#direct-error').innerText();assert.equal(refused,'','shift review: '+refused);
+    await planner().locator('#direct-apply').click();
+    await view('month');
+   };
+   await addShift(SAM,'09:00','17:00');
+   // The first coworker the old schedule left open also takes 9 to 5. Anyone it already gave a
+   // choice is skipped, the way a manager would pick someone else.
+   const tryShift=async(id,from,to)=>{
+    await planner().locator('#day-'+openDay).click();
+    await planner().locator('#direct-add').click();
+    await planner().locator('#direct-person').selectOption(id);
+    await planner().locator('#direct-start').fill(from);await planner().locator('#direct-end').fill(to);
+    await planner().locator('#direct-review-button').click();
+    await planner().locator('#direct-apply:visible, #direct-error:not(:empty)').first().waitFor();
+    if(await planner().locator('#direct-error').innerText()){
+     acceptNext=true;await planner().locator('#direct-close').click();await view('month');return false;
+    }
+    await planner().locator('#direct-apply').click();await view('month');return true;
+   };
+   await planner().locator('#day-'+openDay).click();await planner().locator('#direct-add').click();
+   const coworkers=(await planner().locator('#direct-person option').evaluateAll(o=>o.map(x=>x.value))).filter(v=>v&&v!==SAM);
+   await planner().locator('#direct-close').click();await view('month');
+   for(const id of coworkers)if(await tryShift(id,'09:00','17:00')){partner=id;break;}
+   assert.ok(partner,'a coworker the old schedule left open on '+openDay);
+   // Everyone else is off that day. Sam and the coworker stay On with their hours.
+   await dayChoices(openDay,true);
+  }
+  await shot('set-up-'+m);
+  await page.getByRole('button',{name:'Save draft',exact:true}).click();
+  await waitText(status(),/ saved\.$/,'save of '+m);
+  assert.equal((await stored(m)).revision,1,m+' saved once');
+ };
+
+ const roundup=page.getByRole('button',{name:'Close the round-up',exact:true});
+ await check('the demo manager signs in and the dashboard offers the schedule',async()=>{
+  await page.goto(base,{waitUntil:'domcontentloaded'});
+  await page.locator('input[type=email],input[autocomplete=username]').fill('demo@sageonline.app');
+  await page.locator('input[type=password]').fill('fictional');
+  await page.getByRole('button',{name:'Sign in',exact:true}).click();
+  await page.locator('.sc-toggle:visible:enabled').first().waitFor({timeout:30000});
+  await roundup.waitFor({state:'visible',timeout:6000}).catch(()=>{});
+  if(await roundup.isVisible())await roundup.click();
+  await shot('dashboard');
+ });
+ await check(`the manager sets store hours and people, adds Sam 9 to 5 and a coworker 9 to 5 on ${openDay}, and saves ${monthsToSave.join(', ')}`,async()=>{
+  await openPlanner();
+  for(const m of monthsToSave)await setUpMonth(m);
+  const saved=await stored(month),record=saved.draft.overrides[openDay];
+  assert.deepEqual(record.shifts.map(s=>[s.personId,s.startMinute,s.endMinute]),[[SAM,540,1020],[partner,540,1020]]);
+  assert.equal(saved.published,0);
+ });
+ const sam0=signIn('sam');
+ await check('Sam, freshly signed in, sees nothing before publish and cannot open the draft',async()=>{
+  const own=await call(sam0,{action:'own',storeId:STORE,month});
+  assert.equal(own.status,200,JSON.stringify(own.body));assert.equal(own.body.revision,0);assert.deepEqual(own.body.days,[]);
+  assert.equal((await call(sam0,{action:'load',storeId:STORE,month})).status,403);
+ });
+ await check('closing and reopening the schedule brings the saved shift back, and the top bar says Draft',async()=>{
+  await goTo(month);await closePlanner();await openPlanner();await goTo(month);
+  await waitState('ready','reload');
+  await waitText(barLabel(),/^Draft$/,'top bar after reload');
+  await shot('reloaded');
+  const publish=page.locator('.sc-draft-controls .sc-publish');
+  assert.equal(await publish.innerText(),'Publish '+monthLabel);assert.equal(await publish.isEnabled(),true);
+ });
+ const confirmPublish=async()=>{
+  await page.locator('.sc-draft-controls .sc-publish').click();
+  await page.locator('.sc-publish-confirm').waitFor();await shot('confirm');
+  await page.locator('.sc-publish-confirm .sc-publish').click();
+ };
+ await check('database down before the write: the screen checks, then says it did not publish, and Sam still has nothing',async()=>{
+  faults.push({action:'publish',mode:'outage'});const before=requests.length;
+  await confirmPublish();
+  await waitText(status(),new RegExp(`^${monthLabel} didn't publish, so the team still has the last schedule\\.$`),'outage result');
+  await shot('outage-did-not-publish');
+  const seen=requests.slice(before).map(r=>r.action+':'+r.status+(r.fault?':'+r.fault:''));
+  assert.ok(seen.includes('publish:503:outage'),seen.join(' '));
+  assert.ok(seen.indexOf('outcome:200')>seen.indexOf('publish:503:outage'),'the attempt was checked before saying no: '+seen.join(' '));
+  assert.equal((await stored(month)).published,0);
+  assert.equal((await call(sam0,{action:'own',storeId:STORE,month})).body.revision,0);
+  assert.equal(await page.getByRole('button',{name:'Try again',exact:true}).isVisible(),true);
+ });
+ await check('reply lost after the write: the screen says Publish not confirmed and offers Check again, while Sam already has it',async()=>{
+  faults.push({action:'publish',mode:'drop'},{action:'outcome',mode:'drop'});
+  await page.getByRole('button',{name:'Try again',exact:true}).click();
+  await waitText(status(),new RegExp(`^Publish not confirmed, so check again before you publish ${monthLabel}\\.$`),'lost reply');
+  await shot('lost-reply-not-confirmed');
+  const button=page.locator('.sc-draft-controls .sc-publish');
+  assert.equal(await button.innerText(),'Check again');assert.equal(await button.count(),1,'no Publish button beside Check again');
+  assert.equal((await stored(month)).published,1,'the write did happen');
+  const own=await call(sam0,{action:'own',storeId:STORE,month});assert.equal(own.body.revision,1);
+ });
+ await check('Check again finds it published, and the top bar shows the time',async()=>{
+  await page.getByRole('button',{name:'Check again',exact:true}).click();
+  await waitText(barLabel(),/^Published [A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M$/,'published label');
+  await waitText(status(),new RegExp(`^The team has ${monthLabel} on their phones\\.$`),'published message');
+  await shot('checked-published');
+  const publish=page.locator('.sc-draft-controls .sc-publish');
+  assert.equal(await publish.innerText(),'Publish '+monthLabel);assert.equal(await publish.isEnabled(),false,'nothing new to publish');
+ });
+ await check('closing the window and reopening reads the publish from the server, not Draft',async()=>{
+  await closePlanner();await openPlanner();await goTo(month);await waitState('ready','reload after publish');
+  await waitText(barLabel(),/^Published [A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M$/,'label after reopening');
+  await shot('reopened-published');
+ });
+ await check(`Sam, signed out and freshly signed in, sees 9:00 to 5:00 on ${openDay}`,async()=>{
+  sessions.delete(sam0);const sam=signIn('sam');
+  const own=await call(sam,{action:'own',storeId:STORE,month});
+  assert.equal(own.status,200,JSON.stringify(own.body));assert.equal(own.body.revision,1);
+  assert.deepEqual(own.body.days.find(d=>d.date===openDay),{date:openDay,status:'working',intervals:[[540,1020]],timezone:zone});
+  assert.equal((await call(sam0,{action:'own',storeId:STORE,month})).status,401,'the signed-out token reads nothing');
+ });
+ // The salesperson's phone, in a browser at phone size, signed in fresh as Sam. The page's
+ // clock is set to a day in the published week, so "today" is a day the schedule speaks to.
+ // The board's old days off give Sam the open day and the Thursday after it; the published
+ // month has Sam on 9 to 5 on the open day, and the store closed every other day.
+ const normName=v=>String(v||'').trim().toLowerCase().replace(/\s+/g,' ');
+ const samName=storeRow.roster.find(p=>p.id===SAM).name,thursday=week[3],friday=week[4];
+ const boardOff=[openDay,thursday];
+ const mockRows=async(table,rows)=>{const r=await fetch(MOCK+'/rest/v1/'+table,{method:'POST',headers:{'content-type':'application/json',prefer:'resolution=merge-duplicates'},body:JSON.stringify(rows)});assert.ok(r.ok,table+' '+r.status);};
+ const boardKey='lpc:board:'+STORE+':v1';
+ const board=(await (await fetch(MOCK+'/rest/v1/app_data?key=eq.'+encodeURIComponent(boardKey))).json())[0];
+ assert.ok(board?.value,'the demo board row');
+ await mockRows('app_data',[{...board,value:{...board.value,off:{...(board.value.off||{}),[normName(samName)]:boardOff}}}]);
+ await mockRows('profiles',[{id:ids.sam,email:'sam@sageonline.app',name:samName,role:'associate',active:true,pending:false,stores:[STORE],wants:'associate'}]);
+ await mockRows('floor_people',[{id:'link-sam',user_id:ids.sam,store:STORE,person_id:SAM}]);
+ const at=d=>new Date(d+'T15:00:00Z');
+ const phone=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true,serviceWorkers:'block'});
+ await phone.clock.install({time:at(openDay)});
+ const samUser={id:ids.sam,email:'sam@sageonline.app',aud:'authenticated',role:'authenticated',app_metadata:{},user_metadata:{},created_at:'2026-01-01T00:00:00Z'};
+ const samSession=()=>{const sid=randomBytes(16).toString('hex').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,'$1-$2-$3-$4-$5'),exp=Math.floor(at(week[6]).getTime()/1000)+86400;
+  const token=`${b64({alg:'none',typ:'JWT'})}.${b64({sub:ids.sam,session_id:sid,exp})}.x`;sessions.set(token,ids.sam);
+  return {access_token:token,token_type:'bearer',expires_in:3600,expires_at:exp,refresh_token:'synthetic-refresh-sam',user:samUser};};
+ // While holdOwn is a promise, Sam's own-schedule reads wait at the browser until it settles,
+ // so the server has not seen them: that is how a stalled first read is made.
+ let holdOwn=null;
+ await phone.route('**/*',async route=>{
+  const url=new URL(route.request().url());
+  if(holdOwn&&url.origin===base&&url.pathname==='/api/scheduler-manual'&&route.request().method()==='POST'){
+   let body=null;try{body=route.request().postDataJSON();}catch{}
+   if(body?.action==='own')await holdOwn;
+  }
+  if(url.origin!==base&&url.origin!==MOCK){blocked.push(url.origin+url.pathname);return route.abort('blockedbyclient');}
+  if(url.origin===MOCK&&url.pathname==='/auth/v1/token')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(samSession())});
+  if(url.origin===MOCK&&url.pathname==='/auth/v1/user')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(samUser)});
+  return route.continue();
+ });
+ await phone.routeWebSocket(/.*/,socket=>{if(new URL(socket.url()).origin.replace(/^ws/,'http')!==MOCK)blocked.push(socket.url());socket.close();});
+ // Opens on the floor room, as the feel harness does, and notes whether the day-off card was
+ // ever on the page, so a card that shows and then vanishes is caught too.
+ await phone.addInitScript(s=>{
+  try{localStorage.setItem(`lpcf:room:${s}`,'floor');localStorage.setItem(`lpcf:pref:open:${s}`,'floor');}catch{}
+  window.__offSeen=false;
+  new MutationObserver(()=>{if(document.querySelector('.mc-offc'))window.__offSeen=true;}).observe(document,{childList:true,subtree:true});
+ },STORE);
+ const pp=await phone.newPage();
+ pp.on('pageerror',error=>errors.push('phone: '+String(error)));
+ pp.on('dialog',dialog=>dialog.dismiss());
+ const phoneShot=name=>pp.screenshot({path:path.join(EVIDENCE,'phone-'+name+'.png')}).catch(()=>{});
+ const samReads=()=>requests.filter(r=>r.action==='own'&&r.from===ids.sam&&r.status===200).length;
+ const corner=()=>pp.locator('.mc-head:visible').first().waitFor({timeout:40000});
+ // After a load or a return to the front: the corner is up, a new read of Sam's month has
+ // been answered, and the page has had a moment to draw what it answered.
+ const settled=async(before,label)=>{const until=Date.now()+30000;
+  while(samReads()<=before){if(Date.now()>until)throw new Error('no own read answered for Sam ('+label+'): '+JSON.stringify(requests.slice(-6)));await pp.waitForTimeout(100);}
+  await pp.waitForTimeout(800);};
+ const card=()=>pp.locator('.mc-offc:visible');
+ const noCard=async label=>{assert.equal(await card().count(),0,label+': no day-off card');assert.equal(await pp.evaluate(()=>window.__offSeen),false,label+': the card never showed, not even for a moment');};
+ const dayOffCard=async label=>{await card().first().waitFor({timeout:10000});const text=await card().first().innerText();
+  assert.match(text,/Day off today/,label);assert.match(text,/I’m in today/,label);return text;};
+ const openOn=async(day,label)=>{const before=samReads();await phone.clock.setSystemTime(at(day));await pp.reload({waitUntil:'domcontentloaded'});await corner();await settled(before,label);};
+ await check(`Sam signs in fresh on the phone on ${openDay}: published 9 to 5 beats the board's day off, so no day-off card`,async()=>{
+  const before=samReads();
+  await pp.goto(base,{waitUntil:'domcontentloaded'});
+  await pp.locator('input[type=email],input[autocomplete=username]').fill('sam@sageonline.app');
+  await pp.locator('input[type=password]').fill('fictional');
+  await pp.getByRole('button',{name:'Sign in',exact:true}).click();
+  await corner();await settled(before,'sign-in');
+  await phoneShot('open-day-working');
+  await noCard(openDay);
+ });
+ await check(`on ${friday}, a store closure the board never had off: no day-off card, so no new "I'm in today"`,async()=>{
+  await openOn(friday,friday);await phoneShot('closed-day');
+  await noCard(friday);
+ });
+ await check(`on ${thursday}, a store closure the board already had off: the same day-off card as before`,async()=>{
+  await openOn(thursday,thursday);await dayOffCard(thursday);await phoneShot('closed-day-board-off');
+ });
+ await check(`back on ${openDay}, with the phone left open on the published 9 to 5`,async()=>{
+  await openOn(openDay,'back on '+openDay);await noCard('back on '+openDay);
+ });
+ await check(`on ${openDay}, a first read held open: the board's day-off card shows while it waits, and the published 9 to 5 clears it when it lands`,async()=>{
+  let release;holdOwn=new Promise(r=>{release=r;});
+  const before=samReads();
+  await phone.clock.setSystemTime(at(openDay));await pp.reload({waitUntil:'domcontentloaded'});await corner();
+  await dayOffCard('while the first read is held');await phoneShot('held-read-board-off');
+  assert.equal(samReads(),before,'the read is still held at the browser');
+  holdOwn=null;release();
+  await settled(before,'held read released');
+  const until=Date.now()+10000;while(await card().count()>0){if(Date.now()>until)throw new Error('the published working day did not clear the card');await pp.waitForTimeout(100);}
+  await phoneShot('held-read-released');
+ });
+ await check(`the manager sets Sam off on ${openDay}, saves and publishes again`,async()=>{
+  const savedBefore=(await stored(month)).revision;
+  await goTo(month);await editing();
+  const day=planner().locator('#sheet');
+  // One pass through the day's sheet: Sam goes Off, with his 9 to 5 removed on purpose.
+  // The coworker's 9 to 5 stays, so the open day still meets its minimum and the month can publish.
+  await planner().locator('#day-'+openDay).click();
+  await day.locator('[data-status-person]').first().waitFor();
+  await day.locator(`[data-status-person="${SAM}"]`).selectOption('Off');
+  const removal=day.locator(`[data-confirm-remove="${SAM}"]`);if(await removal.isVisible().catch(()=>false))await removal.check();
+  await day.locator('.day-commit button.primary').click();
+  const problem=await day.locator('#day-error').innerText().catch(()=>'');assert.equal(problem,'',openDay+' applies: '+problem);
+  const invalid=await day.locator('[data-status-person]').evaluateAll(c=>c.map(x=>x.validationMessage).filter(Boolean));assert.deepEqual(invalid,[],openDay+' refused');
+  await view('month');
+  await shot('republish-set');
+  await page.getByRole('button',{name:'Save draft',exact:true}).click();
+  // Once a month is published, a save says the team keeps the published copy until the next publish.
+  await waitText(status(),/^The team has the .+ schedule until you publish again\.$/,'second save');
+  assert.equal((await stored(month)).revision,savedBefore+1,'saved again');
+  await confirmPublish();
+  await waitText(status(),new RegExp(`^The team has ${monthLabel} on their phones\\.$`),'second publish');
+  await shot('republished');
+  const own=await call(signIn('sam'),{action:'own',storeId:STORE,month});
+  assert.equal(own.body.days.find(d=>d.date===openDay).status,'off','Sam is off on '+openDay+' in the new publish');
+ });
+ await check(`the phone, brought back to the front on ${openDay}, picks up the republish and shows the usual day-off card`,async()=>{
+  const before=samReads();
+  // The browser's own signal that the app came back to the front. Headless pages are always
+  // in front, so the signal is sent by hand; the app's handler and the read are the real ones.
+  await pp.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  await settled(before,'foreground');
+  await dayOffCard('after the republish');await phoneShot('republished-foreground');
+ });
+ await check(`a refresh on ${openDay} still shows the republished day off`,async()=>{
+  await openOn(openDay,'refresh');await dayOffCard('after a refresh');await phoneShot('republished-refresh');
+ });
+ await phone.close();
+ await check('a manager from another store cannot read, check or publish this store',async()=>{
+  const other=signIn('southManager');
+  for(const body of [{action:'load',storeId:STORE,month},{action:'status',storeId:STORE,month},{action:'own',storeId:STORE,month},
+   {action:'outcome',storeId:STORE,month,requestId:'probe-other'},{action:'review',storeId:STORE,month,requestId:'probe-other-review'}])
+   assert.equal((await call(other,body)).status,403,JSON.stringify(body));
+ });
+ assert.deepEqual(blocked,[],'every request stayed on this machine');
+ assert.deepEqual(errors,[],'no page errors');
+}catch(error){
+ if(page){fs.writeFileSync(path.join(EVIDENCE,'failure-body.txt'),await page.locator('body').innerText().catch(()=>''));await shot('failure');}
+ console.error('FAIL '+step+'\n'+String(error?.stack||error));
+ console.error('requests '+JSON.stringify(requests.slice(-30)));
+ console.error('review diagnosis '+JSON.stringify(diagnoses));
+ if(errors.length)console.error('errors '+JSON.stringify(errors.slice(0,10)));
+ process.exitCode=1;
+}finally{
+ for(const close of [()=>browser?.close(),()=>new Promise(r=>server?server.close(r):r()),()=>mock?.kill()]){try{await close();}catch{}}
+ for(const p of pools){try{await p.end();}catch{}}
+ if(started){try{await pgctl(['-w','-t','15','-m','fast','stop']);}catch{}}
+ await rm(root,{recursive:true,force:true});
+ fs.writeFileSync(path.join(EVIDENCE,'result.json'),JSON.stringify({passed:results,step,requests,diagnoses,errors,blocked,cleanedUp:!existsSync(root)},null,2));
+ console.log(JSON.stringify({passed:results.length,failed:process.exitCode?1:0,cleanedUp:!existsSync(root)}));
+}

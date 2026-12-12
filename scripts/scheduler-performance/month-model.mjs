@@ -209,7 +209,12 @@ export function createPlanner(stores, { assignmentForDay = () => null, explicitA
     if(!row||row.state!=='open')throw Error('Choose an open day with confirmed store hours.');
     if(row.conflicts?.[personId]?.length)throw Error('Resolve this person’s existing conflicts first.');
     const record=structuredClone(prior||{on:[],off:[]}),shifts=record.shifts||[];
-    if ((record.off||[]).includes(personId) || Object.hasOwn(record.absences||{},personId) || Object.hasOwn(record.unknownNotes||{},personId)) throw Error('Review the existing off or unknown choice first.');
+    // Saving any change to a day stamps a team snapshot on everyone still Unknown there, so the stamp alone is not a
+    // choice: a second Unknown on the same day can still be answered with a shift.
+    // A recorded day off or absence still has to be cleared on purpose. An Unknown only says the old schedule had no
+    // hours for this person, so adding a shift is how the manager answers it; the note travels with the new shift.
+    const priorUnknown=Object.hasOwn(record.unknownNotes||{},personId)?structuredClone(record.unknownNotes[personId]):undefined;
+    if ((record.off||[]).includes(personId) || Object.hasOwn(record.absences||{},personId) || (original && priorUnknown!==undefined)) throw Error('Review the existing off or unknown choice first.');
     if(original){
       if(!(record.on||[]).includes(personId))throw Error('Confirm this person is on before adjusting.');
       const matches=shifts.map((shift,i)=>({shift,i})).filter(x=>x.shift.personId===personId&&x.shift.startMinute===original.startMinute&&x.shift.endMinute===original.endMinute);
@@ -217,9 +222,10 @@ export function createPlanner(stores, { assignmentForDay = () => null, explicitA
       const {shift,i}=matches[0];if(shiftProblem(shift,c.store,day,{strictHours}))throw Error('Review the existing shift times first.');
       shifts[i]={...shift,startMinute,endMinute,source:{...structuredClone(shift.source||{}),adjustment:{kind:'manager preview',originalStart:shift.startMinute,originalEnd:shift.endMinute,...(shift.source?.adjustment?{previous:structuredClone(shift.source.adjustment)}:{})}}};
     }else{
-      if((record.on||[]).includes(personId)||shifts.some(shift=>shift.personId===personId)||(record.generationLocks||[]).includes(personId)||(record.generation?.unlocked||[]).includes(personId)||Object.hasOwn(record.teamSnapshot||{},personId))throw Error('This person already has a choice. Review it first.');
-      shifts.push({storeId:c.store.id,personId,date:day,endDate:day,timezone:strictHours?c.store.timezone:storeTimezone(c.store),startMinute,endMinute,source:{kind:'manager preview'}});
+      if((record.on||[]).includes(personId)||shifts.some(shift=>shift.personId===personId)||(record.generationLocks||[]).includes(personId)||(record.generation?.unlocked||[]).includes(personId)||(Object.hasOwn(record.teamSnapshot||{},personId)&&priorUnknown===undefined))throw Error('This person already has a choice. Review it first.');
+      shifts.push({storeId:c.store.id,personId,date:day,endDate:day,timezone:strictHours?c.store.timezone:storeTimezone(c.store),startMinute,endMinute,source:{kind:'manager preview',...(priorUnknown!==undefined?{priorUnknown}:{})}});
       record.on=[...new Set([...(record.on||[]),personId])];
+      if(priorUnknown!==undefined)delete record.unknownNotes[personId];
     }
     record.shifts=shifts;record.generationLocks=[...new Set([...(record.generationLocks||[]),personId])];
     const changed=shifts.filter(shift=>shift.personId===personId);if(changed.some(shift=>shiftProblem(shift,c.store,day,{strictHours})))throw Error('Enter valid same-day start and end times.');
@@ -461,6 +467,9 @@ export function enteredMonth(month, resolveDay, { conflictDay = null } = {}) {
     for (const person of r.store.people) {
       const employment=employmentProblem(person,r.day);
       if(employment==='Before employment start date.'||employment==='After employment end date.')continue;
+      // Nobody works a day the store is closed (Jorge, 12 Dec), so an Unknown left there by the old schedule needs
+      // no answer. Anyone assigned on a closed day is still reviewed, and flagged below as assigned on a closed date.
+      if (r.state === 'closed' && !r.ids.includes(person.id)) continue;
       const id = person.id, record = r.record;
       const shifted = (record?.shifts || []).some(s => s.personId === id);
       const statusKnown = Boolean(record && ((record.on || []).includes(id) || (record.off || []).includes(id) || shifted));

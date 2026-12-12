@@ -9,6 +9,8 @@ const calls=Object.freeze({
 const publicationCalls=Object.freeze({
  publish_v2:{keys:['p_authority','p_context_id','p_plan','p_receipt'],textKeys:['p_context_id'],text:'SELECT scheduler_gateway.publish_v2($1::jsonb,$2::text,$3::jsonb,$4::jsonb) AS data'},
  own_published_v2:{keys:['p_actor_id','p_store_id','p_month'],textKeys:['p_actor_id','p_store_id','p_month'],text:'SELECT scheduler_gateway.own_published_v2($1::uuid,$2::text,$3::text) AS data'},
+ // p_key is null for a plain status read and a request key for one attempt's outcome.
+ publication_status_v2:{keys:['p_authority','p_key'],textKeys:['p_key'],nullable:['p_key'],text:'SELECT scheduler_gateway.publication_status_v2($1::jsonb,$2::text) AS data'},
 });
 const safeMessages=new Set(['scheduler:conflict','scheduler:idempotency-conflict','scheduler:forbidden']);
 const errorResult=e=>({data:null,error:e?.code==='P0001'&&safeMessages.has(e.message)?{code:'P0001',message:e.message}:{code:'SCHEDULER_STORAGE_UNAVAILABLE',message:'scheduler:storage-unavailable'}});
@@ -42,7 +44,7 @@ export function createSchedulerPgTransport({pool,publicationV2=false}={}){
     const v2=publicationV2===true&&Object.hasOwn(publicationCalls,name);
     const call=v2?publicationCalls[name]:Object.hasOwn(calls,name)?calls[name]:null;
     if(!call||!args||typeof args!=='object'||Object.keys(args).length!==call.keys.length||call.keys.some(k=>!Object.hasOwn(args,k)))return errorResult();
-    if(v2&&call.keys.some(k=>call.textKeys.includes(k)?typeof args[k]!=='string':(!args[k]||typeof args[k]!=='object'||Array.isArray(args[k]))))return errorResult();
+    if(v2&&call.keys.some(k=>call.nullable?.includes(k)&&args[k]===null?false:call.textKeys.includes(k)?typeof args[k]!=='string':(!args[k]||typeof args[k]!=='object'||Array.isArray(args[k]))))return errorResult();
     if(name==='draft_permission'&&call.keys.some(k=>typeof args[k]!=='string'))return errorResult();
     if(name==='scheduler_snapshot'&&args.p_key!==null&&typeof args.p_key!=='string')return errorResult();
     if(!v2&&name!=='draft_permission'&&call.keys.filter(k=>k!=='p_key').some(k=>!(k==='p_plan'&&args[k]===null)&&(!args[k]||typeof args[k]!=='object')))return errorResult();

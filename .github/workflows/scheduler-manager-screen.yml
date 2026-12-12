@@ -1,0 +1,44 @@
+# The Scheduler's Manager screen, driven in a browser against a throwaway
+# PostgreSQL on the runner. Fictional store, fictional accounts, nothing live.
+# It runs only on the Scheduler branch, and by hand, while the Scheduler is a
+# draft: it is the proof for the first milestone, not yet a guard on main.
+name: scheduler-manager-screen
+
+on:
+  push:
+    branches: ["claude/project-thread-fo7ee8"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  manager-screen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      # The package that drives the browser is not a dependency of the app.
+      - run: npm i --no-save playwright@1.63.0
+      - run: npx playwright install --with-deps chromium
+      # The runner image ships PostgreSQL 16 with its service off. The script
+      # starts its own private cluster on a Unix socket and removes it after.
+      - name: PostgreSQL binaries
+        run: ls /usr/lib/postgresql/*/bin/initdb
+      - name: Save, reload and publish on the Manager screen
+        run: node scripts/scheduler-manual/manager-screen.mjs
+        env:
+          FEEL_PLAYWRIGHT: ${{ github.workspace }}/node_modules/playwright/index.mjs
+          MANAGER_SCREEN_EVIDENCE: ${{ github.workspace }}/manager-screen-evidence
+      - name: Keep the screenshots and the request log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: manager-screen-evidence
+          path: manager-screen-evidence/
+          if-no-files-found: ignore

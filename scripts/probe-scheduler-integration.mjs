@@ -172,7 +172,7 @@ try{
   await check('accepted editor opens through actual calendar entry',async()=>{
     await page.locator('.sc-toggle:visible').first().click();await page.locator('.sc-planner-dialog').waitFor();
     await page.frameLocator('iframe[title="Schedule editor"]').locator('#app [data-view-switch]:visible').waitFor();
-    assert.match(await page.locator('.sc-dialog-bar').innerText(),/Not saved/);
+    assert.match(await page.locator('.sc-dialog-bar').innerText(),/Draft/);
     assert.equal(await page.locator('.sc-close').evaluate(e=>document.activeElement===e),true);
     assert.equal(await page.locator('#root').getAttribute('inert')!==null,true);
     const frame=page.frameLocator('iframe[title="Schedule editor"]'),view=()=>frame.locator('[data-view-switch]:visible');

@@ -220,7 +220,15 @@ export const MOBILE_MANAGER_PEOPLE_POLICY=Object.freeze({
  qualification:Object.freeze([...MOBILE_MANAGER_DASHBOARD_HERO_POLICY.qualification,'scripts/manager-nav-current/manager-spacing.mjs','scripts/mobile-people-probe.mjs']),
  manifest:POLICY.manifest,requireMerge:true,
 });
+export const SCHEDULER_PUBLISH_SPACING_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:570,branch:'claude/project-thread-fo7ee8',
+ base:{commit:'44fe231ac6833f2950c85343d60eee0f381a7fe2',tree:'ced951206d72fb84fc7f4f5be802b05999d13666'},
+ current:{commit:'e7c3e009f96299883ff7bdff02f3680b8cb7eb0f',tree:'636c22fc4c4b33d466ffd616fcc56783e7858a4d',parents:["98bb0943b8315ced59631360cd2847268bb1fd71"],definitionChanges:Object.freeze([...POLICY.qualification.filter(path=>path!=='.github/workflows/manager-spacing.yml'),'scripts/hero-freshness.mjs','scripts/manager-nav-current/color-phone.mjs','scripts/manager-nav-current/manager-spacing.mjs'])},
+ historical:POLICY.historical,qualification:MOBILE_MANAGER_PEOPLE_POLICY.qualification,
+ manifest:POLICY.manifest,requireMerge:true,
+});
 export function policyForPullRequest(number){
+ if(number===SCHEDULER_PUBLISH_SPACING_POLICY.pullRequest)return SCHEDULER_PUBLISH_SPACING_POLICY;
  if(number===MOBILE_MANAGER_PEOPLE_POLICY.pullRequest)return MOBILE_MANAGER_PEOPLE_POLICY;
  if(number===MOBILE_MANAGER_DASHBOARD_HERO_POLICY.pullRequest)return MOBILE_MANAGER_DASHBOARD_HERO_POLICY;
  if(number===MOBILE_MANAGER_ASSOCIATE_CARD_POLICY.pullRequest)return MOBILE_MANAGER_ASSOCIATE_CARD_POLICY;
