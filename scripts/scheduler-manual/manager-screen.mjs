@@ -246,23 +246,20 @@ try{
    await sheet().locator('[name=confirmCap]').check();
    await sheet().locator('form button.primary').click();
   }
-  // The old schedule's facts come in for every day that has nothing entered,
-  // and they mark everyone Unknown or off. Sam's shift goes on first, so that
-  // day is the manager's own and the facts fill the rest of the month.
-  if(m===month){
-   await planner().locator('#day-'+openDay).click();
-   await planner().locator('#direct-add').click();
-   await planner().locator('#direct-person').selectOption(SAM);
-   await planner().locator('#direct-start').fill('09:00');await planner().locator('#direct-end').fill('17:00');
-   await planner().locator('#direct-review-button').click();
-   await planner().locator('#direct-apply:visible, #direct-error:not(:empty)').first().waitFor();
-   const refused=await planner().locator('#direct-error').innerText();assert.equal(refused,'','shift review: '+refused);
-   await planner().locator('#direct-apply').click();
-  }
   await page.getByRole('button',{name:'Review existing schedule',exact:true}).click();
   await page.getByRole('button',{name:'Include reviewed facts',exact:true}).click();
   assert.doesNotMatch(await status().innerText(),/need another review|Review the existing/,'facts included');
   if(m===month){
+   // The old schedule's facts mark everyone Unknown on an open day, and Add
+   // shift will not overwrite an Unknown. Importing a schedule file is how a
+   // manager puts timed shifts over those facts, so Sam's 9 to 5 comes in as
+   // a one-line file.
+   await planner().locator('#import-schedule').click();
+   await planner().locator('#schedule-file').setInputFiles({name:'sam.csv',mimeType:'text/csv',buffer:Buffer.from(`Name,Date,Start,End\nSam Demo,${openDay},09:00,17:00\n`)});
+   await planner().locator('.import-row').first().waitFor();
+   const apply=planner().locator('#apply-import');
+   if(await apply.isDisabled())throw new Error('import blocked: '+await planner().locator('#import-sheet').innerText());
+   await apply.click();
    // Everyone else is off that day. Sam stays On with the 9 to 5.
    const day=planner().locator('#sheet');
    await planner().locator('#day-'+openDay).click();
