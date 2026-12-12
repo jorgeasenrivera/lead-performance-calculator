@@ -16,14 +16,18 @@ const safeMessages=new Set(['scheduler:conflict','scheduler:idempotency-conflict
 const errorResult=e=>({data:null,error:e?.code==='P0001'&&safeMessages.has(e.message)?{code:'P0001',message:e.message}:{code:'SCHEDULER_STORAGE_UNAVAILABLE',message:'scheduler:storage-unavailable'}});
 // Parse fields separately so URI SSL options cannot replace verified TLS settings.
 // No environment connection or pool is created until this server factory is called.
-export function schedulerConnectionConfig(env={}){
+// The live project takes the runtime role only. The staging project, which holds
+// fictional data, also takes the capture role its staging composition needs.
+const TARGETS=Object.freeze({dydfevdnpppvxgdptiwv:['scheduler_runtime'],bffcpjdasswveqnekixv:['scheduler_runtime','scheduler_staging_capture']});
+export function schedulerConnectionConfig(env={},{ref='dydfevdnpppvxgdptiwv',role='scheduler_runtime',variable='SCHEDULER_DATABASE_URL'}={}){
  try{
-  if(typeof window!=='undefined'||[env,process.env].some(e=>Object.entries(e).some(([k,v])=>k.startsWith('PG')&&v))||typeof env.SCHEDULER_DATABASE_URL!=='string')throw unavailable();
-  const u=new URL(env.SCHEDULER_DATABASE_URL),host=u.hostname,user=decodeURIComponent(u.username),password=decodeURIComponent(u.password);
+  if(!Object.hasOwn(TARGETS,ref)||!TARGETS[ref].includes(role)||!['SCHEDULER_DATABASE_URL','SCHEDULER_CAPTURE_DATABASE_URL'].includes(variable))throw unavailable();
+  if(typeof window!=='undefined'||[env,process.env].some(e=>Object.entries(e).some(([k,v])=>k.startsWith('PG')&&v))||typeof env[variable]!=='string')throw unavailable();
+  const u=new URL(env[variable]),host=u.hostname,user=decodeURIComponent(u.username),password=decodeURIComponent(u.password);
   const pooled=host.endsWith('.pooler.supabase.com');
   if(!['postgres:','postgresql:'].includes(u.protocol)||u.hash||u.pathname!=='/postgres'||!password||
-   !(pooled||host==='db.dydfevdnpppvxgdptiwv.supabase.co')||
-   user!==(pooled?'scheduler_runtime.dydfevdnpppvxgdptiwv':'scheduler_runtime')||
+   !(pooled||host==='db.'+ref+'.supabase.co')||
+   user!==(pooled?role+'.'+ref:role)||
    !['5432','6543'].includes(u.port)||
    [...u.searchParams].some(([k,v])=>k!=='sslmode'||!['require','verify-full'].includes(v)))throw unavailable();
   return {host,port:Number(u.port),database:'postgres',user,password,ssl:{rejectUnauthorized:true,servername:host},max:1,min:0,connectionTimeoutMillis:3000,idleTimeoutMillis:10000,maxLifetimeSeconds:60,query_timeout:6000,application_name:'sage-scheduler-draft',options:'',allowExitOnIdle:true};
