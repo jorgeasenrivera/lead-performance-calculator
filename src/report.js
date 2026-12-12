@@ -50,10 +50,13 @@ function ignorable(message) {
    catches what neither can, the same failure escaping
    as a bare window error or an unhandled rejection with no boundary above it
    (app_errors row a125a843d54a9ae2, kind "error", url "/", no board param,
-   so nothing in the render tree ever got a chance to catch it). One reload,
+   so nothing in the render tree ever got a chance to catch it). Vite's
+   "Unable to preload CSS for /assets/Manager-<hash>.css" is the same retired
+   file, only the stylesheet half (rows 49f045e6c49f1f19 and a24976df1b05cf75,
+   screen perf). One reload,
    guarded by its own cooldown flag so a genuine repeat does not loop the
    page: see BoardBoundary's comment on why a flag alone is not enough. */
-const STALE_CHUNK_RE = /dynamically imported module|importing a module script failed/i;
+const STALE_CHUNK_RE = /dynamically imported module|importing a module script failed|unable to preload css/i;
 const STALE_CHUNK_KEY = "lpcf:chunk-reloaded";
 const STALE_CHUNK_COOLDOWN_MS = 60000;
 function healStaleChunk(kind, message, extra) {
