@@ -28,6 +28,7 @@ import {createSchedulerCapturePort} from '../../api/_scheduler-capture-port.mjs'
 import {createManualSchedulerServer} from '../../api/_scheduler-manual-server.mjs';
 import {monthPeople} from '../../src/scheduler-editor-adapter.mjs';
 import {createSchedulerPublisher,missingHoursMessage} from '../../src/scheduler-publish.mjs';
+import {readOwnMonth,offTodayFor} from '../../src/scheduler-own-day.mjs';
 import * as review from '../scheduler-delivery-local/provider/scripts/scheduler-performance/month-review-provenance.mjs';
 
 const run=promisify(execFile);
@@ -190,6 +191,16 @@ try{
   assert.equal(r.status,200,JSON.stringify(r.body));assert.equal(r.body.revision,1);
   assert.deepEqual(r.body.days.find(d=>d.date==='2026-12-07'),{date:'2026-12-07',status:'working',intervals:[[570,990]],timezone:zone});
   assert.equal(r.body.days.find(d=>d.date==='2026-12-08').status,'off');assert.equal(r.body.days.length,31);
+ });
+ await check('the phone\'s day off follows the published day and falls back to the old list when the read fails',async()=>{
+  const read=async token=>readOwnMonth({storeId:north,accountId:'avery',month,request:async body=>{const r=await call(token,body);return {ok:r.status===200,status:r.status,body:r.body};}});
+  const legacyOff=['2026-12-07'];
+  const live=await read(avery);
+  assert.equal(offTodayFor({snapshot:live,storeId:north,accountId:'avery',date:'2026-12-07',legacyOff}),false,'published 9:30 to 4:30 beats the old day off');
+  assert.equal(offTodayFor({snapshot:live,storeId:north,accountId:'avery',date:'2026-12-08',legacyOff}),true,'published day off');
+  const signedOut=await read('not-a-token');
+  assert.equal(signedOut.own,null);
+  assert.equal(offTodayFor({snapshot:signedOut,storeId:north,accountId:'avery',date:'2026-12-07',legacyOff}),true,'no read, old list decides');
  });
  await check('a later unpublished draft (Avery 9:00 to 1:00) does not reach Avery',async()=>{
   const r=await call(mgr,{action:'save',storeId:north,month,draft:draftFor(month,dec7(540,780)),baseRev:3,requestId:rid()});

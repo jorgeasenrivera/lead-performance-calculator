@@ -1,0 +1,112 @@
+// The salesperson phone's day on or off, from the published schedule with the old days off
+// as the fallback. Fictional store, people and dates only.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { ownReadKey, validOwnMonth, readOwnMonth, publishedDay, offTodayFor, keepOwnSnapshot } from '../src/scheduler-own-day.mjs';
+
+const zone = 'America/New_York';
+const day = (date, status, intervals = []) => ({ date, status, intervals, timezone: zone });
+const month = (revision, days) => ({ version: 'scheduler-own/2', revision, days });
+const who = { storeId: 'fictional-north', accountId: 'acct-sam' };
+const snap = (own, w = who, m = '2026-12') => ({ key: ownReadKey({ ...w, month: m }), own });
+const published = month(3, [
+  day('2026-12-16', 'working', [[540, 1020]]),
+  day('2026-12-17', 'off'),
+  day('2026-12-18', 'unknown'),
+  day('2026-12-19', 'vacation'),
+  day('2026-12-20', 'closed'),
+  day('2026-12-21', 'unentered'),
+]);
+const legacyOff = ['2026-12-16', '2026-12-18', '2026-12-21', '2026-12-22'];
+const off = (date, s = snap(published), w = who) => offTodayFor({ snapshot: s, ...w, date, legacyOff });
+
+test('a published working day overrides an old day off', () => {
+  assert.equal(publishedDay(snap(published), { ...who, date: '2026-12-16' }), 'on');
+  assert.equal(off('2026-12-16'), false);
+});
+
+test('a published day off, vacation or closed day reads as off even where the old list has nothing', () => {
+  for (const date of ['2026-12-17', '2026-12-19', '2026-12-20']) {
+    assert.equal(legacyOff.includes(date), false, date);
+    assert.equal(off(date), true, date);
+  }
+});
+
+test('an Unknown or unentered day, or a day the month leaves out, falls back to the old days off', () => {
+  assert.equal(publishedDay(snap(published), { ...who, date: '2026-12-18' }), null);
+  assert.equal(off('2026-12-18'), true);
+  assert.equal(off('2026-12-21'), true);
+  assert.equal(off('2026-12-22'), true, 'not in the published month, old list says off');
+  assert.equal(off('2026-12-23'), false, 'not in the published month, old list says on');
+});
+
+test('a month never published falls back to the old days off', () => {
+  const none = snap(month(0, []));
+  assert.equal(off('2026-12-16', none), true);
+  assert.equal(off('2026-12-17', none), false);
+});
+
+test('a failed or missing read falls back to the old days off', async () => {
+  const cases = [
+    async () => { throw new Error('offline'); },
+    async () => ({ ok: false, status: 503, body: { error: 'storage-unavailable' } }),
+    async () => ({ ok: false, status: 503, body: { error: 'not-configured' } }),
+    async () => ({ ok: true, status: 200, body: { version: 'scheduler-own/1', revision: 3, days: [] } }),
+    async () => ({ ok: true, status: 200, body: month(3, [day('2026-11-16', 'working', [[540, 1020]])]) }),
+    async () => ({ ok: true, status: 200, body: month(3, [day('2026-12-16', 'working', [])]) }),
+    async () => ({ ok: true, status: 200, body: null }),
+  ];
+  for (const request of cases) {
+    const s = await readOwnMonth({ ...who, month: '2026-12', request });
+    assert.equal(s.own, null);
+    assert.equal(off('2026-12-16', s), true);
+    assert.equal(off('2026-12-17', s), false);
+  }
+  assert.equal(off('2026-12-16', null), true, 'no read at all');
+  assert.equal((await readOwnMonth({ ...who, month: '2026-12' })).own, null, 'no request function');
+});
+
+test('the read asks for this store and month only', async () => {
+  const asked = [];
+  const s = await readOwnMonth({ ...who, month: '2026-12', request: async (body) => { asked.push(body); return { ok: true, status: 200, body: published }; } });
+  assert.deepEqual(asked, [{ action: 'own', storeId: 'fictional-north', month: '2026-12' }]);
+  assert.equal(off('2026-12-16', s), false);
+  assert.equal(validOwnMonth(published, '2026-12'), true);
+});
+
+test('a late reply for another store or another sign-in never applies here', async () => {
+  let release;
+  const slow = readOwnMonth({ storeId: 'fictional-south', accountId: 'acct-sam', month: '2026-12', request: () => new Promise((r) => { release = r; }) });
+  const wanted = ownReadKey({ ...who, month: '2026-12' });
+  let kept = keepOwnSnapshot(null, snap(month(0, [])), wanted);
+  release({ ok: true, status: 200, body: month(5, [day('2026-12-16', 'off')]) });
+  kept = keepOwnSnapshot(kept, await slow, wanted);
+  assert.equal(kept.key, wanted);
+  assert.equal(off('2026-12-16', kept), true, 'old list, not the other store');
+  assert.equal(off('2026-12-17', kept), false);
+
+  // Even if a snapshot from someone else reaches the screen, its key does not match.
+  const otherAccount = snap(month(5, [day('2026-12-17', 'off')]), { storeId: 'fictional-north', accountId: 'acct-avery' });
+  assert.equal(publishedDay(otherAccount, { ...who, date: '2026-12-17' }), null);
+  assert.equal(off('2026-12-17', otherAccount), false);
+  assert.equal(keepOwnSnapshot(kept, otherAccount, wanted), kept);
+
+  // After switching away, nothing from the old store is kept.
+  const south = ownReadKey({ storeId: 'fictional-south', accountId: 'acct-sam', month: '2026-12' });
+  assert.equal(keepOwnSnapshot(snap(published), null, south), null);
+});
+
+test('after midnight into a new month, last month\'s snapshot no longer answers', () => {
+  assert.equal(publishedDay(snap(published), { ...who, date: '2027-01-02' }), null);
+  assert.equal(offTodayFor({ snapshot: snap(published), ...who, date: '2027-01-02', legacyOff: ['2027-01-02'] }), true);
+});
+
+test('for the same store and month, an older revision arriving late does not replace a newer one, and a failed read keeps the last publish', () => {
+  const wanted = ownReadKey({ ...who, month: '2026-12' });
+  const newer = snap(month(4, [day('2026-12-16', 'off')]));
+  const older = snap(month(3, [day('2026-12-16', 'working', [[540, 1020]])]));
+  assert.equal(keepOwnSnapshot(newer, older, wanted), newer);
+  assert.equal(keepOwnSnapshot(older, newer, wanted), newer);
+  assert.equal(keepOwnSnapshot(newer, snap(null), wanted), newer);
+  assert.equal(off('2026-12-16', keepOwnSnapshot(newer, older, wanted)), true);
+});
