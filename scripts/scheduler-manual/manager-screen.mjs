@@ -255,7 +255,10 @@ try{
    await planner().locator('#direct-add').click();
    await planner().locator('#direct-person').selectOption(SAM);
    await planner().locator('#direct-start').fill('09:00');await planner().locator('#direct-end').fill('17:00');
-   await planner().locator('#direct-review-button').click();await planner().locator('#direct-apply').click();
+   await planner().locator('#direct-review-button').click();
+   await planner().locator('#direct-apply:visible, #direct-error:not(:empty)').first().waitFor();
+   const refused=await planner().locator('#direct-error').innerText();assert.equal(refused,'','shift review: '+refused);
+   await planner().locator('#direct-apply').click();
    await view('week');
    await planner().locator('#schedule-edit-day:enabled').click();
    const day=planner().locator('#sheet');
