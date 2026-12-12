@@ -257,8 +257,8 @@ try{
    // manager puts timed shifts over those facts, so Sam's 9 to 5 comes in as
    // a one-line file.
    await planner().locator('#import-schedule').click();
-   await planner().locator('#schedule-file').setInputFiles({name:'sam.csv',mimeType:'text/csv',buffer:Buffer.from(`Name,Date,Start,End\nSam Demo,${openDay},09:00,17:00\n`)});
-   await planner().locator('.import-row').first().waitFor();
+   await planner().locator('#schedule-file').setInputFiles({name:'sam.csv',mimeType:'text/csv',buffer:Buffer.from(`Person ID,Date,Start,End\n${SAM},${openDay},09:00,17:00\n`)});
+   await planner().locator('.import-row').first().waitFor({timeout:10000}).catch(async()=>{throw new Error('import not reviewed: '+await planner().locator('#import-sheet').innerText().catch(()=>'(no import sheet)'));});
    const apply=planner().locator('#apply-import');
    if(await apply.isDisabled())throw new Error('import blocked: '+await planner().locator('#import-sheet').innerText());
    await apply.click();
