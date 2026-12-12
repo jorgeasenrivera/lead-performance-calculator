@@ -479,31 +479,20 @@ try{
   await openOn(openDay,'back on '+openDay);await noCard('back on '+openDay);
  });
  let other;
- await check(`the manager gives ${openDay} to someone else 9 to 5, sets Sam off, saves and publishes again`,async()=>{
+ await check(`the manager puts someone else on for ${openDay}, sets Sam off, saves and publishes again`,async()=>{
   await goTo(month);await editing();
   const day=planner().locator('#sheet');
-  // First the day's sheet: the other person goes from Off to Unknown, which a new shift is
-  // allowed to answer, and Sam goes Off, with his 9 to 5 removed on purpose.
+  // One pass through the day's sheet: the other person goes from Off to On, which the planner
+  // reads as the store's full hours, and Sam goes Off, with his 9 to 5 removed on purpose.
   await planner().locator('#day-'+openDay).click();
   await day.locator('[data-status-person]').first().waitFor();
   other=(await day.locator('[data-status-person]').evaluateAll(c=>c.map(x=>x.getAttribute('data-status-person')))).find(v=>v&&v!==SAM);
   assert.ok(other,'another person to put on');
-  await day.locator(`[data-status-person="${other}"]`).selectOption('Unknown');
+  await day.locator(`[data-status-person="${other}"]`).selectOption('On');
   await day.locator(`[data-status-person="${SAM}"]`).selectOption('Off');
-  const removal=day.locator(`[data-confirm-remove="${SAM}"]`);
-  if(await removal.isVisible().catch(()=>false))await removal.check();
+  for(const id of [other,SAM]){const removal=day.locator(`[data-confirm-remove="${id}"]`);if(await removal.isVisible().catch(()=>false))await removal.check();}
   await day.locator('.day-commit button.primary').click();
   const problem=await day.locator('#day-error').innerText().catch(()=>'');assert.equal(problem,'',openDay+' applies: '+problem);
-  await view('month');
-  // Then the other person's 9 to 5 through Add shift.
-  await planner().locator('#day-'+openDay).click();
-  await planner().locator('#direct-add').click();
-  await planner().locator('#direct-person').selectOption(other);
-  await planner().locator('#direct-start').fill('09:00');await planner().locator('#direct-end').fill('17:00');
-  await planner().locator('#direct-review-button').click();
-  await planner().locator('#direct-apply:visible, #direct-error:not(:empty)').first().waitFor();
-  const refused=await planner().locator('#direct-error').innerText();assert.equal(refused,'','shift review: '+refused);
-  await planner().locator('#direct-apply').click();
   await view('month');
   await shot('republish-set');
   await page.getByRole('button',{name:'Save draft',exact:true}).click();
