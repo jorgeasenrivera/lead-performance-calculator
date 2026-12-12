@@ -333,7 +333,7 @@ try{
     await planner().locator('#direct-review-button').click();
     await planner().locator('#direct-apply:visible, #direct-error:not(:empty)').first().waitFor();
     if(await planner().locator('#direct-error').innerText()){
-     page.once('dialog',d=>d.accept());await planner().locator('#direct-close').click();await view('month');return false;
+     await planner().locator('#direct-close').click();await view('month');return false;
     }
     await planner().locator('#direct-apply').click();await view('month');return true;
    };
