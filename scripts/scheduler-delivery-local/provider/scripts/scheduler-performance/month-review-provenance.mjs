@@ -396,7 +396,9 @@ export function reviewMonth(raw, { sha256 } = {}) {
         const consistent = new Set(versions.map(p => JSON.stringify([p.hiredAt ?? null, p.departedAt ?? null]))).size === 1;
         const excluded = versions.length > 0 && consistent && versions.every(p => ["Before employment start date.", "After employment end date."].includes(employmentProblem(p, day.date)));
         if (assigned || !excluded) {
-          for (const reason of day.reasons) completenessIssues.push({ date: day.date, personId, reason });
+          // Missing break times leave the weekly total reading "at least" but do not block a review (Jorge, 12 Dec):
+          // no screen records breaks, and the scheduled intervals are known without them.
+          for (const reason of day.reasons) if (reason !== "Break information unavailable") completenessIssues.push({ date: day.date, personId, reason });
         }
       }
       for (const cap of audit.confirmedCapConflicts) completenessIssues.push({ date: cap.date, personId, reason: "Weekly hours exceed confirmed cap", minutes: cap.minutes });

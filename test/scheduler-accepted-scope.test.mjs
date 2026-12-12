@@ -53,6 +53,22 @@ test('direct add answers an Unknown from the old schedule, keeps its note with t
  assert.throws(()=>p.reviewDirectShift({index:0,day,personId:'a',startMinute:540,endMinute:1020}),/off or unknown|existing conflicts/i);assert.equal(p.revision,0);
 });
 
+test('a closed store day counts as nobody working: its old Unknowns block nothing, and someone assigned there is still flagged',async()=>{
+ const {createPlanner}=await import('../scripts/scheduler-performance/month-model.mjs');const {weeklyHoursAudit}=await import('../scripts/scheduler-performance/weekly-hours.mjs');
+ // Every weekday closed, with one open Tuesday: the old schedule left everyone Unknown on every day of the week.
+ const day='2026-11-03',s={id:'fictional',timezone:'America/New_York',people:[{id:'a',name:'A',start:0,end:24,off:[],maxHours:40},{id:'b',name:'B',start:0,end:24,off:[],maxHours:40}],teams:[],memberships:[],rules:[{effective:'2014-01-01',open:9,close:17,minimum:1,closedDays:[0,1,2,3,4,5,6],holidays:{[day]:'open'}}],history:[]};
+ const unknown=()=>({on:[],off:[],absences:{},unknownNotes:{a:{source:{kind:'legacy'}},b:{source:{kind:'legacy'}}}});
+ const p=createPlanner([s],{strictHours:true,explicitAssignmentForDay:d=>({storeId:'fictional',day:d,record:d===day?{on:[],off:['b'],absences:{},unknownNotes:{a:{source:{kind:'legacy'}}}}:unknown()})});
+ p.applyDirectShift(p.reviewDirectShift({index:0,day,personId:'a',startMinute:540,endMinute:1020}));
+ const rows=p.rows(0,'2026-11');
+ assert.deepEqual(rows.filter(r=>r.day!==day).flatMap(r=>r.issues),[]);assert.deepEqual(rows.find(r=>r.day===day).issues,[]);
+ const audit=weeklyHoursAudit(day,'a',d=>p.context(0,d));
+ assert.equal(audit.knownMinutes,480);assert.deepEqual(audit.days.flatMap(d=>d.reasons),['Break information unavailable']);
+ assert.deepEqual(weeklyHoursAudit(day,'b',d=>p.context(0,d)).days.flatMap(d=>d.reasons),[]);
+ const assigned=createPlanner([s],{strictHours:true,explicitAssignmentForDay:d=>({storeId:'fictional',day:d,record:d==='2026-11-04'?{on:['b'],off:['a'],absences:{}}:unknown()})});
+ assert.match(assigned.rows(0,'2026-11').find(r=>r.day==='2026-11-04').issues.join(' '),/^B: .*assigned on a closed date/);
+});
+
 test('live mounting fails closed until strict source and time contracts are verified',()=>{
  for(const preview of [false,undefined]) assert.throws(()=>mountMonthApp({root,stores:[store],assignmentForDay:()=>null,preview}),/Live scheduler is not configured/);
 });

@@ -465,6 +465,9 @@ export function enteredMonth(month, resolveDay, { conflictDay = null } = {}) {
     for (const person of r.store.people) {
       const employment=employmentProblem(person,r.day);
       if(employment==='Before employment start date.'||employment==='After employment end date.')continue;
+      // Nobody works a day the store is closed (Jorge, 12 Dec), so an Unknown left there by the old schedule needs
+      // no answer. Anyone assigned on a closed day is still reviewed, and flagged below as assigned on a closed date.
+      if (r.state === 'closed' && !r.ids.includes(person.id)) continue;
       const id = person.id, record = r.record;
       const shifted = (record?.shifts || []).some(s => s.personId === id);
       const statusKnown = Boolean(record && ((record.on || []).includes(id) || (record.off || []).includes(id) || shifted));
