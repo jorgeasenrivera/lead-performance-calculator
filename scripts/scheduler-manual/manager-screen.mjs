@@ -325,7 +325,7 @@ try{
     await view('month');
    };
    await addShift(SAM,'09:00','17:00');
-   // The first coworker the old schedule left open takes 12 to 5. Anyone it already gave a
+   // The first coworker the old schedule left open also takes 9 to 5. Anyone it already gave a
    // choice is skipped, the way a manager would pick someone else.
    const tryShift=async(id,from,to)=>{
     await planner().locator('#day-'+openDay).click();
@@ -342,7 +342,7 @@ try{
    await planner().locator('#day-'+openDay).click();await planner().locator('#direct-add').click();
    const coworkers=(await planner().locator('#direct-person option').evaluateAll(o=>o.map(x=>x.value))).filter(v=>v&&v!==SAM);
    await planner().locator('#direct-close').click();await view('month');
-   for(const id of coworkers)if(await tryShift(id,'12:00','17:00')){partner=id;break;}
+   for(const id of coworkers)if(await tryShift(id,'09:00','17:00')){partner=id;break;}
    assert.ok(partner,'a coworker the old schedule left open on '+openDay);
    // Everyone else is off that day. Sam and the coworker stay On with their hours.
    await dayChoices(openDay,true);
@@ -364,11 +364,11 @@ try{
   if(await roundup.isVisible())await roundup.click();
   await shot('dashboard');
  });
- await check(`the manager sets store hours and people, adds Sam 9 to 5 and a coworker 12 to 5 on ${openDay}, and saves ${monthsToSave.join(', ')}`,async()=>{
+ await check(`the manager sets store hours and people, adds Sam 9 to 5 and a coworker 9 to 5 on ${openDay}, and saves ${monthsToSave.join(', ')}`,async()=>{
   await openPlanner();
   for(const m of monthsToSave)await setUpMonth(m);
   const saved=await stored(month),record=saved.draft.overrides[openDay];
-  assert.deepEqual(record.shifts.map(s=>[s.personId,s.startMinute,s.endMinute]),[[SAM,540,1020],[partner,720,1020]]);
+  assert.deepEqual(record.shifts.map(s=>[s.personId,s.startMinute,s.endMinute]),[[SAM,540,1020],[partner,540,1020]]);
   assert.equal(saved.published,0);
  });
  const sam0=signIn('sam');
@@ -509,7 +509,7 @@ try{
   await goTo(month);await editing();
   const day=planner().locator('#sheet');
   // One pass through the day's sheet: Sam goes Off, with his 9 to 5 removed on purpose.
-  // The coworker's 12 to 5 stays, so the open day still has hours and the month can publish.
+  // The coworker's 9 to 5 stays, so the open day still meets its minimum and the month can publish.
   await planner().locator('#day-'+openDay).click();
   await day.locator('[data-status-person]').first().waitFor();
   await day.locator(`[data-status-person="${SAM}"]`).selectOption('Off');
