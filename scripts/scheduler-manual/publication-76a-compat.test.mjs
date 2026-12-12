@@ -155,6 +155,9 @@ test('complete captured explicit schedule assembles and projects exact person/da
     const own=result.context.projection.find(p=>p.personId===id).days;
     assert.deepEqual(own.find(d=>d.date==='2026-12-07'),{date:'2026-12-07',status:'working',intervals:[[540,1020]],timezone:zone});
     assert.equal(own.length,31);
+    // Every other day is a store closure that the draft also marks off with an absence: it publishes as closed.
+    assert.deepEqual(own.find(d=>d.date==='2026-12-08'),{date:'2026-12-08',status:'closed',intervals:[],timezone:zone});
+    assert.ok(own.every(d=>d.date==='2026-12-07'||d.status==='closed'));
   }
   assert.ok(Object.isFrozen(result));
 });
