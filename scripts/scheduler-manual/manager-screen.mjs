@@ -33,7 +33,6 @@ import {createManualSchedulerServer} from '../../api/_scheduler-manual-server.mj
 import {monthPeople} from '../../src/scheduler-editor-adapter.mjs';
 import * as review from '../scheduler-delivery-local/provider/scripts/scheduler-performance/month-review-provenance.mjs';
 import {assembleManualSource} from './contract.mjs';
-import {assembleSource} from '../scheduler-source-capture/adapter.mjs';
 
 const run=promisify(execFile);
 if(process.getuid?.()===0)throw new Error('run as a non-root user: PostgreSQL refuses to start as root');
@@ -143,12 +142,17 @@ try{
   try{assembleManualSource(raw);return {scope,code:'none'};}
   catch(error){
    const out={scope,code:error?.code||String(error?.message||error).slice(0,200)};
-   if(out.code==='MANUAL_REVIEW_ISSUES'){
-    const assembled=assembleSource(raw,{explicitManual:true});
-    assembled.snapshot.reviewInput.base=Object.fromEntries(review.reviewSpan(scope.month).days.map(d=>[d,null]));
-    const checked=review.reviewMonth(assembled.snapshot.reviewInput);
-    out.rowIssues=checked.rows.flatMap(r=>r.issues.map(i=>({date:r.day??r.date,issue:typeof i==='string'?i:JSON.stringify(i).slice(0,160)}))).slice(0,20);
-    out.completeness=checked.completenessIssues.slice(0,20);
+   if(out.code==='MANUAL_REVIEW_ISSUES'||out.code==='SOURCE_REVIEW_ISSUES'){
+    // The same review input that assembleSource builds for a manual draft.
+    const span=review.reviewSpan(scope.month),sup=raw.supplement,months={};
+    for(const m of span.months){const rev=raw.heads[m]?.draft_rev;const v=raw.versions.find(v=>v.store_id===scope.storeId&&v.month===m&&v.kind==='draft'&&v.rev===rev);
+     const d=c113.deserializeVersion(v.version_text,{storeId:scope.storeId,month:m,kind:'draft',rev}).draft;
+     months[m]={store:{...d.store,id:scope.storeId,history:sup.months[m].history,planningPolicy:sup.months[m].planningPolicy},overrides:d.overrides};}
+    const checked=review.reviewMonth({definition:'month-review/1',scope,baseStore:sup.baseStore,teamState:sup.teamState,months,base:Object.fromEntries(span.days.map(d=>[d,null]))});
+    // Grouped by wording, with a count and the first few dates, so one run says it all.
+    const group=list=>{const g={};for(const {date,text} of list){const k=text.slice(0,160);(g[k]??={count:0,dates:[]}).count++;if(g[k].dates.length<6)g[k].dates.push(date);}return g;};
+    out.rowIssues=group(checked.rows.flatMap(r=>r.issues.map(i=>({date:r.day??r.date,text:typeof i==='string'?i:JSON.stringify(i)}))));
+    out.completeness=group(checked.completenessIssues.map(c=>({date:c.date+' '+c.personId,text:c.reason})));
    }
    return out;
   }
@@ -167,7 +171,7 @@ try{
   requests.push({action:body?.action,month:body?.month,status:out.code,fault,error:out.value?.error||null,from:sessions.get((req.headers.authorization||'').slice(7))||'browser'});
   // The handler says only "review-incomplete" when no day is missing. The probe
   // reruns the same review on the same stored rows to say which check stopped it.
-  if(body?.action==='review'&&out.code===422&&!out.value?.missing)diagnoses.push(await diagnose({storeId:body.storeId,month:body.month}));
+  if(body?.action==='review'&&out.code===422&&!out.value?.missing)diagnoses.push(await diagnose({storeId:body.storeId,month:body.month}).catch(e=>({diagnoseFailed:String(e?.message||e).slice(0,300)})));
   if(fault==='drop'){res.destroy();return;}
   res.writeHead(out.code,{...out.headers,'content-type':'application/json','cache-control':'no-store'}).end(JSON.stringify(out.value));
  };
