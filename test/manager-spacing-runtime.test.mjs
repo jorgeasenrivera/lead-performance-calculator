@@ -825,7 +825,7 @@ test('mobile Manager pill dock admit only the reviewed source and all four spaci
  assert.ok(!POLICY.qualification.includes('scripts/manager-nav-current/color-phone.mjs'));
  const color=fs.readFileSync(new URL('../scripts/manager-nav-current/color-phone.mjs',import.meta.url),'utf8');
  assert.ok(color.includes("const APPROVED_DOCK_SHA='"+p.current.commit+"';"));
- assert.ok(color.includes('const floatingDock=[APPROVED_DOCK_SHA,APPROVED_ASSOCIATE_SHA,APPROVED_DASHBOARD_SHA,APPROVED_PEOPLE_SHA].includes(process.env.SEARCH_RUNTIME_SHA);'));
+ assert.ok(color.includes('const floatingDock=[APPROVED_DOCK_SHA,APPROVED_ASSOCIATE_SHA,APPROVED_DASHBOARD_SHA,APPROVED_PEOPLE_SHA,APPROVED_SCHEDULER_SHA].includes(process.env.SEARCH_RUNTIME_SHA);'));
  assert.equal(p.manifest,POLICY.manifest);
  assert.equal(runtimeFor('historical',p),POLICY.historical);
  const route="number == "+n+" && github.head_ref == '"+p.branch+"' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.repo.full_name == github.repository";
@@ -920,7 +920,7 @@ test('Scheduler publish spacing uses the exact product snapshot and existing fla
  assert.equal(policyForPullRequest(570),p);
  assert.equal(p.branch,'claude/project-thread-fo7ee8');
  assert.deepEqual(p.base,{commit:'44fe231ac6833f2950c85343d60eee0f381a7fe2',tree:'ced951206d72fb84fc7f4f5be802b05999d13666'});
- assert.deepEqual(p.current,{commit:'93830b2043da294c1a9eb8dd6615ade204d55e0e',tree:'c7033de5d9b8041c7bb81420510b243294357a19',parents:["9bc09d0ba49c166d21bc54211805666dbf466cb6"],definitionChanges:POLICY.qualification});
+ assert.deepEqual(p.current,{commit:'93830b2043da294c1a9eb8dd6615ade204d55e0e',tree:'c7033de5d9b8041c7bb81420510b243294357a19',parents:["9bc09d0ba49c166d21bc54211805666dbf466cb6"],definitionChanges:[...POLICY.qualification,'scripts/hero-freshness.mjs','scripts/manager-nav-current/color-phone.mjs','scripts/manager-nav-current/manager-spacing.mjs']});
  assert.equal(p.requireMerge,true);
  assert.equal(runtimeFor('historical',p),POLICY.historical);
  assert.equal(p.manifest,POLICY.manifest);

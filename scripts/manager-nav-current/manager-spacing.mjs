@@ -290,7 +290,7 @@ try {
     await page.screenshot({path:`manager-spacing/after-tab-${label.toLowerCase()}.png`});
   }
   await pagesNav.activate(page,'People','Enter');
-  if(process.env.SEARCH_RUNTIME_SHA==='f00eda5756b2e0ad96dfe129c307302ae18142d8'){
+  if(['f00eda5756b2e0ad96dfe129c307302ae18142d8','93830b2043da294c1a9eb8dd6615ade204d55e0e'].includes(process.env.SEARCH_RUNTIME_SHA)){
     await page.getByRole('searchbox',{name:'Search associates'}).waitFor();
     await page.locator('.mp-people-row').first().waitFor();
     await page.getByRole('button',{name:'Roster',exact:true}).click();
