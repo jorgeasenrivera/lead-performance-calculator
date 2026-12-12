@@ -227,10 +227,6 @@ try{
  // with Sam on 9 to 5 and everyone else off.
  const setUpMonth=async m=>{
   await goTo(m);await waitState(['absent','ready'],'load '+m);
-  if(/Review the existing/.test(await status().innerText())){
-   await page.getByRole('button',{name:'Review existing schedule',exact:true}).click();
-   await page.getByRole('button',{name:'Include reviewed facts',exact:true}).click();
-  }
   await editing();
   await setup('#rules');
   for(const [name,value] of [['open','9'],['close','17'],['minimum','1'],['capacity','4']])await sheet().locator(`[name=${name}]`).fill(value);
@@ -250,26 +246,11 @@ try{
    await sheet().locator('[name=confirmCap]').check();
    await sheet().locator('form button.primary').click();
   }
+  // The old schedule's facts come in for every day that has nothing entered,
+  // and they mark everyone Unknown or off. Sam's shift goes on first, so that
+  // day is the manager's own and the facts fill the rest of the month.
   if(m===month){
-   // Tapping a day while editing opens that day's sheet. Everyone but Sam is
-   // set Off. Sam is put On to clear what the old schedule recorded for the
-   // day (a recorded day off asks for Unknown first), then Unknown, then the
-   // 9 to 5 shift is added.
-   const day=planner().locator('#sheet');
-   const applyDay=async samStatus=>{
-    await planner().locator('#day-'+openDay).click();
-    await day.locator('[data-status-person]').first().waitFor();
-    for(const control of await day.locator('[data-status-person]').all())
-     await control.selectOption((await control.getAttribute('data-status-person'))===SAM?samStatus:'Off');
-    await day.locator('.day-commit button.primary').click();
-    const blocked=await day.locator(`[data-status-person="${SAM}"]`).evaluate(e=>e.validationMessage).catch(()=>'');
-    const problem=await day.locator('#day-error').innerText().catch(()=>'');assert.equal(problem,'','day applies: '+problem);
-    return blocked;
-   };
-   if(await applyDay('On')){assert.equal(await applyDay('Unknown'),'');assert.equal(await applyDay('On'),'','Sam can be put on after Unknown');}
-   // On with no times is a conflict once hours are required, so Sam goes back
-   // to Unknown, now with nothing recorded, and the shift is added from there.
-   assert.equal(await applyDay('Unknown'),'');
+   await planner().locator('#day-'+openDay).click();
    await planner().locator('#direct-add').click();
    await planner().locator('#direct-person').selectOption(SAM);
    await planner().locator('#direct-start').fill('09:00');await planner().locator('#direct-end').fill('17:00');
@@ -277,6 +258,21 @@ try{
    await planner().locator('#direct-apply:visible, #direct-error:not(:empty)').first().waitFor();
    const refused=await planner().locator('#direct-error').innerText();assert.equal(refused,'','shift review: '+refused);
    await planner().locator('#direct-apply').click();
+  }
+  await page.getByRole('button',{name:'Review existing schedule',exact:true}).click();
+  await page.getByRole('button',{name:'Include reviewed facts',exact:true}).click();
+  assert.doesNotMatch(await status().innerText(),/need another review|Review the existing/,'facts included');
+  if(m===month){
+   // Everyone else is off that day. Sam stays On with the 9 to 5.
+   const day=planner().locator('#sheet');
+   await planner().locator('#day-'+openDay).click();
+   await day.locator('[data-status-person]').first().waitFor();
+   for(const control of await day.locator('[data-status-person]').all()){
+    const id=await control.getAttribute('data-status-person');
+    if(id===SAM)assert.equal(await control.inputValue(),'On');else await control.selectOption('Off');
+   }
+   await day.locator('.day-commit button.primary').click();
+   const problem=await day.locator('#day-error').innerText().catch(()=>'');assert.equal(problem,'','day applies: '+problem);
    await view('month');
   }
   await shot('set-up-'+m);
