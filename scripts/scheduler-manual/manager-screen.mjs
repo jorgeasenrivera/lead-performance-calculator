@@ -10,8 +10,9 @@
 // The published shift is then read the way the salesperson's phone reads it,
 // with a separate fresh sign-in, and then on the phone screen itself: Sam signs
 // in at phone size, the day-off card follows the published day, a store closure
-// adds no new card, and a republish in the same month reaches the open phone
-// when it comes back to the front.
+// adds no new card, a first read held open lets the board's day-off card show
+// until the published day lands, and a republish in the same month reaches the
+// open phone when it comes back to the front.
 //
 // Every store, person and account is fictional. Nothing leaves this machine.
 //
@@ -453,8 +454,15 @@ try{
  const samSession=()=>{const sid=randomBytes(16).toString('hex').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,'$1-$2-$3-$4-$5'),exp=Math.floor(at(week[6]).getTime()/1000)+86400;
   const token=`${b64({alg:'none',typ:'JWT'})}.${b64({sub:ids.sam,session_id:sid,exp})}.x`;sessions.set(token,ids.sam);
   return {access_token:token,token_type:'bearer',expires_in:3600,expires_at:exp,refresh_token:'synthetic-refresh-sam',user:samUser};};
+ // While holdOwn is a promise, Sam's own-schedule reads wait at the browser until it settles,
+ // so the server has not seen them: that is how a stalled first read is made.
+ let holdOwn=null;
  await phone.route('**/*',async route=>{
   const url=new URL(route.request().url());
+  if(holdOwn&&url.origin===base&&url.pathname==='/api/scheduler-manual'&&route.request().method()==='POST'){
+   let body=null;try{body=route.request().postDataJSON();}catch{}
+   if(body?.action==='own')await holdOwn;
+  }
   if(url.origin!==base&&url.origin!==MOCK){blocked.push(url.origin+url.pathname);return route.abort('blockedbyclient');}
   if(url.origin===MOCK&&url.pathname==='/auth/v1/token')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(samSession())});
   if(url.origin===MOCK&&url.pathname==='/auth/v1/user')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(samUser)});
@@ -503,6 +511,17 @@ try{
  });
  await check(`back on ${openDay}, with the phone left open on the published 9 to 5`,async()=>{
   await openOn(openDay,'back on '+openDay);await noCard('back on '+openDay);
+ });
+ await check(`on ${openDay}, a first read held open: the board's day-off card shows while it waits, and the published 9 to 5 clears it when it lands`,async()=>{
+  let release;holdOwn=new Promise(r=>{release=r;});
+  const before=samReads();
+  await phone.clock.setSystemTime(at(openDay));await pp.reload({waitUntil:'domcontentloaded'});await corner();
+  await dayOffCard('while the first read is held');await phoneShot('held-read-board-off');
+  assert.equal(samReads(),before,'the read is still held at the browser');
+  holdOwn=null;release();
+  await settled(before,'held read released');
+  const until=Date.now()+10000;while(await card().count()>0){if(Date.now()>until)throw new Error('the published working day did not clear the card');await pp.waitForTimeout(100);}
+  await phoneShot('held-read-released');
  });
  await check(`the manager sets Sam off on ${openDay}, saves and publishes again`,async()=>{
   const savedBefore=(await stored(month)).revision;

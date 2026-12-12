@@ -11604,12 +11604,17 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
      The draft never comes this way, and anything the published month can't answer leaves the
      board's days off above in charge. The helper loads only when it is needed. */
   const [ownSnap, setOwnSnap] = useState(null);   // { at, lib, snap }; at is the store, account and month it answers
+  const [ownLate, setOwnLate] = useState(null);   // the store, account and month whose first read is taking too long
   const ownMonth = date.slice(0, 7);
   const ownAt = store + "|" + account + "|" + ownMonth;
   const ownOn = import.meta.env.VITE_SCHEDULER_CALENDAR === "1" && !!account;
   useEffect(() => {
     if (!ownOn) return undefined;
     let dead = false, lib = null;
+    /* A first read that takes longer than this stops holding the card back, so a stalled
+       request still shows the board's day off, and a published answer that comes later
+       replaces it. A quicker answer is used before the card ever shows. */
+    const late = setTimeout(() => { if (!dead) setOwnLate(ownAt); }, 1500);
     const read = async () => {
       let got = null;
       try {
@@ -11627,7 +11632,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     read();
     const onShow = () => { if (!document.hidden) read(); };
     document.addEventListener("visibilitychange", onShow);
-    return () => { dead = true; document.removeEventListener("visibilitychange", onShow); };
+    return () => { dead = true; clearTimeout(late); document.removeEventListener("visibilitychange", onShow); };
   }, [ownOn, ownAt]);   // eslint-disable-line
   useEffect(() => { loadShared("lpc:config:v2", null).then(setCfg).catch(() => {}); }, []);
   const std = { ...DEFAULT_ACTIVITY_STANDARDS, ...(((cfg && cfg.stores) || []).find((s) => s.id === store)?.activityStandards || {}) };
@@ -11763,13 +11768,14 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   }, [myUnits, myGoal, meId]);   // eslint-disable-line
   /* The board's days off, with my published schedule over them where it has an answer. A store
      closure counts as off here, but it only shows the day-off card where the board already did.
-     Until the first read answers, the card waits, so it never shows and then vanishes. */
+     Until the first read answers, the card waits a moment, so a quick answer never shows it and
+     then takes it away. A read slower than that lets the board's card show meanwhile. */
   const boardOff = (boardExtra.off[norm(meFull)] || boardExtra.off[norm(meLabel)] || []);
   const own = ownSnap && ownSnap.at === ownAt && ownSnap.lib ? ownSnap : null;
   const ownArgs = { snapshot: own && own.snap, storeId: store, accountId: account, legacyOff: boardOff };
   const myOff = own ? own.lib.ownDaysOff({ ...ownArgs, month: ownMonth }) : boardOff;
   const offToday = own ? own.lib.offTodayFor({ ...ownArgs, date })
-    : ownOn && !(ownSnap && ownSnap.at === ownAt) ? false : boardOff.includes(date);
+    : ownOn && !(ownSnap && ownSnap.at === ownAt) && ownLate !== ownAt ? false : boardOff.includes(date);
   const activityNow = !!(mine && ((mine.calls || 0) > 0 || (mine.video || 0) > 0 || (mine.units || 0) > 0));
   const answerOff = async (working) => {
     let nextState = working ? "in" : (offState === "no1" && activityNow ? "no2" : "no1");
