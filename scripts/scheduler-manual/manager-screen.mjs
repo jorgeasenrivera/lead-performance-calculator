@@ -481,26 +481,29 @@ try{
  let other;
  await check(`the manager gives ${openDay} to someone else 9 to 5, sets Sam off, saves and publishes again`,async()=>{
   await goTo(month);await editing();
+  const day=planner().locator('#sheet');
+  // First the day's sheet: the other person goes from Off to Unknown, which a new shift is
+  // allowed to answer, and Sam goes Off, with his 9 to 5 removed on purpose.
+  await planner().locator('#day-'+openDay).click();
+  await day.locator('[data-status-person]').first().waitFor();
+  other=(await day.locator('[data-status-person]').evaluateAll(c=>c.map(x=>x.getAttribute('data-status-person')))).find(v=>v&&v!==SAM);
+  assert.ok(other,'another person to put on');
+  await day.locator(`[data-status-person="${other}"]`).selectOption('Unknown');
+  await day.locator(`[data-status-person="${SAM}"]`).selectOption('Off');
+  const removal=day.locator(`[data-confirm-remove="${SAM}"]`);
+  if(await removal.isVisible().catch(()=>false))await removal.check();
+  await day.locator('.day-commit button.primary').click();
+  const problem=await day.locator('#day-error').innerText().catch(()=>'');assert.equal(problem,'',openDay+' applies: '+problem);
+  await view('month');
+  // Then the other person's 9 to 5 through Add shift.
   await planner().locator('#day-'+openDay).click();
   await planner().locator('#direct-add').click();
-  other=(await planner().locator('#direct-person option').evaluateAll(o=>o.map(x=>x.value))).find(v=>v&&v!==SAM);
-  assert.ok(other,'another person to put on');
   await planner().locator('#direct-person').selectOption(other);
   await planner().locator('#direct-start').fill('09:00');await planner().locator('#direct-end').fill('17:00');
   await planner().locator('#direct-review-button').click();
   await planner().locator('#direct-apply:visible, #direct-error:not(:empty)').first().waitFor();
   const refused=await planner().locator('#direct-error').innerText();assert.equal(refused,'','shift review: '+refused);
   await planner().locator('#direct-apply').click();
-  await view('month');
-  const day=planner().locator('#sheet');
-  await planner().locator('#day-'+openDay).click();
-  await day.locator('[data-status-person]').first().waitFor();
-  for(const control of await day.locator('[data-status-person]').all()){
-   const id=await control.getAttribute('data-status-person');
-   if(id===other)assert.equal(await control.inputValue(),'On',openDay+' '+other+' is On');else await control.selectOption('Off');
-  }
-  await day.locator('.day-commit button.primary').click();
-  const problem=await day.locator('#day-error').innerText().catch(()=>'');assert.equal(problem,'',openDay+' applies: '+problem);
   await view('month');
   await shot('republish-set');
   await page.getByRole('button',{name:'Save draft',exact:true}).click();
