@@ -48,6 +48,10 @@ test('direct add answers an Unknown from the old schedule, keeps its note with t
   p.applyDirectShift(token);const after=p.record(0,day);
   assert.deepEqual(after.on,['a']);assert.deepEqual(after.shifts.map(x=>[x.personId,x.startMinute,x.endMinute]),[['a',540,1020]]);assert.deepEqual(after.shifts[0].source.priorUnknown,note);
   assert.equal(Object.hasOwn(after.unknownNotes,'a'),false);assert.deepEqual(after.unknownNotes.b,{source:{kind:'legacy'}});assert.equal(JSON.stringify(record),before);
+  // A second Unknown on the same day can still be answered once the first shift is in.
+  p.applyDirectShift(p.reviewDirectShift({index:0,day,personId:'b',startMinute:720,endMinute:1020}));
+  assert.deepEqual(p.record(0,day).shifts.map(x=>[x.personId,x.startMinute,x.endMinute]),[['a',540,1020],['b',720,1020]]);assert.deepEqual(p.record(0,day).on,['a','b']);
+  assert.throws(()=>p.reviewDirectShift({index:0,day,personId:'b',startMinute:540,endMinute:600}),/already has a choice/);
  }
  const off={on:[],off:['a'],absences:{a:{kind:'off',source:{kind:'legacy'}}},unknownNotes:{}},p=createPlanner([s],{strictHours:true,explicitAssignmentForDay:d=>d===day?{storeId:'fictional',day,record:off}:null});
  assert.throws(()=>p.reviewDirectShift({index:0,day,personId:'a',startMinute:540,endMinute:1020}),/off or unknown|existing conflicts/i);assert.equal(p.revision,0);
