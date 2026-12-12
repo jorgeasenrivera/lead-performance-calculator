@@ -227,6 +227,11 @@ try{
  // with Sam on 9 to 5 and everyone else off.
  const setUpMonth=async m=>{
   await goTo(m);await waitState(['absent','ready'],'load '+m);
+  // The old schedule's facts are reviewed and taken in first, as the screen
+  // asks before anything is saved.
+  await page.getByRole('button',{name:'Review existing schedule',exact:true}).click();
+  await page.getByRole('button',{name:'Include reviewed facts',exact:true}).click();
+  assert.doesNotMatch(await status().innerText(),/need another review|Review the existing/,'facts included');
   await editing();
   await setup('#rules');
   for(const [name,value] of [['open','9'],['close','17'],['minimum','1'],['capacity','4']])await sheet().locator(`[name=${name}]`).fill(value);
@@ -246,9 +251,6 @@ try{
    await sheet().locator('[name=confirmCap]').check();
    await sheet().locator('form button.primary').click();
   }
-  await page.getByRole('button',{name:'Review existing schedule',exact:true}).click();
-  await page.getByRole('button',{name:'Include reviewed facts',exact:true}).click();
-  assert.doesNotMatch(await status().innerText(),/need another review|Review the existing/,'facts included');
   if(m===month){
    // The old schedule's facts mark everyone Unknown on an open day, and Add
    // shift will not overwrite an Unknown. Importing a schedule file is how a
