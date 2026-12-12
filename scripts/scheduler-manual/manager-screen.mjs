@@ -262,6 +262,7 @@ try{
  // One month, set the way a manager would: store hours with every weekday
  // closed, each person's availability, and for the shift's month one open day
  // with Sam on 9 to 5 and everyone else off.
+ let partner;
  const setUpMonth=async m=>{
   await goTo(m);await waitState(['absent','ready'],'load '+m);
   // The old schedule's facts are reviewed and taken in first, as the screen
@@ -302,23 +303,32 @@ try{
     await day.locator('[data-status-person]').first().waitFor();
     for(const control of await day.locator('[data-status-person]').all()){
      const id=await control.getAttribute('data-status-person');
-     if(samOn&&id===SAM)assert.equal(await control.inputValue(),'On',date+' Sam is On');else await control.selectOption('Off');
+     if(samOn&&(id===SAM||id===partner))assert.equal(await control.inputValue(),'On',date+' '+id+' is On');else await control.selectOption('Off');
     }
     await day.locator('.day-commit button.primary').click();
     const problem=await day.locator('#day-error').innerText().catch(()=>'');assert.equal(problem,'',date+' applies: '+problem);
     await view('month');
    };
-   // Sam's 9 to 5 goes in through Add shift, over the old schedule's Unknown.
-   await planner().locator('#day-'+openDay).click();
-   await planner().locator('#direct-add').click();
-   await planner().locator('#direct-person').selectOption(SAM);
-   await planner().locator('#direct-start').fill('09:00');await planner().locator('#direct-end').fill('17:00');
-   await planner().locator('#direct-review-button').click();
-   await planner().locator('#direct-apply:visible, #direct-error:not(:empty)').first().waitFor();
-   const refused=await planner().locator('#direct-error').innerText();assert.equal(refused,'','shift review: '+refused);
-   await planner().locator('#direct-apply').click();
-   await view('month');
-   // Everyone else is off that day. Sam stays On with the 9 to 5.
+   // Sam's 9 to 5 goes in through Add shift, over the old schedule's Unknown, and so does
+   // one coworker's, so the day still has someone on when Sam is later taken off it.
+   const addShift=async(id,from,to)=>{
+    await planner().locator('#day-'+openDay).click();
+    await planner().locator('#direct-add').click();
+    await planner().locator('#direct-person').selectOption(id);
+    await planner().locator('#direct-start').fill(from);await planner().locator('#direct-end').fill(to);
+    await planner().locator('#direct-review-button').click();
+    await planner().locator('#direct-apply:visible, #direct-error:not(:empty)').first().waitFor();
+    const refused=await planner().locator('#direct-error').innerText();assert.equal(refused,'','shift review: '+refused);
+    await planner().locator('#direct-apply').click();
+    await view('month');
+   };
+   await addShift(SAM,'09:00','17:00');
+   await planner().locator('#day-'+openDay).click();await planner().locator('#direct-add').click();
+   partner=(await planner().locator('#direct-person option').evaluateAll(o=>o.map(x=>x.value))).find(v=>v&&v!==SAM);
+   await planner().locator('#direct-close').click();await view('month');
+   assert.ok(partner,'a coworker for the open day');
+   await addShift(partner,'12:00','17:00');
+   // Everyone else is off that day. Sam and the coworker stay On with their hours.
    await dayChoices(openDay,true);
   }
   await shot('set-up-'+m);
@@ -483,7 +493,7 @@ try{
   await goTo(month);await editing();
   const day=planner().locator('#sheet');
   // One pass through the day's sheet: Sam goes Off, with his 9 to 5 removed on purpose.
-  // Nobody else is put on, since a person marked On has to have hours before a publish.
+  // The coworker's 12 to 5 stays, so the open day still has hours and the month can publish.
   await planner().locator('#day-'+openDay).click();
   await day.locator('[data-status-person]').first().waitFor();
   await day.locator(`[data-status-person="${SAM}"]`).selectOption('Off');
