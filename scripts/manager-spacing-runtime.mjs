@@ -223,7 +223,7 @@ export const MOBILE_MANAGER_PEOPLE_POLICY=Object.freeze({
 export const SCHEDULER_PUBLISH_SPACING_POLICY=Object.freeze({
  repository:POLICY.repository,pullRequest:570,branch:'claude/project-thread-fo7ee8',
  base:{commit:'44fe231ac6833f2950c85343d60eee0f381a7fe2',tree:'ced951206d72fb84fc7f4f5be802b05999d13666'},
- current:{commit:'93830b2043da294c1a9eb8dd6615ade204d55e0e',tree:'c7033de5d9b8041c7bb81420510b243294357a19',parents:["9bc09d0ba49c166d21bc54211805666dbf466cb6"],definitionChanges:Object.freeze([...POLICY.qualification,'scripts/hero-freshness.mjs','scripts/manager-nav-current/color-phone.mjs','scripts/manager-nav-current/manager-spacing.mjs'])},
+ current:{commit:'e7c3e009f96299883ff7bdff02f3680b8cb7eb0f',tree:'636c22fc4c4b33d466ffd616fcc56783e7858a4d',parents:["98bb0943b8315ced59631360cd2847268bb1fd71"],definitionChanges:Object.freeze([...POLICY.qualification.filter(path=>path!=='.github/workflows/manager-spacing.yml'),'scripts/hero-freshness.mjs','scripts/manager-nav-current/color-phone.mjs','scripts/manager-nav-current/manager-spacing.mjs'])},
  historical:POLICY.historical,qualification:MOBILE_MANAGER_PEOPLE_POLICY.qualification,
  manifest:POLICY.manifest,requireMerge:true,
 });
