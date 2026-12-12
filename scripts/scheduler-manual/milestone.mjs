@@ -27,6 +27,7 @@ import {createSchedulerPgTransport,createDraftPermissionFor} from '../../api/_sc
 import {createSchedulerCapturePort} from '../../api/_scheduler-capture-port.mjs';
 import {createManualSchedulerServer} from '../../api/_scheduler-manual-server.mjs';
 import {monthPeople} from '../../src/scheduler-editor-adapter.mjs';
+import {createSchedulerPublisher,missingHoursMessage} from '../../src/scheduler-publish.mjs';
 import * as review from '../scheduler-delivery-local/provider/scripts/scheduler-performance/month-review-provenance.mjs';
 
 const run=promisify(execFile);
@@ -209,6 +210,18 @@ try{
   assert.equal(saved.status,200,JSON.stringify(saved.body));
   const r=await call(mgr,{action:'review',storeId:north,month,requestId:rid()});
   assert.equal(r.status,422,JSON.stringify(r.body));
+  // The refusal names who still needs hours on which day, so the manager can fix them.
+  assert.ok(r.body.missing?.some(m=>m.personId==='avery'&&m.day==='2026-12-08'),JSON.stringify(r.body));
+  const own=await call(avery,{action:'own',storeId:north,month});assert.equal(own.body.revision,1);
+ });
+ // The calendar's own publish client, pointed at this server: what the button does.
+ const clientFor=token=>createSchedulerPublisher({auth:{getSnapshot:()=>({principalEpoch:1,disposed:false}),getAccessToken:async()=>token},
+  fetchImpl:(path,init)=>{assert.equal(path,'/api/scheduler-manual');return fetch(url,{...init,mode:undefined,credentials:undefined,cache:undefined});},requestId:rid});
+ await check('the Publish button on that month says who needs hours, and publishes nothing',async()=>{
+  const result=await clientFor(mgr).publish({storeId:north,month,expectedRev:5,expectedEpoch:1});
+  assert.equal(result.ok,false);assert.equal(result.reason,'missing-hours');
+  const message=missingHoursMessage(result.missing,[{id:'avery',name:'Avery'}],month);
+  assert.match(message,/^Add hours for .*Avery on Tue 8.* to publish\.$/,message);
   const own=await call(avery,{action:'own',storeId:north,month});assert.equal(own.body.revision,1);
  });
 
@@ -239,6 +252,25 @@ try{
   let after;for(let i=0;i<5;i++){after=await call(mgr,{action:'load',storeId:north,month});if(after.status===200)break;}
   assert.equal(after.status,200);assert.equal(after.body.result.revision,5);
   const own=await call(avery,{action:'own',storeId:north,month});assert.equal(own.body.revision,1);
+ });
+ await check('with the database down, the Publish button reports not published',async()=>{
+  const saved=await call(mgr,{action:'save',storeId:north,month,draft:draftFor(month,dec7(600,960)),baseRev:5,requestId:rid()});
+  assert.equal(saved.status,200,JSON.stringify(saved.body));assert.equal(saved.body.result.head.draftRev,6);
+  await pgctl(['-w','-t','15','-m','fast','stop']);
+  try{assert.equal((await clientFor(mgr).publish({storeId:north,month,expectedRev:6,expectedEpoch:1})).ok,false);}
+  finally{await pgctl(['-l',root+'/postgres.log','-w','-t','15','start']);}
+  for(let i=0;i<5;i++)if((await call(mgr,{action:'load',storeId:north,month})).status===200)break;
+  const own=await call(avery,{action:'own',storeId:north,month});assert.equal(own.body.revision,1);
+ });
+ await check('the Publish button publishes the saved 10:00 to 4:00, and Avery sees it after a fresh sign-in',async()=>{
+  const result=await clientFor(mgr).publish({storeId:north,month,expectedRev:6,expectedEpoch:1});
+  assert.equal(result.ok,true,JSON.stringify(result));assert.deepEqual(result.head,{draftRev:7,publishedRev:2});
+  assert.equal((await load()).revision,7);
+  signOut(avery);avery=signIn('avery');
+  const own=await call(avery,{action:'own',storeId:north,month});
+  assert.equal(own.body.revision,2);assert.deepEqual(own.body.days.find(d=>d.date==='2026-12-07').intervals,[[600,960]]);
+  const again=await clientFor(mgr).publish({storeId:north,month,expectedRev:6,expectedEpoch:1});
+  assert.equal(again.ok,false,'an old screen cannot publish over the newer revision');
  });
 }finally{
  if(server)await new Promise(r=>server.close(r));

@@ -31,7 +31,11 @@ export function createManualSchedulerHandler({enabled=false,identity,draftHandle
   }catch(error){
    const code=error?.code;const known={forbidden:403,unauthenticated:401,conflict:409,'idempotency-conflict':409,'invalid-request':400};
    if(known[code])return res.status(known[code]).json({error:code});
-   if(typeof code==='string'&&/^(MANUAL_|SOURCE_)/.test(code))return res.status(422).json({error:'review-incomplete'});
+   if(typeof code==='string'&&/^(MANUAL_|SOURCE_)/.test(code)){
+    // Names who and which days still need hours, so the manager can fix them all.
+    const missing=Array.isArray(error.missing)?error.missing.filter(m=>exact(m,['personId','day'])&&typeof m.personId==='string'&&m.personId.length<=80&&/^\d{4}-\d{2}-\d{2}$/.test(m.day)).slice(0,200):[];
+    return res.status(422).json(missing.length?{error:'review-incomplete',missing}:{error:'review-incomplete'});
+   }
    return res.status(503).json({error:'storage-unavailable'});
   }
  };

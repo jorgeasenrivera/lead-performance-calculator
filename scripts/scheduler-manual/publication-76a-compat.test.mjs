@@ -244,3 +244,15 @@ test('changed source, history or review digest cannot register a stale publicati
   const capture=createSourceCapture({enabled:true,assemble:assembleManualSource,port:{snapshot:async()=>{const latest=copy(raw);if(registers++>0)latest.epoch=2;return latest;},register:async()=>assert.fail('stale snapshot reached registration')}});
   await assert.rejects(()=>capture.capture({scope:raw.scope,actor:{id:'synthetic-manager'},now:'2026-11-12T12:00:00.000Z',requestId:'capture-only'}),{code:'SOURCE_CONFLICT'});
 });
+
+test('every person and day still missing hours is named, and the first code is unchanged',()=>{
+  const bare=completedCapture();reseal(bare,'2026-12',d=>{delete d.overrides['2026-12-07'].shifts;});
+  const first=(()=>{try{assembleManualSource(bare);}catch(e){return e;}})();
+  assert.equal(first.code,'MANUAL_EXPLICIT_TIMES_REQUIRED');
+  // Both people were On with no times: both are named, not only the first.
+  assert.deepEqual(first.missing,[{personId:'a',day:'2026-12-07'},{personId:'b',day:'2026-12-07'}]);
+  const gap=completedCapture();reseal(gap,'2026-12',d=>{delete d.overrides['2026-12-07'];});
+  const whole=(()=>{try{assembleManualSource(gap);}catch(e){return e;}})();
+  assert.equal(whole.code,'MANUAL_EXPLICIT_DAY_REQUIRED');
+  assert.ok(whole.missing.length>0&&whole.missing.every(m=>m.day==='2026-12-07'),JSON.stringify(whole.missing));
+});

@@ -489,7 +489,8 @@ function renderNow(focusId, announcement = "") {
       timelineScroll.left=null;render(id);
     };
   document.querySelector("#today").onclick = () => {
-    selectedDay=today();month=selectedDay.slice(0,7);timelineScroll.left=null;
+    // Today is the month with today picked (approved Dec 12), from either view.
+    selectedDay=today();month=selectedDay.slice(0,7);timelineScroll.left=null;monthExpanded=true;
     render("today");
   };
   document.querySelector("#mode").onchange = e => { mode = e.target.value; render(); const options=document.querySelector("#roster-options"),help=app.querySelector('[data-popover-key="sales-help"]');if(options)options.open=true;if(help){help.showPopover();document.querySelector("#mode")?.focus();} };

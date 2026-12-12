@@ -226,7 +226,7 @@ try{
       await control.selectOption(state);await planner().locator('.day-commit button.primary').click();
     };
     const stateText=()=>planner().locator('.additional-person[data-person="'+personId+'"] strong');
-    const saved=()=>page.waitForFunction(()=>document.querySelector('.sc-draft-controls')?.textContent.includes('Draft saved for this month.'));
+    const saved=()=>page.waitForFunction(()=>document.querySelector('.sc-draft-controls')?.textContent.includes(' saved.'));
     let first;
     await check('actual edit save remount reload matches the response projection and passes host hydration verification',async()=>{
       await edit('Off');await page.getByRole('button',{name:'Save draft',exact:true}).click();await saved();
@@ -245,7 +245,7 @@ try{
       await edit('Unknown');fault='hold';faultReached=null;
       await page.getByRole('button',{name:'Save draft',exact:true}).click();await waitFor(()=>faultReached,'held committed save');
       assert.equal(faultReached.observed.revision,2);await edit('Off');held();held=null;
-      await page.waitForFunction(()=>document.querySelector('.sc-draft-controls')?.textContent.includes('Local changes are not saved.'));
+      await page.waitForFunction(()=>document.querySelector('.sc-draft-controls')?.textContent.includes('Save before you publish.'));
       assert.equal(await stateText().innerText(),'Off');assert.equal((await stored(month)).revision,2);
       await page.getByRole('button',{name:'Save draft',exact:true}).click();await saved();assert.equal((await stored(month)).revision,3);
     });
@@ -280,7 +280,7 @@ try{
       await page.locator('.sc-toggle:visible:enabled').first().waitFor();await page.locator('.sc-toggle:visible').first().click();
       await planner().locator('#app').waitFor();await page.waitForFunction(()=>document.querySelector('[data-draft-state]')?.dataset.draftState==='ready');
       await edit('Unknown');
-      await page.waitForFunction(()=>document.querySelector('.sc-draft-controls')?.textContent.includes('Local changes are not saved.'));
+      await page.waitForFunction(()=>document.querySelector('.sc-draft-controls')?.textContent.includes('Save before you publish.'));
       const before=await page.locator('.sc-draft-controls').innerText(),requestCount=manualRequests.length;
       const oldId=JSON.parse(faultReached.body).requestId;
       await waitFor(()=>httpOutcomes.has(oldId),'retired request browser settlement');
