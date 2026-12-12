@@ -235,7 +235,9 @@ try{
  await context.routeWebSocket(/.*/,socket=>{if(new URL(socket.url()).origin.replace(/^ws/,'http')!==MOCK)blocked.push(socket.url());socket.close();});
  page=await context.newPage();
  page.on('pageerror',error=>errors.push(String(error)));
- page.on('dialog',dialog=>dialog.dismiss());
+ // Dialogs are turned down, except the one a step says it expects to accept.
+ let acceptNext=false;
+ page.on('dialog',dialog=>{if(acceptNext){acceptNext=false;return dialog.accept();}return dialog.dismiss();});
 
  const planner=()=>page.frameLocator('iframe[title="Schedule editor"]');
  const status=()=>page.locator('.sc-draft-controls [role=status]');
@@ -333,7 +335,7 @@ try{
     await planner().locator('#direct-review-button').click();
     await planner().locator('#direct-apply:visible, #direct-error:not(:empty)').first().waitFor();
     if(await planner().locator('#direct-error').innerText()){
-     await planner().locator('#direct-close').click();await view('month');return false;
+     acceptNext=true;await planner().locator('#direct-close').click();await view('month');return false;
     }
     await planner().locator('#direct-apply').click();await view('month');return true;
    };
