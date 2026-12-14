@@ -1,3 +1,4 @@
+import { closingVideoDisplay, canOpenClosingDetail } from "./closing-video-display.mjs";
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, useReducer, useSyncExternalStore } from "react";
 import { createPortal, flushSync } from "react-dom";
 import ManagerPagesNav from "./ManagerPagesNav.jsx";
@@ -10831,6 +10832,54 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   /* Which channel's thirty days are open, inside the closing sheet. Null is the
      three bars; a key is one of them, expanded. */
   const [openCh, setOpenCh] = useState(null);
+  const [videoRates, setVideoRates] = useState(null);
+  const videoMonth = date.slice(0, 7);
+  useEffect(() => {
+    if (import.meta.env.VITE_SAGE_OWN_CLOSING_VIDEO !== "1" || !store || !meId || !supabase) return;
+    let active = true, accountId = null, pending = null;
+    function refresh() {
+      pending?.abort();
+      const request = new AbortController();
+      pending = request;
+      void (async () => {
+        try {
+          const { data: { session } } = await supabase.auth.getSession();
+          if (!active || request.signal.aborted || !session || session.user.id !== accountId) return;
+          const query = new URLSearchParams({ storeId: store, month: videoMonth });
+          const response = await fetch("/api/own-closing-video?" + query, {
+            headers: { Authorization: "Bearer " + session.access_token },
+            cache: "no-store", signal: request.signal,
+          });
+          if (!response.ok) {
+            if (active && !request.signal.aborted && [401,403,409].includes(response.status)) setVideoRates(null);
+            return;
+          }
+          const report = await response.json();
+          if (active && !request.signal.aborted) setVideoRates(report);
+        } catch { /* Leave the existing closing detail available. */ }
+      })();
+    }
+    setVideoRates(null);
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      const next = session?.user?.id ?? null;
+      if (!active || next === accountId) return;
+      accountId = next;
+      pending?.abort();
+      setVideoRates(null);
+      // Leave Supabase's auth callback before awaiting getSession.
+      if (next) setTimeout(() => { if (active && accountId === next) refresh(); }, 0);
+    });
+    const foreground = () => { if (!document.hidden && accountId) refresh(); };
+    document.addEventListener("visibilitychange", foreground);
+    return () => {
+      active = false;
+      pending?.abort();
+      subscription.unsubscribe();
+      document.removeEventListener("visibilitychange", foreground);
+    };
+  }, [store, meId, videoMonth, meFull]);
+  const closingVideo = closingVideoDisplay({ storeId: store, associateId: meId, month: videoMonth }, videoRates);
+  const hasVideo = closingVideo.some(({rate}) => rate !== null);
   const offDim = offToday && offState !== "in";
 
   const a = mine || {};
@@ -11200,7 +11249,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
         {paceState && <i className="mc-glow" aria-hidden="true" />}
         <span className="mc-statecol">
           {paceLabel && <span className="mc-state">{paceLabel}</span>}
-          {closing.length > 0 && (
+          {canOpenClosingDetail(closing, closingVideo) && (
             <button type="button" className="mc-icobtn" onClick={() => { buzz(8); setSheet("closing"); }} aria-label="Closing detail">
               <span className="mc-cbars">
                 <i style={{ height: 4, background: chColors.internet }} />
@@ -11354,6 +11403,21 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                     </button>
                   ))}
                 </div>
+                {hasVideo && (
+                  <ul role="list" className="mc-video-rates" aria-label="Video rates">
+                    {closingVideo.map(({key, label, rate, goal, status, percent}) => (
+                      <li key={key} className={goal === null || rate === null ? "" : status === "Below goal" ? "below" : "met"}>
+                        <small>{label}</small>
+                        <strong>{percent}</strong>
+                        <span className="mc-video-meter" aria-hidden="true">
+                          {rate !== null && <i style={{ width: rate + "%" }} />}
+                          {goal !== null && <u style={{ left: goal + "%" }} />}
+                        </span>
+                        <span className="mc-video-sr">{goal === null ? "" : `Goal ${goal}%. `}{status}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {openCh && (
                   <div className="mc-clopen">
                     <div className="mc-clopen-head">
@@ -17561,6 +17625,16 @@ html.net-off .q-page.sf{ --glow:rgba(140,150,160,.35); --a1:#7A8794; --a2:#8C97A
 .mc-sheet-head b{ font-size:16px; font-family:var(--font-display); }
 .mc-x{ border:0; background:rgba(255,255,255,.1); color:#e8eef2; width:26px; height:26px;
   border-radius:50%; cursor:pointer; display:flex; align-items:center; justify-content:center; }
+.mc-video-rates{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:8px;margin:14px 0 0;padding:12px 0 0;border-top:1px solid color-mix(in srgb,currentColor 25%,transparent);}
+.mc-video-rates li{display:grid;gap:5px;min-width:0;text-align:center;overflow-wrap:anywhere;--video-ink:currentColor;}
+.mc-video-rates small{font-size:.6875rem;line-height:1.2;}
+.mc-video-rates strong{font-size:.875rem;line-height:1.2;color:var(--video-ink);font-family:var(--sfmono);}
+.mc-video-rates .met{--video-ink:#8FD8AF;}
+.mc-video-rates .below{--video-ink:#F08A80;}
+.mc-video-meter{width:100%;height:4px;border-radius:3px;display:block;position:relative;background:color-mix(in srgb,currentColor 22%,transparent);}
+.mc-video-meter i{position:absolute;inset:0 auto 0 0;background:var(--video-ink);border-radius:inherit;}
+.mc-video-meter u{position:absolute;top:-2px;height:8px;width:2px;background:currentColor;transform:translateX(-1px);}
+.mc-video-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}
 .mc-clrow{ display:flex; justify-content:space-around; align-items:flex-end; padding:6px 0 2px; }
 .mc-cl{ text-align:center; width:72px; }
 .mc-cl b{ display:block; font-family:var(--sfmono); font-size:14px; font-weight:700; }
