@@ -1,5 +1,6 @@
 import {Pool as PgPool} from 'pg';
 import {SchedulerError} from './_scheduler-store.mjs';
+import {SUPABASE_ROOT_CA} from './_supabase-root-ca.mjs';
 const unavailable=()=>new SchedulerError('storage-not-configured');
 const calls=Object.freeze({
  scheduler_snapshot:{keys:['p_authority','p_key'],text:'SELECT scheduler_gateway.scheduler_snapshot($1::jsonb,$2::text) AS data'},
@@ -30,7 +31,7 @@ export function schedulerConnectionConfig(env={},{ref='dydfevdnpppvxgdptiwv',rol
    user!==(pooled?role+'.'+ref:role)||
    !['5432','6543'].includes(u.port)||
    [...u.searchParams].some(([k,v])=>k!=='sslmode'||!['require','verify-full'].includes(v)))throw unavailable();
-  return {host,port:Number(u.port),database:'postgres',user,password,ssl:{rejectUnauthorized:true,servername:host},max:1,min:0,connectionTimeoutMillis:3000,idleTimeoutMillis:10000,maxLifetimeSeconds:60,query_timeout:6000,application_name:'sage-scheduler-draft',options:'',allowExitOnIdle:true};
+  return {host,port:Number(u.port),database:'postgres',user,password,ssl:{rejectUnauthorized:true,servername:host,ca:SUPABASE_ROOT_CA},max:1,min:0,connectionTimeoutMillis:3000,idleTimeoutMillis:10000,maxLifetimeSeconds:60,query_timeout:6000,application_name:'sage-scheduler-draft',options:'',allowExitOnIdle:true};
  }catch{throw unavailable();}
 }
 // Pool injection is a trusted server seam, never request-controlled. It permits
