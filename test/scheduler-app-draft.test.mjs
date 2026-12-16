@@ -13,7 +13,7 @@ test('pilot requires separate explicit flags and one exact store without widenin
     {mode:'scheduler-pilot-test',origin:'http://sage.example'}])assert.equal(pilotDraftSelected({...pilot,...patch}),false);
   assert.equal(createPilotDraftConnection({selection:{...pilot,pilotFlag:'0'}}),null);
 });
-test('pilot uses the existing scheduler envelope, preserves the prepared command and gets a fresh bearer on retry',async()=>{
+test('pilot sends load and save to the staged manual endpoint, preserves the prepared command and gets a fresh bearer on retry',async()=>{
   let token=0;const seen=[];
   const auth={getSnapshot:()=>({principalEpoch:3,disposed:false}),getAccessToken:async()=> 'token'+(++token)};
   const c=createPilotDraftConnection({selection:pilot,auth,requestId:()=> 'pilot_request-1',fetchImpl:async(url,init)=>{
@@ -23,9 +23,13 @@ test('pilot uses the existing scheduler envelope, preserves the prepared command
   const projection={storeId:'alpha',month:'2026-11',store:{timezone:'America/New_York',people:[{id:'a',name:'A',off:null,start:null,end:null,maxHours:null,hiredAt:'2010-02-01'}],rules:[],teams:[],memberships:[]},overrides:{}};
   const prepared=c.transport.prepareSave({storeId:'alpha',month:'2026-11'},0,projection);
   await c.transport.send(prepared,{expectedEpoch:3});await c.transport.send(prepared,{expectedEpoch:3});
-  assert.ok(seen.every(r=>r.url==='/api/scheduler'));
+  // /api/scheduler has no adapter, so a pilot request there can only fail.
+  assert.ok(seen.every(r=>r.url==='/api/scheduler-manual'));
   assert.equal(seen[0].body,seen[1].body);assert.notEqual(seen[0].bearer,seen[1].bearer);
-  assert.deepEqual(JSON.parse(seen[0].body),{op:'save',storeId:'alpha',month:'2026-11',requestId:'pilot_request-1',input:{baseRev:0,draft:projection}});
+  assert.deepEqual(JSON.parse(seen[0].body),{action:'save',storeId:'alpha',month:'2026-11',requestId:'pilot_request-1',draft:projection,baseRev:0});
+  seen.length=0;
+  await c.transport.send(c.transport.prepareRead({storeId:'alpha',month:'2026-11'}),{expectedEpoch:3}).catch(()=>{});
+  assert.deepEqual(seen.map(r=>[r.url,JSON.parse(r.body)]),[['/api/scheduler-manual',{action:'load',storeId:'alpha',month:'2026-11'}]]);
 });
 test('draft app connection requires explicit local mode, both flags and an exact loopback origin',()=>{
   assert.equal(localManualDraftSelected(selected),true);

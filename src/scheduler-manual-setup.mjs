@@ -25,9 +25,12 @@ export function pilotDraftSelected({mode,calendarFlag,pilotFlag,pilotStoreId,sto
   return mode==='production'&&u.protocol==='https:';
  }catch{return false;}
 }
+// The pilot loads and saves through the same staged endpoint that Publish and
+// the salesperson's day already use. /api/scheduler has no adapter installed, so
+// a raw pilot request there always came back 503 and Load draft never landed.
 export function createPilotDraftConnection({selection,auth,fetchImpl,requestId,timeoutMs}={}){
  if(!pilotDraftSelected(selection))return null;
- return Object.freeze({auth,codec:schedulerDraftCodec,transport:createSchedulerDraftTransport({auth,codec:schedulerDraftCodec,fetchImpl,requestId,timeoutMs})});
+ return Object.freeze({auth,codec:schedulerDraftCodec,transport:createSchedulerDraftTransport({auth,codec:schedulerDraftCodec,fetchImpl:manualDraftFetch(fetchImpl),requestId,timeoutMs})});
 }
 
 // Only status scalars leave the binding here. Drafts and submission tokens stay
