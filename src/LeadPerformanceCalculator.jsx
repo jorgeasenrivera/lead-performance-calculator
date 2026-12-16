@@ -11840,6 +11840,10 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   const myOff = own ? own.lib.ownDaysOff({ ...ownArgs, month: ownMonth }) : boardOff;
   const offToday = own ? own.lib.offTodayFor({ ...ownArgs, date })
     : ownOn && !(ownSnap && ownSnap.at === ownAt) && ownLate !== ownAt ? false : boardOff.includes(date);
+  /* Home's calendar and its month popup take days off from the board's map by name, so my
+     entry carries the published days too. Without this the card said Day off today while
+     the popup still drew today as a working day. */
+  const offForMe = own ? { ...boardExtra.off, [norm(meFull)]: myOff, [norm(meLabel)]: myOff } : boardExtra.off;
   const activityNow = !!(mine && ((mine.calls || 0) > 0 || (mine.video || 0) > 0 || (mine.units || 0) > 0));
   const answerOff = async (working) => {
     let nextState = working ? "in" : (offState === "no1" && activityNow ? "no2" : "no1");
@@ -12406,7 +12410,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     corner = (
       <MyCorner still={tab !== "corner"} host={homeHost} store={store} date={date} me={null} meId={meId} meFull={meFull} meLabel={meLabel}
         mine={mine} mineAt={mineAt} std={std} cfg={cfg} monthStats={monthStats} boardThr={boardThr}
-        goals={boardExtra.goals} off={boardExtra.off} days={days}
+        goals={boardExtra.goals} off={offForMe} days={days}
         offToday={offToday} offState={offState} activityNow={activityNow} onOffAnswer={answerOff}
         onHelp={() => { buzz(8); setHelpPanel(true); }} onYou={() => { buzz(8); setHelpOpen(true); }}
         line={line} myPos={0} availableAhead={0} joinable={open && !!accountPerson} toFloor={() => setTab("floor")}
@@ -12525,7 +12529,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     corner = (
       <MyCorner still={tab !== "corner"} host={homeHost} store={store} date={date} me={me} meId={meId} meFull={meFull} meLabel={meLabel}
         mine={mine} mineAt={mineAt} std={std} cfg={cfg} monthStats={monthStats} boardThr={boardThr}
-        goals={boardExtra.goals} off={boardExtra.off} days={days}
+        goals={boardExtra.goals} off={offForMe} days={days}
         offToday={offToday} offState={offState} activityNow={activityNow} onOffAnswer={answerOff}
         onHelp={() => { buzz(8); setHelpPanel(true); }} onYou={() => { buzz(8); setHelpOpen(true); }}
         line={line} myPos={myPos} availableAhead={availableAhead} toFloor={() => setTab("floor")}

@@ -148,3 +148,14 @@ test('for the same store and month, an older revision arriving late does not rep
   assert.equal(keepOwnSnapshot(newer, snap(null), wanted), newer);
   assert.equal(off('2026-12-16', keepOwnSnapshot(newer, older, wanted)), true);
 });
+
+// Home's month popup draws days off from the map it is handed. Both places that open Home
+// hand it the map with my published days in it, so the popup and the Day off today card
+// agree. On staging the card said off while the popup drew Dec 16 as a working day.
+test('Home and its month popup get the published days off, not only the board', async () => {
+  const { readFileSync } = await import('node:fs');
+  const app = readFileSync(new URL('../src/LeadPerformanceCalculator.jsx', import.meta.url), 'utf8');
+  assert.match(app, /const offForMe = own \? \{ \.\.\.boardExtra\.off, \[norm\(meFull\)\]: myOff, \[norm\(meLabel\)\]: myOff \} : boardExtra\.off;/);
+  assert.equal(app.match(/<MyCorner [\s\S]*?off=\{offForMe\}/g)?.length, 2);
+  assert.equal((app.match(/off=\{boardExtra\.off\}/g) || []).length, 0);
+});
