@@ -2142,6 +2142,15 @@ export default function LeadPerformanceCalculator() {
   /* Coach, from a person's pop on the phone: the tool switch lands on the
      check-out sheet by default, so the tab to land on is held for applyTool. */
   const coachAfter = useRef(false);
+  const [coachOrigin, setCoachOrigin] = useState(null);
+  const [coachReturn, setCoachReturn] = useState(null);
+  useEffect(() => {
+    setCoachOrigin(null);
+    setCoachReturn(null);
+  }, [view, session?.id]);
+  useEffect(() => {
+    if (appModule !== "activity" || tab !== "coaching") setCoachOrigin(null);
+  }, [appModule, tab]);
   // Which day a Daily Activity import should land on. Reports are often pulled the
   // next morning, so the manager can aim an import at yesterday without renaming files.
   const [activityDay, setActivityDay] = useState(today());
@@ -4063,7 +4072,12 @@ export default function LeadPerformanceCalculator() {
             {appModule === "activity" ? (
               <>
                 {(tab === "checkout" || !["coaching", "plates", "import", "actstd"].includes(tab)) && <CheckOutTracker config={config} store={currentStore} data={storeData} onChange={(d, audit) => persistStore(view, d, audit)} query={assocQuery} onCoach={() => setTab("coaching")} />}
-                {tab === "coaching" && <CoachingPanel config={config} store={currentStore} data={storeData} onChange={(d, audit) => persistStore(view, d, audit)} userName={session.name} />}
+                {tab === "coaching" && <CoachingPanel key={phone ? JSON.stringify([session.id, view]) : undefined} config={config} store={currentStore} data={storeData} onChange={(d, audit) => persistStore(view, d, audit)} userName={session.name}
+                  initialAssociateId={coachOrigin?.storeId === view && coachOrigin?.accountId === session.id ? coachOrigin.id : null}
+                  onBackToAssociate={coachOrigin?.storeId === view && coachOrigin?.accountId === session.id ? () => {
+                    setCoachReturn(coachOrigin);
+                    switchTool("perf");
+                  } : null} />}
                 {tab === "plates" && <PlateTracker data={storeData} onChange={(d, audit) => persistStore(view, d, audit)} userName={session.name} storeId={view} saving={saving} onRemote={adoptRemotePlates} />}
                 {tab === "import" && <ImportPanel store={currentStore} config={config} data={storeData} log={importLog} dropActive={dropActive} setDropActive={setDropActive} onFiles={handleFiles} fileRef={fileRef} activity activityDay={activityDay} setActivityDay={setActivityDay} activityScope={activityScope} setActivityScope={setActivityScope} flags={importFlags} onHelp={() => setShowHelp(true)} restorePoint={restorePoints[view]} onLoadRestorePoint={() => loadRestorePoint(view)} onSaveRestorePoint={(point) => saveRestorePoint(view, point)} onChange={(d, audit) => persistStore(view, d, audit)} />}
                 {tab === "actstd" && isAdmin && <><ActivityStandardsEditor config={config} storeId={view} onChange={persistConfig} />
@@ -4089,7 +4103,13 @@ export default function LeadPerformanceCalculator() {
                           && goalEntry?.account === session.id && canEditPhoneGoal ? goalEntry : null}
                         onGoalEntry={consumeGoalEntry}
                         onSetRestriction={setRestriction}
-                        onCoach={() => { coachAfter.current = true; switchTool("activity"); }} />
+                        coachReturn={coachReturn?.storeId === view && coachReturn?.accountId === session.id ? coachReturn : null}
+                        onCoachReturn={() => setCoachReturn(null)}
+                        onCoach={(associate, scroll) => {
+                          setCoachOrigin({ id: associate.id, scroll, storeId: view, accountId: session.id });
+                          coachAfter.current = true;
+                          switchTool("activity");
+                        }} />
                     ) : (<>
                     <StoreHero config={config} store={currentStore} data={storeData} session={session} schedulerPrincipalEpoch={schedulerPrincipalEpoch} schedulerCanOpen={schedulerCanOpen} onGoTab={chooseSchedulerTab}
                       filter={boardFilter} onFilter={setBoardFilter} onFocus={setFocusAssoc}
