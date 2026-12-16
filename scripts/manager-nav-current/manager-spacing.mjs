@@ -12,7 +12,7 @@ const after = await readFile('src/manager-signal.css', 'utf8');
 const previousHeader=await readFile(process.env.SPACING_HEADER_BEFORE_CSS || '.header-baseline/src/manager-signal.css','utf8');
 assert.equal(createHash('sha256').update(previousHeader).digest('hex'),
   '17a3d435a443609be1d5aacf2189b842e10400e9fa91fcfc950c067414b80bbb','immutable previously reviewed header stylesheet');
-const targetsRuntime=['42d838a3e363005c0ff6b94a121b705c21f379ce','77543bae26b6d88b08dd10f9a1e31f9102ca2cb9'].includes(process.env.SEARCH_RUNTIME_SHA);
+const targetsRuntime=['42d838a3e363005c0ff6b94a121b705c21f379ce','77543bae26b6d88b08dd10f9a1e31f9102ca2cb9','38168fd65c5fed0572f8b5a566e5ca16e57d1df3'].includes(process.env.SEARCH_RUNTIME_SHA);
 const expectedPages=['Dashboard','Summary','History','Targets','People',...(targetsRuntime?['Monthly goal']:[])];
 const engine = process.env.FEEL_BROWSER || 'chromium';
 const url = process.env.FEEL_URL || 'http://127.0.0.1:5178/';
