@@ -48,8 +48,9 @@ const APPROVED_ASSOCIATE_SHA='c1c0a488ad823ac7c255b8fc1c39438240f042f4';
 const APPROVED_DASHBOARD_SHA='6998f614dab8b4e1350ca2b2f0e87d2e2d16caf5';
 const APPROVED_PEOPLE_SHA='f00eda5756b2e0ad96dfe129c307302ae18142d8';
 const APPROVED_TARGETS_SHA='42d838a3e363005c0ff6b94a121b705c21f379ce';
-const dashboardHero=[APPROVED_DASHBOARD_SHA,APPROVED_PEOPLE_SHA,APPROVED_TARGETS_SHA].includes(process.env.SEARCH_RUNTIME_SHA);
-const floatingDock=[APPROVED_DOCK_SHA,APPROVED_ASSOCIATE_SHA,APPROVED_DASHBOARD_SHA,APPROVED_PEOPLE_SHA,APPROVED_TARGETS_SHA].includes(process.env.SEARCH_RUNTIME_SHA);
+const APPROVED_COACH_SHA='77543bae26b6d88b08dd10f9a1e31f9102ca2cb9';
+const dashboardHero=[APPROVED_DASHBOARD_SHA,APPROVED_PEOPLE_SHA,APPROVED_TARGETS_SHA,APPROVED_COACH_SHA].includes(process.env.SEARCH_RUNTIME_SHA);
+const floatingDock=[APPROVED_DOCK_SHA,APPROVED_ASSOCIATE_SHA,APPROVED_DASHBOARD_SHA,APPROVED_PEOPLE_SHA,APPROVED_TARGETS_SHA,APPROVED_COACH_SHA].includes(process.env.SEARCH_RUNTIME_SHA);
 const DOCK_DELTA=new Set(['.botnav','.botnav-btn','.qpick']);
 const NAV_DELTA=new Set(['.sect-strip','.sect-chip','.sage-pages-nav','.sage-pages-rail > button','.sage-pages-panel > button','.manager-context-action']);
 async function capture(phase,width,scale,view){

@@ -1,3 +1,4 @@
+import { managerCoachCoreInput, managerCoachManagerInput } from "./manager-coach-preview-input.mjs";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
@@ -11,7 +12,8 @@ for (const [file, restore, expected] of [
   ["ManagerPagesNav.jsx", managerTargetsNavInput, "fd9c21a0a31558fd7b9bbdba5e14e346e677ed23be748f8d41f83bdf1e00ca89"],
 ]) {
   test(`Targets preview restores the approved ${file} and refuses drift`, () => {
-    const source = readFileSync(new URL(`../../src/${file}`, import.meta.url), "utf8");
+    const raw = readFileSync(new URL(`../../src/${file}`, import.meta.url), "utf8");
+    const source = file === "Manager.jsx" ? managerCoachManagerInput(raw) : managerCoachCoreInput(raw);
     const prior = restore(source);
     assert.notEqual(prior, source);
     assert.equal(createHash("sha256").update(prior).digest("hex"), expected);

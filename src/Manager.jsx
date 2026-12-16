@@ -14724,9 +14724,10 @@ const BEHAVIOURS = [
    the desk's actions, own your outcome, closing, what it takes, the leads to
    find, the baseline, habits against the top, the phone line, results, and
    what to coach. Desktop keeps CoachingPanel's own layout. */
-function CoachingPhone({ config, store, data, onChange, userName, scored, withData, top, topAvg }) {
-  const [pop, setPop] = useState(null);
+function CoachingPhone({ config, store, data, onChange, userName, scored, withData, top, topAvg, initialAssociateId, onBackToAssociate }) {
+  const [pop, setPop] = useState(() => scored.some((r) => r.a.id === initialAssociateId) ? { k: "person", id: initialAssociateId, fromBoard: true } : null);
   const close = useCallback(() => setPop(null), []);
+  const closeDetail = pop?.fromBoard && onBackToAssociate ? onBackToAssociate : close;
   const std = { ...DEFAULT_ACTIVITY_STANDARDS, ...(store.activityStandards || {}) };
   const fmtB = (b, v) => (b.kind === "pct" ? fmtPct(v) : fmtNum(v));
   const gapsOf = (r) => BEHAVIOURS
@@ -14773,7 +14774,7 @@ function CoachingPhone({ config, store, data, onChange, userName, scored, withDa
     if (pop.k === "person") {
       const row = scored.find((r) => r.a.id === pop.id);
       if (!row) return null;
-      return <CoachPersonSheet config={config} store={store} data={data} onChange={onChange} userName={userName} row={row} topAvg={topAvg} topCount={top.length} gaps={gapsOf(row)} std={std} onClose={close} />;
+      return <CoachPersonSheet config={config} store={store} data={data} onChange={onChange} userName={userName} row={row} topAvg={topAvg} topCount={top.length} gaps={gapsOf(row)} std={std} onClose={closeDetail} />;
     }
     return null;
   };
@@ -14820,7 +14821,10 @@ function CoachingPhone({ config, store, data, onChange, userName, scored, withDa
         })}
       </div>
 
-      {pop && <FrPop title={pop.k} onClose={close} cls="co-sheet">{popBody()}</FrPop>}
+      {pop && <FrPop title={pop.k} onClose={closeDetail} cls="co-sheet">
+        {pop.fromBoard && onBackToAssociate && <button type="button" className="fr-b" onClick={onBackToAssociate}>Back to associate</button>}
+        {popBody()}
+      </FrPop>}
     </div>
   );
 }
@@ -15045,7 +15049,7 @@ They come off the roster, the check out sheet, the line and the board right away
   </>);
 }
 
-function CoachingPanel({ config, store, data, onChange, userName }) {
+function CoachingPanel({ config, store, data, onChange, userName, initialAssociateId = null, onBackToAssociate = null }) {
   const phone = usePhoneLayout();
   const [openId, setOpenId] = useState(null);
   const M = data.months?.[ym()];
@@ -15093,7 +15097,7 @@ function CoachingPanel({ config, store, data, onChange, userName }) {
 
   const openRow = scored.find((r) => r.a.id === openId);
 
-  if (phone) return <CoachingPhone config={config} store={store} data={data} onChange={onChange} userName={userName} scored={scored} withData={withData} top={top} topAvg={topAvg} />;
+  if (phone) return <CoachingPhone config={config} store={store} data={data} onChange={onChange} userName={userName} scored={scored} withData={withData} top={top} topAvg={topAvg} initialAssociateId={initialAssociateId} onBackToAssociate={onBackToAssociate} />;
 
   return (
     <div className="coaching">
@@ -17369,7 +17373,7 @@ const bpFirstTag = (a, strengths) => {
   return [...l, ...st, ...sk].filter(Boolean)[0] || null;
 };
 
-function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch = null, schedulerCanOpen, canSetGoal, onSaveConfig, onSetRestriction, onCoach, query = "", goalEntry = null, onGoalEntry }) {
+function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch = null, schedulerCanOpen, canSetGoal, onSaveConfig, onSetRestriction, onCoach, query = "", goalEntry = null, onGoalEntry, coachReturn = null, onCoachReturn }) {
   const M = data.months?.[ym()];
   const thr = normThresholds(store.thresholds);
   const restrictions = data.restrictions || {};
@@ -17696,6 +17700,26 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
   };
   const popTitle = pop ? pop.k : "";
   const person = pop && pop.k === "person" ? people.find((p) => p.a.id === pop.id) : null;
+  const coachRows = useRef(new Map());
+  const scrollHost = (node) => {
+    for (let el = node?.parentElement; el && el !== document.body; el = el.parentElement) {
+      if (/auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight) return el;
+    }
+    return document.scrollingElement;
+  };
+  useLayoutEffect(() => {
+    if (!coachReturn) return;
+    const row = coachRows.current.get(coachReturn.id);
+    if (row) {
+      const host = scrollHost(row);
+      host?.scrollTo({ top: coachReturn.scroll, behavior: "instant" });
+      row.focus({ preventScroll: true });
+      const rect = row.getBoundingClientRect();
+      frLastTap.rect = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+      setPop({ k: "person", id: coachReturn.id, originScroll: coachReturn.scroll });
+    }
+    onCoachReturn?.();
+  }, [coachReturn, onCoachReturn]);
 
   return (
     <div className="bp-page" data-scheduler-enabled={SCHEDULER_CALENDAR || undefined}>
@@ -17786,7 +17810,10 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
           <span className="bp-lbl bp-r">units</span></div>
         {rows.length === 0 && <p className="fr-empty">Nobody here.</p>}
         {rows.map((p) => (
-          <button type="button" key={p.a.id} className="bp-row" onClick={(e) => { const rr = e.currentTarget.getBoundingClientRect(); frLastTap.rect = { left: rr.left, top: rr.top, width: rr.width, height: rr.height }; setPop({ k: "person", id: p.a.id }); }}>
+          <button type="button" key={p.a.id} className="bp-row" ref={(el) => {
+            if (el) coachRows.current.set(p.a.id, el);
+            else coachRows.current.delete(p.a.id);
+          }} onClick={(e) => { const rr = e.currentTarget.getBoundingClientRect(); frLastTap.rect = { left: rr.left, top: rr.top, width: rr.width, height: rr.height }; setPop({ k: "person", id: p.a.id, originScroll: scrollHost(e.currentTarget)?.scrollTop || 0 }); }}>
             <span className="fr-av bp-sm" style={avStyle(p)}>{initialsOf(p.a.name)}</span>
             <span className="bp-who">
               <span className="bp-nmx">{p.a.name}</span>
@@ -17824,7 +17851,7 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
               {person.restricted
                 ? <button type="button" className="fr-b pri" onClick={() => { onSetRestriction(person.a, null); close(); }}>Clear to grab leads</button>
                 : <button type="button" className="fr-b pri warnpri" onClick={() => { onSetRestriction(person.a, { since: new Date().toISOString(), until: null, reasons: failureText(person.ev) }); close(); }}>Restrict leads</button>}
-              {onCoach && <button type="button" className="fr-b" onClick={() => { close(); onCoach(person.a); }}><PixIcon glyph="user" size={16} />Coach</button>}
+              {onCoach && <button type="button" className="fr-b" onClick={() => { close(); onCoach(person.a, pop.originScroll ?? coachReturn?.scroll ?? 0); }}><PixIcon glyph="user" size={16} />Coach</button>}
             </SignalActions>
           } />
       )}
