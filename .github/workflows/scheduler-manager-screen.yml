@@ -30,6 +30,10 @@ jobs:
       # starts its own private cluster on a Unix socket and removes it after.
       - name: PostgreSQL binaries
         run: ls /usr/lib/postgresql/*/bin/initdb
+      # The same server path without a browser: old saves, other stores,
+      # outages, lost replies and minimum coverage, each against its own cluster.
+      - name: Save, review and publish through the endpoint
+        run: node scripts/scheduler-manual/milestone.mjs
       - name: Save, reload and publish on the Manager screen
         run: node scripts/scheduler-manual/manager-screen.mjs
         env:

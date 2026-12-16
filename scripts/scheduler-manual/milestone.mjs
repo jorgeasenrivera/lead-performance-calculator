@@ -335,6 +335,34 @@ try{
   const read=await clientFor(mgr).status({storeId:north,month,expectedEpoch:1});
   assert.equal(read.status.publishedRev,3);assert.equal(read.status.published.draftRev,9);
  });
+ // Minimum coverage. Every day here has its hours, so the missing-hours check
+ // passes; the store needs one person 9 to 5 on each open day, and Dec 8 has
+ // nobody. The review refuses it and the team keeps the last schedule.
+ await check('a day below the store minimum is refused at review, with every hour entered, and nothing goes out',async()=>{
+  const short={...dec7(540,900),'2026-12-08':allOff(peopleFor(month).map(person))};
+  const saved=await call(mgr,{action:'save',storeId:north,month,draft:draftFor(month,short),baseRev:9,requestId:rid()});
+  assert.equal(saved.status,200,JSON.stringify(saved.body));assert.equal(saved.body.result.head.draftRev,10);
+  const r=await call(mgr,{action:'review',storeId:north,month,requestId:rid()});
+  assert.equal(r.status,422,JSON.stringify(r.body));
+  assert.equal(r.body.missing,undefined,'nobody is missing hours, so nobody is named: '+JSON.stringify(r.body));
+  const result=await clientFor(mgr).publish({storeId:north,month,expectedRev:10,expectedEpoch:1});
+  assert.equal(result.ok,false);assert.equal(result.reason,'missing-hours');assert.deepEqual(result.missing,[]);
+  signOut(avery);avery=signIn('avery');
+  const own=await call(avery,{action:'own',storeId:north,month});
+  assert.equal(own.body.revision,3);assert.deepEqual(own.body.days.find(d=>d.date==='2026-12-07').intervals,[[540,900]]);
+  const read=await clientFor(mgr).status({storeId:north,month,expectedEpoch:1});
+  assert.equal(read.status.publishedRev,3);assert.equal(read.status.draftRev,10);
+ });
+ await check('covering the short day lets the same month publish, and Avery sees Dec 8',async()=>{
+  const covered={...dec7(540,900),'2026-12-08':working({avery:[540,1020,'2026-12-08']})};
+  const saved=await call(mgr,{action:'save',storeId:north,month,draft:draftFor(month,covered),baseRev:10,requestId:rid()});
+  assert.equal(saved.status,200,JSON.stringify(saved.body));
+  const result=await clientFor(mgr).publish({storeId:north,month,expectedRev:11,expectedEpoch:1});
+  assert.equal(result.ok,true,JSON.stringify(result));assert.deepEqual(result.head,{draftRev:12,publishedRev:4});
+  signOut(avery);avery=signIn('avery');
+  const own=await call(avery,{action:'own',storeId:north,month});
+  assert.equal(own.body.revision,4);assert.deepEqual(own.body.days.find(d=>d.date==='2026-12-08').intervals,[[540,1020]]);
+ });
 }finally{
  if(server)await new Promise(r=>server.close(r));
  for(const p of pools){try{await p.end();}catch{}}
