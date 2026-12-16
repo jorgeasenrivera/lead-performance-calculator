@@ -30,6 +30,8 @@ import {monthPeople} from '../../src/scheduler-editor-adapter.mjs';
 import {createSchedulerPublisher,missingHoursMessage} from '../../src/scheduler-publish.mjs';
 import {readOwnMonth,offTodayFor,ownDaysOff} from '../../src/scheduler-own-day.mjs';
 import * as review from '../scheduler-delivery-local/provider/scripts/scheduler-performance/month-review-provenance.mjs';
+import {createPlanner} from '../scheduler-performance/month-model.mjs';
+import {fixtureGenerationPolicy,generationInput,generateProposal,applyProposal} from '../scheduler-performance/generation.mjs';
 
 const run=promisify(execFile);
 if(process.getuid?.()===0)throw new Error('run as a non-root user: PostgreSQL refuses to start as root');
@@ -362,6 +364,54 @@ try{
   signOut(avery);avery=signIn('avery');
   const own=await call(avery,{action:'own',storeId:north,month});
   assert.equal(own.body.revision,4);assert.deepEqual(own.body.days.find(d=>d.date==='2026-12-08').intervals,[[540,1020]]);
+ });
+ // Generate month through publish. The live planner keeps Generate month off for
+ // strict store data, so this drives the same generator the preview uses on the
+ // saved December store, then sends its result through the same server path a
+ // manager's save takes. The server's strict review decides whether it publishes.
+ let generated;
+ await check('Generate month fills December from the saved store, with explicit times and everyone else off',async()=>{
+  const saved=await load();assert.equal(saved.revision,12);
+  const store={id:north,name:'Demo North',history:[],...structuredClone(saved.schedule.store)};
+  const planner=createPlanner([store]);
+  const policy=fixtureGenerationPolicy(planner.get(0,month).store);policy.confirmed=true;policy.mode='individual';policy.useMarket=false;
+  const proposal=generateProposal(generationInput(planner,0,month,policy));
+  assert.equal(proposal.status,'covered',JSON.stringify(proposal.days.filter(d=>d.gaps.length||d.unknown.length)));
+  applyProposal(planner,proposal);
+  const overrides=Object.fromEntries(span.days.filter(d=>d.startsWith(month+'-')).map(d=>[d,structuredClone(planner.record(0,d))]));
+  for(const d of openDays){
+   const r=overrides[d];assert.equal(r.on.length+r.off.length,2,d+' every person is on or off');
+   for(const id of r.on)assert.ok(r.shifts.some(s=>s.personId===id&&Number.isFinite(s.startMinute)&&Number.isFinite(s.endMinute)),d+' '+id+' has times');
+  }
+  generated={...saved.schedule,overrides};
+ });
+ await check('the generated month saves, and reopening returns it unchanged',async()=>{
+  const r=await call(mgr,{action:'save',storeId:north,month,draft:generated,baseRev:12,requestId:rid()});
+  assert.equal(r.status,200,JSON.stringify(r.body));assert.equal(r.body.result.head.draftRev,13);
+  const again=await load();assert.equal(again.revision,13);
+  for(const d of openDays)assert.deepEqual(again.schedule.overrides[d],generated.overrides[d],d);
+ });
+ // Dec 8 stays as generated; Dec 7 gets a manager's day off for Avery and new hours for Blake that still cover the store minimum.
+ await check('a manual edit on top (Avery off on Dec 7, Blake 9:00 to 5:00 there) saves on the reopened draft',async()=>{
+  const draft=structuredClone((await load()).schedule);
+  draft.overrides['2026-12-07']=working({blake:[540,1020,'2026-12-07']});
+  const r=await call(mgr,{action:'save',storeId:north,month,draft,baseRev:13,requestId:rid()});
+  assert.equal(r.status,200,JSON.stringify(r.body));assert.equal(r.body.result.head.draftRev,14);
+  const after=await load(),b=shiftOn(after.schedule,'blake','2026-12-07');
+  assert.ok(after.schedule.overrides['2026-12-07'].off.includes('avery'));
+  assert.deepEqual([b.startMinute,b.endMinute],[540,1020]);
+  assert.deepEqual(after.schedule.overrides['2026-12-08'],generated.overrides['2026-12-08'],'the generated day is untouched');
+ });
+ await check('the generated and edited month publishes, and Avery, freshly signed in, sees exactly that',async()=>{
+  const result=await clientFor(mgr).publish({storeId:north,month,expectedRev:14,expectedEpoch:1});
+  assert.equal(result.ok,true,JSON.stringify(result));assert.deepEqual(result.head,{draftRev:15,publishedRev:5});
+  signOut(avery);avery=signIn('avery');
+  const own=await call(avery,{action:'own',storeId:north,month});
+  assert.equal(own.body.revision,5);
+  assert.equal(own.body.days.find(d=>d.date==='2026-12-07').status,'off');
+  const mine=generated.overrides['2026-12-08'].shifts.filter(s=>s.personId==='avery').map(s=>[s.startMinute,s.endMinute]);
+  const d8=own.body.days.find(d=>d.date==='2026-12-08');
+  if(mine.length)assert.deepEqual(d8.intervals,mine);else assert.equal(d8.status,'off');
  });
 }finally{
  if(server)await new Promise(r=>server.close(r));
