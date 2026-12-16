@@ -1,3 +1,4 @@
+import "./milestone-award.css";
 import { closingVideoDisplay, canOpenClosingDetail } from "./closing-video-display.mjs";
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, useReducer, useSyncExternalStore } from "react";
 import { createPortal, flushSync } from "react-dom";
@@ -10817,6 +10818,57 @@ const openToOf = (store) => {
   catch (e) { return "home"; }
 };
 
+/* Visual treatment only: consumes the existing milestone, never a new sale. */
+function CornerMilestone({ mile, goalMade, units, daysLeft, onClose }) {
+  const [closing, setClosing] = useState(false);
+  const exit = useRef(null);
+  const button = useRef(null);
+  useEffect(() => {
+    button.current?.focus({ preventScroll: true });
+    return () => clearTimeout(exit.current);
+  }, []);
+  const dismiss = () => {
+    if (exit.current !== null) return;
+    buzz(8);
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { onClose(); return; }
+    setClosing(true);
+    exit.current = setTimeout(onClose, 365);
+  };
+  const count = Number.isFinite(units) && units >= 0 ? units : null;
+  const shown = count === null ? 0 : Math.min(7, Math.ceil(count));
+  const hidden = count === null ? 0 : Math.max(0, Math.ceil(count) - shown);
+  return (
+    <Overlay><div className="mc-flash mc-award" data-closing={closing} role="dialog" aria-modal="true" aria-labelledby="mc-award-title"
+      onKeyDown={(e) => { if (e.key === "Escape") dismiss(); else if (e.key === "Tab") { e.preventDefault(); button.current?.focus(); } }}>
+      <div className="mc-award-circuit" aria-hidden="true">
+        <span className="mc-award-track" /><span className="mc-award-finish" />
+        <span className="mc-award-racer"><PixIcon glyph="car" size={22} /></span>
+      </div>
+      <div className="mc-award-compose">
+        <div className="mc-award-seal" aria-hidden="true"><PixIcon glyph="trophy" size={84} /></div>
+        <h2 id="mc-award-title">{goalMade ? "Goal made." : `Unit ${mile}.`}</h2>
+        <p>{goalMade ? "The month is yours with days to spare." : `${daysLeft} days left in the month.`}</p>
+      </div>
+      <div className="mc-award-footer">
+        {count !== null && (
+          <div className="mc-award-garage">
+            <div className="mc-award-tally"><b>{count}</b> this month</div>
+            {shown > 0 && <div className="mc-award-stalls" aria-hidden="true">
+              {hidden > 0 && <span className="mc-award-overflow">+{hidden}</span>}
+              {Array.from({ length: shown }, (_, i) => (
+                <span className="mc-award-stall" data-half={count % 1 === 0.5 && i === shown - 1} key={i}>
+                  <PixIcon glyph="car" size={21} />
+                </span>
+              ))}
+            </div>}
+          </div>
+        )}
+        <button type="button" ref={button} className="mc-award-done mc-flash-b" aria-disabled={closing} onClick={dismiss}>Back to work</button>
+      </div>
+    </div></Overlay>
+  );
+}
+
 function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, cfg,
                     monthStats, boardThr, goals, off, days, offToday, offState, activityNow, onOffAnswer, onHelp, onYou = null,
                     line, myPos, availableAhead, toFloor, joinable = false, upsToday = 0, roster = [], still = false, host = null }) {
@@ -12768,15 +12820,9 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
         </div>
       )}
       {inShell && mile != null && (
-        <div className="mc-flash">
-          <span className="bloom" />
-          {[0, 1, 2, 3, 4, 5, 6].map((i2) => <span key={i2} className="burst" style={{ "--dx": Math.round(Math.cos(i2 * 0.9) * (110 + (i2 % 3) * 30)) + "px", "--dy": Math.round(Math.sin(i2 * 0.9) * (110 + (i2 % 3) * 30)) + "px", animationDelay: (i2 * 0.03) + "s" }}><PixIcon glyph="car" size={i2 % 2 ? 16 : 11} /></span>)}
-          <span className="drv"><PixIcon glyph="car" size={14} /></span>
-          <span className="mc-flash-dm"><LedNumber value={mile} color="#E9CE96" cell={9} gap={4} dim="transparent" /></span>
-          <div className="mc-flash-t">{mile === myGoal ? "Goal made." : `Unit ${mile}.`}</div>
-          <div className="mc-flash-s">{mile === myGoal ? "The month is yours with days to spare." : `${Math.max(0, new Date(parseInt(date.slice(0, 4)), parseInt(date.slice(5, 7)), 0).getDate() - parseInt(date.slice(8, 10)))} days left in the month.`}</div>
-          <button type="button" className="mc-flash-b" onClick={() => { buzz(8); setMile(null); }}>Back to work</button>
-        </div>
+        <CornerMilestone key={mile} mile={mile} goalMade={mile === myGoal} units={myUnits}
+          daysLeft={Math.max(0, new Date(parseInt(date.slice(0, 4)), parseInt(date.slice(5, 7)), 0).getDate() - parseInt(date.slice(8, 10)))}
+          onClose={() => setMile(null)} />
       )}
       {appOpen && (
         <Overlay><div className="mc-ov" onClick={(e) => { if (e.target === e.currentTarget) setAppOpen(false); }}>
