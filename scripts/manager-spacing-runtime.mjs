@@ -220,7 +220,17 @@ export const MOBILE_MANAGER_PEOPLE_POLICY=Object.freeze({
  qualification:Object.freeze([...MOBILE_MANAGER_DASHBOARD_HERO_POLICY.qualification,'scripts/manager-nav-current/manager-spacing.mjs','scripts/mobile-people-probe.mjs']),
  manifest:POLICY.manifest,requireMerge:true,
 });
+export const MOBILE_MANAGER_TARGETS_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:573,branch:'codex/mobile-manager-targets',
+ base:{commit:'8915efbb2f13edbbbfc3dbd448e3fe5b3edd3a77',tree:'4d2da828f44910147dca943d8ccdde55aaca7c12'},
+ current:{commit:'42d838a3e363005c0ff6b94a121b705c21f379ce',tree:'0112a18bf27300e1286779710fce49c9587d00c5',parents:['8915efbb2f13edbbbfc3dbd448e3fe5b3edd3a77'],definitionChanges:[".github/workflows/manager-spacing.yml", ".github/workflows/manager-hero-spacing.yml", "scripts/manager-spacing-runtime.mjs", "test/manager-spacing-runtime.test.mjs", "scripts/manager-nav-current/color-phone.mjs", "scripts/manager-nav-current/manager-spacing.mjs", "scripts/manager-nav-current/manager-selector.mjs", "scripts/hero-freshness.mjs", "scripts/probe-scheduler-integration.mjs","docs/in-flight.md"]},
+ historical:POLICY.historical,
+ qualification:Object.freeze([...MOBILE_MANAGER_PEOPLE_POLICY.qualification,'scripts/manager-nav-current/manager-selector.mjs','scripts/probe-scheduler-integration.mjs','docs/in-flight.md']),
+ workLogBlob:'880c9263ebd4aad51d110f20bf24b8f2338c9161',
+ manifest:POLICY.manifest,requireMerge:true,
+});
 export function policyForPullRequest(number){
+ if(number===MOBILE_MANAGER_TARGETS_POLICY.pullRequest)return MOBILE_MANAGER_TARGETS_POLICY;
  if(number===MOBILE_MANAGER_PEOPLE_POLICY.pullRequest)return MOBILE_MANAGER_PEOPLE_POLICY;
  if(number===MOBILE_MANAGER_DASHBOARD_HERO_POLICY.pullRequest)return MOBILE_MANAGER_DASHBOARD_HERO_POLICY;
  if(number===MOBILE_MANAGER_ASSOCIATE_CARD_POLICY.pullRequest)return MOBILE_MANAGER_ASSOCIATE_CARD_POLICY;
@@ -290,6 +300,7 @@ function verifyDefinition(root,pr,policy){
  const changed=git(root,'diff','--name-only',policy.current.commit,pr.head.sha).split('\n').filter(Boolean).sort();
  assert.deepEqual(changed,[...(policy.current.definitionChanges??policy.qualification)].sort(),'qualification changes only');
  const source=entries(root,policy.current.commit),head=entries(root,pr.head.sha),q=new Set(policy.qualification);
+ if(policy.workLogBlob)assert.equal(head.find(r=>r.path==='docs/in-flight.md')?.entry,'100644 blob '+policy.workLogBlob,'exact reviewed release work-log row');
  assert.deepEqual(head.filter(r=>!q.has(r.path)),source.filter(r=>!q.has(r.path)),'all non-qualification paths, modes and blobs remain frozen');
  for(const name of policy.qualification){const row=head.find(r=>r.path===name);assert.ok(row&&/^100644 blob [0-9a-f]{40}$/.test(row.entry),'regular qualification file: '+name);assert.ok(file(root,name).equals(execFileSync('git',['-C',root,'show',pr.head.sha+':'+name])),'checkout qualification bytes: '+name);}
  assert.equal(sha(file(root,policy.manifest.path)),policy.manifest.sha256,'historical manifest remains unchanged');
