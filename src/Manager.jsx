@@ -19157,6 +19157,12 @@ function ImportPanel({ store, config, data, log, dropActive, setDropActive, onFi
     { k: "delivery", n: "Delivery Summary", when: seedT.delivery ? (seeding ? "on file" : "landed today") : "emailed in on schedule" },
     { k: "delivery-campaign", n: "Campaign Delivery Summary", when: seedT["delivery-campaign"] ? "in" : "units only, optional" },
   ];
+  const importReceipt = (c) => (
+    <div key={c.k} className={"imp-row " + (seedT[c.k] ? "done" : "")}>
+      <span className="ck">{seedT[c.k] ? <PixIcon glyph="check" size={11} /> : ""}</span>
+      <b>{c.n}</b><span className="when">{c.when}</span>
+    </div>
+  );
   return (
     <div className={"import" + (phone ? " imp-ph" : "")}>
       <ImportHero
@@ -19192,6 +19198,22 @@ function ImportPanel({ store, config, data, log, dropActive, setDropActive, onFi
           {(activityDay || today()).slice(0, 7) !== today().slice(0, 7) && (
             <p className="hint act-backfill">Seeding a past month: everything dropped above lands in <strong>{new Date((activityDay || today()) + "T12:00").toLocaleDateString("en-US", { month: "long", year: "numeric" })}</strong>, not the current month.</p>
           )}
+          {phone ? <>
+            <section aria-label="Manager uploads">
+              <div className="p-cap"><PixIcon glyph="upload" size={13} /> {seedT.appointment && seedT.video ? "Manager uploads" : "Uploads left"}</div>
+              {CHECKS.slice(0, 2).map((c) => importReceipt({ ...c, when: seedT[c.k] ? "On file" : "Due" }))}
+            </section>
+            <section aria-label="Email reports">
+              <div className="p-cap"><PixIcon glyph="doc" size={13} /> Email reports</div>
+              {CHECKS.slice(2).map((c) => importReceipt(c.k === "delivery"
+                ? { ...c, when: seedT.delivery ? "On file" : seeding ? "Not on file" : "Waiting for email" }
+                : c))}
+              {!seedT.delivery && <p className="hint">
+                <button type="button" className="linkish" onClick={() => fileRef.current?.click()}>Manual fallback</button>
+                {" · "}<button type="button" className="linkish" onClick={onHelp}>the steps are here</button>
+              </p>}
+            </section>
+          </> : <>
           {CHECKS.map((c) => (
             <div key={c.k} className={"imp-row " + (seedT[c.k] ? "done" : "")}>
               <span className="ck">{seedT[c.k] ? <PixIcon glyph="check" size={11} /> : ""}</span>
@@ -19202,6 +19224,7 @@ function ImportPanel({ store, config, data, log, dropActive, setDropActive, onFi
             <p className="hint">If this has not ticked by mid-morning the email pipeline may be stuck. Pull the
               Delivery Summary by hand and drop it above; <button className="linkish" onClick={onHelp}>the steps are here</button>.</p>
           )}
+          </>}
           <FlagBanner />
         {/* One per layout: this panel returns one tree or the other, never both,
             so exactly one of these is ever mounted. */}
