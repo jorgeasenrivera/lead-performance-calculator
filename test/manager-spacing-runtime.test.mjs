@@ -918,6 +918,8 @@ test('mobile People uses reviewed runtime and the existing historical baseline',
 test('mobile Targets qualifies only the reviewed product and exact branch',()=>{
  const p=MOBILE_MANAGER_TARGETS_POLICY;
  assert.equal(policyForPullRequest(573),p);
+ assert.equal(p.workLogBlob,'880c9263ebd4aad51d110f20bf24b8f2338c9161');
+ assert.ok(p.qualification.includes('docs/in-flight.md')&&p.current.definitionChanges.includes('docs/in-flight.md'));
  assert.equal(p.branch,'codex/mobile-manager-targets');
  assert.equal(p.current.commit,'42d838a3e363005c0ff6b94a121b705c21f379ce');
  assert.deepEqual(p.current.parents,[p.base.commit]);
