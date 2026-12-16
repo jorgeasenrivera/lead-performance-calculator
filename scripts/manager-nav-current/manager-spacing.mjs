@@ -288,13 +288,14 @@ try {
   for(const label of await pagesNav.labels(page)) {
     if(label==='Monthly goal'&&targetsRuntime){
       const pages=page.getByRole('button',{name:'Pages',exact:true});
-      const pinned=await page.locator('.sage-page-pinned').innerText();
+      const pinned=page.locator('.sage-page-pinned');
+      assert.equal(await pinned.innerText(),'People','goal action starts from People');
       await pagesNav.openPages(page);
       await page.locator(pagesNav.PANEL).getByRole('button',{name:label,exact:true}).click();
       const goal=page.getByRole('dialog',{name:'pace',exact:true});
       await goal.getByRole('spinbutton',{name:'Units goal for the month'}).waitFor();
       await goal.getByRole('button',{name:'Close',exact:true}).click();
-      assert.equal(await page.locator('.sage-page-pinned').innerText(),pinned,'goal action does not activate a destination');
+      assert.equal(await pinned.innerText(),'Dashboard','existing goal dialog is backed by Dashboard, not a new Pages destination');
       assert.ok(await pages.evaluate(el=>el===document.activeElement),'dismissal restores Pages focus');
       continue;
     }
