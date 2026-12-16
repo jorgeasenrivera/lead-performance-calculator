@@ -4739,8 +4739,13 @@ const FR_MOVE_REASONS = ["Language match", "Closer", "Manager call"];
 
 const FR_UP_ACTIONS = new Set(["assigned", "auto-checkin", "auto-appt-show"]);
 
-function FrPop({ title, onClose, children, cls, singleAction = false }) {
+function FrPop({ title, onClose, children, cls, singleAction = false, focusReturn = null }) {
   const sheetRef = useRef(null);
+  useLayoutEffect(() => {
+    if (!focusReturn) return;
+    sheetRef.current?.querySelector(".fr-x")?.focus({ preventScroll: true });
+    return () => { if (focusReturn.isConnected) focusReturn.focus({ preventScroll: true }); };
+  }, [focusReturn]);
   useLayoutEffect(() => {
     if (!singleAction) return;
     const opener = document.activeElement;
@@ -17356,7 +17361,7 @@ const bpFirstTag = (a, strengths) => {
   return [...l, ...st, ...sk].filter(Boolean)[0] || null;
 };
 
-function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch = null, schedulerCanOpen, canSetGoal, onSaveConfig, onSetRestriction, onCoach, query = "" }) {
+function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch = null, schedulerCanOpen, canSetGoal, onSaveConfig, onSetRestriction, onCoach, query = "", goalEntry = null, onGoalEntry }) {
   const M = data.months?.[ym()];
   const thr = normThresholds(store.thresholds);
   const restrictions = data.restrictions || {};
@@ -17530,6 +17535,13 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
   const saveGoal = async (draft = goalDraft) => {
     if (await saveMonthGoal({ config, store, draft, onSaveConfig })) close();
   };
+  useLayoutEffect(() => {
+    if (!goalEntry || !canSetGoal) return;
+    setGoalDraft("");
+    setPop({ k: "pace", focusReturn: goalEntry.trigger });
+    onGoalEntry();
+  }, [goalEntry, canSetGoal, onGoalEntry]);
+
   const avStyle = (p) => {
     const t = p.tag;
     if (t) return { background: frTagColor(t), color: frTagLight(t) ? "#15211B" : "#fff" };
@@ -17795,7 +17807,7 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
         ))}
       </div>
 
-      {pop && pop.k !== "person" && <FrPop title={popTitle} onClose={close} cls={"fr-k-" + pop.k}>{popBody()}</FrPop>}
+      {pop && pop.k !== "person" && <FrPop title={popTitle} onClose={close} cls={"fr-k-" + pop.k} focusReturn={pop.focusReturn}>{popBody()}</FrPop>}
       {person && (
         <AssocCard a={person.a} stats={person.st} ev={person.ev} data={data} config={config} thresholds={store.thresholds}
           origin={frLastTap.x != null ? { x: frLastTap.x, y: frLastTap.y, rect: frLastTap.rect || null } : null} onClose={close}

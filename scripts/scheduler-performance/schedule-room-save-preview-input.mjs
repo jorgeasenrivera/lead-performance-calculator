@@ -4,9 +4,10 @@ const sha=source=>createHash("sha256").update(source).digest("hex");
 // The frozen Scheduler previews were reviewed against the Manager bytes from
 // before the Schedule room's Save moved into schedule-room-save.mjs (so that a
 // day put back on also loses its Mark off). That move changes no pixels; this
-// restores only those two exact hunks and checks the old bytes come back.
-const current="f22194b24a7bec4463a7f6698bf95b1922038386354dc3da0068ffe0c2d3d0b1";
-const before="e505c5c45735840942f557c0d9856698542bdf7ce6f244262614a2bc2ccae86c";
+// restores only those two exact hunks and checks that main's Targets-only
+// Manager comes back, which the Targets preview input then reverses in turn.
+const current="c5a96a56dfdc4073e5be40146361d84a092fb72b8a611d31e365baea2ab88eb0";
+const before="97b26d975b689f49f8b1d6ab329d2c8b43eb7a9fc93e446c132cc8a4b664df01";
 const slots=[
   ["import { scheduleRoomSave } from \"./schedule-room-save.mjs\";\n",""],
   [

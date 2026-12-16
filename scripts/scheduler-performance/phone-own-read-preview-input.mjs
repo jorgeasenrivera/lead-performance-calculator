@@ -8,17 +8,17 @@ const SLOTS=[["  /* My own published schedule for this store and month (SCHEDULE
 // The month popup's days off (on #570, after the review) come out the same way: the board's map
 // with my published days on my entry, at its one line and its two MyCorner call sites.
 const POPUP=[["  /* Home's calendar and its month popup take days off from the board's map by name, so my\n     entry carries the published days too. Without this the card said Day off today while\n     the popup still drew today as a working day. */\n  const offForMe = own ? { ...boardExtra.off, [norm(meFull)]: myOff, [norm(meLabel)]: myOff } : boardExtra.off;\n",""],[" me={null} meId={meId} meFull={meFull} meLabel={meLabel}\n        mine={mine} mineAt={mineAt} std={std} cfg={cfg} monthStats={monthStats} boardThr={boardThr}\n        goals={boardExtra.goals} off={offForMe}"," me={null} meId={meId} meFull={meFull} meLabel={meLabel}\n        mine={mine} mineAt={mineAt} std={std} cfg={cfg} monthStats={monthStats} boardThr={boardThr}\n        goals={boardExtra.goals} off={boardExtra.off}"],[" me={me} meId={meId} meFull={meFull} meLabel={meLabel}\n        mine={mine} mineAt={mineAt} std={std} cfg={cfg} monthStats={monthStats} boardThr={boardThr}\n        goals={boardExtra.goals} off={offForMe}"," me={me} meId={meId} meFull={meFull} meLabel={meLabel}\n        mine={mine} mineAt={mineAt} std={std} cfg={cfg} monthStats={monthStats} boardThr={boardThr}\n        goals={boardExtra.goals} off={boardExtra.off}"]];
-// The same hunks on top of main's milestone celebration (#572): taking them out must leave
-// main's own file exactly, which the celebration's preview input then reverses in turn.
-const ON_CELEBRATION="848af7573b443d8de2190de358d2507bed78406df008756d36aa66e7f6b4e18f";
-const CELEBRATION="77bd488253671100b02d2179115a773f23856b9f9e623009b2d31edd3c52e945";
+// The same hunks on top of main's Targets shortcut (#573): taking them out must leave
+// main's own file exactly, which the Targets preview input then reverses in turn.
+const ON_TARGETS="e28c329b3eb5a821c7c471ad6745fb02a81c370a26f25ce11b62f0df20d15298";
+const TARGETS="610986d4cd80bada77ce0902fad08383227fe5a4b420f8b80ccdd844d71e3752";
 export function phoneOwnReadCoreInput(source) {
-  if (sha(source) === ON_CELEBRATION) {
+  if (sha(source) === ON_TARGETS) {
     for (const [from, to] of [...POPUP, ...SLOTS]) {
       if (source.split(from).length !== 2) throw Error("Phone own-read preview anchor changed.");
       source = source.split(from).join(to);
     }
-    if (sha(source) !== CELEBRATION) throw Error("Phone own-read did not restore main's source.");
+    if (sha(source) !== TARGETS) throw Error("Phone own-read did not restore main's source.");
     return source;
   }
   if (sha(source) === "a09ba76171b2393d97e6ecfb02d2d8b82e6971d72d77b24c0718dee02f361d77") {

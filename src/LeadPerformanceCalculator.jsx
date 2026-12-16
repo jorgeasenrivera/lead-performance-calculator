@@ -2104,6 +2104,7 @@ export default function LeadPerformanceCalculator() {
     return point || null;
   }, []);
   const [tab, setTab] = useState("board");
+  const [goalEntry, setGoalEntry] = useState(null);
   useLayoutEffect(() => {
     if (reportedAuth && (appModule !== "perf" || tab !== "board"
       || !config?.stores?.some(store => store.id === view) || !schedulerCanOpen(view))) retireSchedulerViews("app-scope-departure");
@@ -2111,7 +2112,7 @@ export default function LeadPerformanceCalculator() {
   useEffect(() => { try { window.__bgWake && window.__bgWake(4000); } catch (e) {} }, [tab, appModule]);
   // drawerOpen now lives in AppShell, which is the only thing that opens it.
   const [adminTab, setAdminTab] = useState("overview");
-  const chooseSchedulerTab = value => { if (value !== tab && !askSchedulerLeave()) return; setTab(value); };
+  const chooseSchedulerTab = value => { if (value !== tab && !askSchedulerLeave()) return false; setTab(value); return true; };
   const chooseSchedulerAdminTab = value => { if (value !== adminTab && !askSchedulerLeave()) return; setAdminTab(value); };
   const [dropActive, setDropActive] = useState(false);
   const [importLog, setImportLog] = useState([]);
@@ -2132,6 +2133,12 @@ export default function LeadPerformanceCalculator() {
   const [assocQuery, setAssocQuery] = useState("");
   const [focusAssoc, setFocusAssoc] = useState(null);
   const phone = usePhoneLayout();
+  const canEditPhoneGoal = phone && (session?.role === "admin" || session?.role === "manager");
+  useLayoutEffect(() => {
+    if (goalEntry && (!canEditPhoneGoal || view !== goalEntry.store || ym() !== goalEntry.month
+      || session?.id !== goalEntry.account || appModule !== "perf" || tab !== "board")) setGoalEntry(null);
+  }, [goalEntry, canEditPhoneGoal, view, session?.id, appModule, tab]);
+  const consumeGoalEntry = useCallback(() => setGoalEntry(null), []);
   /* Coach, from a person's pop on the phone: the tool switch lands on the
      check-out sheet by default, so the tab to land on is held for applyTool. */
   const coachAfter = useRef(false);
@@ -3893,7 +3900,10 @@ export default function LeadPerformanceCalculator() {
       brand={currentStore?.brand}
       navItems={navItems} navValue={navValue} navOnChange={navOnChange}
       sectionNav={managerPages ? <ManagerPagesNav key={view} items={navItems} value={navValue}
-        onChange={navOnChange} Icon={PixIcon} importBadge={<ImportBadge storeData={storeData} />} /> : null}
+        onChange={navOnChange} Icon={PixIcon} importBadge={<ImportBadge storeData={storeData} />}
+        goalAction={canEditPhoneGoal ? { label: isAdmin ? "Monthly goal" : "Targets", open: (trigger) => {
+          if (chooseSchedulerTab("board")) setGoalEntry({ store: currentStore.id, month: ym(), account: session.id, trigger });
+        }} : null} /> : null}
       storeData={storeData}
       storeName={currentStore?.name || (view === "admin" ? "All Stores" : view === "combined" ? "Combined" : "")}
       right={<>
@@ -4075,6 +4085,9 @@ export default function LeadPerformanceCalculator() {
                     {phone ? (
                       <BoardRoomPhone config={config} store={currentStore} data={storeData} session={session} schedulerPrincipalEpoch={schedulerPrincipalEpoch} schedulerCanOpen={schedulerCanOpen} query={assocQuery}
                         canSetGoal={isAdmin || session.role === "manager"} onSaveConfig={persistConfig}
+                        goalEntry={goalEntry?.store === currentStore.id && goalEntry?.month === ym()
+                          && goalEntry?.account === session.id && canEditPhoneGoal ? goalEntry : null}
+                        onGoalEntry={consumeGoalEntry}
                         onSetRestriction={setRestriction}
                         onCoach={() => { coachAfter.current = true; switchTool("activity"); }} />
                     ) : (<>

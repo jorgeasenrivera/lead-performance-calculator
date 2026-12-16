@@ -1,3 +1,4 @@
+import { managerTargetsCoreInput, managerTargetsNavInput } from "./manager-targets-preview-input.mjs";
 import { celebrationVisualPreviewInput } from "./celebration-visual-preview-input.mjs";
 import { salesHomeClosingPreviewInput } from "./sales-home-closing-preview-input.mjs";
 import { mobilePeopleCoreInput } from "./mobile-people-preview-input.mjs";
@@ -19,7 +20,7 @@ import { managerPagesPreviewInput } from "./manager-pages-preview-input.mjs";
 export const MANAGER_SHA =
   "4b0d34b022b84a06bc05f7acf479d555e39c42e61acceca26b79a7968db918ef";
 export function patchPhoneLayout(source) {
-  source = mobilePeopleCoreInput(salesHomeClosingPreviewInput(celebrationVisualPreviewInput(phoneOwnReadCoreInput(source))));
+  source = mobilePeopleCoreInput(salesHomeClosingPreviewInput(celebrationVisualPreviewInput(managerTargetsCoreInput(phoneOwnReadCoreInput(source)))));
   if (createHash("sha256").update(source).digest("hex") !== "44cc89f8efe5d4f739de43212780f91c453ccc1f8bdf804c61257917eb50cc66") throw Error("Core layout boundary changed. Re-review preview transform.");
   const old = 'function usePhoneLayout() {\n  const q = "(max-width: 700px)";';
   if (!source.includes(old)) throw Error("Phone layout hook not found");
@@ -130,6 +131,7 @@ export async function buildPreview() {
             return 'import "/scripts/scheduler-performance/entry.jsx";';
           if (id.split('?')[0].endsWith('/src/manager-signal.css')) {if(createHash('sha256').update(source).digest('hex')!=='93fd31a911167c1313e63ae3c630f5d2173549935a730b5eeda307befe5d105d')throw Error('Manager CSS boundary changed. Re-review shared preview.');return relativeTypography(source.replace('.manager-signal .page button:active { transform:translateY(1px); }','').replaceAll('transform:translateY(1px)','transform:none').replaceAll('transform:translateY(-1px)','transform:none'));}
           if (id.endsWith("/src/Manager.jsx")) {if(source!==currentManager)throw Error("Manager preview input changed during build.");return sharedManager(patchManager(previewManager));}
+          if (id.endsWith("/src/ManagerPagesNav.jsx")) return managerTargetsNavInput(source);
           if (id.endsWith("/src/LeadPerformanceCalculator.jsx")) return sharedCore(patchPhoneLayout(source));
         },
       },

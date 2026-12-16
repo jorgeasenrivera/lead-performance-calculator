@@ -3,7 +3,7 @@ import "./manager-pages-nav.css";
 
 const useBrowserLayoutEffect = typeof document === "undefined" ? useEffect : useLayoutEffect;
 
-export default function ManagerPagesNav({ items, value, onChange, Icon, importBadge }) {
+export default function ManagerPagesNav({ items, value, onChange, Icon, importBadge, goalAction }) {
   const pages = items.filter(([id]) => id !== "import");
   const [lastPage, setLastPage] = useState(null);
   const [open, setOpen] = useState(false);
@@ -76,12 +76,17 @@ export default function ManagerPagesNav({ items, value, onChange, Icon, importBa
         </button>
       </div>
       <div className="sage-pages-panel" id={id} hidden={!open} ref={panel}>
-        {pages.map(([key, label], order) =>
+        {[...pages.map(([key, label], order) =>
           <button type="button" key={key} data-selected={value === key ? "" : undefined}
             style={{ "--sage-page-order": order }} onClick={() => select(key, true)}>
             <span className="sage-page-iconbox"><Icon glyph={`manager-nav-${key}`} size={16} /></span>{label}
           </button>
-        )}
+        ), ...(goalAction ? [<button type="button" key="monthly-goal-action" style={{ "--sage-page-order": pages.length }} onClick={() => {
+          close(true);
+          goalAction.open(trigger.current);
+        }}>
+          <span className="sage-page-iconbox"><Icon glyph="manager-nav-standards" size={16} /></span>{goalAction.label}
+        </button>] : [])]}
       </div>
     </nav>
   );
