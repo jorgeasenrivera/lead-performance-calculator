@@ -220,7 +220,16 @@ export const MOBILE_MANAGER_PEOPLE_POLICY=Object.freeze({
  qualification:Object.freeze([...MOBILE_MANAGER_DASHBOARD_HERO_POLICY.qualification,'scripts/manager-nav-current/manager-spacing.mjs','scripts/mobile-people-probe.mjs']),
  manifest:POLICY.manifest,requireMerge:true,
 });
+export const MOBILE_MANAGER_TARGETS_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:573,branch:'codex/mobile-manager-targets',
+ base:{commit:'8915efbb2f13edbbbfc3dbd448e3fe5b3edd3a77',tree:'4d2da828f44910147dca943d8ccdde55aaca7c12'},
+ current:{commit:'42d838a3e363005c0ff6b94a121b705c21f379ce',tree:'0112a18bf27300e1286779710fce49c9587d00c5',parents:['8915efbb2f13edbbbfc3dbd448e3fe5b3edd3a77'],definitionChanges:[".github/workflows/manager-spacing.yml", ".github/workflows/manager-hero-spacing.yml", "scripts/manager-spacing-runtime.mjs", "test/manager-spacing-runtime.test.mjs", "scripts/manager-nav-current/color-phone.mjs", "scripts/manager-nav-current/manager-spacing.mjs", "scripts/manager-nav-current/manager-selector.mjs", "scripts/hero-freshness.mjs", "scripts/probe-scheduler-integration.mjs"]},
+ historical:POLICY.historical,
+ qualification:Object.freeze([...MOBILE_MANAGER_PEOPLE_POLICY.qualification,'scripts/manager-nav-current/manager-selector.mjs','scripts/probe-scheduler-integration.mjs']),
+ manifest:POLICY.manifest,requireMerge:true,
+});
 export function policyForPullRequest(number){
+ if(number===MOBILE_MANAGER_TARGETS_POLICY.pullRequest)return MOBILE_MANAGER_TARGETS_POLICY;
  if(number===MOBILE_MANAGER_PEOPLE_POLICY.pullRequest)return MOBILE_MANAGER_PEOPLE_POLICY;
  if(number===MOBILE_MANAGER_DASHBOARD_HERO_POLICY.pullRequest)return MOBILE_MANAGER_DASHBOARD_HERO_POLICY;
  if(number===MOBILE_MANAGER_ASSOCIATE_CARD_POLICY.pullRequest)return MOBILE_MANAGER_ASSOCIATE_CARD_POLICY;
