@@ -16,7 +16,11 @@ export function createSchedulerIdentityReader(db) {
     verifyToken: async (token) => {
       const { data, error } = await db.auth.getUser(token);
       if (error) {
-        if (error.status === 401 || error.status === 403) return null;
+        // A token whose session was signed out is a sign-in problem. The auth
+        // client reports it as AuthSessionMissingError with status 400, so the
+        // status alone made it a storage error and Publish read as a 503.
+        if (error.status === 401 || error.status === 403 || error.name === "AuthSessionMissingError" ||
+            error.code === "session_not_found") return null;
         fail("storage-unavailable");
       }
       return actorId(data?.user?.id) ? Object.freeze({ id: data.user.id }) : null;

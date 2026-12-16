@@ -39,6 +39,9 @@ export function createManualSchedulerHandler({enabled=false,identity,draftHandle
     const missing=Array.isArray(error.missing)?error.missing.filter(m=>exact(m,['personId','day'])&&typeof m.personId==='string'&&m.personId.length<=80&&/^\d{4}-\d{2}-\d{2}$/.test(m.day)).slice(0,200):[];
     return res.status(422).json(missing.length?{error:'review-incomplete',missing}:{error:'review-incomplete'});
    }
+   // The code or error class only, never the message, which can carry a token
+   // or a name. Without it a failed Publish left nothing in the runtime logs.
+   console.error('scheduler-manual 503 '+(typeof code==='string'?code:error?.name||'error').slice(0,60));
    return res.status(503).json({error:'storage-unavailable'});
   }
  };
