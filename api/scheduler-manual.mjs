@@ -21,7 +21,9 @@ export function createManualSchedulerHandler({enabled=false,identity,draftHandle
    if(r.action==='own')return res.status(200).json(await publication.own(token,scope));
    if(r.action==='status'||r.action==='outcome')return res.status(200).json(await publication.status(token,{...scope,requestId:r.action==='outcome'?r.requestId:null}));
    if(r.action==='publish')return res.status(200).json(await publication.publish(token,{...scope,contextId:r.contextId,requestId:r.requestId}));
-   if(r.action==='load'||r.action==='save')return draftHandler({...req,body:r.action==='load'?{op:'read',...scope,input:{kind:'draft'}}:{op:'save',...scope,requestId:r.requestId,input:{baseRev:r.baseRev,draft:r.draft}}},res);
+   // Name the headers: on Node they are a getter on the request's prototype, so
+   // spreading the request drops Authorization and every load and save was a 401.
+   if(r.action==='load'||r.action==='save')return draftHandler({method:req.method,headers:req.headers,body:r.action==='load'?{op:'read',...scope,input:{kind:'draft'}}:{op:'save',...scope,requestId:r.requestId,input:{baseRev:r.baseRev,draft:r.draft}}},res);
    const actor=await identity.verifyToken(token);if(!actor)return res.status(401).json({error:'unauthenticated'});
    await resolveSchedulerAuthority({actor,request:{op:'publish',...scope,input:{}},profile:await identity.profileOf(actor.id),grantFor});
    const prepared=await capture.capture({scope,actor,now:now(),requestId:r.requestId});

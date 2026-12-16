@@ -2,7 +2,9 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {schedulerConnectionConfig} from '../api/_scheduler-pg-transport.mjs';
 import {stagingSelected,createStagingManualHandler,STAGING_REF} from '../api/_scheduler-manual-staging.mjs';
-import handler from '../api/scheduler-manual.mjs';
+import handler,{createManualSchedulerHandler} from '../api/scheduler-manual.mjs';
+import {IncomingMessage} from 'node:http';
+import {Socket} from 'node:net';
 
 const pooled=(role,ref)=>`postgresql://${role}.${ref}:synthetic%21@synthetic.pooler.supabase.com:5432/postgres?sslmode=require`;
 const staging={VERCEL_ENV:'preview',SCHEDULER_MANUAL_STAGING:'1',SCHEDULER_SUPABASE_URL:'https://'+STAGING_REF+'.supabase.co',SCHEDULER_SUPABASE_ANON_KEY:'synthetic-anon',
@@ -54,4 +56,18 @@ test('the deployed endpoint stays off without the staging opt-in',async()=>{
   try{const r=res();await handler({method:'POST',headers:{},body:{}},r);assert.equal(r.code,503);assert.deepEqual(r.body,{error:'storage-not-configured'});}
   finally{for(const [k,v] of Object.entries(saved))if(v===undefined)delete process.env[k];else process.env[k]=v;}
  }
+});
+
+test('load and save hand the bearer to the draft handler from a real Node request',async()=>{
+ const seen=[];
+ const h=createManualSchedulerHandler({enabled:true,identity:{verifyToken:async()=>null,profileOf:async()=>null},
+  draftHandler:async(req,r)=>{seen.push({method:req.method,auth:req.headers?.authorization,body:req.body});return r.status(200).json({ok:true});},
+  publication:{own:async()=>({}),publish:async()=>({}),status:async()=>({})},capture:{capture:async()=>({})},grantFor:async()=>false,now:()=>'2026-12-16T00:00:00Z'});
+ // On Node the headers live behind a prototype getter, which a spread drops.
+ const req=new IncomingMessage(new Socket());req.method='POST';req.headers={authorization:'Bearer synthetic-token'};
+ assert.equal(Object.prototype.hasOwnProperty.call(req,'headers'),false);
+ req.body={action:'load',storeId:'sage-demo',month:'2026-12'};
+ const out=res();await h(req,out);
+ assert.equal(out.code,200);
+ assert.deepEqual(seen,[{method:'POST',auth:'Bearer synthetic-token',body:{op:'read',storeId:'sage-demo',month:'2026-12',input:{kind:'draft'}}}]);
 });
