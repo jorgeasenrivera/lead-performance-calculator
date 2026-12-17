@@ -74,6 +74,9 @@ try{
     await page.locator(ENABLED?'.sc-toggle:visible:enabled':'.s2-hero').first().waitFor({timeout:30000});
     await roundup.waitFor({state:'visible',timeout:6000}).catch(()=>{});
     if(await roundup.isVisible())await roundup.click();
+    // The round-up can rise later than the wait above on a slower engine (it waits for the arrival to land, then
+    // 700 ms), so a later click that finds it in the way closes it first.
+    await page.addLocatorHandler(roundup,async()=>{await roundup.click();});
     if(ENABLED)assert.equal(await page.locator('[data-delivery-status=unavailable]').count()>0,true,'absent counts remain unavailable');
     else assert.equal(await page.locator('.sc-toggle').count(),0,'flag OFF preserves existing entry');
   });
