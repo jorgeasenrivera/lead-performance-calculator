@@ -188,3 +188,34 @@ test('a rollback reaches an open phone: a refusal clears, an outage keeps, a lat
   const back = keepOwnSnapshot(late, await read(answer(200, published)), wanted);
   assert.equal(off('2026-12-16', back), false, 'a newer read after access returns shows the publish again');
 });
+
+// A pilot shutoff is the store's publication scope switched off. The gateway
+// already refuses the own read then, and the endpoint answers 403, which the
+// phone treats as a refusal and drops the schedule. A storage failure stays a
+// 503, which the phone treats as an outage and keeps the last good schedule.
+test('a store switched off answers 403 to the phone; a storage failure stays 503', async () => {
+  const { createPublicationV2 } = await import('../api/_scheduler-publication-v2.mjs');
+  const { createManualSchedulerHandler } = await import('../api/scheduler-manual.mjs');
+  const actorId = '00000000-0000-4000-8000-000000000001';
+  const respond = () => { const r = { headers: {}, setHeader(k, v) { r.headers[k] = v; }, status(s) { r.code = s; return r; }, json(b) { r.body = b; return r; } }; return r; };
+  const answerFor = async rpcAnswer => {
+    const publication = createPublicationV2({ enabled: true, identity: { verifyToken: async () => ({ id: actorId }) },
+      transport: { capabilities: { 'scheduler-publication/2': true }, rpc: rpcAnswer }, capturedContextFor: async () => null });
+    const h = createManualSchedulerHandler({ enabled: true, identity: { verifyToken: async () => ({ id: actorId }), profileOf: async () => null },
+      draftHandler: async () => {}, publication, capture: { capture: async () => ({}) }, grantFor: async () => false, now: () => '2026-12-17T00:00:00Z' });
+    const out = respond();
+    await h({ method: 'POST', headers: { authorization: 'Bearer synthetic-token' }, query: {}, body: { action: 'own', storeId: 'fictional-north', month: '2026-12' } }, out);
+    return out;
+  };
+  const off = await answerFor(async () => ({ error: { message: 'scheduler:forbidden' } }));
+  assert.equal(off.code, 403);
+  assert.deepEqual(off.body, { error: 'forbidden' });
+  const down = await answerFor(async () => { throw Error('connection refused'); });
+  assert.equal(down.code, 503);
+  assert.deepEqual(down.body, { error: 'storage-unavailable' });
+  // The phone side of the same two answers.
+  const shown = { key: ownReadKey({ ...who, month: '2026-12' }), own: published, seq: 1 };
+  const read = async r => keepOwnSnapshot(shown, await readOwnMonth({ ...who, month: '2026-12', request: async () => r }), shown.key);
+  assert.equal((await read({ ok: false, status: off.code })).own, null);
+  assert.equal((await read({ ok: false, status: down.code })).own, published);
+});
