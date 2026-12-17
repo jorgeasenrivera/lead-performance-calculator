@@ -25,7 +25,7 @@ jobs:
       - run: npm ci
       # The package that drives the browser is not a dependency of the app.
       - run: npm i --no-save playwright@1.63.0
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit
       # The runner image ships PostgreSQL 16 with its service off. The script
       # starts its own private cluster on a Unix socket and removes it after.
       - name: PostgreSQL binaries
@@ -39,6 +39,16 @@ jobs:
         env:
           FEEL_PLAYWRIGHT: ${{ github.workspace }}/node_modules/playwright/index.mjs
           MANAGER_SCREEN_EVIDENCE: ${{ github.workspace }}/manager-screen-evidence
+      # Add shift's store-hours default on a phone-sized screen, in both engines.
+      - name: Add shift default at phone width
+        if: success() || failure()
+        run: |
+          for engine in chromium webkit; do
+            FEEL_BROWSER=$engine node scripts/scheduler-performance/probe-new-shift-default.mjs
+          done
+        env:
+          FEEL_PLAYWRIGHT: ${{ github.workspace }}/node_modules/playwright/index.mjs
+          NEW_SHIFT_EVIDENCE: ${{ github.workspace }}/manager-screen-evidence/new-shift
       - name: Keep the screenshots and the request log
         if: always()
         uses: actions/upload-artifact@v4
