@@ -15,7 +15,7 @@ import { teamsOnDay, membershipAt, assignedMembership, membershipMismatches, tea
 import { balanceMarkup, teamDayMarkup, openTeamEditor, peopleTeamsMarkup, personTeamLabel } from "./team-ui.mjs";
 import { openScheduleImport } from "./import-ui.mjs";
 import { weeklyHoursAudit, weeklyHoursText, hoursLabel, mondayOf } from "./weekly-hours.mjs";
-import { timeLabel, displayTime, minute, employmentProblem } from "./shift-intervals.mjs";
+import { timeLabel, displayTime, minute, employmentProblem, newShiftDefault } from "./shift-intervals.mjs";
 import { addDays } from "../scheduler-proposal/model.mjs";
 import {
   createPlanner,
@@ -27,6 +27,7 @@ import {
   salesHeat,
   storeToday,
   calendarCells,
+  enteredMonth,
 } from "./month-model.mjs";
 import { storeRuleDraft, applyStoreRuleForm, effectiveExceptions } from "./store-editor.mjs";
 import { assignmentSummary } from "./assignment-view.mjs";
@@ -567,8 +568,10 @@ function openDirectShift(day,start,original=null) {
  const backdrop=document.createElement('div');backdrop.className='direct-backdrop';backdrop.setAttribute('aria-hidden','true');content.append(backdrop);
  host.hidden=false;host.setAttribute('role','dialog');host.setAttribute('aria-modal','true');host.setAttribute('aria-label',original?'Adjust shift':'Add shift');
  const sourceOriginal=original?{startMinute:original._originalStart??original.startMinute,endMinute:original._originalEnd??original.endMinute}:null;
+ // Only the Add shift button gets the store-hours default. A grid tap keeps its own start and an existing shift keeps its times.
+ const preset=!original&&!Number.isInteger(start)&&typeof day==='string'?newShiftDefault(enteredMonth(day.slice(0,7),d=>planner.context(selected,d)).find(r=>r.day===day)):null;
  const choices=store.people.map(p=>`<option value="${esc(p.id)}" ${original?.personId===p.id?'selected':''}>${esc(p.name)}</option>`).join('');
- host.innerHTML=`<button type="button" id="direct-close" aria-label="Close shift editor">${icon('close')}</button><h2 tabindex="-1">${original?'Adjust shift':'Add shift'}</h2><p>${esc(dateLabel(day))}</p><form id="direct-form"><label>Person<select id="direct-person" required ${original?'disabled':''}><option value="">Choose person</option>${choices}</select></label><label>Start<input id="direct-start" type="time" required value="${Number.isInteger(start)?timeLabel(start):original?timeLabel(original.startMinute):''}"></label><label>End<input id="direct-end" type="time" required value="${original?timeLabel(original.endMinute):''}"></label><p id="direct-error" role="alert"></p><p id="direct-review" role="status"></p><div class="shift-actions"><button type="button" id="direct-cancel">Cancel</button>${original?'<button type="button" id="direct-transfer">Move / Copy</button>':''}<button type="submit" id="direct-review-button">Review</button><button type="button" id="direct-apply" hidden>Apply</button></div></form>`;
+ host.innerHTML=`<button type="button" id="direct-close" aria-label="Close shift editor">${icon('close')}</button><h2 tabindex="-1">${original?'Adjust shift':'Add shift'}</h2><p>${esc(dateLabel(day))}</p><form id="direct-form"><label>Person<select id="direct-person" required ${original?'disabled':''}><option value="">Choose person</option>${choices}</select></label><label>Start<input id="direct-start" type="time" required value="${Number.isInteger(start)?timeLabel(start):original?timeLabel(original.startMinute):preset?timeLabel(preset.startMinute):''}"></label><label>End<input id="direct-end" type="time" required value="${original?timeLabel(original.endMinute):preset?timeLabel(preset.endMinute):''}"></label><p id="direct-error" role="alert"></p><p id="direct-review" role="status"></p><div class="shift-actions"><button type="button" id="direct-cancel">Cancel</button>${original?'<button type="button" id="direct-transfer">Move / Copy</button>':''}<button type="submit" id="direct-review-button">Review</button><button type="button" id="direct-apply" hidden>Apply</button></div></form>`;
  const $=q=>host.querySelector(q);let review=null,disposed=false,dirty=original?Boolean((Number.isInteger(start)&&start!==(original._originalStart??original.startMinute))||original.endMinute!==(original._originalEnd??original.endMinute)):Number.isInteger(start);directDirty=dirty;
  const dispose=()=>{if(disposed)return;disposed=true;directDirty=false;backdrop.remove();for(const [el,inert] of background)el.inert=inert;if(dock)dock.inert=dockInert;host.hidden=true;host.replaceChildren();host.removeAttribute('role');host.removeAttribute('aria-modal');host.removeAttribute('aria-label');};
  const close=()=>{if(dirty&&!confirm('Discard unapplied shift changes?'))return;dispose();app.querySelector(original?`[data-agenda-day="${CSS.escape(day)}"][data-agenda-shift="${CSS.escape(original.personId)}"]`:'#direct-add')?.focus({preventScroll:true});};
