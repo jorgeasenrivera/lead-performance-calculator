@@ -12,6 +12,8 @@ const after = await readFile('src/manager-signal.css', 'utf8');
 const previousHeader=await readFile(process.env.SPACING_HEADER_BEFORE_CSS || '.header-baseline/src/manager-signal.css','utf8');
 assert.equal(createHash('sha256').update(previousHeader).digest('hex'),
   '17a3d435a443609be1d5aacf2189b842e10400e9fa91fcfc950c067414b80bbb','immutable previously reviewed header stylesheet');
+const targetsRuntime=['42d838a3e363005c0ff6b94a121b705c21f379ce','77543bae26b6d88b08dd10f9a1e31f9102ca2cb9','38168fd65c5fed0572f8b5a566e5ca16e57d1df3'].includes(process.env.SEARCH_RUNTIME_SHA);
+const expectedPages=['Dashboard','Summary','History','Targets','People',...(targetsRuntime?['Monthly goal']:[])];
 const engine = process.env.FEEL_BROWSER || 'chromium';
 const url = process.env.FEEL_URL || 'http://127.0.0.1:5178/';
 const browser = await ({ chromium, webkit }[engine]).launch({ headless: true, ...(engine === "webkit" && process.env.FEEL_WEBKIT ? { executablePath: process.env.FEEL_WEBKIT } : {}) });
@@ -151,7 +153,7 @@ try {
   await page.locator('.view-select').waitFor({state:'visible'});
   assert.ok(await page.locator('.view-select').isVisible(),'multi-store selector is present');
   assert.ok(await pagesNav.hasPages(page),'candidate store performance uses Pages');
-  assert.deepEqual(await pagesNav.labels(page),['Dashboard','Summary','History','Targets','People']);
+  assert.deepEqual(await pagesNav.labels(page),expectedPages);
 
   await page.evaluate(() => document.fonts.ready);
   // Selector structure changed with Jorge's approved rebuild. Historical CSS-only
@@ -282,14 +284,32 @@ try {
   await page.screenshot({path:'manager-spacing/after-dealer-switch.png'});
   await page.locator('.view-select').selectOption('sage-demo');
   await page.waitForFunction(name=>document.querySelector('.bp-hero[aria-label]')?.getAttribute('aria-label')===name,originalStore);
-  results.push({pagesKeyboard:await pagesNav.keyboardPages(page,['Dashboard','Summary','History','Targets','People'])});
+  results.push({pagesKeyboard:await pagesNav.keyboardPages(page,expectedPages)});
   for(const label of await pagesNav.labels(page)) {
+    if(label==='Monthly goal'&&targetsRuntime){
+      const pages=page.getByRole('button',{name:'Pages',exact:true});
+      const pinned=page.locator('.sage-page-pinned');
+      assert.equal(await pinned.innerText(),'People','goal action starts from People');
+      await pagesNav.openPages(page);
+      await page.locator(pagesNav.PANEL).getByRole('button',{name:label,exact:true}).click();
+      const goal=page.getByRole('dialog',{name:'pace',exact:true});
+      await goal.getByRole('spinbutton',{name:'Units goal for the month'}).waitFor();
+      await goal.getByRole('button',{name:'Close',exact:true}).click();
+      assert.equal(await pinned.innerText(),'Dashboard','existing goal dialog is backed by Dashboard, not a new Pages destination');
+      assert.ok(await pages.evaluate(el=>el===document.activeElement),'dismissal restores Pages focus');
+      continue;
+    }
     await pagesNav.activate(page,label,'Enter');
     await page.waitForFunction(()=>!document.documentElement.matches('.tool-move,.tab-move'));
     await pillGeometry('.sect-strip');
     await page.screenshot({path:`manager-spacing/after-tab-${label.toLowerCase()}.png`});
   }
   await pagesNav.activate(page,'People','Enter');
+  if((targetsRuntime||process.env.SEARCH_RUNTIME_SHA==='f00eda5756b2e0ad96dfe129c307302ae18142d8')){
+    await page.getByRole('searchbox',{name:'Search associates'}).waitFor();
+    await page.locator('.mp-people-row').first().waitFor();
+    await page.getByRole('button',{name:'Roster',exact:true}).click();
+  }
   await page.locator('.pe-phone .pe-row').first().waitFor();
   await page.waitForFunction(()=>!document.documentElement.matches('.tool-move,.tab-move'));
   await page.locator('.pe-phone .pe-row').first().evaluate(n=>n.scrollIntoView({block:'center',behavior:'instant'}));
@@ -465,7 +485,7 @@ try {
   await sharedHeader('activity-four',4);
   await page.locator('.botnav').getByRole('button',{name:'Performance',exact:true}).click();
   await page.locator(pagesNav.NAV).waitFor({state:'visible'});
-  assert.equal((await pagesNav.labels(page)).length,5);
+  assert.deepEqual(await pagesNav.labels(page),expectedPages);
   await page.locator('.view-select').selectOption('admin');
   await sharedHeader('admin-seven',7);
   fixtureRole='overseer';

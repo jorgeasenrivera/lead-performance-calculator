@@ -1,5 +1,7 @@
+import "./milestone-award.css";
+import { closingVideoDisplay, canOpenClosingDetail } from "./closing-video-display.mjs";
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, useReducer, useSyncExternalStore } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import ManagerPagesNav from "./ManagerPagesNav.jsx";
 import { managerNavGlyphs } from "./manager-nav-glyphs.mjs";
 import { report, setReportContext } from "./report.js";
@@ -88,11 +90,22 @@ import { reconcile as reconcilePresence, judge as judgePresence, upheldFor, onOf
    arrived means that reload, if there was one, worked. Without this the guard
    set on a kiosk tab's first deploy would silently sit there and block every
    later deploy's self-heal for as long as that tab stays open. */
+let loadedManagerChunk;
 const managerChunk = () => import("./Manager.jsx").then((m) => {
+  loadedManagerChunk = m;
   try { sessionStorage.removeItem("lpcf:board-reloaded"); } catch (e) {}
   return m;
 });
 const lazyManager = (name) => React.lazy(() => managerChunk().then((m) => ({ default: m[name] })));
+// The dock already has this bundle when it is visible. Avoid a second
+// Suspense pass on its first Activity or Rooms press.
+const managerDockPage = (name) => {
+  const Lazy = lazyManager(name);
+  return function ManagerDockPage(props) {
+    const Page = loadedManagerChunk?.[name] || Lazy;
+    return <Page {...props} />;
+  };
+};
 const AccessPanel = lazyManager("AccessPanel");
 const ActivityStandardsEditor = lazyManager("ActivityStandardsEditor");
 const AdminOverview = lazyManager("AdminOverview");
@@ -106,12 +119,12 @@ const BoardLauncher = lazyManager("BoardLauncher");
 const BoardRoomPhone = lazyManager("BoardRoomPhone");
 const BoardScreen = lazyManager("BoardScreen");
 const ChannelPrompt = lazyManager("ChannelPrompt");
-const CheckOutTracker = lazyManager("CheckOutTracker");
+const CheckOutTracker = managerDockPage("CheckOutTracker");
 const ChecklistEditor = lazyManager("ChecklistEditor");
 const CoachingPanel = lazyManager("CoachingPanel");
 const CombinedBoard = lazyManager("CombinedBoard");
 const DeliveryGuideModal = lazyManager("DeliveryGuideModal");
-const FloorModule = lazyManager("FloorModule");
+const FloorModule = managerDockPage("FloorModule");
 const GMSummary = lazyManager("GMSummary");
 const HistoryPanel = lazyManager("HistoryPanel");
 const ImportBadge = lazyManager("ImportBadge");
@@ -119,11 +132,12 @@ const ImportPanel = lazyManager("ImportPanel");
 const NoAccessPanel = lazyManager("NoAccessPanel");
 const PlateTracker = lazyManager("PlateTracker");
 const RepairPanel = lazyManager("RepairPanel");
-const SegControl = lazyManager("SegControl");
+const SegControl = managerDockPage("SegControl");
 const SettingsPanel = lazyManager("SettingsPanel");
 const StoreHero = lazyManager("StoreHero");
 const StoreMismatch = lazyManager("StoreMismatch");
 const StorePeoplePanel = lazyManager("StorePeoplePanel");
+const MobilePeoplePerformance = lazyManager("MobilePeoplePerformance");
 const StoreStuck = lazyManager("StoreStuck");
 const TargetsEditor = lazyManager("TargetsEditor");
 const TicketsPanel = lazyManager("TicketsPanel");
@@ -2090,6 +2104,7 @@ export default function LeadPerformanceCalculator() {
     return point || null;
   }, []);
   const [tab, setTab] = useState("board");
+  const [goalEntry, setGoalEntry] = useState(null);
   useLayoutEffect(() => {
     if (reportedAuth && (appModule !== "perf" || tab !== "board"
       || !config?.stores?.some(store => store.id === view) || !schedulerCanOpen(view))) retireSchedulerViews("app-scope-departure");
@@ -2097,7 +2112,7 @@ export default function LeadPerformanceCalculator() {
   useEffect(() => { try { window.__bgWake && window.__bgWake(4000); } catch (e) {} }, [tab, appModule]);
   // drawerOpen now lives in AppShell, which is the only thing that opens it.
   const [adminTab, setAdminTab] = useState("overview");
-  const chooseSchedulerTab = value => { if (value !== tab && !askSchedulerLeave()) return; setTab(value); };
+  const chooseSchedulerTab = value => { if (value !== tab && !askSchedulerLeave()) return false; setTab(value); return true; };
   const chooseSchedulerAdminTab = value => { if (value !== adminTab && !askSchedulerLeave()) return; setAdminTab(value); };
   const [dropActive, setDropActive] = useState(false);
   const [importLog, setImportLog] = useState([]);
@@ -2118,9 +2133,24 @@ export default function LeadPerformanceCalculator() {
   const [assocQuery, setAssocQuery] = useState("");
   const [focusAssoc, setFocusAssoc] = useState(null);
   const phone = usePhoneLayout();
+  const canEditPhoneGoal = phone && (session?.role === "admin" || session?.role === "manager");
+  useLayoutEffect(() => {
+    if (goalEntry && (!canEditPhoneGoal || view !== goalEntry.store || ym() !== goalEntry.month
+      || session?.id !== goalEntry.account || appModule !== "perf" || tab !== "board")) setGoalEntry(null);
+  }, [goalEntry, canEditPhoneGoal, view, session?.id, appModule, tab]);
+  const consumeGoalEntry = useCallback(() => setGoalEntry(null), []);
   /* Coach, from a person's pop on the phone: the tool switch lands on the
      check-out sheet by default, so the tab to land on is held for applyTool. */
   const coachAfter = useRef(false);
+  const [coachOrigin, setCoachOrigin] = useState(null);
+  const [coachReturn, setCoachReturn] = useState(null);
+  useEffect(() => {
+    setCoachOrigin(null);
+    setCoachReturn(null);
+  }, [view, session?.id]);
+  useEffect(() => {
+    if (appModule !== "activity" || tab !== "coaching") setCoachOrigin(null);
+  }, [appModule, tab]);
   // Which day a Daily Activity import should land on. Reports are often pulled the
   // next morning, so the manager can aim an import at yesterday without renaming files.
   const [activityDay, setActivityDay] = useState(today());
@@ -3670,7 +3700,25 @@ export default function LeadPerformanceCalculator() {
     if (!askSchedulerLeave()) return;
     const root = document.documentElement;
     const dir = WARP_ORDER.indexOf(mod) >= WARP_ORDER.indexOf(appModule) ? "r" : "l";
+    const dock = window.matchMedia("(max-width: 760px)").matches && document.querySelector(".botnav");
+    // Some tools mount a fresh dock. Carry over where the visible pill is,
+    // not a copy of the old page or a timer that delays the switch.
+    const oldPill = dock && getComputedStyle(dock, "::before");
+    const oldSlot = oldPill && parseFloat(oldPill.opacity) > 0 && parseFloat(oldPill.width) > 0
+      && oldPill.transform !== "none" && typeof DOMMatrixReadOnly === "function"
+      ? new DOMMatrixReadOnly(oldPill.transform).m41 / parseFloat(oldPill.width) : null;
     clearToolMove();
+    if (dock) {
+      if (oldSlot !== null) root.style.setProperty("--manager-dock-from-slot", String(oldSlot));
+      root.classList.add("manager-dock-moving", "manager-dock-" + dir);
+      flushSync(() => applyTool(mod, true));
+      toolTimers.push(setTimeout(() => {
+        document.querySelectorAll(".lpc :is(.page,.board-page,.tab-page):not(.page *, .board-page *, .tab-page *)")
+          .forEach((page) => { page.style.animation = "none"; });
+        clearToolMove();
+      }, 300));
+      return;
+    }
     root.classList.add("tool-move", "tool-dir-" + dir, "tool-exit");
     toolTimers.push(setTimeout(() => {
       /* Three beats in order, per Jorge: the page moves out FIRST, THEN the
@@ -3703,8 +3751,8 @@ export default function LeadPerformanceCalculator() {
     }, TOOL_EXIT));
   };
 
-  const applyTool = (mod) => {
-    if (!askSchedulerLeave()) return;
+  const applyTool = (mod, leaveChecked = false) => {
+    if (!leaveChecked && !askSchedulerLeave()) return;
     // These four render their own shell and take no tab.
     if (mod === "board" || mod === "floor" || mod === "line" || mod === "online") {
       setAppModule(mod);
@@ -3861,7 +3909,10 @@ export default function LeadPerformanceCalculator() {
       brand={currentStore?.brand}
       navItems={navItems} navValue={navValue} navOnChange={navOnChange}
       sectionNav={managerPages ? <ManagerPagesNav key={view} items={navItems} value={navValue}
-        onChange={navOnChange} Icon={PixIcon} importBadge={<ImportBadge storeData={storeData} />} /> : null}
+        onChange={navOnChange} Icon={PixIcon} importBadge={<ImportBadge storeData={storeData} />}
+        goalAction={canEditPhoneGoal ? { label: isAdmin ? "Monthly goal" : "Targets", open: (trigger) => {
+          if (chooseSchedulerTab("board")) setGoalEntry({ store: currentStore.id, month: ym(), account: session.id, trigger });
+        }} : null} /> : null}
       storeData={storeData}
       storeName={currentStore?.name || (view === "admin" ? "All Stores" : view === "combined" ? "Combined" : "")}
       right={<>
@@ -4021,7 +4072,12 @@ export default function LeadPerformanceCalculator() {
             {appModule === "activity" ? (
               <>
                 {(tab === "checkout" || !["coaching", "plates", "import", "actstd"].includes(tab)) && <CheckOutTracker config={config} store={currentStore} data={storeData} onChange={(d, audit) => persistStore(view, d, audit)} query={assocQuery} onCoach={() => setTab("coaching")} />}
-                {tab === "coaching" && <CoachingPanel config={config} store={currentStore} data={storeData} onChange={(d, audit) => persistStore(view, d, audit)} userName={session.name} />}
+                {tab === "coaching" && <CoachingPanel key={phone ? JSON.stringify([session.id, view]) : undefined} config={config} store={currentStore} data={storeData} onChange={(d, audit) => persistStore(view, d, audit)} userName={session.name}
+                  initialAssociateId={coachOrigin?.storeId === view && coachOrigin?.accountId === session.id ? coachOrigin.id : null}
+                  onBackToAssociate={coachOrigin?.storeId === view && coachOrigin?.accountId === session.id ? () => {
+                    setCoachReturn(coachOrigin);
+                    switchTool("perf");
+                  } : null} />}
                 {tab === "plates" && <PlateTracker data={storeData} onChange={(d, audit) => persistStore(view, d, audit)} userName={session.name} storeId={view} saving={saving} onRemote={adoptRemotePlates} />}
                 {tab === "import" && <ImportPanel store={currentStore} config={config} data={storeData} log={importLog} dropActive={dropActive} setDropActive={setDropActive} onFiles={handleFiles} fileRef={fileRef} activity activityDay={activityDay} setActivityDay={setActivityDay} activityScope={activityScope} setActivityScope={setActivityScope} flags={importFlags} onHelp={() => setShowHelp(true)} restorePoint={restorePoints[view]} onLoadRestorePoint={() => loadRestorePoint(view)} onSaveRestorePoint={(point) => saveRestorePoint(view, point)} onChange={(d, audit) => persistStore(view, d, audit)} />}
                 {tab === "actstd" && isAdmin && <><ActivityStandardsEditor config={config} storeId={view} onChange={persistConfig} />
@@ -4043,8 +4099,17 @@ export default function LeadPerformanceCalculator() {
                     {phone ? (
                       <BoardRoomPhone config={config} store={currentStore} data={storeData} session={session} schedulerPrincipalEpoch={schedulerPrincipalEpoch} schedulerCanOpen={schedulerCanOpen} query={assocQuery}
                         canSetGoal={isAdmin || session.role === "manager"} onSaveConfig={persistConfig}
+                        goalEntry={goalEntry?.store === currentStore.id && goalEntry?.month === ym()
+                          && goalEntry?.account === session.id && canEditPhoneGoal ? goalEntry : null}
+                        onGoalEntry={consumeGoalEntry}
                         onSetRestriction={setRestriction}
-                        onCoach={() => { coachAfter.current = true; switchTool("activity"); }} />
+                        coachReturn={coachReturn?.storeId === view && coachReturn?.accountId === session.id ? coachReturn : null}
+                        onCoachReturn={() => setCoachReturn(null)}
+                        onCoach={(associate, scroll) => {
+                          setCoachOrigin({ id: associate.id, scroll, storeId: view, accountId: session.id });
+                          coachAfter.current = true;
+                          switchTool("activity");
+                        }} />
                     ) : (<>
                     <StoreHero config={config} store={currentStore} data={storeData} session={session} schedulerPrincipalEpoch={schedulerPrincipalEpoch} schedulerCanOpen={schedulerCanOpen} onGoTab={chooseSchedulerTab}
                       filter={boardFilter} onFilter={setBoardFilter} onFocus={setFocusAssoc}
@@ -4067,9 +4132,14 @@ export default function LeadPerformanceCalculator() {
                 {tab === "standards" && isAdmin && <div className="tab-page"><TargetsEditor config={config} storeId={view} data={storeData} onChange={persistConfig} /></div>}
                 {tab === "roster" && (
                   <div className="tab-page">
-                    <StorePeoplePanel config={config} data={storeData} storeId={view}
-                      storeName={currentStore?.name} allStores={accessibleStores}
-                      onChange={(d, audit) => persistStore(view, d, audit)} userName={session.name} />
+                    {(() => {
+                      const rosterView = <StorePeoplePanel config={config} data={storeData} storeId={view}
+                        storeName={currentStore?.name} allStores={accessibleStores}
+                        onChange={(d, audit) => persistStore(view, d, audit)} userName={session.name} />;
+                      return phone && currentStore
+                        ? <MobilePeoplePerformance key={view} config={config} store={currentStore} data={storeData} rosterView={rosterView} />
+                        : rosterView;
+                    })()}
                   </div>
                 )}
               </>
@@ -5966,7 +6036,9 @@ function clearToolMove() {
   toolTimers.forEach(clearTimeout);
   toolTimers = [];
   if (typeof document === "undefined") return;
-  document.documentElement.classList.remove("tool-move", "tool-exit", "tool-enter", "tool-dir-r", "tool-dir-l");
+  document.documentElement.classList.remove("tool-move", "tool-exit", "tool-enter", "tool-dir-r", "tool-dir-l",
+    "manager-dock-moving", "manager-dock-r", "manager-dock-l");
+  document.documentElement.style.removeProperty("--manager-dock-from-slot");
 }
 const WARP_HUE = { perf: "#404E44", activity: "#404E44", board: "#404E44",
   floor: "#10B981", line: "#5566F0", online: "#8B5CF6" };
@@ -10779,6 +10851,57 @@ const openToOf = (store) => {
   catch (e) { return "home"; }
 };
 
+/* Visual treatment only: consumes the existing milestone, never a new sale. */
+function CornerMilestone({ mile, goalMade, units, daysLeft, onClose }) {
+  const [closing, setClosing] = useState(false);
+  const exit = useRef(null);
+  const button = useRef(null);
+  useEffect(() => {
+    button.current?.focus({ preventScroll: true });
+    return () => clearTimeout(exit.current);
+  }, []);
+  const dismiss = () => {
+    if (exit.current !== null) return;
+    buzz(8);
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { onClose(); return; }
+    setClosing(true);
+    exit.current = setTimeout(onClose, 365);
+  };
+  const count = Number.isFinite(units) && units >= 0 ? units : null;
+  const shown = count === null ? 0 : Math.min(7, Math.ceil(count));
+  const hidden = count === null ? 0 : Math.max(0, Math.ceil(count) - shown);
+  return (
+    <Overlay><div className="mc-flash mc-award" data-closing={closing} role="dialog" aria-modal="true" aria-labelledby="mc-award-title"
+      onKeyDown={(e) => { if (e.key === "Escape") dismiss(); else if (e.key === "Tab") { e.preventDefault(); button.current?.focus(); } }}>
+      <div className="mc-award-circuit" aria-hidden="true">
+        <span className="mc-award-track" /><span className="mc-award-finish" />
+        <span className="mc-award-racer"><PixIcon glyph="car" size={22} /></span>
+      </div>
+      <div className="mc-award-compose">
+        <div className="mc-award-seal" aria-hidden="true"><PixIcon glyph="trophy" size={84} /></div>
+        <h2 id="mc-award-title">{goalMade ? "Goal made." : `Unit ${mile}.`}</h2>
+        <p>{goalMade ? "The month is yours with days to spare." : `${daysLeft} days left in the month.`}</p>
+      </div>
+      <div className="mc-award-footer">
+        {count !== null && (
+          <div className="mc-award-garage">
+            <div className="mc-award-tally"><b>{count}</b> this month</div>
+            {shown > 0 && <div className="mc-award-stalls" aria-hidden="true">
+              {hidden > 0 && <span className="mc-award-overflow">+{hidden}</span>}
+              {Array.from({ length: shown }, (_, i) => (
+                <span className="mc-award-stall" data-half={count % 1 === 0.5 && i === shown - 1} key={i}>
+                  <PixIcon glyph="car" size={21} />
+                </span>
+              ))}
+            </div>}
+          </div>
+        )}
+        <button type="button" ref={button} className="mc-award-done mc-flash-b" aria-disabled={closing} onClick={dismiss}>Back to work</button>
+      </div>
+    </div></Overlay>
+  );
+}
+
 function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, cfg,
                     monthStats, boardThr, goals, off, days, offToday, offState, activityNow, onOffAnswer, onHelp, onYou = null,
                     line, myPos, availableAhead, toFloor, joinable = false, upsToday = 0, roster = [], still = false, host = null }) {
@@ -10794,6 +10917,54 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   /* Which channel's thirty days are open, inside the closing sheet. Null is the
      three bars; a key is one of them, expanded. */
   const [openCh, setOpenCh] = useState(null);
+  const [videoRates, setVideoRates] = useState(null);
+  const videoMonth = date.slice(0, 7);
+  useEffect(() => {
+    if (import.meta.env.VITE_SAGE_OWN_CLOSING_VIDEO !== "1" || !store || !meId || !supabase) return;
+    let active = true, accountId = null, pending = null;
+    function refresh() {
+      pending?.abort();
+      const request = new AbortController();
+      pending = request;
+      void (async () => {
+        try {
+          const { data: { session } } = await supabase.auth.getSession();
+          if (!active || request.signal.aborted || !session || session.user.id !== accountId) return;
+          const query = new URLSearchParams({ storeId: store, month: videoMonth });
+          const response = await fetch("/api/own-closing-video?" + query, {
+            headers: { Authorization: "Bearer " + session.access_token },
+            cache: "no-store", signal: request.signal,
+          });
+          if (!response.ok) {
+            if (active && !request.signal.aborted && [401,403,409].includes(response.status)) setVideoRates(null);
+            return;
+          }
+          const report = await response.json();
+          if (active && !request.signal.aborted) setVideoRates(report);
+        } catch { /* Leave the existing closing detail available. */ }
+      })();
+    }
+    setVideoRates(null);
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      const next = session?.user?.id ?? null;
+      if (!active || next === accountId) return;
+      accountId = next;
+      pending?.abort();
+      setVideoRates(null);
+      // Leave Supabase's auth callback before awaiting getSession.
+      if (next) setTimeout(() => { if (active && accountId === next) refresh(); }, 0);
+    });
+    const foreground = () => { if (!document.hidden && accountId) refresh(); };
+    document.addEventListener("visibilitychange", foreground);
+    return () => {
+      active = false;
+      pending?.abort();
+      subscription.unsubscribe();
+      document.removeEventListener("visibilitychange", foreground);
+    };
+  }, [store, meId, videoMonth, meFull]);
+  const closingVideo = closingVideoDisplay({ storeId: store, associateId: meId, month: videoMonth }, videoRates);
+  const hasVideo = closingVideo.some(({rate}) => rate !== null);
   const offDim = offToday && offState !== "in";
 
   const a = mine || {};
@@ -10876,6 +11047,11 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   const ahead = (line || []).slice(0, Math.max(0, myPos - 1));
   const headP = ahead[0] || null;
   const iAmUp = !!me && me.status === "waiting" && availableAhead === 0;
+  const showUpLine = Boolean(me && (line || []).length > 0);
+  const myMarkerIsVisible = showUpLine && line.slice(0, 8).some(p => p.id === meId);
+  const upLineLabel = me?.status === "waiting"
+    ? iAmUp ? "The line, you are up" : `The line, ${availableAhead} ahead`
+    : "The line";
   const railRef = useRef(null);
   useTrackLight(railRef, me ? (line || []).slice(0, 8).map((p) => p.id).join(",") : "", ".mc-pip");
   useLineArrivals(railRef, me ? (line || []).slice(0, 8).map((p) => p.id) : [], ".mc-pip");
@@ -11108,8 +11284,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
           </div>
         </button>
         <div className="mc-side">
-          <span className="mc-date">{new Date(y, mo - 1, dayN).toLocaleDateString([], { weekday: "long" }).toUpperCase()}</span>
-          {me && me.status === "waiting" && (
+          {me && me.status === "waiting" && !myMarkerIsVisible && (
             <button type="button" className="mc-aheadlbl" onClick={() => { buzz(8); toFloor(); }}>{availableAhead === 0 ? "YOU ARE UP" : availableAhead + " AHEAD"}</button>
           )}
           {!me && joinable && (
@@ -11135,8 +11310,8 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
       {/* ---- the rail ----
           The same line the floor tab draws, from the screen's edge to the door,
           everybody in their own colour and you lit. Tapping it goes to the floor. */}
-      {me && (line || []).length > 0 && (
-        <button type="button" className="mc-railw" onClick={() => { buzz(8); toFloor(); }} aria-label="The line">
+      {showUpLine && (
+        <button type="button" className="mc-railw" onClick={() => { buzz(8); toFloor(); }} aria-label={upLineLabel}>
           <span className={"mc-rail" + (iAmUp ? " up" : "")} ref={railRef}>
             <s className="lt" /><s className="lt" /><s className="lt" />
             {(line || []).slice(0, 8).map((p, i) => {
@@ -11151,7 +11326,6 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                         : `hsl(${hueFromName(lbl)} 62% 46%)`) }}>{initialsOf(lbl)}</i>;
             })}
           </span>
-          <em>DOOR</em>
         </button>
       )}
       {/* The initials live beside the spine rather than in the card's corner,
@@ -11163,7 +11337,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
         {paceState && <i className="mc-glow" aria-hidden="true" />}
         <span className="mc-statecol">
           {paceLabel && <span className="mc-state">{paceLabel}</span>}
-          {closing.length > 0 && (
+          {canOpenClosingDetail(closing, closingVideo) && (
             <button type="button" className="mc-icobtn" onClick={() => { buzz(8); setSheet("closing"); }} aria-label="Closing detail">
               <span className="mc-cbars">
                 <i style={{ height: 4, background: chColors.internet }} />
@@ -11317,6 +11491,21 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                     </button>
                   ))}
                 </div>
+                {hasVideo && (
+                  <ul role="list" className="mc-video-rates" aria-label="Video rates">
+                    {closingVideo.map(({key, label, rate, goal, status, percent}) => (
+                      <li key={key} className={goal === null || rate === null ? "" : status === "Below goal" ? "below" : "met"}>
+                        <small>{label}</small>
+                        <strong>{percent}</strong>
+                        <span className="mc-video-meter" aria-hidden="true">
+                          {rate !== null && <i style={{ width: rate + "%" }} />}
+                          {goal !== null && <u style={{ left: goal + "%" }} />}
+                        </span>
+                        <span className="mc-video-sr">{goal === null ? "" : `Goal ${goal}%. `}{status}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {openCh && (
                   <div className="mc-clopen">
                     <div className="mc-clopen-head">
@@ -12667,15 +12856,9 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
         </div>
       )}
       {inShell && mile != null && (
-        <div className="mc-flash">
-          <span className="bloom" />
-          {[0, 1, 2, 3, 4, 5, 6].map((i2) => <span key={i2} className="burst" style={{ "--dx": Math.round(Math.cos(i2 * 0.9) * (110 + (i2 % 3) * 30)) + "px", "--dy": Math.round(Math.sin(i2 * 0.9) * (110 + (i2 % 3) * 30)) + "px", animationDelay: (i2 * 0.03) + "s" }}><PixIcon glyph="car" size={i2 % 2 ? 16 : 11} /></span>)}
-          <span className="drv"><PixIcon glyph="car" size={14} /></span>
-          <span className="mc-flash-dm"><LedNumber value={mile} color="#E9CE96" cell={9} gap={4} dim="transparent" /></span>
-          <div className="mc-flash-t">{mile === myGoal ? "Goal made." : `Unit ${mile}.`}</div>
-          <div className="mc-flash-s">{mile === myGoal ? "The month is yours with days to spare." : `${Math.max(0, new Date(parseInt(date.slice(0, 4)), parseInt(date.slice(5, 7)), 0).getDate() - parseInt(date.slice(8, 10)))} days left in the month.`}</div>
-          <button type="button" className="mc-flash-b" onClick={() => { buzz(8); setMile(null); }}>Back to work</button>
-        </div>
+        <CornerMilestone key={mile} mile={mile} goalMade={mile === myGoal} units={myUnits}
+          daysLeft={Math.max(0, new Date(parseInt(date.slice(0, 4)), parseInt(date.slice(5, 7)), 0).getDate() - parseInt(date.slice(8, 10)))}
+          onClose={() => setMile(null)} />
       )}
       {appOpen && (
         <Overlay><div className="mc-ov" onClick={(e) => { if (e.target === e.currentTarget) setAppOpen(false); }}>
@@ -17524,6 +17707,16 @@ html.net-off .q-page.sf{ --glow:rgba(140,150,160,.35); --a1:#7A8794; --a2:#8C97A
 .mc-sheet-head b{ font-size:16px; font-family:var(--font-display); }
 .mc-x{ border:0; background:rgba(255,255,255,.1); color:#e8eef2; width:26px; height:26px;
   border-radius:50%; cursor:pointer; display:flex; align-items:center; justify-content:center; }
+.mc-video-rates{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:8px;margin:14px 0 0;padding:12px 0 0;border-top:1px solid color-mix(in srgb,currentColor 25%,transparent);}
+.mc-video-rates li{display:grid;gap:5px;min-width:0;text-align:center;overflow-wrap:anywhere;--video-ink:currentColor;}
+.mc-video-rates small{font-size:.6875rem;line-height:1.2;}
+.mc-video-rates strong{font-size:.875rem;line-height:1.2;color:var(--video-ink);font-family:var(--sfmono);}
+.mc-video-rates .met{--video-ink:#8FD8AF;}
+.mc-video-rates .below{--video-ink:#F08A80;}
+.mc-video-meter{width:100%;height:4px;border-radius:3px;display:block;position:relative;background:color-mix(in srgb,currentColor 22%,transparent);}
+.mc-video-meter i{position:absolute;inset:0 auto 0 0;background:var(--video-ink);border-radius:inherit;}
+.mc-video-meter u{position:absolute;top:-2px;height:8px;width:2px;background:currentColor;transform:translateX(-1px);}
+.mc-video-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}
 .mc-clrow{ display:flex; justify-content:space-around; align-items:flex-end; padding:6px 0 2px; }
 .mc-cl{ text-align:center; width:72px; }
 .mc-cl b{ display:block; font-family:var(--sfmono); font-size:14px; font-weight:700; }

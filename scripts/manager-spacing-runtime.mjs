@@ -190,7 +190,71 @@ export const MOBILE_MANAGER_ROOMS_PARITY_POLICY=Object.freeze({
  historical:POLICY.historical,qualification:POLICY.qualification,manifest:POLICY.manifest,
  requireMerge:true,
 });
+export const MOBILE_MANAGER_PILL_DOCK_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:565,branch:'codex/mobile-manager-pill-dock',
+ base:{commit:'7f82e78263c4a4aa96a4bbe852eba2170febe5aa',tree:'fd441495f05ce0181cad97bcd1309e08a47e6ec3'},
+ current:{commit:'c8ace8b5eea3a5ab16fd4aa47cadaf09ef88b5bf',tree:'198ed88d2e343ea1ec7b7c2c609d07c3659083fd',parents:['5e57aeef0169359bf22f253ded946f2f8096d101','7f82e78263c4a4aa96a4bbe852eba2170febe5aa']},
+ historical:POLICY.historical,qualification:Object.freeze([...POLICY.qualification,'scripts/manager-nav-current/color-phone.mjs']),manifest:POLICY.manifest,
+ requireMerge:true,
+});
+export const MOBILE_MANAGER_ASSOCIATE_CARD_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:566,branch:'codex/mobile-manager-associate-card',
+ base:{commit:'20afb7359c1321005a64f41c7c18d65f8020cb8f',tree:'96c44ce30beed624fe82378b9ed97cd7295b7eb6'},
+ current:{commit:'c1c0a488ad823ac7c255b8fc1c39438240f042f4',tree:'3cfb88f9cb11d59df4372ed3fa62bb4c0f9e2517',parents:['20afb7359c1321005a64f41c7c18d65f8020cb8f']},
+ historical:POLICY.historical,qualification:MOBILE_MANAGER_PILL_DOCK_POLICY.qualification,manifest:POLICY.manifest,
+ requireMerge:true,
+});
+export const MOBILE_MANAGER_DASHBOARD_HERO_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:567,branch:'codex/mobile-manager-dashboard-hero',
+ base:{commit:'13852b9815887901b27bce03894d85d8d924f62f',tree:'f3267593e775d3e232a0550a2a88d4f436707f35'},
+ current:{commit:'6998f614dab8b4e1350ca2b2f0e87d2e2d16caf5',tree:'d05b6409eb67b939830d957cff11122fabecbf31',parents:['075d70da833ac7cdcd660334aef0ce82fdf1c1d7']},
+ historical:POLICY.historical,
+ qualification:Object.freeze([...MOBILE_MANAGER_ASSOCIATE_CARD_POLICY.qualification,'scripts/hero-freshness.mjs','scripts/daily-sales-integrity-probe.mjs']),
+ manifest:POLICY.manifest,requireMerge:true,
+});
+export const MOBILE_MANAGER_PEOPLE_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:569,branch:'codex/mobile-manager-associates-first',
+ base:{commit:'19f22198275471ee008b281c8e37f185abcc96bd',tree:'c2d47f786ffad0619605eaf8bc2ef186e1acea55'},
+ current:{commit:'f00eda5756b2e0ad96dfe129c307302ae18142d8',tree:'c63d629c53f51b4b4d182c26d7ff531e314defbd',parents:['19f22198275471ee008b281c8e37f185abcc96bd'],definitionChanges:[".github/workflows/manager-spacing.yml", ".github/workflows/manager-hero-spacing.yml", "scripts/manager-spacing-runtime.mjs", "test/manager-spacing-runtime.test.mjs", "scripts/manager-nav-current/color-phone.mjs", "scripts/manager-nav-current/manager-spacing.mjs", "scripts/hero-freshness.mjs", "scripts/mobile-people-probe.mjs"]},
+ historical:POLICY.historical,
+ qualification:Object.freeze([...MOBILE_MANAGER_DASHBOARD_HERO_POLICY.qualification,'scripts/manager-nav-current/manager-spacing.mjs','scripts/mobile-people-probe.mjs']),
+ manifest:POLICY.manifest,requireMerge:true,
+});
+export const MOBILE_MANAGER_TARGETS_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:573,branch:'codex/mobile-manager-targets',
+ base:{commit:'8915efbb2f13edbbbfc3dbd448e3fe5b3edd3a77',tree:'4d2da828f44910147dca943d8ccdde55aaca7c12'},
+ current:{commit:'42d838a3e363005c0ff6b94a121b705c21f379ce',tree:'0112a18bf27300e1286779710fce49c9587d00c5',parents:['8915efbb2f13edbbbfc3dbd448e3fe5b3edd3a77'],definitionChanges:[".github/workflows/manager-spacing.yml", ".github/workflows/manager-hero-spacing.yml", "scripts/manager-spacing-runtime.mjs", "test/manager-spacing-runtime.test.mjs", "scripts/manager-nav-current/color-phone.mjs", "scripts/manager-nav-current/manager-spacing.mjs", "scripts/manager-nav-current/manager-selector.mjs", "scripts/hero-freshness.mjs", "scripts/probe-scheduler-integration.mjs","docs/in-flight.md"]},
+ historical:POLICY.historical,
+ qualification:Object.freeze([...MOBILE_MANAGER_PEOPLE_POLICY.qualification,'scripts/manager-nav-current/manager-selector.mjs','scripts/probe-scheduler-integration.mjs','docs/in-flight.md']),
+ workLogBlob:'880c9263ebd4aad51d110f20bf24b8f2338c9161',
+ manifest:POLICY.manifest,requireMerge:true,
+});
+export const MOBILE_MANAGER_COACH_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:574,branch:'codex/mobile-manager-coaching-return',
+ base:{commit:'054f87baff42f69494446d88fdaf27541bad1add',tree:'aec950b5b7cedf74bea14af2b5f0375535d15951'},
+ current:{commit:'77543bae26b6d88b08dd10f9a1e31f9102ca2cb9',tree:'7343d6ce6a4cf84402fcb062d5d376b6a0c8dd56',parents:['054f87baff42f69494446d88fdaf27541bad1add'],definitionChanges:[".github/workflows/manager-spacing.yml", ".github/workflows/manager-hero-spacing.yml", "scripts/manager-spacing-runtime.mjs", "test/manager-spacing-runtime.test.mjs", "scripts/manager-nav-current/color-phone.mjs", "scripts/manager-nav-current/manager-spacing.mjs", "scripts/manager-nav-current/manager-selector.mjs", "scripts/hero-freshness.mjs", "docs/in-flight.md"]},
+ historical:POLICY.historical,
+ qualification:MOBILE_MANAGER_TARGETS_POLICY.qualification,
+ workLogBlob:'bcc0d07d98e855e7e1d2fa82465510516d6e7107',
+ manifest:POLICY.manifest,requireMerge:true,
+});
+export const MOBILE_MANAGER_IMPORT_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:575,branch:'codex/mobile-manager-import',
+ base:{commit:'d3d4a161ffeb951d4d2f51de720526a882145d89',tree:'d5fbc947933b59eeb98f909d4fbd1871c5cb5b2b'},
+ current:{commit:'38168fd65c5fed0572f8b5a566e5ca16e57d1df3',tree:'404058c57ac2f55989ab8ce8ee04f7ca57c64aab',parents:['d3d4a161ffeb951d4d2f51de720526a882145d89'],definitionChanges:[".github/workflows/manager-spacing.yml", ".github/workflows/manager-hero-spacing.yml", "scripts/manager-spacing-runtime.mjs", "test/manager-spacing-runtime.test.mjs", "scripts/manager-nav-current/color-phone.mjs", "scripts/manager-nav-current/manager-spacing.mjs", "scripts/manager-nav-current/manager-selector.mjs", "scripts/hero-freshness.mjs", "docs/in-flight.md"]},
+ historical:POLICY.historical,
+ qualification:MOBILE_MANAGER_COACH_POLICY.qualification,
+ workLogBlob:'dc659c9f4eb4cf43f75ec38fe43623c7fa7281aa',
+ manifest:POLICY.manifest,requireMerge:true,
+});
 export function policyForPullRequest(number){
+ if(number===MOBILE_MANAGER_TARGETS_POLICY.pullRequest)return MOBILE_MANAGER_TARGETS_POLICY;
+ if(number===MOBILE_MANAGER_COACH_POLICY.pullRequest)return MOBILE_MANAGER_COACH_POLICY;
+ if(number===MOBILE_MANAGER_IMPORT_POLICY.pullRequest)return MOBILE_MANAGER_IMPORT_POLICY;
+ if(number===MOBILE_MANAGER_PEOPLE_POLICY.pullRequest)return MOBILE_MANAGER_PEOPLE_POLICY;
+ if(number===MOBILE_MANAGER_DASHBOARD_HERO_POLICY.pullRequest)return MOBILE_MANAGER_DASHBOARD_HERO_POLICY;
+ if(number===MOBILE_MANAGER_ASSOCIATE_CARD_POLICY.pullRequest)return MOBILE_MANAGER_ASSOCIATE_CARD_POLICY;
+ if(number===MOBILE_MANAGER_PILL_DOCK_POLICY.pullRequest)return MOBILE_MANAGER_PILL_DOCK_POLICY;
  if(number===MOBILE_MANAGER_ROOMS_PARITY_POLICY.pullRequest)return MOBILE_MANAGER_ROOMS_PARITY_POLICY;
  if(number===MOBILE_MANAGER_ROOMS_POLICY.pullRequest)return MOBILE_MANAGER_ROOMS_POLICY;
  if(number===MOBILE_DAILY_SUMMARY_POLICY.pullRequest)return MOBILE_DAILY_SUMMARY_POLICY;
@@ -256,6 +320,7 @@ function verifyDefinition(root,pr,policy){
  const changed=git(root,'diff','--name-only',policy.current.commit,pr.head.sha).split('\n').filter(Boolean).sort();
  assert.deepEqual(changed,[...(policy.current.definitionChanges??policy.qualification)].sort(),'qualification changes only');
  const source=entries(root,policy.current.commit),head=entries(root,pr.head.sha),q=new Set(policy.qualification);
+ if(policy.workLogBlob)assert.equal(head.find(r=>r.path==='docs/in-flight.md')?.entry,'100644 blob '+policy.workLogBlob,'exact reviewed release work-log row');
  assert.deepEqual(head.filter(r=>!q.has(r.path)),source.filter(r=>!q.has(r.path)),'all non-qualification paths, modes and blobs remain frozen');
  for(const name of policy.qualification){const row=head.find(r=>r.path===name);assert.ok(row&&/^100644 blob [0-9a-f]{40}$/.test(row.entry),'regular qualification file: '+name);assert.ok(file(root,name).equals(execFileSync('git',['-C',root,'show',pr.head.sha+':'+name])),'checkout qualification bytes: '+name);}
  assert.equal(sha(file(root,policy.manifest.path)),policy.manifest.sha256,'historical manifest remains unchanged');

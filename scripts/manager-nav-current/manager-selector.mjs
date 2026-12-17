@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {chromium,webkit} from 'playwright';
 import * as pagesNav from './pages-nav.mjs';
+const targetsRuntime=['42d838a3e363005c0ff6b94a121b705c21f379ce','77543bae26b6d88b08dd10f9a1e31f9102ca2cb9','38168fd65c5fed0572f8b5a566e5ca16e57d1df3'].includes(process.env.SEARCH_RUNTIME_SHA);
+const expectedPages=['Dashboard','Summary','History','Targets','People',...(targetsRuntime?['Monthly goal']:[])];
 const engine = process.env.FEEL_BROWSER || 'chromium';
 const url = process.env.FEEL_URL || 'http://127.0.0.1:5178/';
 const browser = await ({ chromium, webkit }[engine]).launch({ headless: true, ...(engine === "webkit" && process.env.FEEL_WEBKIT ? { executablePath: process.env.FEEL_WEBKIT } : {}) });
@@ -89,7 +91,7 @@ try{
  }
  await page.evaluate(()=>{document.documentElement.style.fontSize='16px';document.documentElement.style.setProperty('--sab','0px');document.querySelectorAll('.sect-chip').forEach(n=>n.style.removeProperty('font-size'))});await page.setViewportSize({width:320,height:667});
  await check('Pages disclosure keyboard and focus',async()=>{
-  evidence.push({pagesKeyboard:await pagesNav.keyboardPages(page,['Dashboard','Summary','History','Targets','People'])});
+  evidence.push({pagesKeyboard:await pagesNav.keyboardPages(page,expectedPages)});
   await page.locator('.sage-page-toggle').click();await page.locator(pagesNav.PANEL).waitFor({state:'visible'});await shot('pages-open-320',true);await page.keyboard.press('Escape');
  });
  await check('search',async()=>{

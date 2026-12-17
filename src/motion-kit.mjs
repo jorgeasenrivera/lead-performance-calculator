@@ -193,6 +193,8 @@ function ghostInPlace(node, parent, next) {
   /* A menu taking its place ends the picker at once: two menus are never on
      screen together, even for the length of a fade. */
   if (!parent.isConnected || document.querySelector(".drawer-root.open")) return;
+  // The Manager dock dismisses immediately; a cloned picker would linger.
+  if (document.documentElement.classList.contains("manager-signal")) return;
   const g = node.cloneNode(true);
   g.setAttribute("data-mk-ghost", "");
   g.setAttribute("aria-hidden", "true");

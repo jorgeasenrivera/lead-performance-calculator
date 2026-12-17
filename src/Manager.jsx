@@ -1,3 +1,4 @@
+import "./manager-mobile-people.css";
 import { selectedDayActivitySummary } from "./daily-activity-top-strip.mjs";
 import "./daily-activity-summary.css";
 import { selectedDayReportFormats, copyDailyReport, mobileReportImageNotice } from "./daily-report-email.mjs";
@@ -45,7 +46,8 @@ import { roomListOf, openRoom, roomsOf, hoursOf, DAY_KEYS, DAY_SHORT, VIEW_ROOMS
 import { liveEnvelope } from "../api/_live-standing.mjs";
 import { registrationBody } from "../api/_device.mjs";
 import { storeDaysInMonth, storeDaysDone, storeGoalFor } from "../api/_store-month.mjs";
-import { deliveredUnits } from "../api/_delivered-units.mjs";
+import { deliveredUnits, DELIVERED_UNIT_FIELDS } from "../api/_delivered-units.mjs";
+import "./manager-associate-card.css";
 import { doorCheck, readingVerdict, settle, watchCircle } from "../api/_geofence.mjs";
 import { assistWhere } from "../api/_queue-notify.mjs";
 import { setStatus as setPersonStatus, statusOf, everyone as everyPerson, unclaimed,
@@ -4736,8 +4738,13 @@ const FR_MOVE_REASONS = ["Language match", "Closer", "Manager call"];
 
 const FR_UP_ACTIONS = new Set(["assigned", "auto-checkin", "auto-appt-show"]);
 
-function FrPop({ title, onClose, children, cls, singleAction = false }) {
+function FrPop({ title, onClose, children, cls, singleAction = false, focusReturn = null }) {
   const sheetRef = useRef(null);
+  useLayoutEffect(() => {
+    if (!focusReturn) return;
+    sheetRef.current?.querySelector(".fr-x")?.focus({ preventScroll: true });
+    return () => { if (focusReturn.isConnected) focusReturn.focus({ preventScroll: true }); };
+  }, [focusReturn]);
   useLayoutEffect(() => {
     if (!singleAction) return;
     const opener = document.activeElement;
@@ -12708,6 +12715,8 @@ function createSignalCardMotion(el, origin, onClose, env = window) {
   }};
 }
 function AssocCard({ a, stats, ev, data, config, thresholds, origin, onClose, actions = null }) {
+  const phone = usePhoneLayout();
+  const Extra = phone ? "details" : React.Fragment;
   const signalMotion = useRef(null), signalOrigin = useRef(origin);
   const signalClose = useRef(onClose); signalClose.current = onClose;
   const thr = normThresholds(thresholds);
@@ -12761,11 +12770,13 @@ function AssocCard({ a, stats, ev, data, config, thresholds, origin, onClose, ac
     const y = Math.max(-80, Math.min(r.height + 80, origin.y - r.top));
     el.style.transformOrigin = `${x.toFixed(0)}px ${y.toFixed(0)}px`;
   }, [true ? null : origin]);
+  useSelectorFocus(phone, boxRef, shut);
   useEffect(() => {
+    if (phone) return;
     const onKey = (e) => { if (e.key === "Escape") shut(); };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, []); // eslint-disable-line
+  }, [phone]); // eslint-disable-line
 
   const ini = a.name.split(" ").filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
   const units = unitsOf(stats) || 0;
@@ -12798,21 +12809,58 @@ function AssocCard({ a, stats, ev, data, config, thresholds, origin, onClose, ac
     return { metric: r.metric, def, shown, min: r.min, ratio: shown / (r.min || 1) };
   }).filter(Boolean).sort((x, y) => y.ratio - x.ratio)[0];
 
+  const reported = (value) => value != null && value !== "" && Number.isFinite(Number(value));
+  const soldReported = DELIVERED_UNIT_FIELDS.some((key) => reported(stats?.[key]));
+  const mixReported = reported(nw) && reported(us) && Number(nw) >= 0 && Number(us) >= 0;
+  const newCount = Number(nw), usedCount = Number(us);
+  const rateRows = [
+    ["Closing rates", [["Internet", "internetPct"], ["Phone", "phonePct"], ["Showroom", "showroomPct"]]],
+    ["Video rates", [["BH Lead", "bhVideoPct"], ["Engaged", "engagedVideoPct"], ["Appointment", "apptVideoDayPct"]]],
+  ];
+  const unreported = <><span className="ac-sr">Not reported</span><span aria-hidden="true">–</span></>;
   return createPortal(
     <div className="acard-scrim" onClick={(e) => { if (e.target === e.currentTarget) shut(); }}>
-      <div ref={boxRef} className={"acard" + (closing ? " closing" : "")} role="dialog" aria-label={a.name}>
+      <div ref={boxRef} className={"acard" + (phone ? " acard-phone-summary" : "") + (closing ? " closing" : "")} role="dialog" aria-modal={phone || undefined} aria-label={a.name}>
         <button className="ac-x x-close" onClick={shut} aria-label="Close"><PixIcon glyph="close" size={15} /></button>
         <div className="ac-head">
-          <span className="ac-ava">{ini}</span>
+          {!phone && <span className="ac-ava">{ini}</span>}
           <div>
             <div className="ac-name">{a.name}</div>
             <div className="ac-sub">
               {ev?.cap != null ? <>{ev.opps ?? 0}/{ev.cap} leads held</> : "no cap set"}
-              {units > 0 ? <> · {fmtNum(units)} out</> : null}
+              {!phone && units > 0 ? <> · {fmtNum(units)} out</> : null}
             </div>
           </div>
         </div>
 
+        {phone && (
+          <section className="ac-phone-numbers" aria-label="Month-to-date performance">
+            <div className="ac-month">{monthLabel(ym())}</div>
+            <div className="ac-sold"><strong>{soldReported ? fmtNum(units) : unreported}</strong><span>Sold</span></div>
+            {mixReported ? (
+              <>
+                <div className="ac-mix" aria-hidden="true">
+                  {newCount + usedCount > 0 && <><i style={{ flexGrow: newCount }} /><i style={{ flexGrow: usedCount }} /></>}
+                </div>
+                <div className="ac-mix-label">
+                  <span><i aria-hidden="true" />{fmtNum(newCount)} new</span>
+                  <span><i aria-hidden="true" />{fmtNum(usedCount)} used</span>
+                </div>
+              </>
+            ) : <div className="ac-unreported">Sales mix not reported</div>}
+            {rateRows.map(([title, rates]) => (
+              <section className="ac-rate-group" key={title}>
+                <h3>{title}</h3>
+                <dl>{rates.map(([label, key]) => (
+                  <div key={key}><dt>{label}</dt><dd>{reported(stats?.[key]) ? fmtPct(stats[key]) : unreported}</dd></div>
+                ))}</dl>
+              </section>
+            ))}
+          </section>
+        )}
+
+        <Extra {...(phone ? { className: "ac-extra" } : {})}>
+        {phone && <summary tabIndex={0}>More performance detail</summary>}
         {ch.some((c) => c.n > 0) && (<>
           <div className="ac-cap">Sold by channel</div>
           <div className="ac-ch">
@@ -12825,7 +12873,7 @@ function AssocCard({ a, stats, ev, data, config, thresholds, origin, onClose, ac
           </div>
         </>)}
 
-        {hasSplit && (<>
+        {!phone && hasSplit && (<>
           <div className="ac-cap">New vs used</div>
           <div className="s2-split ac-split">
             <i className="nw" style={{ flex: Math.max(nw, 0.01) }} />
@@ -12873,6 +12921,7 @@ function AssocCard({ a, stats, ev, data, config, thresholds, origin, onClose, ac
             {" vs "}{best.def.kind === "pct" ? best.min + "%" : best.min}
           </span>
         </>)}
+        </Extra>
         {actions}
       </div>
     </div>, document.body);
@@ -14675,9 +14724,10 @@ const BEHAVIOURS = [
    the desk's actions, own your outcome, closing, what it takes, the leads to
    find, the baseline, habits against the top, the phone line, results, and
    what to coach. Desktop keeps CoachingPanel's own layout. */
-function CoachingPhone({ config, store, data, onChange, userName, scored, withData, top, topAvg }) {
-  const [pop, setPop] = useState(null);
+function CoachingPhone({ config, store, data, onChange, userName, scored, withData, top, topAvg, initialAssociateId, onBackToAssociate }) {
+  const [pop, setPop] = useState(() => scored.some((r) => r.a.id === initialAssociateId) ? { k: "person", id: initialAssociateId, fromBoard: true } : null);
   const close = useCallback(() => setPop(null), []);
+  const closeDetail = pop?.fromBoard && onBackToAssociate ? onBackToAssociate : close;
   const std = { ...DEFAULT_ACTIVITY_STANDARDS, ...(store.activityStandards || {}) };
   const fmtB = (b, v) => (b.kind === "pct" ? fmtPct(v) : fmtNum(v));
   const gapsOf = (r) => BEHAVIOURS
@@ -14724,7 +14774,7 @@ function CoachingPhone({ config, store, data, onChange, userName, scored, withDa
     if (pop.k === "person") {
       const row = scored.find((r) => r.a.id === pop.id);
       if (!row) return null;
-      return <CoachPersonSheet config={config} store={store} data={data} onChange={onChange} userName={userName} row={row} topAvg={topAvg} topCount={top.length} gaps={gapsOf(row)} std={std} onClose={close} />;
+      return <CoachPersonSheet config={config} store={store} data={data} onChange={onChange} userName={userName} row={row} topAvg={topAvg} topCount={top.length} gaps={gapsOf(row)} std={std} onClose={closeDetail} />;
     }
     return null;
   };
@@ -14771,7 +14821,10 @@ function CoachingPhone({ config, store, data, onChange, userName, scored, withDa
         })}
       </div>
 
-      {pop && <FrPop title={pop.k} onClose={close} cls="co-sheet">{popBody()}</FrPop>}
+      {pop && <FrPop title={pop.k} onClose={closeDetail} cls="co-sheet">
+        {pop.fromBoard && onBackToAssociate && <button type="button" className="fr-b" onClick={onBackToAssociate}>Back to associate</button>}
+        {popBody()}
+      </FrPop>}
     </div>
   );
 }
@@ -14996,7 +15049,7 @@ They come off the roster, the check out sheet, the line and the board right away
   </>);
 }
 
-function CoachingPanel({ config, store, data, onChange, userName }) {
+function CoachingPanel({ config, store, data, onChange, userName, initialAssociateId = null, onBackToAssociate = null }) {
   const phone = usePhoneLayout();
   const [openId, setOpenId] = useState(null);
   const M = data.months?.[ym()];
@@ -15044,7 +15097,7 @@ function CoachingPanel({ config, store, data, onChange, userName }) {
 
   const openRow = scored.find((r) => r.a.id === openId);
 
-  if (phone) return <CoachingPhone config={config} store={store} data={data} onChange={onChange} userName={userName} scored={scored} withData={withData} top={top} topAvg={topAvg} />;
+  if (phone) return <CoachingPhone config={config} store={store} data={data} onChange={onChange} userName={userName} scored={scored} withData={withData} top={top} topAvg={topAvg} initialAssociateId={initialAssociateId} onBackToAssociate={onBackToAssociate} />;
 
   return (
     <div className="coaching">
@@ -17320,7 +17373,7 @@ const bpFirstTag = (a, strengths) => {
   return [...l, ...st, ...sk].filter(Boolean)[0] || null;
 };
 
-function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch = null, schedulerCanOpen, canSetGoal, onSaveConfig, onSetRestriction, onCoach, query = "" }) {
+function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch = null, schedulerCanOpen, canSetGoal, onSaveConfig, onSetRestriction, onCoach, query = "", goalEntry = null, onGoalEntry, coachReturn = null, onCoachReturn }) {
   const M = data.months?.[ym()];
   const thr = normThresholds(store.thresholds);
   const restrictions = data.restrictions || {};
@@ -17494,6 +17547,13 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
   const saveGoal = async (draft = goalDraft) => {
     if (await saveMonthGoal({ config, store, draft, onSaveConfig })) close();
   };
+  useLayoutEffect(() => {
+    if (!goalEntry || !canSetGoal) return;
+    setGoalDraft("");
+    setPop({ k: "pace", focusReturn: goalEntry.trigger });
+    onGoalEntry();
+  }, [goalEntry, canSetGoal, onGoalEntry]);
+
   const avStyle = (p) => {
     const t = p.tag;
     if (t) return { background: frTagColor(t), color: frTagLight(t) ? "#15211B" : "#fff" };
@@ -17640,15 +17700,38 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
   };
   const popTitle = pop ? pop.k : "";
   const person = pop && pop.k === "person" ? people.find((p) => p.a.id === pop.id) : null;
+  const coachRows = useRef(new Map());
+  const scrollHost = (node) => {
+    for (let el = node?.parentElement; el && el !== document.body; el = el.parentElement) {
+      if (/auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight) return el;
+    }
+    return document.scrollingElement;
+  };
+  useLayoutEffect(() => {
+    if (!coachReturn) return;
+    const row = coachRows.current.get(coachReturn.id);
+    if (row) {
+      const host = scrollHost(row);
+      host?.scrollTo({ top: coachReturn.scroll, behavior: "instant" });
+      row.focus({ preventScroll: true });
+      const rect = row.getBoundingClientRect();
+      frLastTap.rect = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+      setPop({ k: "person", id: coachReturn.id, originScroll: coachReturn.scroll });
+    }
+    onCoachReturn?.();
+  }, [coachReturn, onCoachReturn]);
 
   return (
     <div className="bp-page" data-scheduler-enabled={SCHEDULER_CALENDAR || undefined}>
-      <div className="bp-hero" role="region" aria-label={`Performance for ${store.name}`}>
-        <HeroUpdated className="bp-upd" at={updatedAt} />
+      <div className="bp-hero bp-phone-performance" role="region" aria-label={`Performance for ${store.name}`}>
+        <div className="bp-performance-title">
+          <strong>{store.name}</strong>
+          <HeroUpdated className="bp-upd" at={updatedAt} />
+        </div>
         <div className="bp-h5">
           <button type="button" className="bp-l1" onClick={() => setPop({ k: "units" })}>
-            <span className="bp-num"><DotNum value={String(Math.round(totalUnits))} dot={9} color="#fff" /></span>
-            <span className="bp-goal">{goalUnits ? `/ ${fmtNum(goalBar)} goal` : canSetGoal ? "/ set a goal" : ""}</span>
+            <span className="bp-num"><DotNum value={String(Math.round(totalUnits))} dot={9} color="#fffdf4" label={`${fmtNum(Math.round(totalUnits))} units delivered`} /></span>
+            <span className="bp-goal">{goalUnits ? `of ${fmtNum(goalBar)} goal` : canSetGoal ? "/ set a goal" : ""}</span>
           </button>
           <button type="button" className="bp-r1" onClick={() => setPop({ k: "month" })}>
             <span className="bp-mo"><PixIcon glyph="calendar" size={12} />{new Date().toLocaleDateString("en-US", { month: "short", year: "numeric" }).toUpperCase()}</span>
@@ -17676,6 +17759,7 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
         </div>
         <div className="bp-secdiv" />
         <div className="bp-five">
+          <div className="bp-metric-title">Channels</div>
           {closing.map((c) => {
             const target = thr[c.id].green;
             const pctV = c.pct == null ? null : c.pct * 100;
@@ -17693,7 +17777,8 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
               </button>
             );
           })}
-          <span className="bp-sep" />
+          <span className="bp-sep" aria-hidden="true" />
+          {videoDials.length > 0 && <div className="bp-metric-title">Video standards <span>% of target</span></div>}
           {videoDials.map((v) => {
             const t = goalTier(v.mean, 1);
             return (
@@ -17725,7 +17810,10 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
           <span className="bp-lbl bp-r">units</span></div>
         {rows.length === 0 && <p className="fr-empty">Nobody here.</p>}
         {rows.map((p) => (
-          <button type="button" key={p.a.id} className="bp-row" onClick={(e) => { const rr = e.currentTarget.getBoundingClientRect(); frLastTap.rect = { left: rr.left, top: rr.top, width: rr.width, height: rr.height }; setPop({ k: "person", id: p.a.id }); }}>
+          <button type="button" key={p.a.id} className="bp-row" ref={(el) => {
+            if (el) coachRows.current.set(p.a.id, el);
+            else coachRows.current.delete(p.a.id);
+          }} onClick={(e) => { const rr = e.currentTarget.getBoundingClientRect(); frLastTap.rect = { left: rr.left, top: rr.top, width: rr.width, height: rr.height }; setPop({ k: "person", id: p.a.id, originScroll: scrollHost(e.currentTarget)?.scrollTop || 0 }); }}>
             <span className="fr-av bp-sm" style={avStyle(p)}>{initialsOf(p.a.name)}</span>
             <span className="bp-who">
               <span className="bp-nmx">{p.a.name}</span>
@@ -17754,7 +17842,7 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
         ))}
       </div>
 
-      {pop && pop.k !== "person" && <FrPop title={popTitle} onClose={close} cls={"fr-k-" + pop.k}>{popBody()}</FrPop>}
+      {pop && pop.k !== "person" && <FrPop title={popTitle} onClose={close} cls={"fr-k-" + pop.k} focusReturn={pop.focusReturn}>{popBody()}</FrPop>}
       {person && (
         <AssocCard a={person.a} stats={person.st} ev={person.ev} data={data} config={config} thresholds={store.thresholds}
           origin={frLastTap.x != null ? { x: frLastTap.x, y: frLastTap.y, rect: frLastTap.rect || null } : null} onClose={close}
@@ -17763,7 +17851,7 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
               {person.restricted
                 ? <button type="button" className="fr-b pri" onClick={() => { onSetRestriction(person.a, null); close(); }}>Clear to grab leads</button>
                 : <button type="button" className="fr-b pri warnpri" onClick={() => { onSetRestriction(person.a, { since: new Date().toISOString(), until: null, reasons: failureText(person.ev) }); close(); }}>Restrict leads</button>}
-              {onCoach && <button type="button" className="fr-b" onClick={() => { close(); onCoach(person.a); }}><PixIcon glyph="user" size={16} />Coach</button>}
+              {onCoach && <button type="button" className="fr-b" onClick={() => { close(); onCoach(person.a, pop.originScroll ?? coachReturn?.scroll ?? 0); }}><PixIcon glyph="user" size={16} />Coach</button>}
             </SignalActions>
           } />
       )}
@@ -19069,6 +19157,12 @@ function ImportPanel({ store, config, data, log, dropActive, setDropActive, onFi
     { k: "delivery", n: "Delivery Summary", when: seedT.delivery ? (seeding ? "on file" : "landed today") : "emailed in on schedule" },
     { k: "delivery-campaign", n: "Campaign Delivery Summary", when: seedT["delivery-campaign"] ? "in" : "units only, optional" },
   ];
+  const importReceipt = (c) => (
+    <div key={c.k} className={"imp-row " + (seedT[c.k] ? "done" : "")}>
+      <span className="ck">{seedT[c.k] ? <PixIcon glyph="check" size={11} /> : ""}</span>
+      <b>{c.n}</b><span className="when">{c.when}</span>
+    </div>
+  );
   return (
     <div className={"import" + (phone ? " imp-ph" : "")}>
       <ImportHero
@@ -19104,6 +19198,22 @@ function ImportPanel({ store, config, data, log, dropActive, setDropActive, onFi
           {(activityDay || today()).slice(0, 7) !== today().slice(0, 7) && (
             <p className="hint act-backfill">Seeding a past month: everything dropped above lands in <strong>{new Date((activityDay || today()) + "T12:00").toLocaleDateString("en-US", { month: "long", year: "numeric" })}</strong>, not the current month.</p>
           )}
+          {phone ? <>
+            <section aria-label="Manager uploads">
+              <div className="p-cap"><PixIcon glyph="upload" size={13} /> {seedT.appointment && seedT.video ? "Manager uploads" : "Uploads left"}</div>
+              {CHECKS.slice(0, 2).map((c) => importReceipt({ ...c, when: seedT[c.k] ? "On file" : "Due" }))}
+            </section>
+            <section aria-label="Email reports">
+              <div className="p-cap"><PixIcon glyph="doc" size={13} /> Email reports</div>
+              {CHECKS.slice(2).map((c) => importReceipt(c.k === "delivery"
+                ? { ...c, when: seedT.delivery ? "On file" : seeding ? "Not on file" : "Waiting for email" }
+                : c))}
+              {!seedT.delivery && <p className="hint">
+                <button type="button" className="linkish" onClick={() => fileRef.current?.click()}>Manual fallback</button>
+                {" · "}<button type="button" className="linkish" onClick={onHelp}>the steps are here</button>
+              </p>}
+            </section>
+          </> : <>
           {CHECKS.map((c) => (
             <div key={c.k} className={"imp-row " + (seedT[c.k] ? "done" : "")}>
               <span className="ck">{seedT[c.k] ? <PixIcon glyph="check" size={11} /> : ""}</span>
@@ -19114,6 +19224,7 @@ function ImportPanel({ store, config, data, log, dropActive, setDropActive, onFi
             <p className="hint">If this has not ticked by mid-morning the email pipeline may be stuck. Pull the
               Delivery Summary by hand and drop it above; <button className="linkish" onClick={onHelp}>the steps are here</button>.</p>
           )}
+          </>}
           <FlagBanner />
         {/* One per layout: this panel returns one tree or the other, never both,
             so exactly one of these is ever mounted. */}
@@ -23003,7 +23114,7 @@ function TubeGlass() {
 /* Keep the existing HelpPanel and callbacks; add manager-shell keyboard ownership. */
 function ManagerHelpAccess({ children, onClose }) {
   const panelRef = useRef(null);
-  useLayoutEffect(() => { panelRef.current = document.querySelector('.help-sheet'); }, []);
+  useLayoutEffect(() => { panelRef.current = document.querySelector('.help-back:not([data-mk-ghost]) .help-sheet'); }, []);
   useSelectorFocus(true, panelRef, onClose);
   return children;
 }
@@ -27150,7 +27261,7 @@ html.manager-signal .s2-focusgrid .s2-spot{ border-color:#aebba6;
 `;
 ensureStyleNamed("sage-manager", MANAGER_CSS);
 
-export { AccessPanel, ActivityStandardsEditor, AdminOverview, AppShell, AssistWatcher, AssocSearch, AuditLog, BackupPanel, Board, BoardLauncher, BoardRoomPhone, BoardScreen, ChannelPrompt, CheckOutTracker, ChecklistEditor, CoachingPanel, CombinedBoard, DeliveryGuideModal, FloorModule, GMSummary, HistoryPanel, ImportBadge, ImportPanel, NoAccessPanel, PlateTracker, RepairPanel, SegControl, SettingsPanel, StoreHero, StoreMismatch, StorePeoplePanel, StoreStuck, TargetsEditor, TicketsPanel, TrendsPanel, WelcomeCard, WrongReportStop, printMonthEndRecap, printOnePager };
+export { AccessPanel, ActivityStandardsEditor, AdminOverview, AppShell, AssistWatcher, AssocSearch, AuditLog, BackupPanel, Board, BoardLauncher, BoardRoomPhone, BoardScreen, ChannelPrompt, CheckOutTracker, ChecklistEditor, CoachingPanel, CombinedBoard, MobilePeoplePerformance, DeliveryGuideModal, FloorModule, GMSummary, HistoryPanel, ImportBadge, ImportPanel, NoAccessPanel, PlateTracker, RepairPanel, SegControl, SettingsPanel, StoreHero, StoreMismatch, StorePeoplePanel, StoreStuck, TargetsEditor, TicketsPanel, TrendsPanel, WelcomeCard, WrongReportStop, printMonthEndRecap, printOnePager };
 
 
 // The manager has one approved design. No comparison controls ship with it.
@@ -27362,3 +27473,77 @@ function SignalDataSignal({signalRef, net, back, stale, mins}) {
 }
 
 const signalRecapSeen = new Set();
+
+function MobilePeoplePerformance({ config, store, data, rosterView }) {
+  const [showRoster, setShowRoster] = useState(false);
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState(null);
+  const opener = useRef(null);
+  const month = data.months?.[ym()];
+  const roles = (config.roles || []).filter((r) => r.onBoard !== false);
+  const roleIds = new Set(roles.map((r) => r.id));
+  const results = (data.roster || []).filter((a) => roleIds.has(a.roleId)).map((a) => {
+    const stats = month?.stats?.[norm(a.name)];
+    const ev = evaluateAssociate(stats, config.standards?.[store.id]?.[a.roleId]?.tiers);
+    const units = DELIVERED_UNIT_FIELDS.some((key) => stats?.[key] != null && stats[key] !== "" && Number.isFinite(Number(stats[key])))
+      ? unitsOf(stats) : null;
+    const shortfall = (ev.failures || []).filter((f) => f.val != null && f.min > 0)
+      .sort((a, b) => (a.val * (a.def.kind === "pct" ? 100 : 1) / a.min) - (b.val * (b.def.kind === "pct" ? 100 : 1) / b.min))[0];
+    const restriction = data.restrictions?.[a.id];
+    const restricted = restriction && (!restriction.until || new Date(restriction.until) > new Date());
+    const signal = restricted ? "Off leads" : shortfall
+      ? `${shortfall.def.short || shortfall.def.label} ${shortfall.def.kind === "pct" ? fmtPct(shortfall.val) : shortfall.val} · goal ${shortfall.min}${shortfall.def.kind === "pct" ? "%" : ""}`
+      : ev.status === "pass" ? "Meeting standards"
+      : ev.status === "fail" ? "Missing standard figures" : stats ? "Report on file" : "No figures";
+    return { a, stats, ev, units, signal, tone: restricted ? "below" : ev.status === "pass" ? "met" : shortfall ? "below" : "neutral" };
+  });
+  const filtered = results.filter(({ a }) => norm(a.name).includes(norm(query)))
+    .sort((a, b) => (b.units ?? -Infinity) - (a.units ?? -Infinity) || a.a.name.localeCompare(b.a.name));
+  const person = selected && results.find((p) => p.a.id === selected.id);
+  const close = () => {
+    setSelected(null);
+    requestAnimationFrame(() => opener.current?.isConnected && opener.current.focus({ preventScroll: true }));
+  };
+
+  if (data.__storeId && data.__storeId !== store.id) return <p role="status">Loading associates…</p>;
+
+  return <section className="mp-people" aria-label="People">
+    <div className="mp-people-heading">
+      <h2><PixIcon glyph="users" size={17} />{showRoster ? "Roster" : "Associates"}</h2>
+      <button type="button" onClick={() => { setShowRoster(!showRoster); setSelected(null); }}>{showRoster ? "Associates" : "Roster"}</button>
+    </div>
+    {showRoster ? rosterView : <>
+      <label className="mp-people-search">
+        <PixIcon glyph="users" size={16} />
+        <input type="search" aria-label="Search associates" placeholder="Search associates" value={query} onChange={(e) => setQuery(e.target.value)} />
+      </label>
+      {filtered.length === 0 && <p className="fr-empty" role="status">{query.trim() ? "No associates match." : "No associates on the board."}</p>}
+      {roles.map((role) => {
+        const rows = filtered.filter((p) => p.a.roleId === role.id);
+        if (!rows.length) return null;
+        return <section key={role.id} className="mp-people-group" aria-label={role.name}>
+          <div className="mp-people-band"><h3><PixIcon glyph="users" size={14} />{role.name} <span>{rows.length}</span></h3><span>Sold</span></div>
+          {rows.map(({ a, stats, ev, units, signal, tone }) => {
+            const hasUsage = Number.isFinite(stats?.opps) && Number.isFinite(ev.cap) && ev.cap > 0;
+            return <button className="mp-people-row" type="button" key={a.id} onClick={(e) => {
+              opener.current = e.currentTarget;
+              const { left, top, width, height } = e.currentTarget.getBoundingClientRect();
+              setSelected({ id: a.id, origin: { rect: { left, top, width, height }, x: left + width / 2, y: top + height / 2 } });
+            }}>
+              <span className="mp-people-who"><strong>{a.name}</strong><small>{signal}</small>
+                {hasUsage && <span className={"mp-people-usage " + tone}>
+                  <i aria-hidden="true"><b style={{ width: `${Math.max(0, Math.min(100, stats.opps / ev.cap * 100))}%` }} /></i>
+                  <span>{fmtNum(stats.opps)} / {fmtNum(ev.cap)} leads</span>
+                </span>}
+              </span>
+              <span className="mp-people-units" aria-label={units == null ? "Sales not reported" : `${fmtNum(units)} sold`}>{units == null ? "–" : fmtNum(units)}</span>
+              <PixIcon glyph="arrow" size={13} />
+            </button>;
+          })}
+        </section>;
+      })}
+      {person && <AssocCard key={person.a.id} a={person.a} stats={person.stats} ev={person.ev} data={data} config={config}
+        thresholds={store.thresholds} origin={selected.origin} onClose={close} />}
+    </>}
+  </section>;
+}

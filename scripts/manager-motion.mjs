@@ -121,10 +121,15 @@ try {
     await page.waitForFunction(() => !document.documentElement.matches('.tool-move,.tab-move'));
     // Keep the app's existing interruption policy. A burst must settle, then
     // another deliberate selection must still work without a stuck overlay.
-    await page.locator('.sect-chip').filter({ hasText: /^Summary$/ }).dispatchEvent('click');
-    await page.locator('.sect-chip').filter({ hasText: /^Dashboard$/ }).dispatchEvent('click');
+    const choosePage = async (name) => {
+      const shelf=page.getByRole('navigation',{name:'Store pages', exact:true});
+      await shelf.getByRole('button',{name:'Pages',exact:true}).click();
+      await shelf.locator('.sage-pages-panel').getByRole('button',{name,exact:true}).click();
+    };
+    await choosePage('Summary');
+    await choosePage('Dashboard');
     await page.waitForFunction(() => !document.documentElement.matches('.tool-move,.tab-move'));
-    await page.locator('.sect-chip').filter({ hasText: /^Dashboard$/ }).click();
+    await choosePage('Dashboard');
     await page.locator('.bp-row').first().waitFor();
     assert.equal(await page.locator('.drawer-root.open,.qpick').count(), 0, 'navigation leaves no menu overlay');
     evidence.cases.push({ name: 'keyboard, repeated open/close and interrupted menus', reduced });

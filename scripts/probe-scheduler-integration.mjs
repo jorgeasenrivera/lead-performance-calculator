@@ -6,7 +6,8 @@ import http from 'node:http';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 
-const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+const TARGETS_PAGES=process.env.TARGETS_PAGES_RUNTIME==='true';
+const ROOT=TARGETS_PAGES?process.cwd():path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const MOCK='http://127.0.0.1:5433';
 const ENABLED=process.env.PROBE_SCHEDULER_FLAG!=='0';
 const MANAGER_PAGES=process.env.PROBE_MANAGER_PAGES==='1';
@@ -96,7 +97,7 @@ try{
       await pages.focus(); await page.keyboard.press('Enter');
       await choices.waitFor({state:'visible'});
       assert.equal(await pages.getAttribute('aria-expanded'),'true');
-      assert.deepEqual(await choices.getByRole('button').allTextContents(),['Dashboard','Summary','History','Targets','People']);
+      assert.deepEqual(await choices.getByRole('button').allTextContents(),['Dashboard','Summary','History','Targets','People',...(TARGETS_PAGES&&width<=700?['Monthly goal']:[])]);
       await page.keyboard.press('Tab');
       assert.ok(await choices.isVisible(),'Pages stays open after Tab at '+width);
       const focus=await choices.evaluate(panel=>({
