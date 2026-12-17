@@ -229,8 +229,28 @@ export const MOBILE_MANAGER_TARGETS_POLICY=Object.freeze({
  workLogBlob:'880c9263ebd4aad51d110f20bf24b8f2338c9161',
  manifest:POLICY.manifest,requireMerge:true,
 });
+export const MOBILE_MANAGER_COACH_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:574,branch:'codex/mobile-manager-coaching-return',
+ base:{commit:'054f87baff42f69494446d88fdaf27541bad1add',tree:'aec950b5b7cedf74bea14af2b5f0375535d15951'},
+ current:{commit:'77543bae26b6d88b08dd10f9a1e31f9102ca2cb9',tree:'7343d6ce6a4cf84402fcb062d5d376b6a0c8dd56',parents:['054f87baff42f69494446d88fdaf27541bad1add'],definitionChanges:[".github/workflows/manager-spacing.yml", ".github/workflows/manager-hero-spacing.yml", "scripts/manager-spacing-runtime.mjs", "test/manager-spacing-runtime.test.mjs", "scripts/manager-nav-current/color-phone.mjs", "scripts/manager-nav-current/manager-spacing.mjs", "scripts/manager-nav-current/manager-selector.mjs", "scripts/hero-freshness.mjs", "docs/in-flight.md"]},
+ historical:POLICY.historical,
+ qualification:MOBILE_MANAGER_TARGETS_POLICY.qualification,
+ workLogBlob:'bcc0d07d98e855e7e1d2fa82465510516d6e7107',
+ manifest:POLICY.manifest,requireMerge:true,
+});
+export const MOBILE_MANAGER_IMPORT_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:575,branch:'codex/mobile-manager-import',
+ base:{commit:'d3d4a161ffeb951d4d2f51de720526a882145d89',tree:'d5fbc947933b59eeb98f909d4fbd1871c5cb5b2b'},
+ current:{commit:'38168fd65c5fed0572f8b5a566e5ca16e57d1df3',tree:'404058c57ac2f55989ab8ce8ee04f7ca57c64aab',parents:['d3d4a161ffeb951d4d2f51de720526a882145d89'],definitionChanges:[".github/workflows/manager-spacing.yml", ".github/workflows/manager-hero-spacing.yml", "scripts/manager-spacing-runtime.mjs", "test/manager-spacing-runtime.test.mjs", "scripts/manager-nav-current/color-phone.mjs", "scripts/manager-nav-current/manager-spacing.mjs", "scripts/manager-nav-current/manager-selector.mjs", "scripts/hero-freshness.mjs", "docs/in-flight.md"]},
+ historical:POLICY.historical,
+ qualification:MOBILE_MANAGER_COACH_POLICY.qualification,
+ workLogBlob:'dc659c9f4eb4cf43f75ec38fe43623c7fa7281aa',
+ manifest:POLICY.manifest,requireMerge:true,
+});
 export function policyForPullRequest(number){
  if(number===MOBILE_MANAGER_TARGETS_POLICY.pullRequest)return MOBILE_MANAGER_TARGETS_POLICY;
+ if(number===MOBILE_MANAGER_COACH_POLICY.pullRequest)return MOBILE_MANAGER_COACH_POLICY;
+ if(number===MOBILE_MANAGER_IMPORT_POLICY.pullRequest)return MOBILE_MANAGER_IMPORT_POLICY;
  if(number===MOBILE_MANAGER_PEOPLE_POLICY.pullRequest)return MOBILE_MANAGER_PEOPLE_POLICY;
  if(number===MOBILE_MANAGER_DASHBOARD_HERO_POLICY.pullRequest)return MOBILE_MANAGER_DASHBOARD_HERO_POLICY;
  if(number===MOBILE_MANAGER_ASSOCIATE_CARD_POLICY.pullRequest)return MOBILE_MANAGER_ASSOCIATE_CARD_POLICY;

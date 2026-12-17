@@ -1,3 +1,4 @@
+import { managerCoachCoreInput, managerCoachManagerInput } from "./manager-coach-preview-input.mjs";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
@@ -7,10 +8,10 @@ import { scheduleRoomSaveManagerInput } from "./schedule-room-save-preview-input
 import { phoneOwnReadCoreInput } from "./phone-own-read-preview-input.mjs";
 
 // On the Scheduler draft (#570) its own inverse runs first, as in the build, and
-// must hand Targets main's Targets-only bytes; on main it changes nothing.
-const TARGETS_ONLY = {
-  "Manager.jsx": "97b26d975b689f49f8b1d6ab329d2c8b43eb7a9fc93e446c132cc8a4b664df01",
-  "LeadPerformanceCalculator.jsx": "610986d4cd80bada77ce0902fad08383227fe5a4b420f8b80ccdd844d71e3752",
+// must hand Coach and Targets main's exact bytes; on main it changes nothing.
+const MAIN_BYTES = {
+  "Manager.jsx": "525a5cbfd7628c542c413a24a738b275d5c3dadc048ea0cc4830ab542849bb5a",
+  "LeadPerformanceCalculator.jsx": "3d0f6e1515b43646cf4e136a1ed35d653815b1e5af4453b864f0bb19afa7b181",
 };
 const scheduler = { "Manager.jsx": scheduleRoomSaveManagerInput, "LeadPerformanceCalculator.jsx": phoneOwnReadCoreInput };
 
@@ -21,11 +22,12 @@ for (const [file, restore, expected] of [
   ["ManagerPagesNav.jsx", managerTargetsNavInput, "fd9c21a0a31558fd7b9bbdba5e14e346e677ed23be748f8d41f83bdf1e00ca89"],
 ]) {
   test(`Targets preview restores the approved ${file} and refuses drift`, () => {
-    let source = readFileSync(new URL(`../../src/${file}`, import.meta.url), "utf8");
+    let raw = readFileSync(new URL(`../../src/${file}`, import.meta.url), "utf8");
     if (scheduler[file]) {
-      source = scheduler[file](source);
-      assert.equal(createHash("sha256").update(source).digest("hex"), TARGETS_ONLY[file]);
+      raw = scheduler[file](raw);
+      assert.equal(createHash("sha256").update(raw).digest("hex"), MAIN_BYTES[file]);
     }
+    const source = file === "Manager.jsx" ? managerCoachManagerInput(raw) : managerCoachCoreInput(raw);
     const prior = restore(source);
     assert.notEqual(prior, source);
     assert.equal(createHash("sha256").update(prior).digest("hex"), expected);

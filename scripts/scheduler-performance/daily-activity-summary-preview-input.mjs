@@ -1,4 +1,5 @@
 import { scheduleRoomSaveManagerInput } from "./schedule-room-save-preview-input.mjs";
+import { managerCoachManagerInput } from "./manager-coach-preview-input.mjs";
 import { managerTargetsManagerInput } from "./manager-targets-preview-input.mjs";
 import { createHash } from "node:crypto";
 import { managerMobileRoomsPreviewInput } from "./manager-mobile-rooms-preview-input.mjs";
@@ -49,7 +50,7 @@ const rowSlots = [
   ]
 ];
 export function dailyActivityRowsPreviewInput(source) {
-  source = managerTargetsManagerInput(scheduleRoomSaveManagerInput(source));
+  source = managerTargetsManagerInput(managerCoachManagerInput(scheduleRoomSaveManagerInput(source)));
   source = managerMobileRoomsPreviewInput(source);
   if (sha(source) !== ROWS_CANDIDATE) return source;
   for (const [from, to] of rowSlots) {
