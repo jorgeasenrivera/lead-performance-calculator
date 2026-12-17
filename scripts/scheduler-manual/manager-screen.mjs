@@ -266,10 +266,10 @@ try{
   const direct=page.locator('.sc-today-open:visible:enabled, .sc-calendar-open:visible:enabled').first();
   if(await direct.count())await direct.click();
   else{
-   // The compact month toggle remembers it is open, so a second click would fold the dates away.
-   const toggle=page.locator('.sc-toggle[aria-expanded]:visible:enabled').first();
-   if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
-   await page.locator(`.sc-hero-day[data-calendar-day="${openDay}"]:visible`).click();
+   // WebKit can report it open while the dates are still folded, so look for the day and toggle until it shows.
+   const toggle=page.locator('.sc-toggle[aria-expanded]:visible:enabled').first(),day=page.locator(`.sc-hero-day[data-calendar-day="${openDay}"]:visible`);
+   for(let i=0;i<4&&!await day.count();i++){await toggle.click();await page.waitForTimeout(500);}
+   await day.click();
   }
   await page.locator('.sc-planner-dialog').waitFor();
   await planner().locator('#app [data-view-switch]:visible').waitFor({timeout:30000});
