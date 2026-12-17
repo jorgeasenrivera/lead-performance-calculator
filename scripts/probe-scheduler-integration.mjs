@@ -218,7 +218,9 @@ try{
     await page.setViewportSize({width:1280,height:900});
     await planner().locator('#workspace').click();await planner().locator('#setup').click();await planner().locator('#rules').click();
     const sheet=planner().locator('#settings-sheet');
-    for(const [name,value] of [['open','9'],['close','17'],['minimum','1'],['capacity','4']])await sheet.locator(`[name=${name}]`).fill(value);
+    // Store hours are picked like 9:00 AM (Scheduler fix 3); the counts stay typed.
+    for(const [name,value] of [['open','9'],['close','17']])await sheet.locator(`select[name=${name}]`).selectOption(value);
+    for(const [name,value] of [['minimum','1'],['capacity','4']])await sheet.locator(`[name=${name}]`).fill(value);
     for(const width of [700,390,1280]){await page.setViewportSize({width,height:900});assert.equal(await sheet.locator('[name=open]').inputValue(),'9');}
     await page.locator('.sc-close').click();assert.equal(await page.locator('.sc-planner-dialog').isVisible(),true,'pending edits veto close when discard is declined');
     await sheet.locator('button.primary').click();
@@ -235,7 +237,8 @@ try{
       await page.setViewportSize({width:1280,height:900});
     }
     await planner().locator('#schedule-edit-day:enabled').click();
-    const status=planner().locator('[data-status-person]').first(),personId=await status.getAttribute('data-status-person');await status.selectOption('Off');
+    // Off is one tap for each person (Scheduler fix 6).
+    const status=planner().locator('[data-status-person]').first(),personId=await status.getAttribute('data-status-person');await planner().locator(`[data-set-status="Off"][data-person="${personId}"]`).click();
     await planner().locator('.day-commit button.primary').click();
     const applied=()=>planner().locator(`.additional-person[data-person="${personId}"] strong`);
     assert.equal(await applied().innerText(),'Off');
