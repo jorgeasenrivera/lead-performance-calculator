@@ -198,6 +198,8 @@ function bindHistoryPopovers(root){
 }
 let dayHapticToken=null;
 let quickEdit = false, localSettingsChanged=false;
+// Months waiting on the manager to pick their store hours, because the month before changed them (see setup-carry).
+const carryAsks = new Map();
 let editorReturnScroll = null;
 let mobileDaySession = null, restoringDayFocus = false,lastDayInput='keyboard';
 listen(app,'pointerdown',e=>{lastDayInput=e.pointerType||'mouse';},{capture:true});
@@ -433,7 +435,7 @@ function renderNow(focusId, announcement = "") {
  <div class="month-navigation"><nav class="period-control" aria-label="${monthExpanded?'Month':'Week'} navigation"><button type="button" id="previous" aria-label="Previous ${monthExpanded?'month':'week'}" ${(monthExpanded?month==='2014-01':!validMonth(addDays(selectedDay,-7).slice(0,7)))?'disabled':''}>${icon("arrowleft")}</button><button id="period-heading" popovertarget="month-picker" aria-label="Choose month, ${monthLabel(month)}">${monthLabel(month)}</button><button type="button" id="next" aria-label="Next ${monthExpanded?'month':'week'}" ${(monthExpanded?month==='2100-12':!validMonth(addDays(selectedDay,7).slice(0,7)))?'disabled':''}>${icon("arrow")}</button></nav><button id="today">Today</button></div>
  <div id="month-picker" class="scheduler-popover" popover role="dialog" aria-label="Choose month"><label>Month (YYYY-MM)<input id="month" type="text" maxlength="7" value="${month}" min="2014-01" max="2100-12" pattern="[0-9]{4}-[0-9]{2}" placeholder="YYYY-MM" required></label><button data-dismiss="month-picker">Done</button></div>
 
- ${editing ? `<nav class="schedule-tools editor-tools" aria-label="Schedule tools"><strong class="editing-indicator" aria-label="Editing draft">Editing</strong><button id="direct-add" aria-label="Add shift" title="Add shift"><span aria-hidden="true" class="direct-plus">+</span></button><button id="generate-month" aria-label="Generate month" title="Generate month">${icon('calendar')}</button><button id="import-schedule" aria-label="Import schedule" title="Import schedule">${icon('arrow')}</button><button id="off-day-tools" aria-label="Move or copy off-day" title="Move or copy off-day">${icon('roundup')}</button>${lastOffDayUndo?.index===selected?'<button id="off-day-undo" aria-label="Undo off-day change">Undo</button>':''}<button id="setup" aria-label="Schedule setup" title="Schedule setup" aria-expanded="false" >${icon('gear')}</button></nav><section id="editor-setup" class="panel" hidden aria-label="Schedule setup"><h2 tabindex="-1">Schedule setup</h2><div class="actions"><button id="teams">Teams</button><button id="people">${icon("users")}People</button><button id="rules">${icon("clock")}Store hours</button></div><button id="close-setup">Back to month</button></section>${firstTimeSetup()?`<section id="setup-start" class="panel setup-start" aria-label="Set up this store"><h2>Set up this store</h2><p>Add store hours and each person’s hours once. Later months keep them until you change them.</p><button type="button" class="primary" id="start-setup">Set up</button></section>`:''}` : ""}
+ ${editing ? `<nav class="schedule-tools editor-tools" aria-label="Schedule tools"><strong class="editing-indicator" aria-label="Editing draft">Editing</strong><button id="direct-add" aria-label="Add shift" title="Add shift"><span aria-hidden="true" class="direct-plus">+</span></button><button id="generate-month" aria-label="Generate month" title="Generate month">${icon('calendar')}</button><button id="import-schedule" aria-label="Import schedule" title="Import schedule">${icon('arrow')}</button><button id="off-day-tools" aria-label="Move or copy off-day" title="Move or copy off-day">${icon('roundup')}</button>${lastOffDayUndo?.index===selected?'<button id="off-day-undo" aria-label="Undo off-day change">Undo</button>':''}<button id="setup" aria-label="Schedule setup" title="Schedule setup" aria-expanded="false" >${icon('gear')}</button></nav><section id="editor-setup" class="panel" hidden aria-label="Schedule setup"><h2 tabindex="-1">Schedule setup</h2><div class="actions"><button id="teams">Teams</button><button id="people">${icon("users")}People</button><button id="rules">${icon("clock")}Store hours</button></div><button id="close-setup">Back to month</button></section>${carryAskMarkup()||(firstTimeSetup()?`<section id="setup-start" class="panel setup-start" aria-label="Set up this store"><h2>Set up this store</h2><p>Add store hours and each person’s hours once. Later months keep them until you change them.</p><button type="button" class="primary" id="start-setup">Set up</button></section>`:'')}` : ""}
  <section id="generation-sheet" class="panel" hidden aria-label="Monthly schedule generation"></section>
  <section id="off-day-sheet" class="panel" hidden aria-label="Off-day operation"></section>
  <section id="shift-sheet" class="panel" hidden aria-label="Shift operation"></section>
@@ -526,6 +528,7 @@ function renderNow(focusId, announcement = "") {
   if (editing) document.querySelector("#people").onclick = () => personSheet();
   if (editing) document.querySelector("#rules").onclick = () => storeSheet();
   if (editing) { const start=document.querySelector("#start-setup"); if(start) start.onclick=()=>storeSheet(month+"-01",{firstTime:true}); }
+  if (editing) for (const pick of document.querySelectorAll("[data-carry-hours]")) pick.onclick=()=>answerCarryAsk(pick.dataset.carryHours);
   document
     .querySelectorAll("[data-day]")
     .forEach((el) => (el.onclick = () => { if(editing){daySheet(el.dataset.day, undefined, hostWindow.innerWidth<=700||app.classList.contains("stacked-workspace"));}else{selectedDay=el.dataset.day;updateSelection();openMonthDay(selectedDay,el);} }));
@@ -938,6 +941,32 @@ function hourSelect(name, value, from, to, label = "") {
   const hours = Array.from({ length: to - from + 1 }, (_, i) => from + i);
   return `<select name="${name}"${label ? ` aria-label="${esc(label)}"` : ""}><option value="" ${Number.isFinite(value) ? "" : "selected"}>Not set</option>${hours.map(h => `<option value="${h}" ${value === h ? "selected" : ""}>${displayTime(h * 60)}</option>`).join("")}</select>`;
 }
+// The month before changed its store hours, and a dated change cannot say yet whether it was for one day, like a
+// Dec 31 early close, or for good. The month asks which hours it uses before anything carries.
+const monthName = m => new Date(m + "-01T00:00:00Z").toLocaleString("en-US", { month: "long", timeZone: "UTC" });
+function hoursLabel(rule, other) {
+  const parts = [`${displayTime(rule.open * 60)} to ${displayTime(rule.close * 60)}`];
+  if (JSON.stringify(rule.closedDays || []) !== JSON.stringify(other.closedDays || [])) parts.push((rule.closedDays || []).length ? `closed ${(rule.closedDays || []).map(i => names[i]).join(", ")}` : "open every day");
+  if (rule.minimum !== other.minimum) parts.push(`${rule.minimum} ${rule.minimum === 1 ? "person" : "people"} minimum`);
+  return parts.join(", ");
+}
+function carryAskMarkup() {
+  const ask = carryAsks.get(selected + ":" + month);
+  if (!ask || editLocked() || !setupBlank(draft().store, month).rules) return "";
+  const since = new Date(ask.since + "T12:00:00Z").toLocaleString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
+  return `<section id="carry-ask" class="panel setup-start" aria-label="Store hours for ${esc(monthName(month))}"><h2>Store hours for ${esc(monthName(month))}</h2><p>The store hours changed on ${esc(since)}. Pick the hours ${esc(monthName(month))} starts with.</p><button type="button" data-carry-hours="earlier">${esc(hoursLabel(ask.earlier, ask.changed))}</button><button type="button" data-carry-hours="changed">${esc(hoursLabel(ask.changed, ask.earlier))}</button></section>`;
+}
+function answerCarryAsk(which) {
+  const key = selected + ":" + month, ask = carryAsks.get(key);
+  if (!ask || refuseLocked()) return;
+  const store = draft().store;
+  if (setupBlank(store, month).rules) {
+    store.rules = [structuredClone(ask[which === "changed" ? "changed" : "earlier"])];
+    planner.settingsChanged(selected, month);
+  }
+  carryAsks.delete(key);
+  render(undefined, `${monthName(month)} starts with ${hoursLabel(store.rules[0], ask[which === "changed" ? "earlier" : "changed"])}.`);
+}
 // A connected month with no store hours yet opens on a setup prompt. Store hours come first, then the people page.
 function firstTimeSetup() {
   return opts.strictHours === true && !editLocked() && setupBlank(draft().store, month).rules;
@@ -1170,11 +1199,15 @@ listen(app,"touchend",event=>{
           const take = carriedSetup(planner.get(index, from).store, from, store, target);
           if (!take) continue;
           if (take.rules) store.rules = take.rules;
+          if (take.ask) carryAsks.set(index + ":" + target, take.ask);
           for (const p of store.people) if (take.people?.[p.id]) Object.assign(p, take.people[p.id]);
-          planner.settingsChanged(index, target);
-          const d = planner.get(index, target); d.accepted = false; d.reviewFingerprint = null;
-          if (index === selected && target === month) render(undefined, `Store hours and people’s hours carried over from ${new Date(from + "-01T00:00:00Z").toLocaleString("en-US", { month: "long", timeZone: "UTC" })}.`);
-          return { carried: true, from, blank: setupBlank(store, target).rules };
+          if (take.rules || take.people) {
+            planner.settingsChanged(index, target);
+            const d = planner.get(index, target); d.accepted = false; d.reviewFingerprint = null;
+          }
+          if (index === selected && target === month) render(undefined, take.ask ? `Store hours changed in ${monthName(from)}. Pick the hours ${monthName(target)} starts with.` : `Store hours and people’s hours carried over from ${monthName(from)}.`);
+          // An open question stops the search, so a month further back can't fill the hours in behind it.
+          return { carried: Boolean(take.rules || take.people), from, blank: take.ask ? false : setupBlank(store, target).rules, ...(take.ask ? { ask: true } : {}) };
         }
         return { carried: false, blank: setupBlank(store, target).rules };
       } catch { return { carried: false, blank: false }; }

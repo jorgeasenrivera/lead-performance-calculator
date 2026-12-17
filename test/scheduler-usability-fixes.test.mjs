@@ -81,3 +81,40 @@ test('a month that already has its own setup keeps it', () => {
 test('an earlier rule still in force counts as the month’s store hours', () => {
   assert.equal(setupBlank(setupStore(), '2027-03').rules, false);
 });
+
+// Year-end checks Jorge asked for on 17 Dec. A fictional store with 9 AM to 9 PM hours from December 1.
+const decemberStore = (...changes) => ({
+  rules: [{ effective: '2026-12-01', open: 9, close: 21, minimum: 2, capacity: 4, useCapacity: false, closedDays: [0], holidays: { '2026-12-25': 'closed' } }, ...changes],
+  people: [{ id: 'a', name: 'A', start: 9, end: 17, maxHours: 40, off: [3] }],
+});
+const change = (effective, extra) => ({ effective, open: 9, close: 21, minimum: 2, capacity: 4, useCapacity: false, closedDays: [0], holidays: {}, ...extra });
+test('a one-day Dec 31 early close does not become January’s default: January asks, and people still carry', () => {
+  const take = carriedSetup(decemberStore(change('2026-12-31', { close: 18 })), '2026-12', blankStore(), '2027-01');
+  assert.equal(Object.hasOwn(take, 'rules'), false, 'no store hours carried without the manager');
+  assert.equal(take.ask.since, '2026-12-31');
+  assert.deepEqual([take.ask.earlier.open, take.ask.earlier.close, take.ask.earlier.effective], [9, 21, '2027-01-01']);
+  assert.deepEqual([take.ask.changed.open, take.ask.changed.close, take.ask.changed.effective], [9, 18, '2027-01-01']);
+  assert.deepEqual(take.ask.earlier.holidays, {}, 'Christmas stays in December');
+  assert.deepEqual(take.people.a, { start: 9, end: 17, maxHours: 40, off: [3] });
+});
+test('an ongoing hours change carries once the manager confirms it, and every month after takes it without asking', () => {
+  const take = carriedSetup(decemberStore(change('2026-12-15', { open: 10, close: 20 })), '2026-12', blankStore(), '2027-01');
+  assert.ok(take.ask, 'a change during December is confirmed before it carries');
+  // The manager picks the changed hours. January holds them as its own rule from the 1st.
+  const january = { ...blankStore(), rules: [take.ask.changed] };
+  assert.equal(setupBlank(january, '2027-01').rules, false);
+  const february = carriedSetup(january, '2027-01', blankStore(), '2027-02');
+  assert.equal(february.ask, undefined, 'nothing to ask: January’s hours did not change during January');
+  assert.deepEqual([february.rules[0].open, february.rules[0].close, february.rules[0].effective], [10, 20, '2027-02-01']);
+});
+test('a change that was already in force all of December carries into January without a question', () => {
+  const longStanding = { rules: [change('2026-11-01'), change('2026-11-20', { close: 20 })], people: [] };
+  const take = carriedSetup(longStanding, '2026-12', blankStore(), '2027-01');
+  assert.equal(take.ask, undefined);
+  assert.equal(take.rules[0].close, 20);
+});
+test('re-saving the same hours during December is not a change, so January carries them', () => {
+  const take = carriedSetup(decemberStore(change('2026-12-31', { holidays: { '2026-12-31': 'open' } })), '2026-12', blankStore(), '2027-01');
+  assert.equal(take.ask, undefined);
+  assert.equal(take.rules[0].close, 21);
+});
