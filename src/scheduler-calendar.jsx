@@ -100,14 +100,17 @@ function PlannerHost(){
   const refresh=()=>{
     const s=session.current;if(!current(s))return;
     const month=s.api.currentViewMonth();if(!validMonth(month))return;
-    setDraft({...manualDraftView(s.binding.getSnapshot(),month,s.errors.get(month)),key:s.props.key,publish:s.publish.get(month)||null});
+    // Review existing schedule shows only for a month with earlier facts still to bring in.
+    let sourceFacts=0;try{sourceFacts=s.api.sourceReviewCount(month)||0;}catch{}
+    setDraft({...manualDraftView(s.binding.getSnapshot(),month,s.errors.get(month),{savedAt:s.savedAt.get(month)}),key:s.props.key,publish:s.publish.get(month)||null,sourceFacts});
     setConfirming(previous=>previous&&previous!==month?null:previous);
     if(s.review&&s.review.month!==month)s.review=null;
     setSourceReview(previous=>previous&&previous.month!==month?null:previous);
   };
-  const run=(kind)=>{
+  const run=(kind,chosen=null)=>{
     const s=session.current;if(!current(s))return;
-    const month=s.api.currentViewMonth();if(!validMonth(month))return;
+    const month=chosen||s.api.currentViewMonth();if(!validMonth(month))return;
+    if(kind==='save')clearTimeout(s.autosave);
     s.errors.delete(month);s.requested.add(month);s.review=null;setSourceReview(null);
     // A new load or save clears the last publish message. What is known of the
     // month's publication stays, and an attempt still being checked is kept.
@@ -115,15 +118,32 @@ function PlannerHost(){
     if(last&&!['publishing','checking','unconfirmed'].includes(last.status))s.publish.set(month,{...last,status:'idle',missing:[]});
     let action;try{action=s.binding[kind](month);}catch(error){s.errors.set(month,error?.code||'unavailable');}
     refresh();
-    Promise.resolve(action).catch(error=>{if(current(s))s.errors.set(month,error?.code||'unavailable');}).finally(()=>{if(current(s)){refresh();if(kind==='load')readStatus(s,month);}});
+    Promise.resolve(action).catch(error=>{if(current(s))s.errors.set(month,error?.code||'unavailable');}).finally(()=>{if(!current(s))return;
+      if(kind!=='load'&&!s.errors.has(month)){const after=manualDraftView(s.binding.getSnapshot(),month,null);if(after.phase==='saved'&&!after.issue&&!after.blocked)s.savedAt.set(month,Date.now());}
+      refresh();if(kind==='load')readStatus(s,month);
+      // A change made while this save was out is saved next.
+      if(kind!=='load')autosaveSoon();});
   };
+  // Fix 1: every change saves to the draft by itself, a moment after the last edit, so a run of taps is one save.
+  // Only a loaded month with nothing open, nothing in flight and no unsettled save is sent. A save that fails waits
+  // for the next change or for Try again, so a refusal is never repeated on its own.
+  const AUTOSAVE_MS=800;
+  const autosave=()=>{
+    const s=session.current;if(!current(s))return;
+    const snap=s.binding.getSnapshot();if(!snap.active)return;
+    if(snap.editor?.pending||snap.months.some(e=>e.operation)){autosaveSoon();return;}
+    const changed=s.changed;s.changed=false;
+    for(const month of snap.editor?.dirtyMonths||[])if((changed||!s.errors.has(month))&&manualDraftView(snap,month,null).canSave)run('save',month);
+  };
+  const autosaveSoon=()=>{const s=session.current;if(!current(s))return;clearTimeout(s.autosave);s.autosave=setTimeout(autosave,AUTOSAVE_MS);};
+  const edited=()=>{const s=session.current;if(!current(s))return;s.changed=true;autosaveSoon();};
   const ready=api=>{
     if(!connection||!valid(props))return;
     let binding;try{binding=api.connectDraft(connection);}catch{setDraft({key:props.key,message:'Draft connection unavailable.',canLoad:false,canSave:false,canRetry:false,canReview:false});return;}
-    const s={api,binding,props,closed:false,errors:new Map(),requested:new Set(),review:null,publish:new Map(),statusRead:new Set()};session.current=s;
+    const s={api,binding,props,closed:false,errors:new Map(),requested:new Set(),review:null,publish:new Map(),statusRead:new Set(),savedAt:new Map(),autosave:null,changed:false};session.current=s;
     const off=binding.subscribe(refresh);refresh();
     const month=api.currentViewMonth();if(validMonth(month))run('load');
-    return()=>{if(s.closed)return;s.closed=true;s.review=null;off();s.errors.clear();s.requested.clear();if(session.current===s){session.current=null;setDraft(null);setSourceReview(null);}};
+    return()=>{if(s.closed)return;s.closed=true;clearTimeout(s.autosave);s.review=null;off();s.errors.clear();s.requested.clear();if(session.current===s){session.current=null;setDraft(null);setSourceReview(null);}};
   };
   const summary=()=>{
     const s=session.current;if(!current(s))return;
@@ -220,7 +240,7 @@ function PlannerHost(){
     <EditorBoundary key={props.key}>
       <Suspense fallback={<p role="status">Opening the planner.</p>}>
         <Editor {...props} preview={false} localDraft={true} lease={lease} guardRef={guard} onClose={closePlan}
-          draftCodec={connection?.codec} onReady={ready} onSummary={summary} onDraftStatus={refresh}
+          draftCodec={connection?.codec} onReady={ready} onSummary={summary} onDraftStatus={refresh} onDraftChange={edited}
           onBoundaryTab={()=>close.current?.focus()}/>
       </Suspense>
     </EditorBoundary>
@@ -261,10 +281,10 @@ function ScheduleDialog({hidden,closeRef,onClose,storeName,children,draft,onDraf
       <header className="sc-dialog-bar"><h2>{storeName}</h2><span>{published?published.label:'Draft'}</span><button type="button" ref={closeRef} className="sc-close" onClick={onClose}>Close</button></header>
       {draft&&<div className="sc-draft-controls" data-draft-state={draft.phase}>
         <p role="status" aria-live="polite">{published.message||draft.message}</p>
-        <button type="button" disabled={!draft.canLoad} onClick={()=>onDraftAction('load')}>Load draft</button>
-        <button type="button" disabled={!draft.canSave} onClick={()=>onDraftAction('save')}>Save draft</button>
+        {/* The month loads by itself and changes save by themselves. Try again shows only when one of those failed. */}
+        {draft.issue&&(draft.canLoad||draft.canSave)&&<button type="button" onClick={()=>onDraftAction(draft.canLoad?'load':'save')}>Try again</button>}
         {draft.canRetry&&<button type="button" onClick={()=>onDraftAction('retry')}>Retry same save</button>}
-        <button type="button" disabled={!draft.canReview} onClick={onReviewSources}>Review existing schedule</button>
+        {draft.sourceFacts>0&&<button type="button" disabled={!draft.canReview} onClick={onReviewSources}>Review existing schedule</button>}
         {published.retry&&<button type="button" onClick={onConfirmPublish}>Try again</button>}
         {published.check?<button type="button" className="sc-publish" onClick={onCheckPublish}>Check again</button>
           :<button type="button" className="sc-publish" disabled={!published.canPublish} onClick={onPublish}>{published.buttonText}</button>}
