@@ -702,7 +702,10 @@ function openSheet(html, openerId, isDay = false, focus = true, settingsId = "")
     const status = document.createElement("p"); status.id = "settings-status"; status.className = "pending-note"; status.setAttribute("role","status");
     form.append(status);
     if (saved) status.textContent = "Unapplied settings restored. Apply or cancel these settings.";
-    form.addEventListener("input", () => {
+    form.addEventListener("input", (event) => {
+      // Picking another Effective from date only opens that date's settings. It is not an unapplied change, and
+      // counting it left the earlier date's sheet waiting forever, which held every save behind it.
+      if (event.target?.name === "effective") return;
       const values = {};
       for (const input of form.elements) {
         if (!input.name || input.name === "effective" || (input.type === "checkbox" && !input.checked)) continue;
