@@ -221,7 +221,8 @@ try{
 
  // Browser. Every request stays on this machine.
  const pw=await import(pathToFileURL(process.env.FEEL_PLAYWRIGHT||path.join(ROOT,'node_modules/playwright/index.mjs')));
- browser=await pw.chromium.launch(process.env.FEEL_CHROME?{executablePath:process.env.FEEL_CHROME}:{});
+ // FEEL_BROWSER=webkit runs the same screens in the engine the app's WebView is.
+ browser=process.env.FEEL_BROWSER==='webkit'?await pw.webkit.launch():await pw.chromium.launch(process.env.FEEL_CHROME?{executablePath:process.env.FEEL_CHROME}:{});
  const context=await browser.newContext({viewport:{width:1280,height:900},serviceWorkers:'block'});
  const b64=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
  const session=()=>{const sid=randomBytes(16).toString('hex').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,'$1-$2-$3-$4-$5'),exp=Math.floor(Date.now()/1000)+3600;
