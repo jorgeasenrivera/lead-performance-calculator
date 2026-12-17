@@ -6,7 +6,7 @@ name: scheduler-manager-screen
 
 on:
   push:
-    branches: ["claude/project-thread-fo7ee8"]
+    branches: ["claude/project-thread-fo7ee8", "claude/project-thread-1hp22o"]
   workflow_dispatch:
 
 permissions:
@@ -39,6 +39,14 @@ jobs:
         env:
           FEEL_PLAYWRIGHT: ${{ github.workspace }}/node_modules/playwright/index.mjs
           MANAGER_SCREEN_EVIDENCE: ${{ github.workspace }}/manager-screen-evidence
+      # The same screens in WebKit, which is what the app's WebView is.
+      - name: Save, reload and publish on the Manager screen in WebKit
+        if: success() || failure()
+        run: node scripts/scheduler-manual/manager-screen.mjs
+        env:
+          FEEL_BROWSER: webkit
+          FEEL_PLAYWRIGHT: ${{ github.workspace }}/node_modules/playwright/index.mjs
+          MANAGER_SCREEN_EVIDENCE: ${{ github.workspace }}/manager-screen-evidence/webkit
       - name: Keep the screenshots and the request log
         if: always()
         uses: actions/upload-artifact@v4

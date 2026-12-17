@@ -68,6 +68,13 @@ const week=[...Array(7)].map((_,i)=>plusDays(monday,i)),openDay=week[2],month=op
 const span=review.reviewSpan(month);
 const monthsToSave=[month,...span.months.filter(m=>m!==month)];
 const monthLabel=new Date(month+'-01T12:00:00Z').toLocaleDateString('en-US',{month:'long',timeZone:'UTC'});
+// The shift month's last day, and the month after it. Run in December, as now, these are Dec 31 and January.
+const lastDay=(()=>{const [y,m]=month.split('-').map(Number);return new Date(Date.UTC(y,m,0)).toISOString().slice(0,10);})();
+const nextMonth=plusDays(lastDay,1).slice(0,7);
+// The early close is only checked when the month after is one the run sets up, which it is whenever the shift's
+// week reaches into it, as it does in December.
+const yearEnd=monthsToSave.includes(nextMonth);
+if(!yearEnd)console.log('NOTE early close carry not checked this run: '+nextMonth+' is outside the review span');
 
 const root=await mkdtemp('/tmp/sage-manager-screen-'),env={PATH:'/usr/bin:/bin',LANG:'C',HOME:root+'/home'};
 await mkdir(root+'/home');await mkdir(root+'/socket',{mode:0o700});
@@ -221,7 +228,8 @@ try{
 
  // Browser. Every request stays on this machine.
  const pw=await import(pathToFileURL(process.env.FEEL_PLAYWRIGHT||path.join(ROOT,'node_modules/playwright/index.mjs')));
- browser=await pw.chromium.launch(process.env.FEEL_CHROME?{executablePath:process.env.FEEL_CHROME}:{});
+ // FEEL_BROWSER=webkit runs the same screens in the engine the app's WebView is.
+ browser=process.env.FEEL_BROWSER==='webkit'?await pw.webkit.launch():await pw.chromium.launch(process.env.FEEL_CHROME?{executablePath:process.env.FEEL_CHROME}:{});
  const context=await browser.newContext({viewport:{width:1280,height:900},serviceWorkers:'block'});
  const b64=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
  const session=()=>{const sid=randomBytes(16).toString('hex').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,'$1-$2-$3-$4-$5'),exp=Math.floor(Date.now()/1000)+3600;
@@ -253,6 +261,26 @@ try{
   await page.locator('.sc-toggle:visible:enabled').first().click();await page.locator('.sc-planner-dialog').waitFor();
   await planner().locator('#app [data-view-switch]:visible').waitFor({timeout:30000});
  };
+ // At phone width the dashboard shows the schedule as a button that opens it, or as a month that opens on a date.
+ const openPlannerOnPhone=async()=>{
+  const direct=page.locator('.sc-today-open:visible:enabled, .sc-calendar-open:visible:enabled').first();
+  if(await direct.count())await direct.click();
+  else{
+   // WebKit can report it open while the dates are still folded, so look for the day and toggle until it shows.
+   const toggle=page.locator('.sc-toggle[aria-expanded]:visible:enabled').first(),day=page.locator(`.sc-hero-day[data-calendar-day="${openDay}"]:visible`);
+   for(let i=0;i<4&&!await day.count();i++){await toggle.click();await page.waitForTimeout(500);}
+   await day.click();
+  }
+  await page.locator('.sc-planner-dialog').waitFor();
+  await planner().locator('#app [data-view-switch]:visible').waitFor({timeout:30000});
+ };
+ // The shift day's Edit day. On a phone the day can still be open from before, as a page over the month.
+ const openDaySheet=async()=>{
+  const sheet=planner().locator('#sheet [data-set-status]').first();
+  if(await sheet.isVisible()&&await planner().locator('#day-'+openDay).getAttribute('aria-pressed')==='true')return;
+  if(await sheet.isVisible())await planner().locator('#cancel-day').click();
+  await planner().locator('#day-'+openDay).click();await sheet.waitFor();
+ };
  const closePlanner=async()=>{await page.locator('.sc-close').click();await page.locator('.sc-planner-dialog').waitFor({state:'detached'});};
  const editing=async()=>{const w=planner().locator('#workspace');if((await w.getAttribute('aria-label'))!=='Return to manager view')await w.click();
   await planner().locator('#setup').waitFor();};
@@ -274,28 +302,69 @@ try{
   await page.getByRole('button',{name:'Include reviewed facts',exact:true}).click();
   assert.doesNotMatch(await status().innerText(),/need another review|Review the existing/,'facts included');
   await editing();
-  // Every weekday closed, and in the shift's month the shift's day open as a
-  // special day.
-  for(const special of m===month?[openDay]:[null]){
-   await setup('#rules');
-   for(const [name,value] of [['open','9'],['close','17'],['minimum','1'],['capacity','4']])await sheet().locator(`[name=${name}]`).fill(value);
+  // Set up the store once (fix 3). A month with no store hours opens on a setup prompt: store hours first, with
+  // times picked like 9:00 AM, then every person on one page. A later month takes the same setup by itself.
+  const prompt=planner().locator('#start-setup'),ask=planner().locator('#carry-ask');
+  if(yearEnd&&m===nextMonth){
+   // Year-end check, part one, continued: the early close does not become the next month's default by itself. The
+   // month asks, shows both hours, and the manager keeps the usual 9 to 5.
+   await ask.waitFor({timeout:10000});
+   assert.equal(await prompt.isVisible(),false,'the question shows in place of the setup prompt');
+   const choices=await ask.locator('[data-carry-hours]').evaluateAll(b=>b.map(x=>x.dataset.carryHours+'='+x.innerText.trim()));
+   assert.deepEqual(choices,['earlier=9:00 AM to 5:00 PM','changed=9:00 AM to 3:00 PM'],'both hours offered');
+   await shot('carry-ask-'+m);
+   await ask.locator('[data-carry-hours=earlier]').click();
+   await ask.waitFor({state:'detached'});
+  }
+  if(await prompt.isVisible()){
+   await shot('setup-prompt-'+m);
+   await prompt.click();await sheet().locator('form').waitFor();
+   for(const [name,value] of [['open','9'],['close','17']])await sheet().locator(`select[name=${name}]`).selectOption(value);
+   assert.equal(await sheet().locator('select[name=open] option:checked').innerText(),'9:00 AM','times read like 9:00 AM');
+   for(const [name,value] of [['minimum','1'],['capacity','4']])await sheet().locator(`[name=${name}]`).fill(value);
    for(const box of await sheet().locator('[name=closedDays]').all())await box.check();
-   if(special){
-    await sheet().locator('[name=editHoliday]').check();
-    await sheet().locator('[name=holiday]').fill(special);
-    await sheet().locator('[name=holidayState]').selectOption('open');
+   await shot('setup-store-hours-'+m);
+   await sheet().locator('button.primary').click();
+   await sheet().locator('.people-rows').waitFor();
+   const rows=await sheet().locator('[data-person-row]').evaluateAll(r=>r.map(x=>x.dataset.personRow));
+   assert.ok(rows.length>1,'everyone is on one page');
+   for(const id of rows){
+    await sheet().locator(`select[name="start-${id}"]`).selectOption('9');await sheet().locator(`select[name="end-${id}"]`).selectOption('17');
+    await sheet().locator(`[name="max-${id}"]`).fill('40');
    }
+   await shot('setup-people-'+m);
+   await sheet().locator('form button.primary').click();await sheet().locator('.people-rows').waitFor({state:'detached'}).catch(()=>{});
+   const refused=await sheet().locator('#error').innerText().catch(()=>'');assert.equal(refused,'','people save: '+refused);
+  }else{
+   // Carried from the month set up before it: the store sheet and the people page already hold 9:00 AM to 5:00 PM.
+   await setup('#rules');
+   assert.equal(await sheet().locator('select[name=open] option:checked').innerText(),'9:00 AM',m+' store hours carried');
+   assert.equal(await sheet().locator('select[name=close] option:checked').innerText(),'5:00 PM',m+' closes at 5:00 PM, not the early close');
+   await sheet().locator('[data-close]').click();
+   await setup('#people');
+   const starts=await sheet().locator('select[name^="start-"]').evaluateAll(s=>s.map(x=>x.value));
+   assert.ok(starts.length&&starts.every(v=>v==='9'),m+' people carried: '+starts.join(','));
+   await shot('setup-carried-'+m);
+   await sheet().locator('[data-close]').click();
+  }
+  // In the shift's month the shift's day opens as a special day, on the full store sheet.
+  if(m===month){
+   await setup('#rules');
+   await sheet().locator('[name=editHoliday]').check();
+   await sheet().locator('[name=holiday]').fill(openDay);
+   await sheet().locator('[name=holidayState]').selectOption('open');
    await sheet().locator('button.primary').click();await sheet().locator('form').waitFor({state:'hidden'}).catch(()=>{});
    const refused=await sheet().locator('#error').innerText().catch(()=>'');assert.equal(refused,'','store hours save: '+refused);
-  }
-  await setup('#people');
-  const people=await sheet().locator('#person option').evaluateAll(options=>options.map(o=>o.value));
-  for(const [i,id] of people.entries()){
-   if(i)await setup('#people');
-   await sheet().locator('#person').selectOption(id);
-   for(const [name,value] of [['start','9'],['end','17'],['maxHours','40']])await sheet().locator(`form [name=${name}]`).fill(value);
-   await sheet().locator('[name=confirmCap]').check();
-   await sheet().locator('form button.primary').click();
+   if(yearEnd){
+   // Year-end check, part one: the last day of the month closes early at 3 PM, entered as a dated store rule. A dated
+   // rule can't say yet whether it is for that day or for good, so the next month asks before it carries anything.
+   await setup('#rules');
+   await sheet().locator('[name=effective]').fill(lastDay);
+   await sheet().locator('[name=effective]').evaluate(e=>e.value).then(v=>assert.equal(v,lastDay,'early close dated '+lastDay));
+   await sheet().locator('select[name=close]').selectOption('15');
+   await sheet().locator('button.primary').click();await sheet().locator('form').waitFor({state:'hidden'}).catch(()=>{});
+   const early=await sheet().locator('#error').innerText().catch(()=>'');assert.equal(early,'','early close save: '+early);
+   }
   }
   if(m===month){
    const day=planner().locator('#sheet');
@@ -303,11 +372,13 @@ try{
    // when samOn is set; everyone else, and Sam otherwise, is Off.
    const dayChoices=async(date,samOn)=>{
     await planner().locator('#day-'+date).click();
-    await day.locator('[data-status-person]').first().waitFor();
+    await day.locator('[data-set-status]').first().waitFor();
+    // On, Off and Unknown are three buttons for each person (fix 6).
     for(const control of await day.locator('[data-status-person]').all()){
      const id=await control.getAttribute('data-status-person');
-     if(samOn&&(id===SAM||id===partner))assert.equal(await control.inputValue(),'On',date+' '+id+' is On');else await control.selectOption('Off');
+     if(samOn&&(id===SAM||id===partner))assert.equal(await control.inputValue(),'On',date+' '+id+' is On');else await day.locator(`[data-set-status="Off"][data-person="${id}"]`).click();
     }
+    await shot('edit-day-'+date);
     await day.locator('.day-commit button.primary').click();
     const problem=await day.locator('#day-error').innerText().catch(()=>'');assert.equal(problem,'',date+' applies: '+problem);
     await view('month');
@@ -319,10 +390,10 @@ try{
     await planner().locator('#direct-add').click();
     await planner().locator('#direct-person').selectOption(id);
     await planner().locator('#direct-start').fill(from);await planner().locator('#direct-end').fill(to);
-    await planner().locator('#direct-review-button').click();
-    await planner().locator('#direct-apply:visible, #direct-error:not(:empty)').first().waitFor();
-    const refused=await planner().locator('#direct-error').innerText();assert.equal(refused,'','shift review: '+refused);
-    await planner().locator('#direct-apply').click();
+    // One Save change button (fix 1). A problem stays in the form.
+    await planner().locator('#direct-save').click();
+    await Promise.race([planner().locator('#direct-start').waitFor({state:'detached'}),planner().locator('#direct-error:not(:empty)').waitFor()]);
+    const refused=await planner().locator('#direct-error').count()?await planner().locator('#direct-error').innerText():'';assert.equal(refused,'','shift save: '+refused);
     await view('month');
    };
    await addShift(SAM,'09:00','17:00');
@@ -333,12 +404,12 @@ try{
     await planner().locator('#direct-add').click();
     await planner().locator('#direct-person').selectOption(id);
     await planner().locator('#direct-start').fill(from);await planner().locator('#direct-end').fill(to);
-    await planner().locator('#direct-review-button').click();
-    await planner().locator('#direct-apply:visible, #direct-error:not(:empty)').first().waitFor();
-    if(await planner().locator('#direct-error').innerText()){
+    await planner().locator('#direct-save').click();
+    await Promise.race([planner().locator('#direct-start').waitFor({state:'detached'}),planner().locator('#direct-error:not(:empty)').waitFor()]);
+    if(await planner().locator('#direct-error').count()&&await planner().locator('#direct-error').innerText()){
      acceptNext=true;await planner().locator('#direct-close').click();await view('month');return false;
     }
-    await planner().locator('#direct-apply').click();await view('month');return true;
+    await view('month');return true;
    };
    await planner().locator('#day-'+openDay).click();await planner().locator('#direct-add').click();
    const coworkers=(await planner().locator('#direct-person option').evaluateAll(o=>o.map(x=>x.value))).filter(v=>v&&v!==SAM);
@@ -349,9 +420,10 @@ try{
    await dayChoices(openDay,true);
   }
   await shot('set-up-'+m);
-  await page.getByRole('button',{name:'Save draft',exact:true}).click();
-  await waitText(status(),/ saved\.$/,'save of '+m);
-  assert.equal((await stored(m)).revision,1,m+' saved once');
+  // Changes save by themselves (fix 1): no Save draft button, and the line shows the time of the last save.
+  assert.equal(await page.getByRole('button',{name:'Save draft',exact:true}).count(),0,'no Save draft button');
+  await waitText(status(),/^Saved \d{1,2}:\d{2} [AP]M$/,'save of '+m);
+  assert.ok((await stored(m)).revision>=1,m+' saved');
  };
 
  const roundup=page.getByRole('button',{name:'Close the round-up',exact:true});
@@ -372,11 +444,78 @@ try{
   assert.deepEqual(record.shifts.map(s=>[s.personId,s.startMinute,s.endMinute]),[[SAM,540,1020],[partner,540,1020]]);
   assert.equal(saved.published,0);
  });
+ // The manager's own screens at phone size, as Jorge uses them: the setup, Edit day and the top bar.
+ await check('at 390 by 844 the store hours, the people page, Edit day and the top bar fit the phone',async()=>{
+  const across=async label=>{const extra=await planner().locator('html').evaluate(h=>h.scrollWidth-h.clientWidth);assert.ok(extra<=1,label+' scrolls sideways by '+extra+'px');};
+  await page.setViewportSize({width:390,height:844});
+  try{
+   await goTo(month);await editing();await shot('phone-manager-month');
+   const bar=await page.locator('.sc-draft-controls button:visible').evaluateAll(b=>b.map(x=>x.innerText.trim()));
+   assert.ok(!bar.some(t=>/^(Save draft|Load draft)$/.test(t)),'the top bar holds no Save draft or Load draft: '+bar.join(', '));
+   await setup('#rules');await shot('phone-manager-store-hours');await across('store hours');await sheet().locator('[data-close]').click();
+   await setup('#people');await shot('phone-manager-people');await across('people page');
+   const small=await sheet().locator('.person-row select').evaluateAll(s=>s.filter(x=>x.getBoundingClientRect().height<44).length);
+   assert.equal(small,0,'every time picker is at least 44px tall');
+   await sheet().locator('[data-close]').click();
+   await planner().locator('#day-'+openDay).click();await planner().locator('#sheet [data-set-status]').first().waitFor();
+   await shot('phone-manager-edit-day');await across('Edit day');
+   await planner().locator('#cancel-day').click();await view('month');
+  }finally{await page.setViewportSize({width:1280,height:900});}
+ });
  const sam0=signIn('sam');
  await check('Sam, freshly signed in, sees nothing before publish and cannot open the draft',async()=>{
   const own=await call(sam0,{action:'own',storeId:STORE,month});
   assert.equal(own.status,200,JSON.stringify(own.body));assert.equal(own.body.revision,0);assert.deepEqual(own.body.days,[]);
   assert.equal((await call(sam0,{action:'load',storeId:STORE,month})).status,403);
+ });
+ // Edit day at phone width: one person's hours change, the change saves by itself, and closing and reopening the
+ // schedule brings back that exact edit. Nothing is published along the way.
+ await check(`at 390 by 844, Edit day moves the coworker on ${openDay} to 10 to 4, it saves, and closing and reopening brings back 10 to 4 without publishing`,async()=>{
+  await page.setViewportSize({width:390,height:844});
+  try{
+   await goTo(month);await editing();
+   const day=planner().locator('#sheet'),revision=(await stored(month)).revision;
+   await openDaySheet();
+   await day.locator(`[data-start-person="${partner}"]`).fill('10:00');
+   await day.locator(`[data-end-person="${partner}"]`).fill('16:00');
+   await shot('phone-edit-day-hours');
+   await day.locator('.day-commit button.primary').click();
+   const problem=await day.locator('#day-error').innerText().catch(()=>'');assert.equal(problem,'','Edit day applies: '+problem);
+   const until=Date.now()+30000;
+   while((await stored(month)).revision<=revision){if(Date.now()>until)throw new Error('Edit day did not save by itself');await page.waitForTimeout(100);}
+   await waitText(status(),/^Saved \d{1,2}:\d{2} [AP]M$/,'save after Edit day');
+   const saved=await stored(month),record=saved.draft.overrides[openDay];
+   assert.deepEqual(record.shifts.map(s=>[s.personId,s.startMinute,s.endMinute]),[[SAM,540,1020],[partner,600,960]],'the saved draft holds the exact edit');
+   assert.equal(saved.published,0,'Edit day does not publish');
+   if(await planner().locator('#cancel-day').isVisible())await planner().locator('#cancel-day').click();
+   await view('month');await closePlanner();await openPlannerOnPhone();await goTo(month);
+   await waitState('ready','reopen after Edit day');
+   await waitText(barLabel(),/^Draft$/,'top bar after Edit day reopen');
+   await editing();
+   await openDaySheet();
+   assert.equal(await day.locator(`[data-start-person="${partner}"]`).inputValue(),'10:00','start kept');
+   assert.equal(await day.locator(`[data-end-person="${partner}"]`).inputValue(),'16:00','end kept');
+   assert.equal(await day.locator(`[data-start-person="${SAM}"]`).inputValue(),'09:00','Sam unchanged');
+   await shot('phone-edit-day-reopened');
+   // Back to 9 to 5, so the open day still covers its hours when Sam is taken off it later.
+   const again=(await stored(month)).revision;
+   await day.locator(`[data-start-person="${partner}"]`).fill('09:00');
+   await day.locator(`[data-end-person="${partner}"]`).fill('17:00');
+   await day.locator('.day-commit button.primary').click();
+   const back=await day.locator('#day-error').innerText().catch(()=>'');assert.equal(back,'','Edit day back to 9 to 5: '+back);
+   const later=Date.now()+30000;
+   while((await stored(month)).revision<=again){if(Date.now()>later)throw new Error('the change back did not save by itself');await page.waitForTimeout(100);}
+   if(await planner().locator('#cancel-day').isVisible())await planner().locator('#cancel-day').click();
+   await view('month');
+   assert.deepEqual((await stored(month)).draft.overrides[openDay].shifts.map(s=>[s.personId,s.startMinute,s.endMinute]),[[SAM,540,1020],[partner,540,1020]]);
+   assert.equal((await stored(month)).published,0,'still not published');
+   assert.equal((await call(sam0,{action:'own',storeId:STORE,month})).body.revision,0,'Sam still has nothing');
+  }finally{
+   // The checks after this one start from the schedule as the desktop opens it.
+   await page.setViewportSize({width:1280,height:900});
+   if(await page.locator('.sc-planner-dialog').count())await closePlanner();
+   await openPlanner();await goTo(month);await waitState('ready','desktop reopen after the phone Edit day');
+  }
  });
  await check('closing and reopening the schedule brings the saved shift back, and the top bar says Draft',async()=>{
   await goTo(month);await closePlanner();await openPlanner();await goTo(month);
@@ -530,18 +669,19 @@ try{
   // One pass through the day's sheet: Sam goes Off, with his 9 to 5 removed on purpose.
   // The coworker's 9 to 5 stays, so the open day still meets its minimum and the month can publish.
   await planner().locator('#day-'+openDay).click();
-  await day.locator('[data-status-person]').first().waitFor();
-  await day.locator(`[data-status-person="${SAM}"]`).selectOption('Off');
-  const removal=day.locator(`[data-confirm-remove="${SAM}"]`);if(await removal.isVisible().catch(()=>false))await removal.check();
+  await day.locator('[data-set-status]').first().waitFor();
+  // Off in one tap, and the sheet says the shift goes with it (fix 6).
+  await day.locator(`[data-set-status="Off"][data-person="${SAM}"]`).click();
+  await waitText(day.locator(`.assignment-person:has([data-person="${SAM}"]) .shift-removal`),/^Saving removes .+’s shift, 9:00 AM to 5:00 PM\.$/,'removal note');
+  await shot('edit-day-sam-off');
   await day.locator('.day-commit button.primary').click();
   const problem=await day.locator('#day-error').innerText().catch(()=>'');assert.equal(problem,'',openDay+' applies: '+problem);
   const invalid=await day.locator('[data-status-person]').evaluateAll(c=>c.map(x=>x.validationMessage).filter(Boolean));assert.deepEqual(invalid,[],openDay+' refused');
   await view('month');
   await shot('republish-set');
-  await page.getByRole('button',{name:'Save draft',exact:true}).click();
   // Once a month is published, a save says the team keeps the published copy until the next publish.
   await waitText(status(),/^The team has the .+ schedule until you publish again\.$/,'second save');
-  assert.equal((await stored(month)).revision,savedBefore+1,'saved again');
+  assert.ok((await stored(month)).revision>savedBefore,'saved again by itself');
   await confirmPublish();
   await waitText(status(),new RegExp(`^The team has ${monthLabel} on their phones\\.$`),'second publish');
   await shot('republished');

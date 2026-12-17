@@ -254,7 +254,15 @@ export const SCHEDULER_PUBLISH_SPACING_POLICY=Object.freeze({
  historical:POLICY.historical,qualification:MOBILE_MANAGER_IMPORT_POLICY.qualification,
  manifest:POLICY.manifest,requireMerge:true,
 });
+export const SCHEDULER_USABILITY_SPACING_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:579,branch:'claude/project-thread-1hp22o',baseBranch:'claude/project-thread-fo7ee8',
+ base:{commit:'2db89267ed9c6243f668567f91dcbbd2072264c5',tree:'4d6b848dc68facc733c6dd57ad37032bf17315d0'},
+ current:{commit:'ca42e824678ace085a2b5b4bb330bc4850227301',tree:'0bc0a5ced0cc04cd0b4def226d4d636dc735265e',parents:['2a78db0abb214bd9e76aeba35873c17e29c11147'],definitionChanges:[".github/workflows/manager-spacing.yml", ".github/workflows/manager-hero-spacing.yml", "scripts/manager-spacing-runtime.mjs", "test/manager-spacing-runtime.test.mjs", "scripts/hero-freshness.mjs", "scripts/manager-nav-current/color-phone.mjs", "scripts/manager-nav-current/manager-spacing.mjs", "scripts/manager-nav-current/manager-selector.mjs"]},
+ historical:POLICY.historical,qualification:SCHEDULER_PUBLISH_SPACING_POLICY.qualification,
+ manifest:POLICY.manifest,requireMerge:true,
+});
 export function policyForPullRequest(number){
+ if(number===SCHEDULER_USABILITY_SPACING_POLICY.pullRequest)return SCHEDULER_USABILITY_SPACING_POLICY;
  if(number===SCHEDULER_PUBLISH_SPACING_POLICY.pullRequest)return SCHEDULER_PUBLISH_SPACING_POLICY;
  if(number===MOBILE_MANAGER_TARGETS_POLICY.pullRequest)return MOBILE_MANAGER_TARGETS_POLICY;
  if(number===MOBILE_MANAGER_COACH_POLICY.pullRequest)return MOBILE_MANAGER_COACH_POLICY;
@@ -296,7 +304,7 @@ export function validateEvent(event,env,policy=POLICY){
  assert.equal(env.GITHUB_EVENT_NAME,'pull_request','pull request only');assert.equal(env.GITHUB_REPOSITORY,policy.repository,'repository');
  assert.equal(event.repository?.full_name,policy.repository,'event repository');assert.equal(event.number,policy.pullRequest,'qualified pull request');
  const pr=event.pull_request;assert.equal(pr?.head?.repo?.full_name,policy.repository,'same repository head');assert.equal(pr?.base?.repo?.full_name,policy.repository,'same repository base');
- assert.equal(pr?.head?.ref,policy.branch,'qualified branch');assert.equal(pr?.base?.ref,'main','main target');
+ assert.equal(pr?.head?.ref,policy.branch,'qualified branch');assert.equal(pr?.base?.ref,policy.baseBranch??'main','qualified base branch');
  assert.ok(pr?.base?.sha===policy.base.commit||Boolean(policy.eventBaseSnapshot&&pr?.base?.sha===policy.eventBaseSnapshot.commit),'exact reviewed base or pinned PR event snapshot');
  assert.match(pr?.head?.sha||'',/^[0-9a-f]{40}$/,'full head identity');
  for(const name of flags)assert.equal(env[name],'0','scheduler remains OFF: '+name);

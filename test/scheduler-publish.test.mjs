@@ -58,7 +58,9 @@ test('the button, top bar and status follow the approved copy',()=>{
   let v=publishView(saved,null,people);
   assert.equal(v.buttonText,'Publish December');assert.equal(v.canPublish,true);assert.equal(v.label,'Draft');assert.equal(v.message,null);
   v=publishView({...saved,dirty:true,phase:'dirty'},null,people);
-  assert.equal(v.canPublish,false);assert.equal(v.message,'Save before you publish.');
+  assert.equal(v.canPublish,false);assert.equal(v.message,'Saving your changes.');
+  v=publishView({...saved,pending:true},null,people);
+  assert.equal(v.canPublish,false);assert.equal(v.message,'Finish or cancel the open form to save it.');
   assert.equal(publishView({...saved,phase:'absent',revision:0},null,people).canPublish,false);
   const at=Date.UTC(2026,11,12,20,40);
   v=publishView({...saved,revision:3},{status:'published',published:{at,draftRev:3}},people);
