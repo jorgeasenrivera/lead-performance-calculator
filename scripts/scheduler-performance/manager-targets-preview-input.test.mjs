@@ -1,3 +1,4 @@
+import { salesHomeRailPreviewInput } from "./sales-home-rail-preview-input.mjs";
 import { managerCoachCoreInput, managerCoachManagerInput } from "./manager-coach-preview-input.mjs";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -11,7 +12,7 @@ import { phoneOwnReadCoreInput } from "./phone-own-read-preview-input.mjs";
 // must hand Coach and Targets main's exact bytes; on main it changes nothing.
 const MAIN_BYTES = {
   "Manager.jsx": "525a5cbfd7628c542c413a24a738b275d5c3dadc048ea0cc4830ab542849bb5a",
-  "LeadPerformanceCalculator.jsx": "3d0f6e1515b43646cf4e136a1ed35d653815b1e5af4453b864f0bb19afa7b181",
+  "LeadPerformanceCalculator.jsx": "c6bca7e61607ccaceebfe7d8ffaa884d59a8187dcd6b4820792962659c8c8ed9",
 };
 const scheduler = { "Manager.jsx": scheduleRoomSaveManagerInput, "LeadPerformanceCalculator.jsx": phoneOwnReadCoreInput };
 
@@ -27,7 +28,7 @@ for (const [file, restore, expected] of [
       raw = scheduler[file](raw);
       assert.equal(createHash("sha256").update(raw).digest("hex"), MAIN_BYTES[file]);
     }
-    const source = file === "Manager.jsx" ? managerCoachManagerInput(raw) : managerCoachCoreInput(raw);
+    const source = file === "Manager.jsx" ? managerCoachManagerInput(raw) : managerCoachCoreInput(salesHomeRailPreviewInput(raw));
     const prior = restore(source);
     assert.notEqual(prior, source);
     assert.equal(createHash("sha256").update(prior).digest("hex"), expected);

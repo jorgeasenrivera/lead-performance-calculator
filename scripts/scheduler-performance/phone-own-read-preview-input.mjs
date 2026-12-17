@@ -8,10 +8,10 @@ const SLOTS=[["  /* My own published schedule for this store and month (SCHEDULE
 // The month popup's days off (on #570, after the review) come out the same way: the board's map
 // with my published days on my entry, at its one line and its two MyCorner call sites.
 const POPUP=[["  /* Home's calendar and its month popup take days off from the board's map by name, so my\n     entry carries the published days too. Without this the card said Day off today while\n     the popup still drew today as a working day. */\n  const offForMe = own ? { ...boardExtra.off, [norm(meFull)]: myOff, [norm(meLabel)]: myOff } : boardExtra.off;\n",""],[" me={null} meId={meId} meFull={meFull} meLabel={meLabel}\n        mine={mine} mineAt={mineAt} std={std} cfg={cfg} monthStats={monthStats} boardThr={boardThr}\n        goals={boardExtra.goals} off={offForMe}"," me={null} meId={meId} meFull={meFull} meLabel={meLabel}\n        mine={mine} mineAt={mineAt} std={std} cfg={cfg} monthStats={monthStats} boardThr={boardThr}\n        goals={boardExtra.goals} off={boardExtra.off}"],[" me={me} meId={meId} meFull={meFull} meLabel={meLabel}\n        mine={mine} mineAt={mineAt} std={std} cfg={cfg} monthStats={monthStats} boardThr={boardThr}\n        goals={boardExtra.goals} off={offForMe}"," me={me} meId={meId} meFull={meFull} meLabel={meLabel}\n        mine={mine} mineAt={mineAt} std={std} cfg={cfg} monthStats={monthStats} boardThr={boardThr}\n        goals={boardExtra.goals} off={boardExtra.off}"]];
-// The same hunks on top of main through mobile Manager Import (#575): taking them out must
-// leave main's own file exactly, which main's Coach and Targets inputs then reverse in turn.
-const ON_MAIN="bf17bc08fbf21a6ca2096295fc3d05e4fb2afef46d5ce531c381286b52bda383";
-const MAIN="3d0f6e1515b43646cf4e136a1ed35d653815b1e5af4453b864f0bb19afa7b181";
+// The same hunks on top of main through the Sales Home queue labels (#576): taking them out must
+// leave main's own file exactly, which main's Sales Home rail, Coach and Targets inputs then reverse in turn.
+const ON_MAIN="281beeee4b488a14ca121ab9c4f842e5a73fc1527b5f6127cda94c5b2128d339";
+const MAIN="c6bca7e61607ccaceebfe7d8ffaa884d59a8187dcd6b4820792962659c8c8ed9";
 export function phoneOwnReadCoreInput(source) {
   if (sha(source) === ON_MAIN) {
     for (const [from, to] of [...POPUP, ...SLOTS]) {

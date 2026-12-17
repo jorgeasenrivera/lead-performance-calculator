@@ -11047,6 +11047,11 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   const ahead = (line || []).slice(0, Math.max(0, myPos - 1));
   const headP = ahead[0] || null;
   const iAmUp = !!me && me.status === "waiting" && availableAhead === 0;
+  const showUpLine = Boolean(me && (line || []).length > 0);
+  const myMarkerIsVisible = showUpLine && line.slice(0, 8).some(p => p.id === meId);
+  const upLineLabel = me?.status === "waiting"
+    ? iAmUp ? "The line, you are up" : `The line, ${availableAhead} ahead`
+    : "The line";
   const railRef = useRef(null);
   useTrackLight(railRef, me ? (line || []).slice(0, 8).map((p) => p.id).join(",") : "", ".mc-pip");
   useLineArrivals(railRef, me ? (line || []).slice(0, 8).map((p) => p.id) : [], ".mc-pip");
@@ -11279,8 +11284,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
           </div>
         </button>
         <div className="mc-side">
-          <span className="mc-date">{new Date(y, mo - 1, dayN).toLocaleDateString([], { weekday: "long" }).toUpperCase()}</span>
-          {me && me.status === "waiting" && (
+          {me && me.status === "waiting" && !myMarkerIsVisible && (
             <button type="button" className="mc-aheadlbl" onClick={() => { buzz(8); toFloor(); }}>{availableAhead === 0 ? "YOU ARE UP" : availableAhead + " AHEAD"}</button>
           )}
           {!me && joinable && (
@@ -11306,8 +11310,8 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
       {/* ---- the rail ----
           The same line the floor tab draws, from the screen's edge to the door,
           everybody in their own colour and you lit. Tapping it goes to the floor. */}
-      {me && (line || []).length > 0 && (
-        <button type="button" className="mc-railw" onClick={() => { buzz(8); toFloor(); }} aria-label="The line">
+      {showUpLine && (
+        <button type="button" className="mc-railw" onClick={() => { buzz(8); toFloor(); }} aria-label={upLineLabel}>
           <span className={"mc-rail" + (iAmUp ? " up" : "")} ref={railRef}>
             <s className="lt" /><s className="lt" /><s className="lt" />
             {(line || []).slice(0, 8).map((p, i) => {
@@ -11322,7 +11326,6 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                         : `hsl(${hueFromName(lbl)} 62% 46%)`) }}>{initialsOf(lbl)}</i>;
             })}
           </span>
-          <em>DOOR</em>
         </button>
       )}
       {/* The initials live beside the spine rather than in the card's corner,
