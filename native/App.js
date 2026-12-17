@@ -68,40 +68,45 @@ TaskManager.defineTask(PUSH_TASK, async ({ data, error }) => {
 });
 
 /* ---- the lot ----
-   The page tells the shell the lot as one circle while somebody is on the
-   floor. iOS watches that region itself, app closed or not, and wakes this
-   task when the phone leaves it. The task asks, on the lock screen, whether
-   they are done for the day; the answer buttons act without opening the app
-   (see the response listener in the shell), and a tap on the note opens the
-   app to the same question. Nothing is decided here: a phone driving past a
-   window is not a person going home, so the question is asked, never assumed. */
+   Jorge, 10 December: an associate who leaves the lot comes off Live Floor and
+   the phone line, because they went to lunch or forgot to clock out.
+
+   The phone used to watch the lot through expo-location's geofencing, which
+   only runs with the location background mode in the plist, and App Review
+   turned build 54 down for that mode on 14 November (guideline 2.5.4). The
+   watch now lives in the native module (SageLot.swift): plain iOS region
+   monitoring, which launches the app on the crossing by itself with location
+   "Always" and no background mode. See the lot pass below for how a closed
+   app acts.
+
+   A phone updated from build 54 may still have the old expo-location fence
+   registered, and iOS keeps a region across an update. It is cleared at
+   launch. The old task name stays defined, as a no-op, so a wake that lands
+   before the clear finds something to run. */
 const LOT_TASK = "sage-lot";
-const LOT_CATEGORY = "sage-lot";
-TaskManager.defineTask(LOT_TASK, async ({ data, error }) => {
+TaskManager.defineTask(LOT_TASK, async () => {});
+async function clearOldLotWatch() {
   try {
-    if (error || !data || data.eventType !== Location.GeofencingEventType.Exit) return;
-    await Notifications.scheduleNotificationAsync({
-      content: { title: "Looks like you've left the lot", body: "Done for the day? Say so here, or open Sage.",
-        categoryIdentifier: LOT_CATEGORY, data: { lot: true }, sound: false },
-      trigger: null,
+    if (await Location.hasStartedGeofencingAsync(LOT_TASK)) await Location.stopGeofencingAsync(LOT_TASK);
+  } catch (e) { /* nothing registered, or nothing to clear it with */ }
+}
+
+/* The lot pass: the page's session lasts about an hour, and a crossing comes
+   hours later with no page. So while somebody is on the floor the shell trades
+   the fresh session for a pass that can only mark this person away on this
+   store's day (api/_lot-pass.mjs), and hands it to the native watch. Null when
+   it could not be had; the watch then only asks them to open Sage. */
+async function fetchLotPass(session) {
+  try {
+    const s = session || {};
+    if (!s.token || !s.apiBase || !s.store || !s.date) return null;
+    const r = await fetch(String(s.apiBase).replace(/\/$/, "") + "/api/queue-action", {
+      method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + s.token },
+      body: JSON.stringify({ store: s.store, date: s.date, action: "lot-pass" }),
     });
-  } catch (e) { /* a missed question is not worth a crash */ }
-});
-async function watchLot(circle) {
-  try {
-    if (!circle || !circle.on) {
-      if (await Location.hasStartedGeofencingAsync(LOT_TASK)) await Location.stopGeofencingAsync(LOT_TASK);
-      return;
-    }
-    const fg = await Location.requestForegroundPermissionsAsync();
-    if (!fg.granted) return;
-    const bg = await Location.requestBackgroundPermissionsAsync();
-    if (!bg.granted) return;                         // the page's own check still runs in front
-    await Location.startGeofencingAsync(LOT_TASK, [{
-      identifier: "lot", latitude: Number(circle.lat), longitude: Number(circle.lng),
-      radius: Math.max(150, Number(circle.radius) || 0), notifyOnEnter: false, notifyOnExit: true,
-    }]);
-  } catch (e) { /* no location, no watch; the page asks when it is opened */ }
+    const j = r.ok ? await r.json() : null;
+    return j && typeof j.pass === "string" ? j.pass : null;
+  } catch (e) { return null; }
 }
 
 const SITE = (Constants.expoConfig && Constants.expoConfig.extra && Constants.expoConfig.extra.siteUrl) || "https://www.sageonline.io";
@@ -208,17 +213,16 @@ function Shell() {
   }, []);
 
   /* ---- location, asked once ----
-     Asked here, at the first open, and for always: when-in-use first, then
-     the upgrade, which the phone shows once and remembers. It used to be asked
-     only when a lot fence was set, and on top of that the page asked the
-     WebView's own question at every join, which is the prompt Jorge kept
-     seeing (18 September). The page asks this shell for a fix now ("loc"
-     below), so inside the app the WebView never asks at all. */
+     Asked here, at the first open, while the app is in use. The upgrade to
+     Always waits for the moment somebody first gets on the floor (the lot,
+     below), so the question comes next to its reason. The page asked the WebView's own question at every join once, which is the
+     prompt Jorge kept seeing (18 September). The page asks this shell for a
+     fix now ("loc" below), so inside the app the WebView never asks at all. */
   useEffect(() => {
+    clearOldLotWatch();
     (async () => {
       try {
-        const fg = await Location.requestForegroundPermissionsAsync();
-        if (fg.granted) await Location.requestBackgroundPermissionsAsync();
+        await Location.requestForegroundPermissionsAsync();
       } catch (e) { /* no permission is no fix, and the page treats no fix as no answer */ }
     })();
   }, []);
@@ -250,13 +254,31 @@ function Shell() {
     return () => sub.remove();
   }, []);
 
-  /* The page's session, for answering the lot question from the lock screen
-     without opening the app. The same handoff the Live Activity's buttons use. */
-  const sessionRef = useRef(null);
-
   useEffect(() => {
     if (Platform.OS !== "android" || !SageLive.available) return;
     Notifications.registerTaskAsync(PUSH_TASK).catch(() => {});
+  }, []);
+
+  /* ---- the lot, watched while somebody is on the floor ----
+     The page sends the lot as one circle while they are on the floor, and
+     off when they are not. The circle goes to the native watch with a pass
+     minted from the newest session; a new session or a new day mints again.
+     iOS only: on Android the module has no watch and every call is a no-op. */
+  const sessionRef = useRef(null);
+  const lotRef = useRef({ circle: null, minted: "", asked: false });
+  const syncLot = useCallback(async () => {
+    const L = lotRef.current;
+    const c = L.circle;
+    if (!c || !c.on || Platform.OS !== "ios") { SageLive.stopLot(); L.minted = ""; return; }
+    if (!L.asked) { L.asked = true; SageLive.askLotAlways(); }
+    const s = sessionRef.current || {};
+    const want = s.token && s.store && s.date ? `${s.store}:${s.date}` : "";
+    let pass = null;
+    if (want && want !== L.minted) {
+      pass = await fetchLotPass(s);
+      if (pass) L.minted = want;
+    }
+    SageLive.watchLot({ lat: c.lat, lng: c.lng, radius: c.radius }, pass, s.apiBase || null);
   }, []);
 
   /* ---- buttons pressed on the lock screen ----
@@ -276,53 +298,6 @@ function Shell() {
     SageLive.pendingAction().then((a) => { if (a) relayAct(a); });
     return () => sub.remove();
   }, [relayAct]);
-  /* ---- the lot question, answered ----
-     "Done for the day" leaves the floor through the API with the session in
-     hand, and the page is told too so it agrees the moment it is next opened.
-     "I'm coming back" is nothing to do. A plain tap opens the app on the same
-     question. Both buttons work from the lock screen with the app closed. */
-  const lotSeen = useRef(null);
-  const answerLot = useCallback(async (r) => {
-    try {
-      const req = r && r.notification && r.notification.request;
-      if (!req || !req.content || !req.content.data || !req.content.data.lot) return;
-      if (lotSeen.current === req.identifier) return;
-      lotSeen.current = req.identifier;
-      const which = r.actionIdentifier;
-      if (which === "done") {
-        const s = sessionRef.current;
-        if (s && s.token && s.apiBase && s.store && s.date) {
-          await fetch(String(s.apiBase).replace(/\/$/, "") + "/api/queue-action", {
-            method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + s.token },
-            body: JSON.stringify({ store: s.store, date: s.date, action: "leave" }),
-          }).catch(() => {});
-        }
-        if (SageLive.available) SageLive.end();
-        await watchLot(null);
-        relayAct("leave");
-      } else if (which === Notifications.DEFAULT_ACTION_IDENTIFIER) {
-        if (!ready || !web.current) { pendingLot.current = true; return; }
-        web.current.injectJavaScript(`(function(){ try { window.dispatchEvent(new CustomEvent("lpc:lot")); } catch (e) {} })(); true;`);
-      }
-    } catch (e) { /* the page asks again when it is opened */ }
-  }, [ready, relayAct]);
-  const pendingLot = useRef(false);
-  useEffect(() => {
-    Notifications.setNotificationCategoryAsync(LOT_CATEGORY, [
-      { identifier: "done", buttonTitle: "Done for the day", options: { opensAppToForeground: false } },
-      { identifier: "back", buttonTitle: "I'm coming back", options: { opensAppToForeground: false } },
-    ]).catch(() => {});
-  }, []);
-  useEffect(() => {
-    const sub = Notifications.addNotificationResponseReceivedListener(answerLot);
-    Notifications.getLastNotificationResponseAsync().then((r) => { if (r) answerLot(r); }).catch(() => {});
-    return () => sub.remove();
-  }, [answerLot]);
-  useEffect(() => {
-    if (!ready || !web.current || !pendingLot.current) return;
-    pendingLot.current = false;
-    web.current.injectJavaScript(`(function(){ try { window.dispatchEvent(new CustomEvent("lpc:lot")); } catch (e) {} })(); true;`);
-  }, [ready]);
 
   useEffect(() => {
     if (!ready || !web.current) return;
@@ -391,10 +366,17 @@ function Shell() {
     if (msg.type === "session" && msg.payload && typeof msg.payload === "object") {
       sessionRef.current = msg.payload;
       if (SageLive.available) SageLive.setSession(msg.payload);
+      if (lotRef.current.circle) syncLot();
       return;
     }
     /* Where the lot is, while they are on the floor; off when they are not. */
-    if (msg.type === "fence") { watchLot(msg.payload || null); return; }
+    if (msg.type === "fence") {
+      const c = msg.payload && typeof msg.payload === "object" ? msg.payload : null;
+      const ok = c && c.on && Number.isFinite(Number(c.lat)) && Number.isFinite(Number(c.lng));
+      lotRef.current.circle = ok ? { on: true, lat: Number(c.lat), lng: Number(c.lng), radius: Number(c.radius) || 150 } : null;
+      syncLot();
+      return;
+    }
     /* A fix for the page, from the app's own permission rather than the
        WebView's. Answered with the request's id, so two asks cannot cross,
        and with an error rather than silence when there is nothing to give. */
@@ -466,9 +448,12 @@ function Shell() {
         SageLive.start({ store: String(q.store || ""), date, kind }, state);
       } else {
         SageLive.end();
-        /* Gone for the day: nothing left to reopen the app for either, and no
-           lot to watch. The only notes this shell schedules are its own. */
-        if (q.status === "gone") { Notifications.cancelAllScheduledNotificationsAsync().catch(() => {}); watchLot(null); }
+        /* Gone for the day: nothing left to reopen the app for either. The
+           only notes this shell schedules are its own. */
+        if (q.status === "gone") {
+          Notifications.cancelAllScheduledNotificationsAsync().catch(() => {});
+          lotRef.current.circle = null; SageLive.stopLot();
+        }
       }
     }
   }, []);

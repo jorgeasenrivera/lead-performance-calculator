@@ -68,3 +68,37 @@ export async function isRunning() {
   if (!Native) return false;
   try { return !!(await Native.isRunning()); } catch (e) { return false; }
 }
+
+/* ---- leaving the lot (iOS) ----
+   One circle around the lot while somebody is on the floor; iOS says when the
+   phone leaves it, app closed or not, and the app marks them away with the lot
+   pass (api/_lot-pass.mjs). No-ops on Android and wherever the module is
+   older than this, which is how an older build behaves. */
+const lotHere = () => !!(Native && typeof Native.watchLot === "function");
+
+export function watchLot({ lat, lng, radius }, pass, apiBase) {
+  if (!lotHere()) return false;
+  try { Native.watchLot(Number(lat), Number(lng), Number(radius) || 150, pass || null, apiBase || null); return true; } catch (e) { return false; }
+}
+
+export function setLotPass(pass) {
+  if (!lotHere()) return;
+  try { Native.setLotPass(pass || null); } catch (e) {}
+}
+
+export function stopLot() {
+  if (!lotHere()) return;
+  try { Native.stopLot(); } catch (e) {}
+}
+
+/** The upgrade to Always, which iOS shows once. */
+export function askLotAlways() {
+  if (!lotHere()) return;
+  try { Native.askLotAlways(); } catch (e) {}
+}
+
+/** { permission: "always" | "inUse" | "denied" | "undetermined", watching } */
+export async function lotStatus() {
+  if (!lotHere()) return { permission: "undetermined", watching: false };
+  try { return await Native.lotStatus(); } catch (e) { return { permission: "undetermined", watching: false }; }
+}
