@@ -1,3 +1,4 @@
+import { salesHomeRailPreviewInput } from "./sales-home-rail-preview-input.mjs";
 import { managerCoachCoreInput, managerCoachManagerInput } from "./manager-coach-preview-input.mjs";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -13,7 +14,7 @@ for (const [file, restore, expected] of [
 ]) {
   test(`Targets preview restores the approved ${file} and refuses drift`, () => {
     const raw = readFileSync(new URL(`../../src/${file}`, import.meta.url), "utf8");
-    const source = file === "Manager.jsx" ? managerCoachManagerInput(raw) : managerCoachCoreInput(raw);
+    const source = file === "Manager.jsx" ? managerCoachManagerInput(raw) : managerCoachCoreInput(salesHomeRailPreviewInput(raw));
     const prior = restore(source);
     assert.notEqual(prior, source);
     assert.equal(createHash("sha256").update(prior).digest("hex"), expected);
