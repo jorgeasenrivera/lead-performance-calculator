@@ -17,6 +17,8 @@ import { applyQueueAction, QUEUE_ACTIONS } from "./_queue-action.mjs";
 import { applyPhoneAction, isPhoneAction } from "./_phone-action.mjs";
 import { stationGate, needsOverride } from "./_station-gate.mjs";
 import { stampLineMoves } from "./_phone-rows.mjs";
+import { stationOf } from "./_stations.mjs";
+import { lotKey, mintLotPass, readLotPass, lotExitFloor, lotExitPhone } from "./_lot-pass.mjs";
 
 const normName = (s) => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
 const DEFAULT_PHONE_GREEN = 25;
@@ -40,15 +42,55 @@ async function phoneGate(db, config, store, row, personId) {
   return stationGate({ stats, standard: bar, inGrace });
 }
 
+/* ---- leaving the lot, from a phone with no page open ----
+   The pass is the whole authority here (see _lot-pass.mjs): it names the
+   person, the store and the day, and all it can do is mark them away on the
+   two lines, and only where they are waiting. Each row is read, changed and
+   written with the same updated_at guard as a press; a row that is not there,
+   or has nothing to change, is simply left. */
+async function lotExit(db, info, now) {
+  const id = `${info.store}:${info.date}`;
+  const out = { floor: false, phone: false };
+  const lanes = [
+    { table: "floor_public", key: "floor", apply: (row) => lotExitFloor(row, info.personId, now) },
+    { table: "queue_public", key: "phone", apply: (row) => lotExitPhone(row, info.personId, now, stationOf) },
+  ];
+  for (const lane of lanes) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { data: cur, error } = await db.from(lane.table).select("data,updated_at").eq("id", id).maybeSingle();
+      if (error || !cur || !cur.data) break;
+      const r = lane.apply(cur.data);
+      if (!r.changed) break;
+      if (lane.key === "floor") stampLineMoves(cur.data, r.row, now);
+      let q = db.from(lane.table).update({ data: r.row, updated_at: now }).eq("id", id);
+      q = cur.updated_at ? q.eq("updated_at", cur.updated_at) : q.is("updated_at", null);
+      const { data: wrote, error: werr } = await q.select("id");
+      if (werr) break;
+      if (wrote && wrote.length) { out[lane.key] = true; break; }
+    }
+  }
+  return out;
+}
+
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
+  const early = typeof req.body === "string" ? (() => { try { return JSON.parse(req.body); } catch (e) { return {}; } })() : (req.body || {});
+  if (early.action === "lot-exit") {
+    const gap0 = envGap();
+    if (gap0) return res.status(500).json({ error: gap0 });
+    const info = readLotPass(early.pass, lotKey(serviceKey()));
+    if (!info) return res.status(401).json({ error: "that pass is not valid" });
+    const db0 = createClient(supabaseUrl(), serviceKey(), { auth: { persistSession: false } });
+    const moved = await lotExit(db0, info, new Date().toISOString());
+    return res.status(200).json({ ok: true, changed: moved.floor || moved.phone, ...moved });
+  }
   const auth = String(req.headers.authorization || "");
   const jwt = auth.startsWith("Bearer ") ? auth.slice(7) : "";
   if (!jwt) return res.status(401).json({ error: "sign in first" });
 
   const body = typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {});
   const { store, date, action } = body;
-  if (!store || !date || !(QUEUE_ACTIONS.includes(action) || isPhoneAction(action))) return res.status(400).json({ error: "store, date and a known action are required" });
+  if (!store || !date || !(QUEUE_ACTIONS.includes(action) || isPhoneAction(action) || action === "lot-pass")) return res.status(400).json({ error: "store, date and a known action are required" });
 
   const gap = envGap();
   if (gap) return res.status(500).json({ error: gap });
@@ -61,6 +103,13 @@ export default async function handler(req, res) {
   if (linkErr) return res.status(500).json({ error: "could not check this account" });
   const personId = links && links[0] && links[0].person_id;
   if (!personId) return res.status(403).json({ error: "not-linked", message: "This account isn't linked to anybody on this store's floor." });
+
+  /* A pass for leaving the lot today, traded for this fresh session. */
+  if (action === "lot-pass") {
+    const pass = mintLotPass({ personId, store, date }, lotKey(serviceKey()));
+    if (!pass) return res.status(400).json({ error: "a day like 2026-12-10 is required" });
+    return res.status(200).json({ ok: true, pass });
+  }
 
   const id = `${store}:${date}`;
   const now = new Date().toISOString();

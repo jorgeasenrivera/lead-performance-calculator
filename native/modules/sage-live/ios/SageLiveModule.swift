@@ -41,6 +41,18 @@ public class SageLiveModule: Module {
       if let e = s["exp"] as? Double { d.set(e, forKey: "sageLive.exp") } else { d.removeObject(forKey: "sageLive.exp") }
     }
 
+    /* Leaving the lot (SageLot.swift): the circle and the pass while somebody
+       is on the floor, nothing once they are off it. */
+    Function("watchLot") { (lat: Double, lng: Double, radius: Double, pass: String?, apiBase: String?) in
+      SageLot.shared.watch(lat: lat, lng: lng, radius: radius, pass: pass, apiBase: apiBase)
+    }
+    Function("setLotPass") { (pass: String?) in SageLot.shared.setPass(pass) }
+    Function("stopLot") { SageLot.shared.stop() }
+    Function("askLotAlways") { SageLot.shared.askAlways() }
+    AsyncFunction("lotStatus") { () -> [String: Any] in
+      ["permission": SageLot.shared.status(), "watching": SageLot.shared.isWatching()]
+    }
+
     AsyncFunction("isRunning") { () -> Bool in
       if #available(iOS 16.2, *) { return !Activity<QueueAttributes>.activities.isEmpty }
       return false
