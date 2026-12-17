@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import {createServer} from 'vite';
 const repo=resolve(fileURLToPath(new URL('../..',import.meta.url))),dir=await mkdtemp(join(tmpdir(),'sage-new-shift-'));
 const evidence=process.env.NEW_SHIFT_EVIDENCE||null;if(evidence)await mkdir(evidence,{recursive:true});
+// Mounted the way the live editor mounts it: a local draft, not the synthetic preview.
 // Opens at 9 through Friday 18 Dec and at 11 from Saturday 19 Dec. Sundays are closed.
 const fixture=`import {mountMonthApp} from '/scripts/scheduler-performance/month-app-core.mjs';
 const people=[{id:'sam',name:'Sam',roleId:'sales',start:0,end:24,off:[],maxHours:45},{id:'alex',name:'Alex',roleId:'sales',start:0,end:24,off:[],maxHours:45}];
@@ -16,7 +17,7 @@ const rule=(effective,open)=>({effective,open,close:20,minimum:1,capacity:8,useC
 const store={id:'fictional',name:'Fictional',timezone:'America/New_York',people,teams:[],memberships:[],rules:[rule('2014-01-01',9),rule('2026-12-19',11)],history:[]};
 const day='2026-12-18',shift={storeId:store.id,personId:'sam',date:day,endDate:day,timezone:store.timezone,startMinute:655,endMinute:1135};
 window.confirms=0;
-mountMonthApp({root:document.querySelector('#one'),stores:[store],preview:false,strictHours:true,assignmentForDay:()=>null,explicitAssignmentForDay:d=>d===day?{storeId:store.id,day:d,record:{on:['sam'],off:['alex'],shifts:[shift]}}:null,today:()=>day,embedded:true,keyTarget:document.querySelector('#one'),confirm:()=>{window.confirms++;return true;}});`;
+mountMonthApp({root:document.querySelector('#one'),stores:[store],preview:false,localDraft:true,requireMaterializedSources:true,isCurrent:()=>true,strictHours:true,assignmentForDay:()=>null,explicitAssignmentForDay:d=>d===day?{storeId:store.id,day:d,record:{on:['sam'],off:['alex'],shifts:[shift]}}:null,today:()=>day,embedded:true,keyTarget:document.querySelector('#one'),confirm:()=>{window.confirms++;return true;}});`;
 let server,browser;
 try{
  await symlink(join(repo,'scripts'),join(dir,'scripts'),'dir');
@@ -28,7 +29,7 @@ try{
  const engine=String(process.env.FEEL_BROWSER||'chromium').toLowerCase();if(!['chromium','webkit'].includes(engine))throw Error('FEEL_BROWSER must be chromium or webkit');
  browser=engine==='webkit'?await pw.webkit.launch():await pw.chromium.launch({args:['--no-sandbox']});
  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,...(engine==='chromium'?{isMobile:true}:{})});
- const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));process.on('exit',code=>{if(code)console.error('page errors:',errors);});
  await page.route('**/*',route=>new URL(route.request().url()).origin===url.slice(0,-1)?route.continue():route.abort());
  const shot=name=>evidence?page.screenshot({path:join(evidence,`${engine}-${name}.png`)}):null;
  await page.goto(url);await page.locator('#workspace').waitFor();
@@ -38,7 +39,7 @@ try{
  const fields=async()=>({title:await page.locator('#shift-sheet h2').innerText(),start:await page.locator('#direct-start').inputValue(),end:await page.locator('#direct-end').inputValue()});
  const cancel=async()=>{await page.locator('#direct-cancel').click();await page.locator('#direct-start').waitFor({state:'detached'});};
  const addOn=async(day,name)=>{await page.locator(`[data-week-day="${day}"]`).first().click();await page.locator('#direct-add').click();await page.locator('#direct-start').waitFor();const value=await fields();await shot(name);return value;};
- const report=[];process.on('exit',code=>{if(code)console.error('page errors:',errors);});const check=(label,actual,expected)=>{assert.deepEqual(actual,expected,label);report.push(`ok ${label}`);};
+ const report=[];const check=(label,actual,expected)=>{assert.deepEqual(actual,expected,label);report.push(`ok ${label}`);};
 
  check('Add shift on Friday 18 Dec opens at 9:00 AM and ends at 5:00 PM',await addOn('2026-12-18','add-friday'),{title:'Add shift',start:'09:00',end:'17:00'});
  await cancel();
