@@ -10,7 +10,8 @@ test("Sales Home keeps the queue action and accessible position on its rail",()=
   assert.match(corner,/const showUpLine = Boolean\(me && \(line \|\| \[\]\).length > 0\)/);
   assert.match(corner,/The line, you are up/);
   assert.match(corner,/The line, \$\{availableAhead\} ahead/);
-  assert.match(corner,/waiting" && !showUpLine/);
+  assert.match(corner,/const myMarkerIsVisible = showUpLine && line\.slice\(0, 8\)\.some\(p => p\.id === meId\)/);
+  assert.match(corner,/waiting" && !myMarkerIsVisible/);
   assert.match(corner,/Get on the floor/);
   assert.match(corner,/className="mc-railw" onClick=\{\(\) => \{ buzz\(8\); toFloor\(\); \}\} aria-label=\{upLineLabel\}/);
   assert.doesNotMatch(corner,/className="mc-date"|<em>DOOR<\/em>/);

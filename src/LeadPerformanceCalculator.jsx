@@ -11048,6 +11048,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   const headP = ahead[0] || null;
   const iAmUp = !!me && me.status === "waiting" && availableAhead === 0;
   const showUpLine = Boolean(me && (line || []).length > 0);
+  const myMarkerIsVisible = showUpLine && line.slice(0, 8).some(p => p.id === meId);
   const upLineLabel = me?.status === "waiting"
     ? iAmUp ? "The line, you are up" : `The line, ${availableAhead} ahead`
     : "The line";
@@ -11283,7 +11284,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
           </div>
         </button>
         <div className="mc-side">
-          {me && me.status === "waiting" && !showUpLine && (
+          {me && me.status === "waiting" && !myMarkerIsVisible && (
             <button type="button" className="mc-aheadlbl" onClick={() => { buzz(8); toFloor(); }}>{availableAhead === 0 ? "YOU ARE UP" : availableAhead + " AHEAD"}</button>
           )}
           {!me && joinable && (
