@@ -146,6 +146,8 @@ function PlannerHost(){
   const earlierMonth=(month,back)=>{const [y,m]=month.split('-').map(Number),d=new Date(Date.UTC(y,m-1-back,1));return d.toISOString().slice(0,7);};
   const carry=(s,month,back)=>{
     if(!current(s)||!loaded(s,month))return;
+    // Earlier schedule facts are reviewed first: any change before that would unload the month. Include carries next.
+    try{if((s.api.sourceReviewCount(month)||0)>0)return;}catch{return;}
     let result;try{result=s.api.carrySetup(month);}catch{return;}
     if(result?.carried||!result?.blank||back>2)return;
     const before=earlierMonth(month,back);if(!validMonth(before))return;
@@ -154,7 +156,7 @@ function PlannerHost(){
     s.requested.add(before);
     let action;try{action=s.binding.load(before);}catch{s.requested.delete(before);return;}
     Promise.resolve(action).catch(()=>{}).finally(()=>{if(!current(s))return;
-      if(!loaded(s,before)){s.requested.delete(before);return;}
+      if(!loaded(s,before)){s.requested.delete(before);if(s.api.currentViewMonth()===before)run('load',before);return;}
       readStatus(s,before);carry(s,month,back+1);});
   };
   const autosaveSoon=()=>{const s=session.current;if(!current(s))return;clearTimeout(s.autosave);s.autosave=setTimeout(autosave,AUTOSAVE_MS);};
@@ -187,7 +189,7 @@ function PlannerHost(){
     if(!manualDraftView(s.binding.getSnapshot(),r.month,s.errors.get(r.month)).canReview)return;
     s.review=null;
     const result=s.api.applyMaterialization(r.token);setSourceReview(null);
-    if(result?.ok!==true)s.errors.set(r.month,result?.reason||'source-review-changed');else s.errors.delete(r.month);
+    if(result?.ok!==true)s.errors.set(r.month,result?.reason||'source-review-changed');else{s.errors.delete(r.month);carry(s,r.month,1);}
     refresh();
   };
   const epochOf=s=>s.props.dataEpoch??auth.getSnapshot().principalEpoch;
