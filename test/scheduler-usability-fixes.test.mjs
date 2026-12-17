@@ -118,3 +118,15 @@ test('re-saving the same hours during December is not a change, so January carri
   assert.equal(take.ask, undefined);
   assert.equal(take.rules[0].close, 21);
 });
+
+// Found by the year-end browser step: a Dec 31 early close added after Dec 23 was opened as a special day.
+import { storeRuleDraft, applyStoreRuleForm } from '../scripts/scheduler-performance/store-editor.mjs';
+test('a Dec 31 early close added after a Dec 23 special day keeps Dec 23 on the rule that governs it', () => {
+  const rules = [{ effective: '2026-12-01', open: 9, close: 17, minimum: 1, capacity: 4, useCapacity: false, closedDays: [0, 1, 2, 3, 4, 5, 6], holidays: { '2026-12-23': 'open' } }];
+  const r = { ...storeRuleDraft(rules, '2026-12-31'), close: 15 }, f = new FormData();
+  for (const key of ['effective', 'open', 'close', 'minimum', 'capacity']) f.set(key, r[key]);
+  for (const day of r.closedDays) f.append('closedDays', day);
+  const next = applyStoreRuleForm(rules, f);
+  assert.deepEqual(next.map(x => [x.effective, x.close, x.holidays]), [['2026-12-01', 17, { '2026-12-23': 'open' }], ['2026-12-31', 15, {}]]);
+  for (const rule of next) for (const day of Object.keys(rule.holidays)) assert.ok(day >= rule.effective, 'no special day before its rule');
+});
