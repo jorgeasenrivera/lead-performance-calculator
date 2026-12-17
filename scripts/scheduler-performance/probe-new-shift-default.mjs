@@ -31,12 +31,14 @@ try{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',route=>new URL(route.request().url()).origin===url.slice(0,-1)?route.continue():route.abort());
  const shot=name=>evidence?page.screenshot({path:join(evidence,`${engine}-${name}.png`)}):null;
- await page.goto(url);await page.locator('#week-schedule').waitFor();
+ await page.goto(url);await page.locator('#workspace').waitFor();
+ // The planner opens on the month. The phone's Add shift works from the week, where a day is picked without a sheet.
  await page.locator('#workspace').click();await page.locator('#direct-add').waitFor();
+ await page.locator('[data-view-switch]:visible').selectOption('week');await page.locator('#week-schedule').waitFor();
  const fields=async()=>({title:await page.locator('#shift-sheet h2').innerText(),start:await page.locator('#direct-start').inputValue(),end:await page.locator('#direct-end').inputValue()});
  const cancel=async()=>{await page.locator('#direct-cancel').click();await page.locator('#direct-start').waitFor({state:'detached'});};
  const addOn=async(day,name)=>{await page.locator(`[data-week-day="${day}"]`).first().click();await page.locator('#direct-add').click();await page.locator('#direct-start').waitFor();const value=await fields();await shot(name);return value;};
- const report=[];const check=(label,actual,expected)=>{assert.deepEqual(actual,expected,label);report.push(`ok ${label}`);};
+ const report=[];process.on('exit',code=>{if(code)console.error('page errors:',errors);});const check=(label,actual,expected)=>{assert.deepEqual(actual,expected,label);report.push(`ok ${label}`);};
 
  check('Add shift on Friday 18 Dec opens at 9:00 AM and ends at 5:00 PM',await addOn('2026-12-18','add-friday'),{title:'Add shift',start:'09:00',end:'17:00'});
  await cancel();
@@ -73,4 +75,4 @@ try{
  await shot('after-apply');
  check('no page errors',errors,[]);
  console.log(`${engine}, 390 by 844\n${report.join('\n')}`);
-} finally {await browser?.close();await server?.close();await rm(dir,{recursive:true,force:true});}
+} catch(error){if(evidence&&browser)for(const p of browser.contexts().flatMap(c=>c.pages()))await p.screenshot({path:join(evidence,`failure-${process.env.FEEL_BROWSER||'chromium'}.png`)}).catch(()=>{});throw error;} finally {await browser?.close();await server?.close();await rm(dir,{recursive:true,force:true});}
