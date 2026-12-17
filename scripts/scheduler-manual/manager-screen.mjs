@@ -265,7 +265,12 @@ try{
  const openPlannerOnPhone=async()=>{
   const direct=page.locator('.sc-today-open:visible:enabled, .sc-calendar-open:visible:enabled').first();
   if(await direct.count())await direct.click();
-  else{await page.locator('.sc-toggle:visible:enabled').first().click();await page.locator('.sc-hero-day:visible:enabled').first().click();}
+  else{
+   // The compact month toggle remembers it is open, so a second click would fold the dates away.
+   const toggle=page.locator('.sc-toggle[aria-expanded]:visible:enabled').first();
+   if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
+   await page.locator(`.sc-hero-day[data-calendar-day="${openDay}"]:visible`).click();
+  }
   await page.locator('.sc-planner-dialog').waitFor();
   await planner().locator('#app [data-view-switch]:visible').waitFor({timeout:30000});
  };
@@ -505,7 +510,12 @@ try{
    assert.deepEqual((await stored(month)).draft.overrides[openDay].shifts.map(s=>[s.personId,s.startMinute,s.endMinute]),[[SAM,540,1020],[partner,540,1020]]);
    assert.equal((await stored(month)).published,0,'still not published');
    assert.equal((await call(sam0,{action:'own',storeId:STORE,month})).body.revision,0,'Sam still has nothing');
-  }finally{await page.setViewportSize({width:1280,height:900});}
+  }finally{
+   // The checks after this one start from the schedule as the desktop opens it.
+   await page.setViewportSize({width:1280,height:900});
+   if(await page.locator('.sc-planner-dialog').count())await closePlanner();
+   await openPlanner();await goTo(month);await waitState('ready','desktop reopen after the phone Edit day');
+  }
  });
  await check('closing and reopening the schedule brings the saved shift back, and the top bar says Draft',async()=>{
   await goTo(month);await closePlanner();await openPlanner();await goTo(month);
