@@ -261,6 +261,21 @@ try{
   await page.locator('.sc-toggle:visible:enabled').first().click();await page.locator('.sc-planner-dialog').waitFor();
   await planner().locator('#app [data-view-switch]:visible').waitFor({timeout:30000});
  };
+ // At phone width the dashboard shows the schedule as a button that opens it, or as a month that opens on a date.
+ const openPlannerOnPhone=async()=>{
+  const direct=page.locator('.sc-today-open:visible:enabled, .sc-calendar-open:visible:enabled').first();
+  if(await direct.count())await direct.click();
+  else{await page.locator('.sc-toggle:visible:enabled').first().click();await page.locator('.sc-hero-day:visible:enabled').first().click();}
+  await page.locator('.sc-planner-dialog').waitFor();
+  await planner().locator('#app [data-view-switch]:visible').waitFor({timeout:30000});
+ };
+ // The shift day's Edit day. On a phone the day can still be open from before, as a page over the month.
+ const openDaySheet=async()=>{
+  const sheet=planner().locator('#sheet [data-set-status]').first();
+  if(await sheet.isVisible()&&await planner().locator('#day-'+openDay).getAttribute('aria-pressed')==='true')return;
+  if(await sheet.isVisible())await planner().locator('#cancel-day').click();
+  await planner().locator('#day-'+openDay).click();await sheet.waitFor();
+ };
  const closePlanner=async()=>{await page.locator('.sc-close').click();await page.locator('.sc-planner-dialog').waitFor({state:'detached'});};
  const editing=async()=>{const w=planner().locator('#workspace');if((await w.getAttribute('aria-label'))!=='Return to manager view')await w.click();
   await planner().locator('#setup').waitFor();};
@@ -455,7 +470,7 @@ try{
   try{
    await goTo(month);await editing();
    const day=planner().locator('#sheet'),revision=(await stored(month)).revision;
-   await planner().locator('#day-'+openDay).click();await day.locator('[data-set-status]').first().waitFor();
+   await openDaySheet();
    await day.locator(`[data-start-person="${partner}"]`).fill('10:00');
    await day.locator(`[data-end-person="${partner}"]`).fill('16:00');
    await shot('phone-edit-day-hours');
@@ -467,11 +482,12 @@ try{
    const saved=await stored(month),record=saved.draft.overrides[openDay];
    assert.deepEqual(record.shifts.map(s=>[s.personId,s.startMinute,s.endMinute]),[[SAM,540,1020],[partner,600,960]],'the saved draft holds the exact edit');
    assert.equal(saved.published,0,'Edit day does not publish');
-   await view('month');await closePlanner();await openPlanner();await goTo(month);
+   if(await planner().locator('#cancel-day').isVisible())await planner().locator('#cancel-day').click();
+   await view('month');await closePlanner();await openPlannerOnPhone();await goTo(month);
    await waitState('ready','reopen after Edit day');
    await waitText(barLabel(),/^Draft$/,'top bar after Edit day reopen');
    await editing();
-   await planner().locator('#day-'+openDay).click();await day.locator('[data-set-status]').first().waitFor();
+   await openDaySheet();
    assert.equal(await day.locator(`[data-start-person="${partner}"]`).inputValue(),'10:00','start kept');
    assert.equal(await day.locator(`[data-end-person="${partner}"]`).inputValue(),'16:00','end kept');
    assert.equal(await day.locator(`[data-start-person="${SAM}"]`).inputValue(),'09:00','Sam unchanged');
@@ -484,6 +500,7 @@ try{
    const back=await day.locator('#day-error').innerText().catch(()=>'');assert.equal(back,'','Edit day back to 9 to 5: '+back);
    const later=Date.now()+30000;
    while((await stored(month)).revision<=again){if(Date.now()>later)throw new Error('the change back did not save by itself');await page.waitForTimeout(100);}
+   if(await planner().locator('#cancel-day').isVisible())await planner().locator('#cancel-day').click();
    await view('month');
    assert.deepEqual((await stored(month)).draft.overrides[openDay].shifts.map(s=>[s.personId,s.startMinute,s.endMinute]),[[SAM,540,1020],[partner,540,1020]]);
    assert.equal((await stored(month)).published,0,'still not published');
