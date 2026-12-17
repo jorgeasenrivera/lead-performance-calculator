@@ -16,8 +16,10 @@ const people=[{id:'sam',name:'Sam',roleId:'sales',start:0,end:24,off:[],maxHours
 const rule=(effective,open)=>({effective,open,close:20,minimum:1,capacity:8,useCapacity:false,closedDays:[0],holidays:{}});
 const store={id:'fictional',name:'Fictional',timezone:'America/New_York',people,teams:[],memberships:[],rules:[rule('2014-01-01',9),rule('2026-12-19',11)],history:[]};
 const day='2026-12-18',shift={storeId:store.id,personId:'sam',date:day,endDate:day,timezone:store.timezone,startMinute:655,endMinute:1135};
+// Everyone's week is known, so the weekly-hours check can pass. Saturday leaves Alex open for the new shift.
+const off={on:[],off:['sam','alex']},week={'2026-12-14':off,'2026-12-15':off,'2026-12-16':off,'2026-12-17':off,[day]:{on:['sam'],off:['alex'],shifts:[shift]},'2026-12-19':{on:[],off:['sam']}};
 window.confirms=0;
-mountMonthApp({root:document.querySelector('#one'),stores:[store],preview:false,localDraft:true,requireMaterializedSources:true,isCurrent:()=>true,strictHours:true,assignmentForDay:()=>null,explicitAssignmentForDay:d=>d===day?{storeId:store.id,day:d,record:{on:['sam'],off:['alex'],shifts:[shift]}}:null,today:()=>day,embedded:true,keyTarget:document.querySelector('#one'),confirm:()=>{window.confirms++;return true;}});`;
+mountMonthApp({root:document.querySelector('#one'),stores:[store],preview:false,localDraft:true,requireMaterializedSources:true,isCurrent:()=>true,strictHours:true,assignmentForDay:()=>null,explicitAssignmentForDay:d=>week[d]?{storeId:store.id,day:d,record:week[d]}:null,today:()=>day,embedded:true,keyTarget:document.querySelector('#one'),confirm:()=>{window.confirms++;return true;}});`;
 let server,browser;
 try{
  await symlink(join(repo,'scripts'),join(dir,'scripts'),'dir');
