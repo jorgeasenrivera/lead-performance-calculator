@@ -19,6 +19,14 @@ export function minute(value) {
   if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) return null;
   const [h,m] = value.split(':').map(Number); return h*60+m;
 }
+// Add shift opens at the store's confirmed opening and ends eight hours later, or at closing on a shorter day
+// (Jorge, 17 Dec). A closed day, unknown hours, or hours off the minute get no guess: both fields stay empty.
+export function newShiftDefault(row) {
+  const rule = row?.state === 'open' ? row.rule : null, open = rule?.open * 60, close = rule?.close * 60;
+  if (!Number.isInteger(open) || !Number.isInteger(close) || open < 0 || close <= open) return null;
+  const end = Math.min(open + 480, close);
+  return end < 1440 ? { startMinute: open, endMinute: end } : null;
+}
 export const timeLabel = value => `${String(Math.floor(value/60)).padStart(2,'0')}:${String(value%60).padStart(2,'0')}`;
 // Display only; timeLabel remains the 24-hour representation for machine inputs.
 export const displayTime = value => {
