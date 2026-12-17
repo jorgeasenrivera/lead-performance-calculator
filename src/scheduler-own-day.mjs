@@ -33,16 +33,22 @@ export function validOwnMonth(body, month) {
 }
 
 // request(body) resolves to { ok, status, body } and may throw. The snapshot always carries
-// its key, and own is null when the read failed or the reply did not hold up.
+// its key, and own is null when the read failed or the reply did not hold up. A 401 or 403 is
+// the server saying no, which is how a rollback reaches a phone that is already open, so it
+// is marked refused; anything else that fails is an outage. seq is the order the reads were
+// asked in, so a reply that comes back late can be told apart from a newer one.
+let readSeq = 0;
 export async function readOwnMonth({ storeId, accountId, month, request }) {
   const key = ownReadKey({ storeId, accountId, month });
-  if (!key || typeof request !== 'function') return { key, own: null };
+  const seq = ++readSeq;
+  if (!key || typeof request !== 'function') return { key, own: null, seq };
   try {
     const r = await request({ action: 'own', storeId, month });
-    if (!r || r.ok !== true || !validOwnMonth(r.body, month)) return { key, own: null };
-    return { key, own: r.body };
+    if (r && (r.status === 401 || r.status === 403)) return { key, own: null, seq, refused: true };
+    if (!r || r.ok !== true || !validOwnMonth(r.body, month)) return { key, own: null, seq };
+    return { key, own: r.body, seq };
   } catch {
-    return { key, own: null };
+    return { key, own: null, seq };
   }
 }
 
@@ -107,10 +113,16 @@ export function ownMonthRequest({ getToken, fetchImpl = globalThis.fetch } = {})
 }
 
 // Which snapshot the phone keeps when a reply arrives. A reply for a store, account or month
-// the phone has moved away from is dropped. For the same key, an older revision arriving late
-// never replaces a newer one, and a failed read does not wipe a publish already seen.
+// the phone has moved away from is dropped. A reply to a read asked before the one already
+// kept is dropped too, so a slow answer from before a rollback can't bring the schedule back.
+// A refusal clears the publish the phone was showing, and the board's days off take over. For
+// the same key, an older revision arriving late never replaces a newer one, and an outage does
+// not wipe a publish already seen.
 export function keepOwnSnapshot(current, incoming, wantedKey) {
   if (!incoming || !wantedKey || incoming.key !== wantedKey) return current && current.key === wantedKey ? current : null;
+  const mine = current && current.key === wantedKey ? current : null;
+  if (mine && Number.isInteger(mine.seq) && Number.isInteger(incoming.seq) && incoming.seq < mine.seq) return mine;
+  if (incoming.refused) return incoming;
   if (!current || current.key !== wantedKey || !current.own) return incoming;
   if (!incoming.own) return current;
   return incoming.own.revision < current.own.revision ? current : incoming;

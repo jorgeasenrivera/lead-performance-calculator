@@ -159,3 +159,32 @@ test('Home and its month popup get the published days off, not only the board', 
   assert.equal(app.match(/<MyCorner [\s\S]*?off=\{offForMe\}/g)?.length, 2);
   assert.equal((app.match(/off=\{boardExtra\.off\}/g) || []).length, 0);
 });
+
+// Rolling the Scheduler back while a salesperson's phone is open. The server saying no (401
+// or 403) clears the published days the phone was showing, so the board's days off take over
+// without a reload. An outage keeps them, and a slow reply from before the rollback can't
+// bring them back.
+test('a rollback reaches an open phone: a refusal clears, an outage keeps, a late reply stays out', async () => {
+  const wanted = ownReadKey({ ...who, month: '2026-12' });
+  const answer = (status, json) => ownMonthRequest({ getToken: async () => 'tok', fetchImpl: async () => ({ ok: status === 200, status, json: async () => json }) });
+  const read = (request) => readOwnMonth({ ...who, month: '2026-12', request });
+  const open = await read(answer(200, published));
+  assert.equal(off('2026-12-16', open), false, 'the phone shows the published working day');
+  for (const status of [401, 403]) {
+    const after = keepOwnSnapshot(open, await read(answer(status, { error: 'forbidden' })), wanted);
+    assert.equal(after.own, null);
+    assert.equal(off('2026-12-16', after), true, status + ' hands the day back to the board');
+  }
+  for (const request of [answer(503, { error: 'storage-unavailable' }), answer(503, { error: 'storage-not-configured' }), async () => { throw new Error('offline'); }]) {
+    assert.equal(keepOwnSnapshot(open, await read(request), wanted), open, 'an outage keeps the last publish');
+  }
+  let release;
+  const slow = read(async () => { await new Promise((r) => (release = r)); return { ok: true, status: 200, body: published }; });
+  const refused = keepOwnSnapshot(open, await read(answer(403, { error: 'forbidden' })), wanted);
+  release();
+  const late = keepOwnSnapshot(refused, await slow, wanted);
+  assert.equal(late, refused, 'a reply asked for before the refusal is dropped');
+  assert.equal(off('2026-12-16', late), true);
+  const back = keepOwnSnapshot(late, await read(answer(200, published)), wanted);
+  assert.equal(off('2026-12-16', back), false, 'a newer read after access returns shows the publish again');
+});
