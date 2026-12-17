@@ -30,6 +30,7 @@ import {
   enteredMonth,
 } from "./month-model.mjs";
 import { storeRuleDraft, applyStoreRuleForm, effectiveExceptions } from "./store-editor.mjs";
+import { setupBlank, carriedSetup } from "./setup-carry.mjs";
 import { assignmentSummary } from "./assignment-view.mjs";
 import { dayDemand, historicalCalendar, historicalAverageText } from "./demand-context.mjs";
 import { icon } from "./sage-icons.mjs";
@@ -432,7 +433,7 @@ function renderNow(focusId, announcement = "") {
  <div class="month-navigation"><nav class="period-control" aria-label="${monthExpanded?'Month':'Week'} navigation"><button type="button" id="previous" aria-label="Previous ${monthExpanded?'month':'week'}" ${(monthExpanded?month==='2014-01':!validMonth(addDays(selectedDay,-7).slice(0,7)))?'disabled':''}>${icon("arrowleft")}</button><button id="period-heading" popovertarget="month-picker" aria-label="Choose month, ${monthLabel(month)}">${monthLabel(month)}</button><button type="button" id="next" aria-label="Next ${monthExpanded?'month':'week'}" ${(monthExpanded?month==='2100-12':!validMonth(addDays(selectedDay,7).slice(0,7)))?'disabled':''}>${icon("arrow")}</button></nav><button id="today">Today</button></div>
  <div id="month-picker" class="scheduler-popover" popover role="dialog" aria-label="Choose month"><label>Month (YYYY-MM)<input id="month" type="text" maxlength="7" value="${month}" min="2014-01" max="2100-12" pattern="[0-9]{4}-[0-9]{2}" placeholder="YYYY-MM" required></label><button data-dismiss="month-picker">Done</button></div>
 
- ${editing ? `<nav class="schedule-tools editor-tools" aria-label="Schedule tools"><strong class="editing-indicator" aria-label="Editing draft">Editing</strong><button id="direct-add" aria-label="Add shift" title="Add shift"><span aria-hidden="true" class="direct-plus">+</span></button><button id="generate-month" aria-label="Generate month" title="Generate month">${icon('calendar')}</button><button id="import-schedule" aria-label="Import schedule" title="Import schedule">${icon('arrow')}</button><button id="off-day-tools" aria-label="Move or copy off-day" title="Move or copy off-day">${icon('roundup')}</button>${lastOffDayUndo?.index===selected?'<button id="off-day-undo" aria-label="Undo off-day change">Undo</button>':''}<button id="setup" aria-label="Schedule setup" title="Schedule setup" aria-expanded="false" >${icon('gear')}</button></nav><section id="editor-setup" class="panel" hidden aria-label="Schedule setup"><h2 tabindex="-1">Schedule setup</h2><div class="actions"><button id="teams">Teams</button><button id="people">${icon("users")}People</button><button id="rules">${icon("clock")}Store hours</button></div><button id="close-setup">Back to month</button></section>` : ""}
+ ${editing ? `<nav class="schedule-tools editor-tools" aria-label="Schedule tools"><strong class="editing-indicator" aria-label="Editing draft">Editing</strong><button id="direct-add" aria-label="Add shift" title="Add shift"><span aria-hidden="true" class="direct-plus">+</span></button><button id="generate-month" aria-label="Generate month" title="Generate month">${icon('calendar')}</button><button id="import-schedule" aria-label="Import schedule" title="Import schedule">${icon('arrow')}</button><button id="off-day-tools" aria-label="Move or copy off-day" title="Move or copy off-day">${icon('roundup')}</button>${lastOffDayUndo?.index===selected?'<button id="off-day-undo" aria-label="Undo off-day change">Undo</button>':''}<button id="setup" aria-label="Schedule setup" title="Schedule setup" aria-expanded="false" >${icon('gear')}</button></nav><section id="editor-setup" class="panel" hidden aria-label="Schedule setup"><h2 tabindex="-1">Schedule setup</h2><div class="actions"><button id="teams">Teams</button><button id="people">${icon("users")}People</button><button id="rules">${icon("clock")}Store hours</button></div><button id="close-setup">Back to month</button></section>${firstTimeSetup()?`<section id="setup-start" class="panel setup-start" aria-label="Set up this store"><h2>Set up this store</h2><p>Add store hours and each person’s hours once. Later months keep them until you change them.</p><button type="button" class="primary" id="start-setup">Set up</button></section>`:''}` : ""}
  <section id="generation-sheet" class="panel" hidden aria-label="Monthly schedule generation"></section>
  <section id="off-day-sheet" class="panel" hidden aria-label="Off-day operation"></section>
  <section id="shift-sheet" class="panel" hidden aria-label="Shift operation"></section>
@@ -524,6 +525,7 @@ function renderNow(focusId, announcement = "") {
 
   if (editing) document.querySelector("#people").onclick = () => personSheet();
   if (editing) document.querySelector("#rules").onclick = () => storeSheet();
+  if (editing) { const start=document.querySelector("#start-setup"); if(start) start.onclick=()=>storeSheet(month+"-01",{firstTime:true}); }
   document
     .querySelectorAll("[data-day]")
     .forEach((el) => (el.onclick = () => { if(editing){daySheet(el.dataset.day, undefined, hostWindow.innerWidth<=700||app.classList.contains("stacked-workspace"));}else{selectedDay=el.dataset.day;updateSelection();openMonthDay(selectedDay,el);} }));
@@ -931,58 +933,84 @@ function weeklyAuditMarkup(day, personId) {
 }
 // The store's own zone; the preview's fictional stores are Eastern.
 function zoneLabel() { return draft().store.timezone || "America/New_York"; }
-function personSheet(id) {
-  const store = draft().store,
-    p = store.people.find((p) => p.id === id) || store.people[0];
-  if (!p) { const note = document.querySelector("#message"); if (note) note.textContent = "No people are on this store’s roster."; return; }
+// Times are picked from a list that reads like 9:00 AM. The value stays the hour, as the rules and people store it.
+function hourSelect(name, value, from, to, label = "") {
+  const hours = Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  return `<select name="${name}"${label ? ` aria-label="${esc(label)}"` : ""}><option value="" ${Number.isFinite(value) ? "" : "selected"}>Not set</option>${hours.map(h => `<option value="${h}" ${value === h ? "selected" : ""}>${displayTime(h * 60)}</option>`).join("")}</select>`;
+}
+// A connected month with no store hours yet opens on a setup prompt. Store hours come first, then the people page.
+function firstTimeSetup() {
+  return opts.strictHours === true && !editLocked() && setupBlank(draft().store, month).rules;
+}
+// Fix 3: everyone on one page with a row each. A row left empty stays blank, so nobody's hours are guessed.
+function personSheet(focusId = null, { firstTime = false } = {}) {
+  const store = draft().store, people = store.people, day = selectedDay || month + "-01";
+  if (!people.length) { const note = document.querySelector("#message"); if (note) note.textContent = "No people are on this store’s roster."; return; }
+  const row = p => `<fieldset class="person-row" data-person-row="${esc(p.id)}"><legend>${esc(p.name)}</legend><div class="person-row-hours"><label>From${hourSelect("start-" + p.id, p.start, 0, 23)}</label><label>Until${hourSelect("end-" + p.id, p.end, 1, 24)}</label><label>Weekly limit<input name="max-${esc(p.id)}" type="number" min="0" max="168" inputmode="numeric" value="${Number.isFinite(p.maxHours) ? p.maxHours : ""}"></label></div><div class="person-row-off" role="group" aria-label="${esc(p.name)} is off every"><span>Off every</span>${names.map((n, i) => `<label class="day-chip"><input type="checkbox" name="off-${esc(p.id)}" value="${i}" ${(p.off || []).includes(i) ? "checked" : ""}><span>${n}</span></label>`).join("")}</div></fieldset>`;
   const sheet = openSheet(
-    `<h2>People</h2>${weeklyAuditMarkup(selectedDay||month+"-01",id)}${peopleTeamsMarkup(store,selectedDay||month+"-01",planner.record(selected,selectedDay||month+"-01"))}<p class="people-team-label">${esc(personTeamLabel(store,p.id,selectedDay||month+"-01"))}</p><p>Availability and Monday–Sunday weekly limit for this store and month only. Other monthly drafts retain their own settings. Unapplied settings stay in this page while browsing. Cancel settings discards them.</p><label>Person<select id="person">${store.people.map((p) => `<option value="${p.id}" ${p.id === id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label><form><div class="fields"><label>Available from (hour)<input name="start" type="number" min="0" max="23" required value="${p.start}"></label><label>Available until (hour)<input name="end" type="number" min="1" max="24" required value="${p.end}"></label><label>${PREVIEW?'Preview hard':'Hard'} weekly limit<input name="maxHours" type="number" min="0" max="168" required value="${p.maxHours}"></label></div><p>${p.maxHoursSource==='manager-confirmed'?'Manager-confirmed hard cap for this monthly draft.':(PREVIEW?'Unconfirmed preview setting, not established user policy. Existing preview cap enforcement remains active.':'Unconfirmed setting, not established policy. Existing cap enforcement remains active.')}</p><label class="check"><input type="checkbox" name="confirmCap" ${p.maxHoursSource==='manager-confirmed'?'checked':''}>Confirm this individual hard cap for this draft</label><fieldset><legend>Recurring unavailable weekdays</legend>${names.map((n, i) => `<label class="check"><input type="checkbox" name="off" value="${i}" ${(p.off||[]).includes(i) ? "checked" : ""}>${n}</label>`).join("")}</fieldset><p role="alert" id="error"></p><div class="actions"><button class="primary">Apply changes</button><button type="button" data-close>Cancel settings</button></div></form>`,
-    "people", false, true, id,
+    `<h2>People</h2>${firstTime ? "<p>Step 2 of 2.</p>" : ""}<p>Hours each person can work, their weekly limit and the days they are always off. Leave a row empty when you don’t know yet.</p><form><div class="people-rows">${people.map(row).join("")}</div><p role="alert" id="error"></p><div class="actions"><button class="primary">Save people</button><button type="button" data-close>${firstTime ? "Skip for now" : "Cancel"}</button></div></form><details class="people-teams"><summary>Teams</summary>${peopleTeamsMarkup(store, day, planner.record(selected, day))}</details>`,
+    "people", false, true, "all",
   );
-  for(const button of sheet.querySelectorAll("[data-person-open]"))button.onclick=()=>personSheet(button.dataset.personOpen);
-  sheet.querySelector("#person").onchange = (e) => personSheet(e.target.value);
+  const focusRow = id => sheet.querySelector(`[data-person-row="${CSS.escape(id)}"] select`)?.focus();
+  for (const button of sheet.querySelectorAll("[data-person-open]")) button.onclick = () => focusRow(button.dataset.personOpen);
+  if (focusId) focusRow(focusId);
   sheet.querySelector("form").onsubmit = (e) => {
     e.preventDefault();
-    const f = new FormData(e.target);
-    if (+f.get("start") >= +f.get("end")) {
-      sheet.querySelector("#error").textContent =
-        "Available until must be after available from.";feedback("refused");
-      return;
+    const f = new FormData(e.target), error = sheet.querySelector("#error"), next = new Map();
+    const refuse = (message, id) => { error.textContent = message; feedback("refused"); if (id) focusRow(id); };
+    for (const p of people) {
+      const start = f.get("start-" + p.id), end = f.get("end-" + p.id), max = String(f.get("max-" + p.id) ?? "").trim(), off = f.getAll("off-" + p.id).map(Number);
+      if ((start === "") !== (end === "")) return refuse(`${p.name} needs both a From and an Until time, or neither.`, p.id);
+      if (start !== "" && +start >= +end) return refuse(`${p.name}’s Until time needs to be after the From time.`, p.id);
+      if (max !== "" && !(Number.isInteger(+max) && +max >= 0 && +max <= 168)) return refuse(`${p.name}’s weekly limit needs to be a whole number of hours, 168 or less.`, p.id);
+      const empty = start === "" && max === "" && !off.length;
+      // A row with nothing in it stays unknown, including days off, so a blank row never reads as "never off".
+      next.set(p.id, {
+        start: start === "" ? null : +start, end: end === "" ? null : +end,
+        maxHours: max === "" ? null : +max,
+        off: empty && !Array.isArray(p.off) ? null : off,
+      });
     }
     pendingSettings.delete(sheet.dataset.pendingKey);
-    Object.assign(p, {
-      start: +f.get("start"),
-      end: +f.get("end"),
-      maxHours: +f.get("maxHours"),
-      maxHoursSource: f.has("confirmCap") ? "manager-confirmed" : "preview-setting",
-      off: f.getAll("off").map(Number),
-    });
-    markChanged();
-    render("people", `Person availability saved${PREVIEW?"":" in this page"} for this month.`);feedback("taken");returnToGeneration();
+    let changed = 0;
+    for (const p of people) {
+      const v = next.get(p.id), sameCap = v.maxHours === (Number.isFinite(p.maxHours) ? p.maxHours : null);
+      const before = JSON.stringify([p.start ?? null, p.end ?? null, p.maxHours ?? null, p.off ?? null]);
+      if (before === JSON.stringify([v.start, v.end, v.maxHours, v.off])) continue;
+      changed++;
+      Object.assign(p, v);
+      // A limit the manager typed here is theirs. One left as it was keeps where it came from.
+      if (v.maxHours === null) delete p.maxHoursSource;
+      else if (!sameCap) p.maxHoursSource = "manager-confirmed";
+    }
+    feedback("taken");
+    if (changed) markChanged();
+    render("people", changed ? `People saved for this month. Later months that have no hours yet start from these.` : "No changes to people.");
+    if (!firstTime) returnToGeneration();
   };
 }
-function storeSheet(effective = month + "-01") {
+function storeSheet(effective = month + "-01", { firstTime = false } = {}) {
   const store = draft().store,
     r = storeRuleDraft(store.rules, effective),
     holiday = effective,
     exceptions = effectiveExceptions(store.rules, month);
   const sheet = openSheet(
-    `<h2>Store sheet</h2><p>Entered rules, never inferred from historical staffing. Add a dated version; earlier dates keep their earlier rules. These edits apply only within this month’s draft, not other months. Saving the same effective date replaces that local draft version. Changing the effective date loads that date’s settings. Unapplied settings stay in this page while browsing. Cancel settings discards them.</p><form><div class="fields"><label>Effective from<input name="effective" type="date" min="${month}-01" max="${monthDays(month).at(-1)}" value="${effective}" required></label><label>Minimum people throughout open hours<input name="minimum" type="number" min="1" max="30" value="${r.minimum}" required></label><label>Store opens (hour)<input name="open" type="number" min="0" max="23" value="${r.open}" required></label><label>Store closes (hour)<input name="close" type="number" min="1" max="24" value="${r.close}" required></label><label>Delivered cars per person per full shift<input name="capacity" type="number" min="1" max="100" value="${r.capacity}" required></label></div><p><label class="check"><input type="checkbox" name="useCapacity" ${r.useCapacity ? "checked" : ""}>Use my capacity input alongside minimum coverage</label></p><fieldset><legend>Regular closed days</legend>${names.map((n, i) => `<label class="check"><input name="closedDays" type="checkbox" value="${i}" ${r.closedDays.includes(i) ? "checked" : ""}>${n}</label>`).join("")}</fieldset><h3>Holiday / special-day status</h3><p>Exceptions are exact dates within this monthly draft and update the rule governing that date, even when a later rule version exists. An explicit Open overrides a regular closed day.</p><p><label class="check"><input type="checkbox" name="editHoliday">Edit a special-day exception</label></p><p>Leave this unchecked to preserve existing exceptions when changing coverage.</p><div class="fields"><label>Date<input name="holiday" type="date" min="${effective}" max="${monthDays(month).at(-1)}" value="${holiday}" required disabled></label><label>Status<select name="holidayState" disabled>${["unknown", "closed", "open"].map((state) => `<option value="${state}" ${state === (exceptions[holiday] ?? "unknown") ? "selected" : ""}>${state[0].toUpperCase() + state.slice(1)}</option>`).join("")}</select></label></div><p>Existing entries: ${Object.entries(
+    firstTime?`<h2>Store hours</h2><p>Step 1 of 2. Each person’s hours come next.</p><form><input type="hidden" name="effective" value="${effective}"><div class="fields"><label>Store opens${hourSelect("open",r.open,0,23)}</label><label>Store closes${hourSelect("close",r.close,1,24)}</label><label>Minimum people while open<input name="minimum" type="number" min="1" max="30" inputmode="numeric" value="${r.minimum}" required></label><label>Delivered cars per person per full shift<input name="capacity" type="number" min="1" max="100" inputmode="numeric" value="${r.capacity}" required></label></div><fieldset><legend>Closed every week</legend>${names.map((n, i) => `<label class="check"><input name="closedDays" type="checkbox" value="${i}" ${r.closedDays.includes(i) ? "checked" : ""}>${n}</label>`).join("")}</fieldset><p role="alert" id="error"></p><div class="actions"><button class="primary">Next: people</button><button type="button" data-close>Cancel</button></div></form>`:`<h2>Store sheet</h2><p>Entered rules, never inferred from historical staffing. Add a dated version; earlier dates keep their earlier rules. These edits apply only within this month’s draft. Later months that have no store hours yet start from these. Saving the same effective date replaces that local draft version. Changing the effective date loads that date’s settings. Unapplied settings stay in this page while browsing. Cancel settings discards them.</p><form><div class="fields"><label>Effective from<input name="effective" type="date" min="${month}-01" max="${monthDays(month).at(-1)}" value="${effective}" required></label><label>Minimum people throughout open hours<input name="minimum" type="number" min="1" max="30" value="${r.minimum}" required></label><label>Store opens${hourSelect("open",r.open,0,23)}</label><label>Store closes${hourSelect("close",r.close,1,24)}</label><label>Delivered cars per person per full shift<input name="capacity" type="number" min="1" max="100" value="${r.capacity}" required></label></div><p><label class="check"><input type="checkbox" name="useCapacity" ${r.useCapacity ? "checked" : ""}>Use my capacity input alongside minimum coverage</label></p><fieldset><legend>Regular closed days</legend>${names.map((n, i) => `<label class="check"><input name="closedDays" type="checkbox" value="${i}" ${r.closedDays.includes(i) ? "checked" : ""}>${n}</label>`).join("")}</fieldset><h3>Holiday / special-day status</h3><p>Exceptions are exact dates within this monthly draft and update the rule governing that date, even when a later rule version exists. An explicit Open overrides a regular closed day.</p><p><label class="check"><input type="checkbox" name="editHoliday">Edit a special-day exception</label></p><p>Leave this unchecked to preserve existing exceptions when changing coverage.</p><div class="fields"><label>Date<input name="holiday" type="date" min="${effective}" max="${monthDays(month).at(-1)}" value="${holiday}" required disabled></label><label>Status<select name="holidayState" disabled>${["unknown", "closed", "open"].map((state) => `<option value="${state}" ${state === (exceptions[holiday] ?? "unknown") ? "selected" : ""}>${state[0].toUpperCase() + state.slice(1)}</option>`).join("")}</select></label></div><p>Existing entries: ${Object.entries(
       exceptions,
     )
       .filter(([day]) => day.startsWith(month + "-"))
       .map(([d, s]) => `${d}: ${s}`)
       .join(
         "; ",
-      )}</p><p role="alert" id="error"></p><div class="actions"><button class="primary">Apply dated local rule</button><button type="button" data-close>Cancel settings</button></div></form><details><summary>Rule versions</summary>${store.rules.map((r) => `<p>${r.effective}: ${r.open}:00 to ${r.close}:00, minimum ${r.minimum}</p>`).join("")}</details>`,
+      )}</p><p role="alert" id="error"></p><div class="actions"><button class="primary">Apply dated local rule</button><button type="button" data-close>Cancel settings</button></div></form><details><summary>Rule versions</summary>${store.rules.map((r) => `<p>${r.effective}: ${displayTime(r.open*60)} to ${displayTime(r.close*60)}, minimum ${r.minimum}</p>`).join("")}</details>`,
     "rules", false, true, effective,
   );
-  sheet.querySelector('[name="effective"]').onchange = (e) => {
+  if (!firstTime) sheet.querySelector('[name="effective"]').onchange = (e) => {
     if (!e.target.value || !e.target.validity.valid) return;
     storeSheet(e.target.value);
     document.querySelector('[name="effective"]').focus({ preventScroll: true });
   };
-  sheet.querySelector('[name="editHoliday"]').onchange = (e) => {
+  if (!firstTime) sheet.querySelector('[name="editHoliday"]').onchange = (e) => {
     if (!e.target.checked) {
       const day = sheet.querySelector('[name="holiday"]').value;
       sheet.querySelector('[name="holidayState"]').value =
@@ -992,13 +1020,18 @@ function storeSheet(effective = month + "-01") {
       sheet.querySelector(`[name="${name}"]`).disabled = !e.target.checked;
     }
   };
-  sheet.querySelector('[name="holiday"]').onchange = (e) => {
+  if (!firstTime) sheet.querySelector('[name="holiday"]').onchange = (e) => {
     sheet.querySelector('[name="holidayState"]').value =
       exceptions[e.target.value] ?? "unknown";
   };
   sheet.querySelector("form").onsubmit = (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
+    if (f.get("open") === "" || f.get("close") === "") {
+      sheet.querySelector("#error").textContent =
+        "Choose when the store opens and closes.";feedback("refused");
+      return;
+    }
     if (+f.get("open") >= +f.get("close")) {
       sheet.querySelector("#error").textContent =
         "Store closes must be after store opens.";feedback("refused");
@@ -1021,6 +1054,7 @@ function storeSheet(effective = month + "-01") {
     pendingSettings.delete(sheet.dataset.pendingKey);
     store.rules = applyStoreRuleForm(store.rules, f);feedback("taken");
     markChanged();
+    if (firstTime) { render("rules", "Store hours saved."); personSheet(null, { firstTime: true }); return; }
     render("rules", `Store hours saved${PREVIEW?"":" in this page"} from ${f.get("effective")}.${f.has("editHoliday") ? ` Special day ${f.get("holiday")}: ${f.get("holidayState")}, applied to the rule governing that date.` : ""}`);
     returnToGeneration();
   };
@@ -1122,6 +1156,28 @@ listen(app,"touchend",event=>{
       draftGate = months == null ? null : new Set(months);
       if (editing && editLocked()) { render(undefined, LOCKED_NOTE); return; }
       syncDraftLock();
+    },
+    // Fix 3: a month with no store hours, or people with no hours, takes them from the nearest earlier month that has
+    // them. Call it once the month's draft has loaded, since it changes the month. Answers whether anything was carried,
+    // and whether the month is still blank so the host can open an earlier month first.
+    carrySetup(target, index = selected) {
+      if (!alive()) return { carried: false, blank: false };
+      try {
+        const store = planner.get(index, target).store;
+        if (!setupBlank(store, target).rules && !setupBlank(store, target).people.length) return { carried: false, blank: false };
+        const earlier = [...planner.drafts.keys()].filter(k => k.startsWith(index + ":")).map(k => k.slice(String(index).length + 1)).filter(m => m < target).sort().reverse();
+        for (const from of earlier) {
+          const take = carriedSetup(planner.get(index, from).store, from, store, target);
+          if (!take) continue;
+          if (take.rules) store.rules = take.rules;
+          for (const p of store.people) if (take.people?.[p.id]) Object.assign(p, take.people[p.id]);
+          planner.settingsChanged(index, target);
+          const d = planner.get(index, target); d.accepted = false; d.reviewFingerprint = null;
+          if (index === selected && target === month) render(undefined, `Store hours and people’s hours carried over from ${new Date(from + "-01T00:00:00Z").toLocaleString("en-US", { month: "long", timeZone: "UTC" })}.`);
+          return { carried: true, from, blank: setupBlank(store, target).rules };
+        }
+        return { carried: false, blank: setupBlank(store, target).rules };
+      } catch { return { carried: false, blank: false }; }
     },
     // How many days of this month have facts in the existing schedule that the draft has not brought in yet.
     sourceReviewCount(month, index = selected) {

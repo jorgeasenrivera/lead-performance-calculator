@@ -40,7 +40,7 @@ export default function SchedulerEditor({store,data,timezone,now,principalEpoch,
         reviewMaterialization:(...args)=>handle.reviewMaterialization(...args),applyMaterialization:(...args)=>handle.applyMaterialization(...args),
         exportMonth:(...args)=>handle.exportMonth(...args),acknowledgeMonth:(...args)=>handle.acknowledgeMonth(...args),
         hydrateMonth:(...args)=>handle.hydrateMonth(...args),draftStatus:(...args)=>handle.draftStatus(...args),
-        sourceReviewCount:month=>handle.sourceReviewCount(month),
+        sourceReviewCount:month=>handle.sourceReviewCount(month),carrySetup:month=>handle.carrySetup(month),
         // Private host connection only. No client, token or network operation is
         // created until the caller supplies the existing scoped transport.
         connectDraft({auth,transport}={}){

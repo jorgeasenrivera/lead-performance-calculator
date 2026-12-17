@@ -6,7 +6,7 @@ name: scheduler-manager-screen
 
 on:
   push:
-    branches: ["claude/project-thread-fo7ee8"]
+    branches: ["claude/project-thread-fo7ee8", "claude/project-thread-1hp22o"]
   workflow_dispatch:
 
 permissions:

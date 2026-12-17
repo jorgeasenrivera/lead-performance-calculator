@@ -59,3 +59,25 @@ test('a fresh month has no earlier days off to bring in, so Review existing sche
   const p = createPlanner([store([person('a')])], { strictHours: true, explicitAssignmentForDay: () => null });
   assert.equal(p.sourceReviewCount(0, '2026-11'), 0);
 });
+
+// Fix 3: setup carries into later months. Only what was entered is carried, and a blank person stays blank.
+import { setupBlank, carriedSetup } from '../scripts/scheduler-performance/setup-carry.mjs';
+const setupStore = () => ({ rules: [{ effective: '2026-12-01', open: 9, close: 20, minimum: 2, capacity: 4, useCapacity: false, closedDays: [0], holidays: { '2026-12-25': 'closed' } }],
+  people: [{ id: 'a', name: 'A', start: 9, end: 17, maxHours: 40, maxHoursSource: 'manager-confirmed', off: [3] }, { id: 'b', name: 'B', start: null, end: null, maxHours: null, off: null }] });
+const blankStore = () => ({ rules: [], people: [{ id: 'a', name: 'A', start: null, end: null, maxHours: null, off: null }, { id: 'b', name: 'B', start: null, end: null, maxHours: null, off: null }] });
+test('a blank month takes the earlier month’s store hours and entered people', () => {
+  assert.deepEqual(setupBlank(blankStore(), '2027-01'), { rules: true, people: ['a', 'b'] });
+  const take = carriedSetup(setupStore(), '2026-12', blankStore(), '2027-01');
+  assert.deepEqual(take.rules, [{ effective: '2027-01-01', open: 9, close: 20, minimum: 2, capacity: 4, useCapacity: false, closedDays: [0], holidays: {} }]);
+  assert.deepEqual(take.people, { a: { start: 9, end: 17, maxHours: 40, off: [3], maxHoursSource: 'manager-confirmed' } });
+  assert.equal(Object.hasOwn(take.people, 'b'), false, 'nobody’s hours are guessed');
+});
+test('a month that already has its own setup keeps it', () => {
+  const own = setupStore(); own.rules[0].effective = '2027-01-01'; own.people[0].start = 10;
+  const take = carriedSetup(setupStore(), '2026-12', own, '2027-01');
+  assert.equal(take, null);
+  assert.equal(carriedSetup(setupStore(), '2027-02', blankStore(), '2027-01'), null, 'a later month never feeds an earlier one');
+});
+test('an earlier rule still in force counts as the month’s store hours', () => {
+  assert.equal(setupBlank(setupStore(), '2027-03').rules, false);
+});

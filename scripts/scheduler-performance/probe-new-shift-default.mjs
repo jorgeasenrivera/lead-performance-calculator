@@ -66,10 +66,10 @@ try{
  await cancel();
 
  await addOn('2026-12-19','apply-saturday');await page.locator('#direct-person').selectOption('alex');
- await page.locator('#direct-review-button').click();await page.locator('#direct-apply:visible, #direct-error:not(:empty)').first().waitFor();
- check('the default reviews without an error',await page.locator('#direct-error').innerText(),'');
- check('review shows the default',await page.locator('#direct-review').innerText(),'Alex · 11:00 AM to 7:00 PM. No changes applied yet.');
- await page.locator('#direct-apply').click();await page.locator('#direct-start').waitFor({state:'detached'});
+ // One Save change button checks and saves in a single tap (fix 1). A problem stays in the form.
+ await page.locator('#direct-save').click();await Promise.race([page.locator('#direct-start').waitFor({state:'detached'}),page.locator('#direct-error:not(:empty)').waitFor()]);
+ check('the default saves without an error',await page.locator('#direct-error').count()?await page.locator('#direct-error').innerText():'','');
+ check('the message names the saved shift',await page.locator('#message').innerText(),'Added Alex, 11:00 AM to 7:00 PM.');
  await page.locator('[data-week-day="2026-12-19"]').first().click();
  const added=page.locator('[data-agenda-day="2026-12-19"][data-agenda-shift="alex"]').first();
  check('Alex now works 11:00 AM to 7:00 PM on Saturday',[await added.getAttribute('data-start'),await added.getAttribute('data-end')],['660','1140']);

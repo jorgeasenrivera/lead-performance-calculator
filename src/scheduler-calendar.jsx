@@ -111,7 +111,7 @@ function PlannerHost(){
     const s=session.current;if(!current(s))return;
     const month=chosen||s.api.currentViewMonth();if(!validMonth(month))return;
     if(kind==='save')clearTimeout(s.autosave);
-    s.errors.delete(month);s.requested.add(month);s.review=null;setSourceReview(null);
+    s.errors.delete(month);s.requested.add(month);if(!s.review||s.review.month===month){s.review=null;setSourceReview(null);}
     // A new load or save clears the last publish message. What is known of the
     // month's publication stays, and an attempt still being checked is kept.
     const last=s.publish.get(month);
@@ -120,7 +120,7 @@ function PlannerHost(){
     refresh();
     Promise.resolve(action).catch(error=>{if(current(s))s.errors.set(month,error?.code||'unavailable');}).finally(()=>{if(!current(s))return;
       if(kind!=='load'&&!s.errors.has(month)){const after=manualDraftView(s.binding.getSnapshot(),month,null);if(after.phase==='saved'&&!after.issue&&!after.blocked)s.savedAt.set(month,Date.now());}
-      refresh();if(kind==='load')readStatus(s,month);
+      refresh();if(kind==='load'){readStatus(s,month);if(!s.errors.has(month))carry(s,month,1);}
       // A change made while this save was out is saved next.
       if(kind!=='load')autosaveSoon();});
   };
@@ -133,7 +133,29 @@ function PlannerHost(){
     const snap=s.binding.getSnapshot();if(!snap.active)return;
     if(snap.editor?.pending||snap.months.some(e=>e.operation)){autosaveSoon();return;}
     const changed=s.changed;s.changed=false;
-    for(const month of snap.editor?.dirtyMonths||[])if((changed||!s.errors.has(month))&&manualDraftView(snap,month,null).canSave)run('save',month);
+    for(const month of snap.editor?.dirtyMonths||[])if((changed||!s.errors.has(month))&&manualDraftView(snap,month,null).canSave){
+      // A month with earlier schedule facts still to review can't save yet. Say so, and leave the review open.
+      let facts=0;try{facts=s.api.sourceReviewCount(month)||0;}catch{}
+      if(facts>0){if(s.errors.get(month)!=='source-not-materialized'){s.errors.set(month,'source-not-materialized');refresh();}continue;}
+      run('save',month);
+    }
+  };
+  // Fix 3: a month with no store hours yet takes the setup from the nearest earlier month. When the month before has not
+  // been opened in this visit it is read first, up to two months back. Only what a manager entered is carried.
+  const loaded=(s,month)=>Boolean(s.binding.getSnapshot().months.find(e=>e.month===month)?.loadAccepted);
+  const earlierMonth=(month,back)=>{const [y,m]=month.split('-').map(Number),d=new Date(Date.UTC(y,m-1-back,1));return d.toISOString().slice(0,7);};
+  const carry=(s,month,back)=>{
+    if(!current(s)||!loaded(s,month))return;
+    let result;try{result=s.api.carrySetup(month);}catch{return;}
+    if(result?.carried||!result?.blank||back>2)return;
+    const before=earlierMonth(month,back);if(!validMonth(before))return;
+    if(loaded(s,before)){carry(s,month,back+1);return;}
+    if(s.requested.has(before))return;
+    s.requested.add(before);
+    let action;try{action=s.binding.load(before);}catch{s.requested.delete(before);return;}
+    Promise.resolve(action).catch(()=>{}).finally(()=>{if(!current(s))return;
+      if(!loaded(s,before)){s.requested.delete(before);return;}
+      readStatus(s,before);carry(s,month,back+1);});
   };
   const autosaveSoon=()=>{const s=session.current;if(!current(s))return;clearTimeout(s.autosave);s.autosave=setTimeout(autosave,AUTOSAVE_MS);};
   const edited=()=>{const s=session.current;if(!current(s))return;s.changed=true;autosaveSoon();};
@@ -282,7 +304,7 @@ function ScheduleDialog({hidden,closeRef,onClose,storeName,children,draft,onDraf
       {draft&&<div className="sc-draft-controls" data-draft-state={draft.phase}>
         <p role="status" aria-live="polite">{published.message||draft.message}</p>
         {/* The month loads by itself and changes save by themselves. Try again shows only when one of those failed. */}
-        {draft.issue&&(draft.canLoad||draft.canSave)&&<button type="button" onClick={()=>onDraftAction(draft.canLoad?'load':'save')}>Try again</button>}
+        {draft.issue&&!draft.issue.startsWith('source-')&&(draft.canLoad||draft.canSave)&&<button type="button" onClick={()=>onDraftAction(draft.canLoad?'load':'save')}>Try again</button>}
         {draft.canRetry&&<button type="button" onClick={()=>onDraftAction('retry')}>Retry same save</button>}
         {draft.sourceFacts>0&&<button type="button" disabled={!draft.canReview} onClick={onReviewSources}>Review existing schedule</button>}
         {published.retry&&<button type="button" onClick={onConfirmPublish}>Try again</button>}
