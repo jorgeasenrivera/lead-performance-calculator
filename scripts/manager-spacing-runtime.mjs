@@ -249,8 +249,8 @@ export const MOBILE_MANAGER_IMPORT_POLICY=Object.freeze({
 });
 export const SCHEDULER_PUBLISH_SPACING_POLICY=Object.freeze({
  repository:POLICY.repository,pullRequest:570,branch:'claude/project-thread-fo7ee8',
- base:{commit:'7e073b51c4b1564bdc9ab42479ddef1e09abedbe',tree:'f3c7be1380a31d393027dcee9c0f72d8bbee18d2'},
- current:{commit:'bbf909dff4be0be6ab3a8643c7853b91c4c540bc',tree:'55651ad055467873a57f75019590f4f46bd1209e',parents:['cd80de08ba6aeba37f276246e9e1f1f7540ab136'],definitionChanges:['.github/workflows/manager-hero-spacing.yml', 'scripts/manager-spacing-runtime.mjs', 'test/manager-spacing-runtime.test.mjs', 'scripts/hero-freshness.mjs', 'scripts/manager-nav-current/color-phone.mjs', 'scripts/manager-nav-current/manager-spacing.mjs', 'scripts/manager-nav-current/manager-selector.mjs']},
+ base:{commit:'5821c19b44c8834b62a066246f1fd2f3fe1cc853',tree:'e10c169d4530f07111790ee707c1b0f1c6664393'},
+ current:{commit:'9dcefbf9e3ade40ea798de681550ad0e559f77cd',tree:'2bf4db79d4a01966a8eb58501285a4683de5a601',parents:['305dc5f4c96708abe0c7c0b251a27ed6680ecbd1'],definitionChanges:['.github/workflows/manager-hero-spacing.yml', 'scripts/manager-spacing-runtime.mjs', 'test/manager-spacing-runtime.test.mjs', 'scripts/hero-freshness.mjs', 'scripts/manager-nav-current/color-phone.mjs', 'scripts/manager-nav-current/manager-spacing.mjs', 'scripts/manager-nav-current/manager-selector.mjs']},
  historical:POLICY.historical,qualification:MOBILE_MANAGER_IMPORT_POLICY.qualification,
  manifest:POLICY.manifest,requireMerge:true,
 });
