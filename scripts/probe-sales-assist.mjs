@@ -13,10 +13,15 @@ const browser = await engine.launch(engine.name()==="webkit" ? {} : {
   ...(process.env.FEEL_CHROME ? { executablePath:process.env.FEEL_CHROME } : {}),
   args:["--no-sandbox","--no-proxy-server"],
 });
-const rowUrl = mock + "/rest/v1/floor_public?id=eq.sage-demo%3A2026-12-18";
+const seeded = await (await fetch(mock + "/rest/v1/floor_public?store=eq.sage-demo&select=id")).json();
+assert.equal(seeded.length, 1, "mock must have exactly one demo floor day");
+const rowId = seeded[0].id;
+assert.match(rowId, /^sage-demo:\d{4}-\d{2}-\d{2}$/);
+const day = rowId.slice("sage-demo:".length);
+const rowUrl = mock + "/rest/v1/floor_public?id=eq." + encodeURIComponent(rowId);
 async function readFloor() {
   const [record] = await (await fetch(rowUrl)).json();
-  assert.equal(record?.id,"sage-demo:2026-12-18");
+  assert.equal(record?.id,rowId);
   return record;
 }
 async function changeFloor(fn) {
@@ -32,7 +37,7 @@ async function waitForOwnRequest() {
   assert.fail("the fictional report never recorded the request");
 }
 const guest = (row) => ({...row,assists:[],line:[...row.line.filter(x=>x.id!==id),
-  {id,label:"Dev Demo",name:"Dev Demo",joinedAt:"2026-12-18T14:00:00Z",status:"customer",table:3}]});
+  {id,label:"Dev Demo",name:"Dev Demo",joinedAt:day + "T14:00:00Z",status:"customer",table:3}]});
 try {
   for(const [width,kind] of [[320,"fly"],[390,"to"]]) {
     await changeFloor(guest);
@@ -41,7 +46,7 @@ try {
     const p=await c.newPage(),errors=[];
     p.on("pageerror",e=>errors.push(e.message));
     p.setDefaultTimeout(20000);
-    await p.clock.setFixedTime(new Date("2026-12-18T16:00:00Z"));
+    await p.clock.setFixedTime(new Date(day + "T16:00:00Z"));
     await p.addInitScript(()=>localStorage.setItem("lpc:last-view","sage-demo"));
     await p.goto(url);
     await p.locator('input[type=email],input[autocomplete=username]').fill("demo@sageonline.app");
@@ -61,6 +66,7 @@ try {
     assert.equal(await receipt.locator(".fba-cue-mark").evaluate(e=>getComputedStyle(e).animationName),"none");
     const mine=await waitForOwnRequest();
     assert.equal(mine.kind,kind);
+    await picker.waitFor({state:"detached"});
     await p.screenshot({path:`${evidence}/${kind}-${width}-requested.png`});
     await receipt.getByRole("button",{name:"Never mind",exact:true}).click();
     const modal=p.getByRole("dialog",{name:`Cancel ${label} request?`});
