@@ -54,6 +54,7 @@ import { stationPlanOf, claimStation, releaseStation,
 import { stationGate, needsOverride } from "../api/_station-gate.mjs";
 import { occupancy, attribution, personDay } from "../api/_station-day.mjs";
 import { homeLinkFor } from "../api/_people-link.mjs";
+import { beginBothDeparture, finishBothDeparture, matchesConfirmedVisit } from "./sales-both-lines.mjs";
 import { roomListOf, openRoom, roomsOf, openAtFor, localClock, openedBy, clockLabel, VIEW_ROOMS, viewRoomsOf, viewRoomsFor } from "../api/_rooms.mjs";
 import { liveEnvelope } from "../api/_live-standing.mjs";
 import { registrationBody } from "../api/_device.mjs";
@@ -8268,6 +8269,10 @@ class RoomBoundary extends React.Component {
 
 function AssociateRooms({ config, store, date, account, onSignOut }) {
   const list = roomListOf(config, store);
+  const checkoutScope = useRef(null);
+  checkoutScope.current = list.includes("floor") && list.includes("line") && account ? { account, store, date } : null;
+  useEffect(() => () => { checkoutScope.current = null; }, []);
+  const dualDeparture = checkoutScope.current ? checkoutScope : null;
   const key = `lpcf:room:${store}`;
   /* "Opens to" wins over the memory of the last room when it is set; the
      memory still runs underneath, for the day they set it back to Last. */
@@ -9078,7 +9083,7 @@ function AssociateRooms({ config, store, date, account, onSignOut }) {
         inert={room !== "line" ? "" : undefined}>
         {seen.current.line && (<RoomBoundary name="line">
           <QueueSignIn key={"line:" + store + ":" + date} store={store} date={date} token={null}
-            variant={LEAD_VARIANTS.line} account={account} onSignOut={onSignOut} active={room === "line"} onReady={onReady} /></RoomBoundary>)}
+            variant={LEAD_VARIANTS.line} account={account} onSignOut={onSignOut} active={room === "line"} onReady={onReady} dualDeparture={dualDeparture} /></RoomBoundary>)}
       </div>
       <div className={"ar-room" + (cross && cross.to === "floor" ? " ar-in" : cross && cross.from === "floor" ? " ar-out" : "")
         + (drag ? (drag.room === "floor" ? " ar-nxt" : " ar-cur") : "")} data-room="floor"
@@ -9086,7 +9091,7 @@ function AssociateRooms({ config, store, date, account, onSignOut }) {
         inert={room === "line" ? "" : undefined}>
         {seen.current.floor && (<RoomBoundary name="floor">
           <FloorSignIn key={"floor:" + store + ":" + date} store={store} date={date} token={null}
-            account={account} onSignOut={onSignOut} tab={tab} onTab={chooseTab} onHold={onHold} onSlide={onSlide} active={room !== "line"} onReady={onReady} /></RoomBoundary>)}
+            account={account} onSignOut={onSignOut} tab={tab} onTab={chooseTab} onHold={onHold} onSlide={onSlide} active={room !== "line"} onReady={onReady} dualDeparture={dualDeparture} /></RoomBoundary>)}
       </div>
       </div>
       {tabs.length > 1 && (
@@ -9469,7 +9474,11 @@ function SalesRoomConfirm({ title, action, onConfirm, onClose, tone = "floor", g
   </div></Overlay>;
 }
 
-function SalesDepartureChoice({ tone, onClose, onChoose }) {
+function SalesDepartureChoice({ tone, onClose, onChoose, dual = null }) {
+  const [scopeChoice, setScopeChoice] = useState(false);
+  const currentDetail = scopeChoice && dual?.available;
+  const checking = !!dual?.checking;
+  const activeButtons = () => Array.from(panel.current?.querySelectorAll("button:not(:disabled)") || []);
   const panel = useRef(null);
   const back = useRef(null);
   const phone = tone === "phone";
@@ -9491,9 +9500,10 @@ function SalesDepartureChoice({ tone, onClose, onChoose }) {
     if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
-      onClose();
+      if (!dual?.pending) onClose();
     } else if (e.key === "Tab") {
-      const buttons = Array.from(panel.current.querySelectorAll("button"));
+      const buttons = activeButtons();
+      if (!buttons.length) { e.preventDefault(); return; }
       const i = buttons.indexOf(document.activeElement);
       e.preventDefault();
       e.stopPropagation();
@@ -9504,16 +9514,34 @@ function SalesDepartureChoice({ tone, onClose, onChoose }) {
     <div ref={panel} className={`sales-room-confirm sales-departure ${tone}`} role="dialog" aria-modal="true"
       aria-label={phone ? "Leave Phone Line?" : "Leave Live Floor?"} aria-describedby="sales-departure-detail" onKeyDown={onKeyDown}>
       <h2>{phone ? "Leave Phone Line?" : "Leave Live Floor?"}</h2>
-      <p id="sales-departure-detail">For now or for the day? Either way, you’ll leave this line and give up your place.</p>
+      <p id="sales-departure-detail">{dual?.failure
+        ? dual.failure
+        : dual?.pending ? "Checking both lines…"
+        : currentDetail ? "Which lines are you leaving for the day?"
+        : "For now or for the day? Either way, you’ll leave this line and give up your place."}</p>
       <div className="sales-departure-actions">
-        <button type="button" className="sales-room-confirm-go" onClick={() => onChoose(false)}>
-          <PixIcon glyph="clock" size={22} />Leave for now
-        </button>
-        <button type="button" className="sales-room-confirm-go" onClick={() => onChoose(true)}>
-          <PixIcon glyph="calendar" size={22} />Leave for the day
-        </button>
+        {dual?.failure || dual?.pending ? (
+          <button type="button" className="sales-room-confirm-go" disabled={dual.pending} onClick={dual.run}>
+            <PixIcon glyph="door" size={22} />{dual.pending ? "Leaving…" : "Check again"}
+          </button>
+        ) : currentDetail ? <>
+          <button type="button" className="sales-room-confirm-go" onClick={() => onChoose(true)}>
+            <PixIcon glyph={phone ? "handset" : "door"} size={22} />Leave {phone ? "Phone Line" : "Live Floor"} for the day
+          </button>
+          <button type="button" className="sales-room-confirm-go" onClick={dual.run}>
+            <span aria-hidden="true"><PixIcon glyph="door" size={19} /><PixIcon glyph="handset" size={19} /></span>Leave both lines for the day
+          </button>
+        </> : <>
+          <button type="button" className="sales-room-confirm-go" onClick={() => onChoose(false)}>
+            <PixIcon glyph="clock" size={22} />Leave for now
+          </button>
+          <button type="button" className="sales-room-confirm-go" disabled={checking}
+            onClick={() => dual?.available ? setScopeChoice(true) : onChoose(true)}>
+            <PixIcon glyph="calendar" size={22} />{dual?.available ? "For the day" : "Leave for the day"}
+          </button>
+        </>}
       </div>
-      <button type="button" ref={back} className="sales-room-confirm-back" onClick={onClose}>
+      <button type="button" ref={back} className="sales-room-confirm-back" disabled={dual?.pending} onClick={onClose}>
         <PixIcon glyph="arrowleft" size={14} />Go back
       </button>
     </div>
@@ -9628,6 +9656,118 @@ function salesRoomExitRow(cur, id, at, phone) {
     next.history.push({ t: at, action: "left", ...(phone ? { from: entry.awayReason || null } : {}), id, who: entry.label, by: "self" });
   }
   return next;
+}
+
+// Cross-room checkout is only available from the linked AssociateRooms shell.
+function useSalesBothDeparture(scopeRef, open, person, onDone) {
+  const [fresh, setFresh] = useState(null);
+  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState("");
+  const operation = useRef(null);
+  const busy = useRef(false);
+  const scope = scopeRef?.current;
+  const account = scope?.account;
+  const store = scope?.store;
+  const date = scope?.date;
+  useEffect(() => {
+    if (!open || !account || person !== account) { setFresh(null); return undefined; }
+    let live = true;
+    setFresh(null);
+    setFailure("");
+    operation.current = null;
+    Promise.all([loadFloorRow(store,date), loadQueueRow(store,date)]).then(([floor, phone]) => {
+      if (!live) return;
+      const own = row => (row?.line || []).find(item => item.id === account);
+      const same = scopeRef.current?.account === account && scopeRef.current?.store === store && scopeRef.current?.date === date;
+      setFresh({
+        scope: same ? scopeRef.current : null,
+        floor: { enabled: same, entry: own(floor) },
+        phone: { enabled: same, entry: own(phone) },
+      });
+    });
+    return () => { live = false; };
+  }, [open, account, store, date, person, scopeRef]);
+  if (!scopeRef) return null;
+  const liveScope = () => scopeRef.current?.date === today() ? scopeRef.current : null;
+  const start = fresh?.scope && fresh.scope.account === account && fresh.scope.store === store && fresh.scope.date === date
+    ? beginBothDeparture(fresh.scope, fresh, qNowIso()) : null;
+  const run = async () => {
+    if (busy.current || (!operation.current && !start)) return;
+    busy.current = true;
+    setPending(true);
+    setFailure("");
+    const op = operation.current || start;
+    const read = async (key) => {
+      const row = await (key === "phone" ? loadQueueRow(store,date) : loadFloorRow(store,date));
+      if (!row) return undefined;
+      const entry = (row.line || []).find(item => item.id === account);
+      return {
+        entry, member: !!entry, holdsDesk: !!stationOf(row, account),
+        exitAt: (row.history || []).find(x => x.id === account && x.action === "left" && x.by === "self" && x.t === op.at)?.t,
+        checkoutAt: (row.checkouts || []).find(x => x.id === account && x.t === op.at)?.t,
+      };
+    };
+    try {
+      const configRead = async () => {
+        const { data, error } = await supabase.from("app_data").select("value").eq("key", CONFIG_KEY).maybeSingle();
+        if (error || !data?.value) return null;
+        const enabled = roomsOf(data.value, store);
+        return enabled.floor && enabled.line ? data.value : null;
+      };
+      if (!await configRead() || !liveScope()) {
+        setFailure("Couldn’t verify both lines are available. Go back to leave just this line.");
+        return;
+      }
+      const result = await finishBothDeparture(op, liveScope, {
+        phone: {
+          read: () => read("phone"),
+          apply: (ctx, current) => mutateQueueRow(store,date,cur =>
+            current() && matchesConfirmedVisit(ctx,"phone",cur) ? salesRoomExitRow(cur,account,ctx.at,true) : null),
+        },
+        floor: {
+          read: () => read("floor"),
+          apply: async (ctx, current) => {
+            const [stats, config, board] = await Promise.all([
+              loadShared(floorStatsKey(store,date),null,true), configRead(), loadShared(boardKey(store),null,true),
+            ]);
+            if (!current() || !config) return;
+            const enabled = roomsOf(config, store);
+            if (!enabled.floor || !enabled.line) return;
+            const std = { ...DEFAULT_ACTIVITY_STANDARDS, ...(config.stores?.find(s => s.id === store)?.activityStandards || {}) };
+            await mutateFloorRow(store,date,cur => {
+              if (!current() || !matchesConfirmedVisit(ctx,"floor",cur)) return null;
+              const rosterEntry = (cur.roster || []).find(p => p.id === account);
+              const boardEntry = (board?.roster || []).find(p => p.id === account);
+              const person = rosterEntry || boardEntry;
+              if (!person?.name && !person?.label) return null;
+              const label = person.label || shortLabel(person.name), name = person.name || label;
+              const stat = stats?.[norm(name)] || stats?.[norm(label)] || null;
+              const next = salesRoomExitRow(cur,account,ctx.at,false);
+              if (!next) return null;
+              next.checkouts = (next.checkouts || []).filter(c => c.id !== account);
+              next.checkouts.push({ id: account, who: label, name, t: ctx.at, calls: stat && stat.calls,
+                video: stat && stat.video, tasks: stat && stat.tasks, tasksPosted: stat && stat.tasksPosted,
+                units: stat && stat.units, rocked: stat && stat.rocked,
+                points: pointsForDay(stat || {}, std).points, asOf: stat?.uploadedAt || null });
+              return next;
+            });
+          },
+        },
+      });
+      operation.current = result.operation;
+      if (result.outcome === "done") { operation.current = null; onDone(); }
+      else if (result.outcome === "scope-changed" || result.outcome === "visit-changed") {
+        setFailure("Your line status changed. Go back and check where you are.");
+      } else {
+        setFailure(result.operation.confirmed.phone
+          ? "You’ve left Phone Line. Live Floor isn’t confirmed. Check again before leaving."
+          : "Phone Line isn’t confirmed. Live Floor hasn’t been changed.");
+      }
+    } catch {
+      setFailure("Couldn’t check both lines. Go back and check your place.");
+    } finally { busy.current = false; setPending(false); }
+  };
+  return { available: !!start, checking: open && !fresh && !!account && person === account, pending, failure, run };
 }
 
 function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
@@ -9757,7 +9897,7 @@ function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
 }
 
 function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = false,
-  account = null, onSignOut = null, rooms = null, onRoom = null, active = true , onReady = null }) {
+  account = null, onSignOut = null, rooms = null, onRoom = null, active = true , onReady = null, dualDeparture = null }) {
   const [row, setRow] = useState(undefined);
   const [leaveChoice, setLeaveChoice] = useState(false);
   const [leftLine, setLeftLine] = useState(null);
@@ -10087,6 +10227,13 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
     } finally { leavingLine.current = false; }
   }
 
+  const bothDeparture = useSalesBothDeparture(dualDeparture, leaveChoice, meId, () => {
+    setLeaveChoice(false);
+    setStep("name");
+    refetch(true);
+    setLeftLine({ forDay: true });
+  });
+
   /* ---------- render ---------- */
   const storeName = (row && row.storeName) || "Phone Line";
 
@@ -10262,7 +10409,7 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
 
   return (
     <div className={`q-page sf ${variant.sf}`} ref={pageRef}>
-      {active && me && leaveChoice && <SalesDepartureChoice tone="phone" onClose={() => setLeaveChoice(false)} onChoose={finishLineExit} />}
+      {active && leaveChoice && (me || bothDeparture?.pending || bothDeparture?.failure) && <SalesDepartureChoice tone="phone" onClose={() => setLeaveChoice(false)} onChoose={finishLineExit} dual={bothDeparture} />}
       {active && leftLine && <SalesDepartureDone tone="phone" forDay={leftLine.forDay} onDone={clearLeftLine} />}
       {active && leaveNotice && <div className="sales-departure-notice" role="alert">{leaveNotice}</div>}
       <div className="q-stage" key={eff + (eff === "done" && me ? ":" + me.status : "")}>{content}</div>
@@ -11741,7 +11888,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
    to type; the corner is home whether or not they are on the line
    yet, and the floor tab is where they get on. */
 function FloorSignIn({ store, date, token, tag = null, test = false, account = null, onSignOut = null, active = true,
-  tab: tabFrom = null, onTab = null, onHold = null, onSlide = null, onReady = null }) {
+  tab: tabFrom = null, onTab = null, onHold = null, onSlide = null, onReady = null, dualDeparture = null }) {
   const [row, setRow] = useState(undefined);
   const [leaveChoice, setLeaveChoice] = useState(false);
   const [leftFloor, setLeftFloor] = useState(null);
@@ -12333,6 +12480,12 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     setLeaveChoice(true);
   };
   const chooseFloorExit = (forDay) => { finishFloorExit(forDay); };
+  const bothDeparture = useSalesBothDeparture(dualDeparture, leaveChoice, meId, () => {
+    setLeaveChoice(false);
+    setStep("name");
+    refetch(true);
+    setLeftFloor({ forDay: true, badge: initialsOf(meLabel || meFull), origin: floorExitOrigin.current });
+  });
 
   /* ---- leaving the lot ----
      Somebody who drives off without pressing anything stays in line all
@@ -12956,7 +13109,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
         action={confirmingPause === "lunch" ? "Confirm lunch" : "Confirm away"}
         onClose={() => setFloorPause(null)}
         onConfirm={() => { setFloorPause(null); setFlag(confirmingPause); }} />}
-      {active && me && leaveChoice && !ticket && <SalesDepartureChoice tone="floor" onClose={() => setLeaveChoice(false)} onChoose={chooseFloorExit} />}
+      {active && leaveChoice && !ticket && (me || bothDeparture?.pending || bothDeparture?.failure) && <SalesDepartureChoice tone="floor" onClose={() => setLeaveChoice(false)} onChoose={chooseFloorExit} dual={bothDeparture} />}
       {active && floorExitPending && <SalesDeparturePending />}
       {active && leftFloor && <SalesDepartureDone tone="floor" forDay={leftFloor.forDay} badge={leftFloor.badge} origin={leftFloor.origin} onDone={clearLeftFloor} />}
       {active && leaveNotice && <div className="sales-departure-notice" role="alert">{leaveNotice}</div>}
