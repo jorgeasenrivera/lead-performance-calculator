@@ -373,13 +373,34 @@ async function run(b) {
       window.__felt.pre = seen();
       el.addEventListener("click", () => {
         window.__felt.t0 = performance.now();
-        const tick = () => { if (seen()) { window.__felt.done = performance.now(); return; } requestAnimationFrame(tick); };
+        const isConfirmation = el.classList.contains("sales-room-confirm-go");
+        let observer;
+        if (isConfirmation) {
+          const elapsed = () => Math.round(performance.now() - window.__felt.t0);
+          window.__felt.phase = { firstFrame: null, stateChanged: null };
+          observer = new MutationObserver(() => {
+            if (seen() && window.__felt.phase.stateChanged === null) window.__felt.phase.stateChanged = elapsed();
+          });
+          const room = document.querySelector('.ar-room[data-room="floor"]');
+          if (room) observer.observe(room, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
+        }
+        const tick = () => {
+          const now = performance.now();
+          if (isConfirmation && window.__felt.phase.firstFrame === null) window.__felt.phase.firstFrame = Math.round(now - window.__felt.t0);
+          if (seen()) { window.__felt.done = now; observer?.disconnect(); return; }
+          requestAnimationFrame(tick);
+        };
         requestAnimationFrame(tick);
       }, { once: true, capture: true });
     }, ready);
     await target.click({ force: true });
     await p.waitForFunction(() => window.__felt && window.__felt.done != null, null, { timeout: 30000 });
-    return p.evaluate(() => (window.__felt.pre ? -1 : Math.round(window.__felt.done - window.__felt.t0)));
+    const sample = await p.evaluate(() => ({
+      elapsed: window.__felt.pre ? -1 : Math.round(window.__felt.done - window.__felt.t0),
+      phase: window.__felt.phase,
+    }));
+    if (sample.phase) console.log("  confirmation phases (ms from click): " + JSON.stringify({...sample.phase, painted:sample.elapsed}));
+    return sample.elapsed;
   };
   /* Which of the segment's buttons carries a word, so the click and the
      waiting both name the same one. */
