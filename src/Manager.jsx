@@ -1,4 +1,5 @@
 import "./manager-mobile-people.css";
+import "./manager-dashboard-parity.css";
 import { selectedDayActivitySummary } from "./daily-activity-top-strip.mjs";
 import "./daily-activity-summary.css";
 import { selectedDayReportFormats, copyDailyReport, mobileReportImageNotice } from "./daily-report-email.mjs";
@@ -4738,7 +4739,7 @@ const FR_MOVE_REASONS = ["Language match", "Closer", "Manager call"];
 
 const FR_UP_ACTIONS = new Set(["assigned", "auto-checkin", "auto-appt-show"]);
 
-function FrPop({ title, onClose, children, cls, singleAction = false, focusReturn = null }) {
+function FrPop({ title, onClose, children, cls, singleAction = false, focusReturn = null, modal = false }) {
   const sheetRef = useRef(null);
   useLayoutEffect(() => {
     if (!focusReturn) return;
@@ -4766,6 +4767,22 @@ function FrPop({ title, onClose, children, cls, singleAction = false, focusRetur
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
+  useEffect(() => {
+    if (!modal) return;
+    const fence = (e) => {
+      const sheet = sheetRef.current;
+      if (e.key !== "Tab" || !sheet) return;
+      const order = [...sheet.querySelectorAll('button:not([disabled])')];
+      const first = order[0], last = order[order.length - 1];
+      if (!first || !last) return;
+      const active = document.activeElement;
+      if (!sheet.contains(active) || (e.shiftKey ? active === first : active === last)) {
+        e.preventDefault(); (e.shiftKey ? last : first).focus();
+      }
+    };
+    document.addEventListener("keydown", fence);
+    return () => document.removeEventListener("keydown", fence);
+  }, [modal]);
   useLayoutEffect(() => {
     const el = sheetRef.current;
     if (!el) return;
@@ -4776,7 +4793,7 @@ function FrPop({ title, onClose, children, cls, singleAction = false, focusRetur
   }, []);
   return createPortal(
     <div className="fr-pop" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className={"fr-sheet" + (cls ? " " + cls : "")} role="dialog" aria-label={title} aria-modal={singleAction || undefined} ref={sheetRef}>
+      <div className={"fr-sheet" + (cls ? " " + cls : "")} role="dialog" aria-label={title} aria-modal={singleAction || modal || undefined} ref={sheetRef}>
         <button type="button" className="fr-x x-close" onClick={onClose} aria-label="Close"><PixIcon glyph="close" size={15} /></button>
         {children}
       </div>
@@ -15368,13 +15385,12 @@ function printAllMonthEndRecaps(args) {
   catch (e) { console.error("month-end recaps failed", e); toast("Couldn't build the recaps. " + String((e && e.message) || e).slice(0, 80)); }
 }
 
-function buildAllMonthEndRecaps({ store, config, data }) {
+function buildAllMonthEndRecaps({ store, config, data, reportMonth = null }) {
   const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const lm = new Date(); lm.setDate(1); lm.setMonth(lm.getMonth() - 1);
-  const lmKey = lm.getFullYear() + "-" + String(lm.getMonth() + 1).padStart(2, "0");
-  const coachRoles = new Set((config.roles || []).filter((r) => r.coaching !== false).map((r) => r.id));
+  const lmKey = reportMonth ?? (lm.getFullYear() + "-" + String(lm.getMonth() + 1).padStart(2, "0"));
   const lmStatsAll = data.months?.[lmKey]?.stats || {};
-  const people = (data.roster || []).filter((a) => a.roleId && coachRoles.has(a.roleId) && lmStatsAll[norm(a.name)]);
+  const people = monthEndRecapPeople(config, data, lmKey);
   let css = "", head = "";
   const sheets = people.map((a) => {
     const lmStats = lmStatsAll[norm(a.name)] || {};
@@ -17373,8 +17389,72 @@ const bpFirstTag = (a, strengths) => {
   return [...l, ...st, ...sk].filter(Boolean)[0] || null;
 };
 
+/* Same target roll-up as StoreHero, using all roles that have standards. */
+function dashboardWeakest(config, store, roster, M) {
+  const metricRoll = {};
+  for (const role of config.roles) {
+    const tiers = config.standards?.[store.id]?.[role.id]?.tiers;
+    if (!tiers || !tiers.length) continue;
+    for (const a of roster.filter((x) => x.roleId === role.id)) {
+      const st = M?.stats?.[norm(a.name)];
+      const ev = evaluateAssociate(st, tiers);
+      // Score against every standard the role has anywhere in its tiers, not only
+      // the ones this person's current tier happens to require. Otherwise someone
+      // on a low tier is graded on an easier yardstick and store health drifts.
+      // A metric their tier doesn't name yet is judged at the gentlest bar set for it.
+      const own = new Map((ev?.tier?.requirements || []).map((r) => [r.metric, r.min]));
+      const all = new Map();
+      for (const t of tiers) {
+        for (const r of t.requirements || []) {
+          all.set(r.metric, Math.min(all.has(r.metric) ? all.get(r.metric) : Infinity, r.min));
+        }
+      }
+      const reqs = [...all.keys()].map((m) => ({ metric: m, min: own.has(m) ? own.get(m) : all.get(m) }));
+      for (const req of reqs) {
+        const def = METRICS[req.metric];
+        const need = def.kind === "pct" ? req.min / 100 : req.min;
+        if (need <= 0) continue;
+        const got = Math.min(1, (st?.[req.metric] ?? 0) / need);
+        const roll = metricRoll[req.metric] || (metricRoll[req.metric] = { below: 0, total: 0, sum: 0 });
+        roll.total++; roll.sum += got;
+        if (got < 1) roll.below++;
+      }
+    }
+  }
+  return Object.entries(metricRoll)
+    .map(([metric, r]) => ({ metric, ...r, mean: r.sum / r.total }))
+    .sort((a, b) => a.mean - b.mean)[0] || null;
+}
+
+function dashboardRecapMonth(day = today()) {
+  const year = Number(day.slice(0, 4));
+  const month = Number(day.slice(5, 7));
+  return month === 1 ? (year - 1) + "-12" : year + "-" + String(month - 1).padStart(2, "0");
+}
+
+function monthEndRecapPeople(config, data, lmKey) {
+  const roles = new Set((config.roles || []).filter((r) => r.coaching !== false).map((r) => r.id));
+  const stats = data.months?.[lmKey]?.stats || {};
+  return (data.roster || []).filter((a) => a.roleId && roles.has(a.roleId) && stats[norm(a.name)]);
+}
+
+function DashboardRecap({ config, store, data, month, onClose }) {
+  const people = monthEndRecapPeople(config, data, month);
+  const label = new Date(month + "-15T12:00:00Z").toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+  return <>
+    <div className="fr-hd"><div className="fr-hdt"><div className="fr-nm bp-nm">Month-end recap</div>
+      <div className="fr-meta"><span className="fr-w">{label}</span><span className="fr-w">{store.name}</span></div>
+    </div></div>
+    {people.length ? <>
+      <div className="bp-defn">One page per associate: last month against their goal, the effort it took, and this month’s goal.</div>
+      <div className="fr-acts"><button type="button" className="fr-b pri" onClick={() => { onClose(); printAllMonthEndRecaps({ store, config, data, reportMonth: month }); }}><PixIcon glyph="print" size={14} /> Print all {people.length}</button></div>
+    </> : <p className="fr-empty">No associate reports for {label}.</p>}
+  </>;
+}
+
 function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch = null, schedulerCanOpen, canSetGoal, onSaveConfig, onSetRestriction, onCoach, query = "", goalEntry = null, onGoalEntry, coachReturn = null, onCoachReturn }) {
   const M = data.months?.[ym()];
+  const weakest = useMemo(() => dashboardWeakest(config, store, (data.roster || []).filter((a) => a.roleId), M), [config, store, data.roster, M]);
   const thr = normThresholds(store.thresholds);
   const restrictions = data.restrictions || {};
   const isRestricted = (a) => { const r = restrictions[a.id]; return !!(r && (!r.until || new Date(r.until) > new Date())); };
@@ -17573,6 +17653,7 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
   );
   const popBody = () => {
     if (!pop) return null;
+    if (pop.k === "recap") return <DashboardRecap config={config} store={store} data={data} month={pop.month} onClose={close} />;
     if (pop.k === "dial") {
       const v = videoDials.find((x) => x.m === pop.m);
       if (!v) return null;
@@ -17698,7 +17779,7 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
     }
     return null;
   };
-  const popTitle = pop ? pop.k : "";
+  const popTitle = pop?.k === "recap" ? "Month-end recap" : pop?.k || "";
   const person = pop && pop.k === "person" ? people.find((p) => p.a.id === pop.id) : null;
   const coachRows = useRef(new Map());
   const scrollHost = (node) => {
@@ -17789,13 +17870,23 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
             );
           })}
         </div>
-        {SCHEDULER_CALENDAR && <React.Suspense fallback={null}><SchedulerCalendarEntry store={store} data={data} principalEpoch={schedulerPrincipalEpoch} canOpenStore={schedulerCanOpen} layout="compact" /></React.Suspense>}
       </div>
 
       {canSetGoal && !goalMonth.set && (
         <GoalAskCard store={store} month={ym()} onSave={(d) => saveGoal(d)} />
       )}
 
+      <div className="bp-dashboard-actions" aria-label="Dashboard actions">
+        {SCHEDULER_CALENDAR && <React.Suspense fallback={null}><SchedulerCalendarEntry store={store} data={data} principalEpoch={schedulerPrincipalEpoch} canOpenStore={schedulerCanOpen} layout="compact" /></React.Suspense>}
+        <button type="button" className="bp-recap-open" onClick={(e) => setPop({ k: "recap", month: dashboardRecapMonth(), focusReturn: e.currentTarget })}>
+          <PixIcon glyph="report" size={17} /><span><strong>Open recap</strong><small>Month-end review</small></span>
+        </button>
+      </div>
+      {weakest && <section className={"bp-weak-standard an-" + (weakest.mean >= 1 ? 5 : weakest.mean >= .9 ? 4 : weakest.mean >= .75 ? 3 : weakest.mean >= .5 ? 2 : 1)} aria-label={weakest.below ? "Weakest standard" : "Standards"}>
+        <PixIcon glyph={/video/i.test(weakest.metric) ? "video" : "report"} size={17} />
+        <div><span>{weakest.below ? "Weakest standard" : "Standards"}</span><strong>{weakest.below ? METRICS[weakest.metric].label : "Everyone is on target"}</strong></div>
+        <b aria-label={Math.round(weakest.mean * 100) + "% of target"}>{Math.round(weakest.mean * 100)}%</b>
+      </section>}
       <div className="bp-stand">
         <div className="bp-filt">
           {boardRoles.map((r) => {
@@ -17842,7 +17933,7 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
         ))}
       </div>
 
-      {pop && pop.k !== "person" && <FrPop title={popTitle} onClose={close} cls={"fr-k-" + pop.k} focusReturn={pop.focusReturn}>{popBody()}</FrPop>}
+      {pop && pop.k !== "person" && <FrPop title={popTitle} onClose={close} cls={"fr-k-" + pop.k} focusReturn={pop.focusReturn} modal={pop.k === "recap"}>{popBody()}</FrPop>}
       {person && (
         <AssocCard a={person.a} stats={person.st} ev={person.ev} data={data} config={config} thresholds={store.thresholds}
           origin={frLastTap.x != null ? { x: frLastTap.x, y: frLastTap.y, rect: frLastTap.rect || null } : null} onClose={close}
