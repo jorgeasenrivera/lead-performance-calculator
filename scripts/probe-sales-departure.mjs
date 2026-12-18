@@ -16,7 +16,8 @@ try {
   for (const [width, roomName, forDay, fail] of [[320,"Live Floor",false,false],[390,"Phone Line",true,false],[390,"Live Floor",true,false],[390,"Phone Line",false,true]]) {
     const floor = roomName === "Live Floor";
     const table = floor ? "floor_public" : "queue_public";
-    const c = await b.newContext({ viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:!floor && !fail?"no-preference":"reduce" });
+    const checkout = floor && forDay;
+    const c = await b.newContext({ viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:(!floor && !fail)||checkout?"no-preference":"reduce" });
     const p = await c.newPage(), writes = [], errors = [];
     p.on("pageerror",e=>errors.push(e.message));
     const fakeRow = new Map();
@@ -40,6 +41,7 @@ try {
         const line=[{id:"demo-ahead",label:"Alex Demo",status:"waiting",joinedAt:"2026-12-18T14:00:00Z"},
           ...x.data.line.filter(y=>y.id!==id&&y.id!=="demo-ahead"),
           {...self,id,label:"Dev Okonjo",name:"Dev Okonjo",status:"waiting"}];
+        if (checkout && name==="floor_public") line.unshift(line.pop());
         const next={...x,data:{...x.data,line}};
         fakeRow.set(key,next);
         return next;
@@ -49,6 +51,12 @@ try {
     p.setDefaultTimeout(16000);
     await p.clock.setFixedTime(new Date("2026-12-18T16:00:00Z"));
     await p.addInitScript(()=>localStorage.setItem("lpc:last-view","sage-demo"));
+    await p.addInitScript(() => {
+      document.addEventListener("animationend", e => {
+      if (e.animationName !== "sageExitPhone" || !e.target.matches(".sales-departure-mark")) return;
+      window.__sagePhoneEndedFaceDown = new DOMMatrixReadOnly(getComputedStyle(e.target).transform).m22 < -.99;
+      }, true);
+    });
     await p.goto(url);
     await p.locator('input[type=email],input[autocomplete=username]').fill("demo@sageonline.app");
     await p.locator('input[type=password]').fill("x");
@@ -57,6 +65,7 @@ try {
     await p.getByRole("tab",{name:roomName}).click();
     const scope=p.locator(floor?".sf-pane-floor:not([inert])":".ar-room[data-room=line]:not([inert])");
     if(!floor) await scope.getByRole("radio",{name:"Leave the desk"}).waitFor();
+    if(checkout) await scope.getByRole("heading",{name:"You're up",exact:true}).waitFor();
     const trigger=scope.getByRole("button",{name:floor?"Leave the floor":"Leave the line",exact:true});
     await trigger.click();
     const d=p.getByRole("dialog",{name:`Leave ${roomName}?`});
@@ -77,11 +86,23 @@ try {
     await trigger.click();await p.keyboard.press("Escape");await d.waitFor({state:"hidden"});
     assert.equal(writes.length,before);
     await trigger.click();await (forDay?day:now).click();
-    if (forDay && floor) {
-      await p.getByText("ON THE DAILY TRACKER",{exact:true}).waitFor();
+    if (checkout) {
+      const ticket=p.getByRole("dialog",{name:"End-of-day checkout"});
+      await ticket.waitFor();
+      assert.equal(await p.locator(".sf-pane-floor .sf-uptake").count(),0,"checkout owns the screen");
+      assert.equal(await p.locator(".sf-pane-floor").getAttribute("inert"),"");
+      assert.equal(await ticket.locator(".mc-tkt").evaluate(e=>getComputedStyle(e).animationName),"mcQuietPrint");
+      assert.equal(await ticket.locator(".mc-send s").count(),0,"no competing send lights");
+      const state=ticket.getByRole("status");
+      await state.getByText("ON THE DAILY TRACKER",{exact:true}).waitFor();
       assert.ok(writes.at(-1).data.checkouts.some(x=>x.id===id));
       assert.ok(writes.at(-1).data.line.some(x=>x.id===id));
-      await p.getByRole("button",{name:"Good night"}).click();
+      await p.screenshot({path:`${evidence}/floor-390-checkout.png`});
+      await p.keyboard.press("Tab");
+      const doneButton=ticket.getByRole("button",{name:"Good night"});
+      assert.equal(await doneButton.evaluate(el=>el===document.activeElement),true);
+      await doneButton.click();
+      await ticket.waitFor({state:"hidden"});
     }
     if(fail){
       await p.getByText(/Couldn’t confirm you left/).waitFor();
@@ -90,12 +111,8 @@ try {
     } else {
       const done=p.getByText(forDay?"Left for the day":floor?"You’ve left the floor":"You’ve left the line",{exact:true});
       await done.waitFor();
-      if (!floor) {
-        const handset=p.locator(".sales-departure-mark");
-        await p.waitForFunction(()=> { const t=getComputedStyle(document.querySelector(".sales-departure-mark")).transform; return t!=="none" && new DOMMatrixReadOnly(t).m22 < -.99; });
-        assert.equal(await handset.evaluate(e=>getComputedStyle(e).animationName),"sageExitPhone");
-      }
-      await p.screenshot({path:`${evidence}/${floor?"floor":"phone"}-${width}-done.png`});
+      if (floor) await p.screenshot({path:`${evidence}/floor-${width}-done.png`});
+      else await p.waitForFunction(()=>window.__sagePhoneEndedFaceDown===true);
       assert.equal(writes.length-before,forDay&&floor?2:1);
       assert.equal(writes.at(-1).name,table);
       assert.ok(!writes.at(-1).data.line.some(x=>x.id===id));

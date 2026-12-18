@@ -8516,6 +8516,7 @@ function AssociateRooms({ config, store, date, account, onSignOut }) {
   const landBuzz = useRef(null);
   useEffect(() => () => clearTimeout(landBuzz.current), []);
   const go = (t, bySwipe, dx) => {
+    if (holdRef.current === "checkout") return;
     if (bySwipe) {
       clearTimeout(landBuzz.current);
       landBuzz.current = setTimeout(() => buzz(8), MOTION.wipe);
@@ -9517,6 +9518,35 @@ function SalesDepartureChoice({ tone, onClose, onChoose }) {
       </button>
     </div>
   </div></Overlay>;
+}
+
+const CHECKOUT_PRINT_MS = 940;
+
+function SalesCheckoutSurface({ phase, onCancel, children }) {
+  const panel = useRef(null);
+  useEffect(() => {
+    const prior = document.activeElement;
+    panel.current?.focus({ preventScroll: true });
+    const keepFocus = (e) => {
+      if (panel.current && !panel.current.contains(e.target)) panel.current.focus({ preventScroll: true });
+    };
+    document.addEventListener("focusin", keepFocus);
+    return () => {
+      document.removeEventListener("focusin", keepFocus);
+      if (document.activeElement === document.body && prior?.isConnected) prior.focus({ preventScroll: true });
+    };
+  }, []);
+  return <Overlay><div ref={panel} tabIndex={-1} className="mc-tkov sales-checkout" role="dialog" aria-modal="true"
+    aria-label="End-of-day checkout" data-phase={phase} style={{ "--checkout-print": `${CHECKOUT_PRINT_MS}ms` }}
+    onPointerDown={e => e.stopPropagation()}
+    onKeyDown={e => {
+      if (e.key === "Escape" && phase === "printing") { e.preventDefault(); e.stopPropagation(); onCancel(); }
+      if (e.key === "Tab") {
+        e.preventDefault();
+        e.stopPropagation();
+        (panel.current?.querySelector("button:not([disabled])") || panel.current)?.focus({ preventScroll: true });
+      }
+    }}>{children}</div></Overlay>;
 }
 
 function SalesDepartureDone({ tone, forDay, badge, onDone }) {
@@ -11983,15 +12013,15 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
         const snap = { calls: mine && mine.calls, video: mine && mine.video, tasks: mine && mine.tasks,
           tasksPosted: mine && mine.tasksPosted, units: mine && mine.units, rocked: mine && mine.rocked,
           points: pointsForDay(mine || {}, std).points, asOf: mineAt || null };
-        await mutateFloorRow(store, date, (cur) => {
+        const saved = await mutateFloorRow(store, date, (cur) => {
           if (!cur) return null;
           cur.checkouts = (cur.checkouts || []).filter((c) => c.id !== meId);
           cur.checkouts.push({ id: meId, who: meLabel || meFull, name: meFull || meLabel, t: qNowIso(), ...snap });
           return cur;
         });
-        setTicket("sent");
+        setTicket(saved?.checkouts?.some(c => c.id === meId) ? "sent" : "failed");
       } catch (e) { setTicket("failed"); }
-    }, 2700);
+    }, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : CHECKOUT_PRINT_MS);
     return () => clearTimeout(t);
   }, [ticket]);   // eslint-disable-line
   const daysClean = (() => {
@@ -12003,7 +12033,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     return n;
   })();
   const iAmUp = (() => { if (!me || me.status !== "waiting") return false; const i = line.findIndex((p) => p.id === meId); return i >= 0 && line.slice(0, i).filter((p) => p.status === "waiting").length === 0; })();
-  useEffect(() => { if (iAmUp) buzz("up"); }, [iAmUp]);
+  useEffect(() => { if (iAmUp && !ticket && !leaveChoice) buzz("up"); }, [iAmUp]);
   const myIdx = me ? line.findIndex((p) => p.id === meId) : -1;
   const aheadCount = myIdx >= 0 ? line.slice(0, myIdx).filter((p) => p.status === "waiting").length : 0;
   const wasOn = useRef(false);
@@ -12236,6 +12266,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
       refetch(true);
     } finally { leavingFloor.current = false; }
   }
+  const askFloorExit = () => { buzz(10); setLeaveNotice(""); setLeaveChoice(true); };
   const chooseFloorExit = (forDay) => {
     setLeaveChoice(false);
     if (!forDay) { finishFloorExit(false); return; }
@@ -12401,6 +12432,8 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   /* The salesperson shell: pill, palette and moments. On the line, or through
      the door and about to be. */
   const inShell = (eff === "done" && !!me) || eff === "home";
+  const checkoutOpen = active && eff === "done" && !!me && !!ticket;
+  const departureOwnsScreen = active && (leaveChoice || checkoutOpen || !!leftFloor);
   const [textSize, setTextSize] = useState(textSizeOf);
   useEffect(() => { applyTextSize(textSize); }, [textSize]);
   const [, prefTick] = useState(0);
@@ -12542,6 +12575,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
        a banner that never goes away is a banner nobody reads. */
     const nudgedMins = me.nudgedAt ? qMinsSince(me.nudgedAt) : null;
     const nudgeOn = nudgedMins != null && nudgedMins < 10;
+    up = isNext && !tookIt && !checkoutOpen && !leftFloor;
     content = (
       <div className={"sf-live mcf" + (st !== "waiting" ? " sf-off" : "")}>
         {nudgeOn && (
@@ -12607,15 +12641,15 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
             <AssistBlock meId={meId} meName={meFull || meLabel}
               fence={storeFence} plan={floorPlanOf(cfg, store)} row={row} commit={commit} />
           )}
-          <div className="sf-links">
-            <button type="button" className="sf-link sf-link-quiet" onClick={() => { buzz(10); setLeaveNotice(""); setLeaveChoice(true); }}>
+          {!up && <div className="sf-links">
+            <button type="button" className="sf-link sf-link-quiet" onClick={askFloorExit}>
               <SfIcon name="door" size={14} /><span>Leave the floor</span>
             </button>
-          </div>
+          </div>}
         </div>
         <MyStationDay row={row} meId={meId} store={store} date={date} />
-        {isNext && !tookIt && (
-          <div className="sf-uptake">
+        {up && (
+          <div className={"sf-uptake" + (leaveChoice ? " sf-uptake-quiet" : "")}>
             {/* The ring is wrapped around the number rather than dropped into
                 the column: an absolutely positioned child of a centred flex
                 column takes its static position from the column, which put the
@@ -12629,6 +12663,9 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
             <h2>You're up</h2>
             <p>Head to the door. The next one is yours.</p>
             <button className="sf-go" onClick={() => { buzz("taken"); setTookIt(true); setFlag("customer"); }}>I've got it</button>
+            <button type="button" className="sf-link sf-up-depart" onClick={askFloorExit}>
+              <SfIcon name="door" size={14} /><span>Leave the floor</span>
+            </button>
           </div>
         )}
         {doorAside && <p className="sf-door-aside">{doorAside}</p>}
@@ -12638,7 +12675,6 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
        that brings it on screen is its arrival, and its cards do not slide
        in on top of that. Jorge's decision of 18 September, S2. Born in
        sight, at sign-in or at open, they arrive as they always have. */
-    up = isNext && !tookIt;
     corner = (
       <MyCorner still={tab !== "corner"} host={homeHost} store={store} date={date} me={me} meId={meId} meFull={meFull} meLabel={meLabel}
         mine={mine} mineAt={mineAt} std={std} cfg={cfg} monthStats={monthStats} boardThr={boardThr}
@@ -12678,7 +12714,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
      front of them whichever pane they were reading. S4, 18 September. The
      rooms are told what holds and why, so the swipe and the bar refuse it. */
   const holdWhy = up ? "up" : corner ? null : "one";
-  useEffect(() => { if (onHold) onHold(holdWhy); }, [onHold, holdWhy]);
+  useEffect(() => { if (onHold) onHold(departureOwnsScreen ? "checkout" : holdWhy); }, [onHold, holdWhy, departureOwnsScreen]);
   useEffect(() => { if (up && tab === "corner") setTab("floor"); }, [up, tab]);   // eslint-disable-line
   const at = corner && tab === "corner" ? 0 : 1;   // which pane is in the frame
   /* ---- the page is the scroller ----
@@ -12834,15 +12870,15 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     <div className={"q-page f-page sf sf-floor sf-panes" + (inShell ? " mc-shell" : "") + (inShell && tab !== "corner" ? " mc-floor" : "") + (up ? " sf-held" : "")} ref={pageRef}>
       {corner && (
         <div className={"sf-pane sf-pane-home" + (at === 0 ? " on" : "") + (inShell && lightMode ? " mc-light" : "")}
-          inert={at === 0 ? undefined : ""} ref={setHomeHost}>
+          inert={at === 0 && !checkoutOpen ? undefined : ""} ref={setHomeHost}>
           <div className="sf-scroll"><div className="q-stage">{corner}</div></div>
         </div>
       )}
       <div className={"sf-pane sf-pane-floor" + (at === 1 ? " on" : "") + (inShell ? " mc-floor" : "")}
-        inert={at === 1 ? undefined : ""}>
+        inert={at === 1 && !checkoutOpen ? undefined : ""}>
         <div className="sf-scroll"><div className="q-stage" key={eff + (eff === "done" && me ? ":" + me.status : "")}>{content}</div></div>
       </div>
-      {inShell && !onTab && (() => {
+      {inShell && !onTab && !checkoutOpen && (() => {
         const idx = line.findIndex((p2) => p2.id === meId);
         const upRoot = !!me && me.status === "waiting" && idx >= 0 && line.slice(0, idx).filter((p2) => p2.status === "waiting").length === 0;
         return (
@@ -12902,8 +12938,8 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
           <div className="mc-send done">YOUR DAY WENT ON THE TRACKER <PixIcon glyph="check" size={10} /></div>
         </div>
       )}
-      {eff === "done" && me && ticket && (
-        <div className="mc-tkov" onClick={(e) => { if (e.target === e.currentTarget && ticket !== "sending") setTicket(null); }}>
+      {checkoutOpen && (
+        <SalesCheckoutSurface phase={ticket} onCancel={() => { manualDayExit.current = false; setTicket(null); }}>
           <div className="mc-tkwrap">
           <div className="mc-slot" />
           <div className="mc-tkt">
@@ -12924,26 +12960,27 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
               <span className="mc-tk-note">ROCKED,<br />THEN HOME</span>
             </div>
             <div className="mc-bcode" />
+            <div className={"mc-send" + (ticket === "sent" ? " done" : ticket === "failed" ? " fail" : "")} role="status">
+              {ticket === "sent" ? <>ON THE DAILY TRACKER <PixIcon glyph="check" size={10} /></>
+                : ticket === "failed" ? "TICKET DIDN’T SAVE"
+                : ticket === "leaving" ? "LEAVING LIVE FLOOR"
+                : ticket === "sending" ? "SENDING TO THE DESK" : null}
+            </div>
             <button type="button" className="mc-tk-go" disabled={ticket !== "sent" && ticket !== "failed"}
-              onClick={() => {
+              onClick={async () => {
+                if (leavingFloor.current) return;
                 buzz("taken");
-                setTicket(null);
                 const manual = manualDayExit.current;
                 manualDayExit.current = false;
-                if (manual) finishFloorExit(true);
+                if (manual) { setTicket("leaving"); await finishFloorExit(true); }
                 else leave();
+                setTicket(null);
               }}>Good night</button>
           </div>
           </div>
-          <div className={"mc-send" + (ticket === "sent" ? " done" : ticket === "failed" ? " fail" : "")}>
-            {ticket === "sent" ? <>ON THE DAILY TRACKER <PixIcon glyph="check" size={10} /></>
-              : ticket === "failed" ? "THE DESK DID NOT ANSWER. TRY AGAIN IN A MOMENT."
-              : ticket === "printing" ? <><s /><s /><s />PRINTING</>
-              : <><s /><s /><s />SENDING TO THE DESK</>}
-          </div>
-        </div>
+        </SalesCheckoutSurface>
       )}
-      {inShell && mile != null && (
+      {inShell && mile != null && !departureOwnsScreen && (
         <CornerMilestone key={mile} mile={mile} goalMade={mile === myGoal} units={myUnits}
           daysLeft={Math.max(0, new Date(parseInt(date.slice(0, 4)), parseInt(date.slice(5, 7)), 0).getDate() - parseInt(date.slice(8, 10)))}
           onClose={() => setMile(null)} />
@@ -18583,6 +18620,19 @@ html.net-off .q-page.sf{ --glow:rgba(140,150,160,.35); --a1:#7A8794; --a2:#8C97A
    a receipt taller than the screen scrolls instead of running under the edge. */
 .mc-tkwrap{ flex:1 1 auto; min-height:0; display:flex; flex-direction:column; overflow-x:hidden; overflow-y:auto; padding-bottom:12px; }
 .mc-tkwrap .mc-tkt{ flex:0 0 auto; }
+/* Checkout has the screen. The paper moves once; the status lives on it. */
+.mc-tkov.sales-checkout{ z-index:182; align-items:center; justify-content:center; padding:max(20px,var(--sat)) 0 max(20px,var(--sab)); background:#101713; overscroll-behavior:contain; }
+.sales-checkout .mc-tkwrap{ width:min(420px,100%); flex:0 1 auto; }
+.sales-checkout .mc-tkt{ animation:mcQuietPrint var(--checkout-print) cubic-bezier(.18,.64,.3,1) both; }
+.sales-checkout .mc-send{ min-height:1.3em; color:#46604a; padding:0; margin-top:11px; }
+.sales-checkout .mc-send.done{ color:#176039; }
+.sales-checkout .mc-send.fail{ color:#8a3226; }
+.sales-checkout[data-phase="printing"] .mc-tk-go{ visibility:hidden; }
+.sales-checkout .mc-tk-go{ min-height:44px; }
+.sales-checkout .mc-tk-go:focus-visible{ outline:2px solid #305d46; outline-offset:3px; }
+.sales-checkout:focus{ outline:none; }
+@keyframes mcQuietPrint{ from{ transform:translateY(-104%); } to{ transform:none; } }
+@media (prefers-reduced-motion:reduce){ .sales-checkout .mc-tkt{ animation:none; } }
 /* the customer has gone: one button, said plainly */
 .mcf .mcf-left{ margin:14px auto 0; display:flex; align-items:center; justify-content:center; gap:9px; }
 /* leaving the lot */
@@ -18744,6 +18794,8 @@ html.net-off .q-page.sf{ --glow:rgba(140,150,160,.35); --a1:#7A8794; --a2:#8C97A
 @media (prefers-reduced-motion: reduce){ .sf-shock{ animation:none; opacity:.3; } }
 .sf-uptake .dm{ --cell:clamp(12px,4.4vw,17px); --led:#fff; --ld-off:rgba(255,255,255,.3); position:relative; z-index:1; animation:sfThrob 1.3s ease-in-out infinite; }
 .sf-uptake .dm .ld.on{ box-shadow:0 0 10px rgba(255,255,255,.6); }
+.sf-uptake-quiet .sf-shock,.sf-uptake-quiet .dm{ animation-play-state:paused; }
+.sf-up-depart{ display:inline-flex; align-items:center; gap:7px; min-height:44px; margin-top:9px; color:#10261e; }
 @keyframes sfThrob{ 0%,100%{ transform:scale(1); } 50%{ transform:scale(1.05); } }
 .sf-uptake h2{ font-size:clamp(40px,13vw,54px); font-weight:700; letter-spacing:-.04em; color:#04140f; line-height:.95; }
 .sf-uptake p{ margin-top:12px; font-size:clamp(15px,4.4vw,17px); font-weight:500; color:rgba(4,20,15,.78); max-width:340px; }
