@@ -4,6 +4,7 @@ on:
     paths:
       - 'src/LeadPerformanceCalculator.jsx'
       - 'scripts/probe-sales-room-confirmations.mjs'
+      - 'scripts/probe-sales-assist.mjs'
       - '.github/workflows/sales-room-confirmations.yml'
 permissions:
   contents: read
@@ -38,6 +39,7 @@ jobs:
             sleep 1
           done
           node scripts/probe-sales-room-confirmations.mjs
+          node scripts/probe-sales-assist.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
