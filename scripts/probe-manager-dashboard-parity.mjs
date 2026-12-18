@@ -49,6 +49,7 @@ try {
   await standard.waitFor();
   const sc=p.locator('.bp-dashboard-actions .sc-toggle'); await sc.waitFor();
   assert.equal(await sc.count(),1);
+  assert.equal(await sc.evaluate(e=>getComputedStyle(e).color),'rgb(23, 59, 42)');
   await sc.click({timeout:7000}); assert.equal(await sc.getAttribute('aria-expanded'),'true');
   await sc.click({timeout:7000}); assert.equal(await sc.getAttribute('aria-expanded'),'false');
   if(at.startsWith('2026')) await p.locator('.bp-page').screenshot({path:join(dest,'Manager-Dashboard-candidate.png')});
