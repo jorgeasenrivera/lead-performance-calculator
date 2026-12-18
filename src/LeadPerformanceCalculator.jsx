@@ -12147,9 +12147,10 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   else if (accountPerson && step === "name") screen = "known";
   else screen = "name";
 
-  // A wipe should fire between EVERY page they touch — including flag changes on the
-  // live screen (which don't change `screen`). Key it on screen + live status.
-  const liveKey = (screen === "done" && me) ? `done:${me.status}${me.appt ? ":a" : ""}` : screen;
+  // Here, Lunch and Away are one floor scene. Let the segmented control move
+  // without repainting a full-screen curtain or remounting its buttons.
+  const floorScene = me && (me.status === "waiting" || FLOOR_SELF_FLAGS.includes(me.status) ? "availability" : me.status);
+  const liveKey = (screen === "done" && me) ? `done:${floorScene}${me.appt ? ":a" : ""}` : screen;
   useEffect(() => {
     if (liveKey === shownKey) return undefined;
     /* The curtain sat over the page while the line loaded, so the first page
@@ -12935,7 +12936,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
       )}
       <div className={"sf-pane sf-pane-floor" + (at === 1 ? " on" : "") + (inShell ? " mc-floor" : "")}
         inert={at === 1 && !checkoutOpen && !floorExitPending ? undefined : ""}>
-        <div className="sf-scroll"><div className="q-stage" key={eff + (eff === "done" && me ? ":" + me.status : "")}>{content}</div></div>
+        <div className="sf-scroll"><div className="q-stage" key={eff + (eff === "done" && me ? ":" + floorScene : "")}>{content}</div></div>
       </div>
       {inShell && !onTab && !checkoutOpen && (() => {
         const idx = line.findIndex((p2) => p2.id === meId);

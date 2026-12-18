@@ -28,6 +28,26 @@ const slots = [
   ]
 ];
 export function salesExitMotionPreviewInput(source) {
+  if (sha(source) === "ae26df50111d213021e34a1108427556645679cca8e3bce9eeae63886f8ec510") {
+    for (const [from, to] of [
+  [
+    "  // Here, Lunch and Away are one floor scene. Let the segmented control move\n  // without repainting a full-screen curtain or remounting its buttons.",
+    "  // A wipe should fire between EVERY page they touch — including flag changes on the\n  // live screen (which don't change `screen`). Key it on screen + live status."
+  ],
+  [
+    "  const floorScene = me && (me.status === \"waiting\" || FLOOR_SELF_FLAGS.includes(me.status) ? \"availability\" : me.status);\n  const liveKey = (screen === \"done\" && me) ? `done:${floorScene}${me.appt ? \":a\" : \"\"}` : screen;",
+    "  const liveKey = (screen === \"done\" && me) ? `done:${me.status}${me.appt ? \":a\" : \"\"}` : screen;"
+  ],
+  [
+    "key={eff + (eff === \"done\" && me ? \":\" + floorScene : \"\")}>{content}</div></div>",
+    "key={eff + (eff === \"done\" && me ? \":\" + me.status : \"\")}>{content}</div></div>"
+  ]
+]) {
+      if (source.split(from).length !== 2) throw new Error("Sales floor availability anchor changed.");
+      source = source.replace(from, () => to);
+    }
+    if (sha(source) !== "c05fdde96cdbb3cf9b545bbe8adc872bdd2170fa18ec843ffdd18ce313192751") throw new Error("Sales floor availability fixture bytes changed.");
+  }
   if (sha(source) !== "c05fdde96cdbb3cf9b545bbe8adc872bdd2170fa18ec843ffdd18ce313192751") return source;
   for (const [from, to] of slots) {
     if (source.split(from).length !== 2) throw new Error("Sales direct checkout anchor changed.");
