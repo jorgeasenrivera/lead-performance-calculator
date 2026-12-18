@@ -247,7 +247,17 @@ export const MOBILE_MANAGER_IMPORT_POLICY=Object.freeze({
  workLogBlob:'dc659c9f4eb4cf43f75ec38fe43623c7fa7281aa',
  manifest:POLICY.manifest,requireMerge:true,
 });
+export const MOBILE_MANAGER_DASHBOARD_PARITY_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:588,branch:'codex/mobile-manager-dashboard-parity',
+ base:{commit:'b1df6ecae1cc8019eb233c3317de6ba11dd0c4d7',tree:'ecc2d2d5e15243439937ae84645a0220763fe2d5'},
+ current:{commit:'ef5c5d550aeb479c842eaf157ff6b88f2b3f7d0c',tree:'fe127583b102e822be7cf0e6f0a482ac1caff90b',parents:['f1e77412aaaa080b0dbc39bc5268d3e84e7677f2'],definitionChanges:[".github/workflows/manager-spacing.yml", ".github/workflows/manager-hero-spacing.yml", "scripts/manager-spacing-runtime.mjs", "test/manager-spacing-runtime.test.mjs", "scripts/manager-nav-current/color-phone.mjs", "scripts/manager-nav-current/manager-spacing.mjs", "scripts/manager-nav-current/manager-selector.mjs", "scripts/hero-freshness.mjs"]},
+ historical:POLICY.historical,
+ qualification:MOBILE_MANAGER_IMPORT_POLICY.qualification,
+ workLogBlob:'4a672ade5f38edc15485b2238a7d5feabaa7efb2',
+ manifest:POLICY.manifest,requireMerge:true,
+});
 export function policyForPullRequest(number){
+ if(number===588)return MOBILE_MANAGER_DASHBOARD_PARITY_POLICY;
  if(number===MOBILE_MANAGER_TARGETS_POLICY.pullRequest)return MOBILE_MANAGER_TARGETS_POLICY;
  if(number===MOBILE_MANAGER_COACH_POLICY.pullRequest)return MOBILE_MANAGER_COACH_POLICY;
  if(number===MOBILE_MANAGER_IMPORT_POLICY.pullRequest)return MOBILE_MANAGER_IMPORT_POLICY;
