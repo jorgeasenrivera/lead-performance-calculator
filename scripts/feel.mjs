@@ -684,11 +684,38 @@ async function run(b) {
      row puts me with one first, and back in line after, because the press
      below taps the segment, which is drawn only in line (B1). */
   await setMine("customer", 3); await p.waitForSelector(".fba-btn.fly", { timeout: 15000 });
+  const beforeTO = new Set((await myAssists()).map((a) => a.id));
+  await p.locator(".fba-btn.to").click();
+  await p.getByRole("button", { name: "Send the T.O.", exact: true }).click();
+  const toReceipt = p.locator('.fba-receipt[data-assist-kind="to"][data-assist-state="sent"]');
+  await toReceipt.getByRole("status").filter({ hasText: "T.O. requested" }).waitFor();
+  const toSurface = await toReceipt.evaluate(el => getComputedStyle(el).backgroundColor);
+  await toReceipt.getByRole("button", { name: "Never mind", exact: true }).click();
+  const toCancel = p.getByRole("dialog", { name: "Cancel T.O. request?" });
+  await toCancel.getByRole("button", { name: "Keep request", exact: true }).press("Escape");
+  await toReceipt.waitFor();
+  await toReceipt.getByRole("button", { name: "Never mind", exact: true }).click();
+  await toCancel.getByRole("button", { name: "Cancel request", exact: true }).click();
+  await toReceipt.waitFor({ state: "detached" });
+  await cancelLanded(beforeTO, 8 * LAG + 5000);
+
   /* a FlyBy sent is a chip at once, and taken back at once */
   await p.locator(".fba-btn.fly").click(); await p.waitForSelector(".fba-sheet.ask");
   const before = new Set((await myAssists()).map((a) => a.id));
   await p.locator('.fba-go:has-text("Send the FlyBy")').click(); t = Date.now(); await p.waitForSelector(".fba-chip", { timeout: 5000 }); row("FlyBy sent to chip", ms(t), BAR.chip);
-  await p.waitForTimeout(300); await p.locator(".fba-x").click(); t = Date.now(); await p.waitForSelector(".fba-chip", { state: "detached", timeout: 5000 }); row("Never mind to chip gone", ms(t), BAR.chip);
+  const flyReceipt = p.locator('.fba-receipt[data-assist-kind="fly"][data-assist-state="sent"]');
+  await flyReceipt.getByRole("status").filter({ hasText: "FlyBy requested" }).waitFor();
+  const flySurface = await flyReceipt.evaluate(el => getComputedStyle(el).backgroundColor);
+  if (toSurface === flySurface) throw new Error("FlyBy and T.O. pending receipts must use distinct colors");
+  await p.waitForTimeout(300);
+  await p.locator(".fba-x").click();
+  const flyCancel = p.getByRole("dialog", { name: "Cancel FlyBy request?" });
+  await flyCancel.getByRole("button", { name: "Keep request", exact: true }).click();
+  await p.waitForSelector(".fba-chip");
+  await p.locator(".fba-x").click();
+  await flyCancel.getByRole("button", { name: "Cancel request", exact: true }).click();
+  t = Date.now(); await p.waitForSelector(".fba-chip", { state: "detached", timeout: 5000 });
+  row("Confirm cancel to chip gone", ms(t), BAR.chip);
   /* The chip goes at once, but the send and the cancel are still on their way
      to the server as two read-then-writes, the last landing about four LAGs
      after the send. setMine has no lag, so written now it lands between one of

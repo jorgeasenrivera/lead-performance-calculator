@@ -1,3 +1,4 @@
+import { salesAssistPreviewInput } from "./sales-assist-preview-input.mjs";
 import { salesBothLinesPreviewInput } from "./sales-both-lines-preview-input.mjs";
 import { salesCheckoutPreviewInput } from "./sales-checkout-preview-input.mjs";
 // Restore the reviewed fixture without changing the frozen manifest.
@@ -50,7 +51,7 @@ const slots = [
   ]
 ];
 export function salesRoomDeparturePreviewInput(source) {
-  source = salesCheckoutPreviewInput(salesBothLinesPreviewInput(source));
+  source = salesCheckoutPreviewInput(salesBothLinesPreviewInput(salesAssistPreviewInput(source)));
   if (sha(source) !== "45521ca0df1fa228c9f4efa2c841e0780e8d2d8fc169d026b870419b984625df") return source;
   for (const [from, to] of slots) {
     if (source.split(from).length !== 2) throw new Error("Sales departure anchor changed.");

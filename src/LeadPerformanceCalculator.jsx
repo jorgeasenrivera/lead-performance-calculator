@@ -9433,7 +9433,7 @@ function SfTiles({ value, options, onPick }) {
   );
 }
 
-function SalesRoomConfirm({ title, action, onConfirm, onClose, tone = "floor", glyph = "door" }) {
+function SalesRoomConfirm({ title, action, onConfirm, onClose, tone = "floor", glyph = "door", description, backLabel = "Go back" }) {
   const panel = useRef(null);
   const confirm = useRef(null);
   const back = useRef(null);
@@ -9468,8 +9468,9 @@ function SalesRoomConfirm({ title, action, onConfirm, onClose, tone = "floor", g
     <div ref={panel} className={`sales-room-confirm ${tone}`} role="dialog" aria-modal="true" aria-label={title} onKeyDown={key}>
       <PixIcon glyph={glyph} size={29} />
       <h2>{title}</h2>
+      {description && <p>{description}</p>}
       <button type="button" ref={confirm} className="sales-room-confirm-go" onClick={onConfirm}>{action}</button>
-      <button type="button" ref={back} className="sales-room-confirm-back" onClick={onClose}>Go back</button>
+      <button type="button" ref={back} className="sales-room-confirm-back" onClick={onClose}>{backLabel}</button>
     </div>
   </div></Overlay>;
 }
@@ -10866,11 +10867,25 @@ function PlanMap({ plan, cls = "", deco, onTap, children }) {
 
 /* ---- the salesperson's side: two buttons, a where, and the chip that waits
    with you. Lives on the floor phone screen, under the status control. ---- */
-function AssistBlock({ meId, meName, fence, plan, row, commit }) {
+function AssistReceiptCue({ kind, claimed }) {
+  const fly = kind !== "to";
+  return <div className="fba-cue" aria-hidden="true">
+    {fly && !claimed && <span className="fba-cue-halo" />}
+    {!fly && !claimed && <><span className="fba-cue-person" data-side="left"><PixIcon glyph="user" size={18} /></span>
+      <span className="fba-cue-person" data-side="right"><PixIcon glyph="user" size={18} /></span></>}
+    <span className="fba-cue-mark"><PixIcon glyph={claimed ? "check" : fly ? "target" : "handshake"} size={22} /></span>
+  </div>;
+}
+function AssistBlock({ meId, meName, fence, plan, row, commit, active = true }) {
   const [open, setOpen] = useState(null);          // "fly" | "to" | null
   const [where, setWhere] = useState(null);        // table n, or "lot"
   const [note, setNote] = useState("");
   const mine = activeAssists(row).find((a) => a.byId === meId) || null;
+  const [cancelTarget, setCancelTarget] = useState(null);
+  const mayCancel = !!(active && cancelTarget && mine?.id === cancelTarget && !mine.claimedBy);
+  useEffect(() => {
+    if (cancelTarget && !mayCancel) setCancelTarget(null);
+  }, [cancelTarget, mayCancel]);
   useAssistTick(!!mine);
 
   /* The refinement: a phone confidently outside the BUILDING outline defaults
@@ -10905,29 +10920,40 @@ function AssistBlock({ meId, meName, fence, plan, row, commit }) {
     buzz("sent");
   };
   const cancel = () => {
-    if (!mine) return;
-    const id = mine.id;
+    if (!mayCancel) return;
+    const id = cancelTarget;
+    setCancelTarget(null);
     commit((cur) => {
       if (!cur) return null;
-      const x = (cur.assists || []).find((a) => a.id === id);
-      if (x && !x.doneAt) { x.doneAt = qNowIso(); x.cancelled = true; }
+      // The desk may have claimed it while this confirmation was open.
+      const x = (cur.assists || []).find((a) => a.id === id && a.byId === meId);
+      if (!x || x.doneAt || x.claimedBy) return null;
+      x.doneAt = qNowIso();
+      x.cancelled = true;
       return cur;
     });
   };
 
   if (mine) {
-    const age = assistAge(mine);
-    return (
-      <div className={"fba-chip" + (mine.claimedBy ? " ok" : "")}>
-        <span className="fba-ring" aria-hidden="true" />
-        <span className="fba-tx">
-          <b>{mine.claimedBy ? `${mine.claimedBy} is on the way` : "Asking the floor"}</b>
-          <i>{(mine.kind === "to" ? "T.O." : "FlyBy")} · {assistWhere(mine)}{mine.note ? ` · ${mine.note}` : ""}</i>
-        </span>
-        <span className="fba-age">{mine.claimedBy ? "" : fmtAssistAge(age)}</span>
-        {!mine.claimedBy && <button type="button" className="fba-x" onClick={cancel} aria-label="Never mind">Never mind</button>}
+    const claimed = !!mine.claimedBy, kind = mine.kind === "to" ? "to" : "fly";
+    const label = kind === "to" ? "T.O." : "FlyBy";
+    return <>
+      <div className="fba-chip fba-receipt" data-assist-kind={kind} data-assist-state={claimed ? "claimed" : "sent"}>
+        <div className="fba-receipt-top">
+          <div className="fba-tx" role="status">
+            <b>{!claimed && <PixIcon glyph={kind === "to" ? "swap" : "bolt"} size={14} />}
+              {claimed ? `${mine.claimedBy} is on the way` : `${label} requested`}</b>
+            <i>{claimed ? `${label} · ` : ""}{assistWhere(mine)}{mine.note ? ` · ${mine.note}` : ""}</i>
+          </div>
+          {!claimed && <span className="fba-age" aria-hidden="true">{fmtAssistAge(assistAge(mine))}</span>}
+        </div>
+        <AssistReceiptCue key={`${mine.id}:${claimed}`} kind={kind} claimed={claimed} />
+        {!claimed && <button type="button" className="fba-x" onClick={() => setCancelTarget(mine.id)}>Never mind</button>}
       </div>
-    );
+      {mayCancel && <SalesRoomConfirm glyph="close" title={`Cancel ${label} request?`}
+        description="Your table and guest status stay the same." action="Cancel request" backLabel="Keep request"
+        onClose={() => setCancelTarget(null)} onConfirm={cancel} />}
+    </>;
   }
 
   return (
@@ -10943,7 +10969,7 @@ function AssistBlock({ meId, meName, fence, plan, row, commit }) {
       {open && (
         <Overlay>
         <div className="fba-sheetwrap" onClick={() => setOpen(null)}>
-          <div className="fba-sheet ask" onClick={(e) => e.stopPropagation()}>
+          <div className="fba-sheet ask" data-assist-kind={open} onClick={(e) => e.stopPropagation()}>
             <div className="fba-cap">{open === "to" ? "T.O. · where are you?" : "FlyBy · where are you?"}</div>
             <PlanMap plan={plan} cls="mini"
               deco={(t) => ({ cls: where === t.n ? "sel" : "" })}
@@ -12852,7 +12878,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
           <SeatBlock store={store} meId={meId} plan={floorPlanOf(cfg, store)} row={row} commit={commit} />
           {st === "customer" && (
             <AssistBlock meId={meId} meName={meFull || meLabel}
-              fence={storeFence} plan={floorPlanOf(cfg, store)} row={row} commit={commit} />
+              fence={storeFence} plan={floorPlanOf(cfg, store)} row={row} commit={commit} active={active && (!account || tab === "floor")} />
           )}
           {!up && <div className="sf-links">
             <button type="button" className="sf-link sf-link-quiet" onClick={askFloorExit}>
@@ -19197,6 +19223,32 @@ html.net-off .q-page.sf{ --glow:rgba(140,150,160,.35); --a1:#7A8794; --a2:#8C97A
 .fba-age{margin-left:auto;font:700 14.5px var(--font-mono);color:#10B981;}
 .fba-x{border:1px solid rgba(255,255,255,.3);background:transparent;color:rgba(255,255,255,.8);border-radius:99px;
   padding:8px 12px;font:600 12.5px var(--font-ui);cursor:pointer;flex:0 0 auto;}
+.fba-chip.fba-receipt,.fba-sheet.ask[data-assist-kind]{
+  --fba-accent:#c0e3bb;--fba-border:#83bba4;--fba-ink:#1b382c;--fba-fill:#214b3f;--fba-quiet:#132e28;
+}
+.fba-chip.fba-receipt[data-assist-kind=to],.fba-sheet.ask[data-assist-kind=to]{
+  --fba-accent:#f1c7a3;--fba-border:#d29c80;--fba-ink:#482c24;--fba-fill:#56372d;--fba-quiet:#382d28;
+}
+.fba-chip.fba-receipt{display:grid;gap:2px;padding:9px 11px 3px;border:1px solid var(--fba-border);border-radius:13px;background:var(--fba-fill);color:#fbefd4;}
+.fba-chip.fba-receipt[data-assist-state=claimed]{background:var(--fba-quiet);}
+.fba-receipt-top{display:flex;align-items:flex-start;gap:8px;min-width:0;}
+.fba-receipt .fba-tx{min-width:0;}
+.fba-receipt .fba-tx b{display:flex;align-items:center;gap:6px;color:var(--fba-accent);overflow-wrap:anywhere;}
+.fba-receipt .fba-tx i{display:block;color:#e3e5cf;overflow-wrap:anywhere;margin-top:3px;}
+.fba-receipt .fba-age{color:var(--fba-accent);flex:none;}
+.fba-receipt .fba-x{justify-self:end;min-height:44px;color:var(--fba-accent);border:0;padding:0 4px;}
+.fba-cue{position:relative;isolation:isolate;min-height:47px;display:grid;place-items:center;color:var(--fba-accent);}
+.fba-cue-mark,.fba-cue-person{display:grid;place-items:center;border-radius:50%;}
+.fba-cue-mark{width:37px;height:37px;z-index:1;background:var(--fba-accent);color:var(--fba-ink);box-shadow:inset 0 -3px #0002;animation:.31s cubic-bezier(.21,.72,.24,1) both fbaLockIn;}
+.fba-cue-halo{position:absolute;opacity:0;width:38px;height:38px;border-radius:50%;background:currentColor;animation:.55s cubic-bezier(.23,.64,.2,1) both fbaLight;}
+.fba-cue-person{position:absolute;left:calc(50% - 14px + var(--fba-side)*39px);width:28px;height:28px;background:color-mix(in srgb,currentColor 19%,transparent);animation:.44s cubic-bezier(.23,.64,.2,1) both fbaMeet;}
+.fba-cue-person[data-side=left]{--fba-side:-1;}.fba-cue-person[data-side=right]{--fba-side:1;}
+.fba-receipt[data-assist-kind=to][data-assist-state=sent] .fba-cue-mark{animation-delay:.11s;}
+@keyframes fbaLight{0%{opacity:.52;transform:scale(.8)}to{opacity:0;transform:scale(1.95)}}
+@keyframes fbaMeet{0%{transform:translateX(calc(var(--fba-side)*12px));opacity:0}47%{transform:translateX(calc(var(--fba-side)*-9px));opacity:1}to{opacity:1;transform:none}}
+@keyframes fbaLockIn{0%{opacity:.65;transform:scale(.82)}60%{opacity:1;transform:scale(1.075)}to{transform:none}}
+@media (prefers-reduced-motion:reduce){.fba-cue-mark,.fba-cue-halo,.fba-cue-person{animation:none!important;}}
+.fba-sheet.ask[data-assist-kind] .fba-send > .fba-go{background:var(--fba-accent);color:var(--fba-ink);min-height:44px;}
 /* ---- the pickers: where are you, and which table ----
    One sheet for both, in the floor's own dark: the screen it opens over is
    ink and sage, and a paper card dropped on it read as a different app. On a
