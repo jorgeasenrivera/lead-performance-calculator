@@ -11363,29 +11363,6 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
         </div>
       </div>
 
-      {homeMode !== "position" && board && board.all.length > 1 && (
-        <>
-          <div className="mc-cap mc-cap-b">THE BOARD</div>
-          <button type="button" className="mc-card mc-boardbtn mc-board" onClick={openBoard}>
-            <div className="mc-pod">
-              {board.all.slice(0, 3).concat(board.meIdx > 2 ? [board.all[board.meIdx]] : []).map((r2) => {
-                const meRow = r2.k === norm(meFull) || r2.k === norm(meLabel);
-                const rank = r2.rank;
-                const nm2 = title(r2.k);
-                return (
-                  <div className={"mc-pd" + (meRow ? " me" : "")} key={r2.k}>
-                    <span className="av" style={{ background: meRow ? "#E4C98D" : `hsl(${hueFromName(nm2)} 62% 46%)`, color: meRow ? "#15211B" : "#fff" }}>{initialsOf(nm2)}</span>
-                    <b>{meRow ? "You" : nm2.split(" ")[0]}</b>
-                    <span className="un">{r2.units}</span>
-                    <span className="rk">{rank}{["ST", "ND", "RD"][rank - 1] || "TH"}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </button>
-        </>
-      )}
-
       {sheet === "board" && board && (
         <Overlay>
           <SalesLeaderboard board={board} month={calendarMonthLabelForHome} title={title}
