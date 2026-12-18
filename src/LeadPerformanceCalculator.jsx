@@ -511,6 +511,7 @@ const PIX = {
   bolt:      ["0001110","0011100","0111000","1111111","0001110","0011100","0111000"],
   flame:     ["0001000","0011000","0011100","0111110","0110110","0111110","0011100"],
   car:       ["0000000","0011100","0111110","1111111","1111111","1111111","0110110"],
+  handset:   ["0110000","1110000","1100000","0110010","0011111","0001111","0000110"],
   phone:     ["0111110","0100010","0100010","0100010","0100010","0100010","0111110"],
   handshake: ["0000000","1100000","1110000","0111100","0001111","0000011","0000000"],
   lunch:     ["1010011","1010011","1110011","0100011","0100010","0100010","0100010"],
@@ -9473,7 +9474,7 @@ function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
   const n = mine ? mine.n : offered ? offered.n : freeSeat ? freeSeat.n : null;
   const cap = mine ? "DESK" : offered ? "GO TO DESK" : "FREE DESK";
   const title = st === "lunch" ? "At lunch" : st === "away" ? "Away" : st === "customer" ? "On a call"
-    : mine ? `You're at desk ${n}` : offered ? `Desk ${n} is yours` : freeSeat ? `Desk ${n} is free`
+    : mine ? `At desk ${n}` : offered ? `Desk ${n} is yours` : freeSeat ? `Desk ${n} is free`
     : ahead.length === 0 ? "You're next for a desk" : "Waiting for a desk";
 
   const joined = me.joinedAt ? Date.parse(me.joinedAt) : now;
@@ -9495,8 +9496,7 @@ function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
 
   return (
     <>
-      <div className="sfl-top">
-        <SfDeskRow seats={board.seats} meId={meId} />
+      <div className={"sfl-top" + (kind === "seat" ? " sfl-seated" : "")}>
         <div className="sfl-hero">
           {st !== "waiting" ? (
             <div className="sfl-stage"><div className="sfl-num"><span className="mcf-sticon"><SfIcon name={st} size={64} /></span></div></div>
@@ -9511,16 +9511,25 @@ function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
               <div className={"sfl-stage" + (n == null || landing ? " off" : "")}>
                 {n != null && !landing && (
                   <div className="sfl-num">
-                    <div className="sfl-cap">{cap}</div>
-                    <div className="sfl-big"><DmNumber value={n} /></div>
+                    {kind === "seat" ? (
+                      <div className="sfr-pair" aria-hidden="true">
+                        <span className="sfr-person">{sfInitials(me.label || me.name)}</span>
+                        <i />
+                        <span className="sfr-object"><PixIcon glyph="handset" size={33} /></span>
+                      </div>
+                    ) : <>
+                      <div className="sfl-cap">{cap}</div>
+                      <div className="sfl-big"><DmNumber value={n} /></div>
+                    </>}
                   </div>
                 )}
               </div>
             </>
           )}
         </div>
-        <SfLineTimers onLine={onLine} atDesk={atDesk} today={today} />
         <div className="sfl-title" key={title}>{title}</div>
+        <SfLineTimers onLine={onLine} atDesk={atDesk} today={today} />
+        <SfDeskRow seats={board.seats} meId={meId} />
       </div>
       {/* One status control (consistency pass, item 3): the same pill the floor
           has, in the line's own colour; the tiles stay only for the two actions
@@ -12376,7 +12385,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     const doorAside = doorNote && doorNote.allow && doorNote.why !== "inside" ? doorNote.note : null;
     const canUndo = me.status === "customer" && me.autoFlip && me.accidentalUntil && new Date(me.accidentalUntil) > new Date();
     const st = me.status;
-    const title = st === "customer" ? "With a customer" : st === "lunch" ? "At lunch" : st === "away" ? "Out of the line" : isNext ? "You're up" : "You're on the floor";
+    const title = st === "customer" ? "With a guest" : st === "lunch" ? "At lunch" : st === "away" ? "Out of the line" : isNext ? "You're up" : "You're on the floor";
     const sub = st === "customer" ? <>Holding your spot at <strong>#{myPos}</strong>{me.appt ? " for your appointment" : ""}. Tap below when they leave.</>
       : st === "away" ? "Still on the floor for the day, just not taking a turn. Tap Here when you want back in."
       : st === "lunch" ? "You'll be passed until you tap back in."
@@ -12409,10 +12418,21 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
           </div>
         ) : (
           <div className="mcf-top">
-            <span className="mcf-sticon"><SfIcon name={st} size={64} /></span>
-            <McTimers sinceOn={me.joinedAt} sinceMove={me.statusAt || me.joinedAt} />
-            <div className="mcf-title" key={title}>{title}</div>
-            <div className="mcf-sub">{sub}</div>
+            {st === "customer" ? <>
+              <div className="sfr-pair" aria-hidden="true">
+                <span className="sfr-person">{sfInitials(meFull || meLabel)}</span>
+                <i />
+                <span className="sfr-object"><PixIcon glyph="user" size={31} /></span>
+              </div>
+              <div className="mcf-title sfr-guest-title" key={title}>{title}</div>
+              <span className="sfr-sr">{sub}</span>
+              <McTimers sinceOn={me.joinedAt} sinceMove={me.statusAt || me.joinedAt} />
+            </> : <>
+              <span className="mcf-sticon"><SfIcon name={st} size={64} /></span>
+              <McTimers sinceOn={me.joinedAt} sinceMove={me.statusAt || me.joinedAt} />
+              <div className="mcf-title" key={title}>{title}</div>
+              <div className="mcf-sub">{sub}</div>
+            </>}
           </div>
         )}
         <div className="sf-actions">
@@ -19202,6 +19222,17 @@ html.net-off .q-page.sf{ --glow:rgba(140,150,160,.35); --a1:#7A8794; --a2:#8C97A
 .sfl-big .ld:nth-child(n+13) { animation-delay:.28s; }
 @keyframes sflSettle { from { opacity:0; transform:translateY(-70px) scale(.3); } to { opacity:1; transform:none; } }
 .sfl-tmr { margin-top:6px; }
+.sfl-top > .sfd-row { margin-top:12px; }
+.sfl-seated .sfl-hero { height:75px; }
+.sfr-pair { display:flex; align-items:center; justify-content:center; gap:8px; margin:4px auto; color:#ede7ce; }
+.sfr-pair i { width:clamp(14px,8vw,36px); height:1px; background:currentColor; opacity:.5; }
+.sfr-person, .sfr-object { display:grid; place-items:center; width:clamp(42px,14vw,58px); aspect-ratio:1; border-radius:15px; }
+.sfr-person { background:#e4c98d; color:#273c32; font:800 1rem var(--sfmono); box-shadow:inset 0 -4px #a78958; }
+.sfr-object { background:#a9c4ac20; border:1px solid #a9c4ac88; }
+.sfl-seated .sfr-object { color:#e4f3ff; background:#9dc3ff19; border-color:#9dc3ff88; }
+.sfl-seated .sfl-title, .sfr-guest-title { margin:5px 0 8px; font-size:clamp(24px,8vw,42px); line-height:1.08; }
+.sfr-sr { position:absolute; width:1px; height:1px; clip:rect(0,0,0,0); overflow:hidden; white-space:nowrap; }
+
 .sfl-title { font-family:var(--font-display); font-size:27px; font-weight:700; letter-spacing:-.02em;
         color:#fff; text-align:center; margin-top:10px; }
 .sft-row { display:flex; gap:6px; }
