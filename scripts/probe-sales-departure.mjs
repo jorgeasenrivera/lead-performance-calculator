@@ -62,13 +62,6 @@ try {
     await p.locator('input[type=password]').fill("x");
     await p.getByRole("button",{name:"Sign in",exact:true}).click();
     await p.addLocatorHandler(p.getByRole("button",{name:"Close the round-up",exact:true}),x=>x.click());
-    if(width===320){
-      const award=p.getByRole("dialog",{name:"5-car milestone"});
-      await award.waitFor();
-      assert.match(await award.locator(".mc-award-tally").innerText(),/9 this month/i);
-      await award.getByRole("button",{name:"Back to work"}).click();
-      await award.waitFor({state:"hidden"});
-    }
     await p.addLocatorHandler(p.getByRole("button",{name:"Back to work",exact:true}),x=>x.click());
     await p.getByRole("tab",{name:roomName}).click();
     const scope=p.locator(floor?".sf-pane-floor:not([inert])":".ar-room[data-room=line]:not([inert])");

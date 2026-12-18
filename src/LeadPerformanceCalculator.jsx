@@ -11085,7 +11085,7 @@ function CornerMilestone({ mile, goalMade, units, daysLeft, onClose }) {
       </div>
       <div className="mc-award-compose">
         <div className="mc-award-seal" aria-hidden="true"><PixIcon glyph="trophy" size={84} /></div>
-        <h2 id="mc-award-title">{goalMade ? "Goal made." : `${mile}-car milestone`}</h2>
+        <h2 id="mc-award-title">{goalMade ? "Goal made." : `Unit ${mile}.`}</h2>
         <p>{goalMade ? "The month is yours with days to spare." : `${daysLeft} days left in the month.`}</p>
       </div>
       <div className="mc-award-footer">
