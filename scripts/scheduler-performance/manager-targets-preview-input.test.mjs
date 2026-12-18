@@ -1,3 +1,4 @@
+import { salesSheetsPreviewInput } from "./sales-sheets-preview-input.mjs";
 import { salesRoomsStatePreviewInput } from "./sales-rooms-state-preview-input.mjs";
 import { salesHomeWeekPreviewInput } from "./sales-home-week-preview-input.mjs";
 import { salesHomeRailPreviewInput } from "./sales-home-rail-preview-input.mjs";
@@ -16,7 +17,7 @@ for (const [file, restore, expected] of [
 ]) {
   test(`Targets preview restores the approved ${file} and refuses drift`, () => {
     const raw = readFileSync(new URL(`../../src/${file}`, import.meta.url), "utf8");
-    const source = file === "Manager.jsx" ? managerCoachManagerInput(raw) : managerCoachCoreInput(salesHomeRailPreviewInput(salesHomeWeekPreviewInput(salesRoomsStatePreviewInput(raw))));
+    const source = file === "Manager.jsx" ? managerCoachManagerInput(raw) : managerCoachCoreInput(salesHomeRailPreviewInput(salesHomeWeekPreviewInput(salesRoomsStatePreviewInput(salesSheetsPreviewInput(raw)))));
     const prior = restore(source);
     assert.notEqual(prior, source);
     assert.equal(createHash("sha256").update(prior).digest("hex"), expected);

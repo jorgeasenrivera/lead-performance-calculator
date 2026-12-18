@@ -1,3 +1,4 @@
+import { salesSheetsPreviewInput } from "../scripts/scheduler-performance/sales-sheets-preview-input.mjs";
 import { salesRoomsStatePreviewInput } from "../scripts/scheduler-performance/sales-rooms-state-preview-input.mjs";
 import { salesHomeWeekPreviewInput } from "../scripts/scheduler-performance/sales-home-week-preview-input.mjs";
 /**
@@ -760,7 +761,7 @@ test("a restore point survives leaving the store row: one writer, one reader, an
 });
 
 test("the phone's right gutter is one axis, and the sold line never crosses its own caption", () => {
-  const legacy = salesHomeWeekPreviewInput(salesRoomsStatePreviewInput(core));
+  const legacy = salesHomeWeekPreviewInput(salesRoomsStatePreviewInput(salesSheetsPreviewInput(core)));
   /* The caption sits at bottom:-14px, so wrapping grew it UPWARD and the line
      ran through the words. Measured at 390px with a real caption before the
      change: one line at Normal, two at Large and 11.9px into the chart, three
@@ -1105,7 +1106,7 @@ test("the Live Activity is drawn on a pull request, behind a label, and never in
 });
 
 test("the month caption measures itself only when its words or its width changed", () => {
-  const legacy = salesHomeWeekPreviewInput(salesRoomsStatePreviewInput(core));
+  const legacy = salesHomeWeekPreviewInput(salesRoomsStatePreviewInput(salesSheetsPreviewInput(core)));
   /* C66. The caption fits itself to the card by asking the browser how wide
      the line is, in a layout effect with no dependency list, so it ran on
      every render of that card. Reading clientWidth flushes layout for the

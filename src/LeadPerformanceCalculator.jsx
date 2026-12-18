@@ -1,4 +1,5 @@
 import "./milestone-award.css";
+import "./sales-sheets-parity.css";
 import { closingVideoDisplay, canOpenClosingDetail } from "./closing-video-display.mjs";
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, useReducer, useSyncExternalStore } from "react";
 import { createPortal, flushSync } from "react-dom";
@@ -11378,10 +11379,10 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
       )}
 
       {sheet && (
-        <Overlay><div className="mc-ov" onClick={(e) => { if (e.target === e.currentTarget) setSheet(null); }}>
-          <div className="mc-sheet">
+        <Overlay><div className={"mc-ov" + (sheet === "closing" ? " mc-sales-paper" : "")} onClick={(e) => { if (e.target === e.currentTarget) setSheet(null); }}>
+          <div className="mc-sheet" role={sheet === "closing" ? "dialog" : undefined} aria-label={sheet === "closing" ? "Closing rates" : undefined}>
             <div className="mc-sheet-head">
-              <b>{sheet === "closing" ? "Closing" : sheet === "sched" ? "Schedule" : "The board"}</b>
+              <b>{sheet === "closing" ? "Closing rates" : sheet === "sched" ? "Schedule" : "The board"}</b>
               <button type="button" className="mc-x x-close" onClick={() => { setSheet(null); setOpenCh(null); }} aria-label="Close"><PixIcon glyph="close" size={14} /></button>
             </div>
             {sheet === "closing" && (
@@ -11393,7 +11394,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                        line is the thing somebody actually came here to ask for. */
                     <button type="button" key={c.k}
                       className={"mc-cl" + (openCh === c.k ? " on" : "")}
-                      aria-expanded={openCh === c.k}
+                      aria-expanded={openCh === c.k} data-grade={gradeOf(c)}
                       onClick={() => { buzz(8); setOpenCh(openCh === c.k ? null : c.k); }}>
                       <b style={{ color: GRADE_INK[gradeOf(c)] || chColors[c.k] }}>{c.pct != null ? c.pct + "%" : "\u00b7"}</b>
                       <span className="vb">
@@ -11410,7 +11411,9 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                   ))}
                 </div>
                 {hasVideo && (
-                  <ul role="list" className="mc-video-rates" aria-label="Video rates">
+                  <section className="mc-paper-video">
+                    <b><PixIcon glyph="chart" size={13} /> Video percentages</b>
+                    <ul role="list" className="mc-video-rates" aria-label="Video rates">
                     {closingVideo.map(({key, label, rate, goal, status, percent}) => (
                       <li key={key} className={goal === null || rate === null ? "" : status === "Below goal" ? "below" : "met"}>
                         <small>{label}</small>
@@ -11423,6 +11426,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                       </li>
                     ))}
                   </ul>
+                  </section>
                 )}
                 {openCh && (
                   <div className="mc-clopen">
@@ -12803,9 +12807,9 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
           hero, then this phone, then reach, then the day. It was a list of
           hairlines that read as a different app from the cards above it. */}
       {inShell && helpOpen && (
-        <Overlay><div className="mc-ov" onClick={(e) => { if (e.target === e.currentTarget) setHelpOpen(false); }}>
-          <div className="mc-sheet mc-you">
-            <div className="mc-sheet-head"><b>You</b>
+        <Overlay><div className="mc-ov mc-sales-paper" onClick={(e) => { if (e.target === e.currentTarget) setHelpOpen(false); }}>
+          <div className="mc-sheet mc-you" role="dialog" aria-label="Settings">
+            <div className="mc-sheet-head"><b>Settings</b>
               <button type="button" className="mc-x x-close" onClick={() => setHelpOpen(false)} aria-label="Close"><PixIcon glyph="close" size={14} /></button></div>
             <div className="mc-you-hero">
               <span className="mc-set-av" style={{ background: `hsl(${(String(meFull || meLabel).split("").reduce((h2, c2) => (h2 * 31 + c2.charCodeAt(0)) % 360, 0))} 62% 46%)` }}>{String(meLabel || meFull).trim().split(/\s+/).map((w) => w[0]).join("").toUpperCase().slice(0, 2)}</span>
@@ -12815,13 +12819,13 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
 
             <div className="mc-cap">THIS PHONE</div>
             <div className="mc-card mc-you-card">
-              <div className="mc-set-row">
+              <div className="mc-set-row stack">
                 <span className="ic"><PixIcon glyph="search" size={16} /></span>
                 <span>Text size</span>
-                <span className="mc-seg3 txt" role="radiogroup" aria-label="Text size">
+                <span className="mc-seg3 txt wide" role="radiogroup" aria-label="Text size">
                   {TEXT_SIZES.map(([k, l]) => (
                     <button key={k} type="button" role="radio" aria-checked={textSize === k} aria-label={l} className={textSize === k ? "on" : ""}
-                      onClick={() => { try { localStorage.setItem("lpcf:pref:text", k); } catch (e) {} setTextSize(k); buzz(8); }}>A</button>
+                      onClick={() => { try { localStorage.setItem("lpcf:pref:text", k); } catch (e) {} setTextSize(k); buzz(8); }}>{l}</button>
                   ))}
                 </span>
               </div>
@@ -12837,12 +12841,15 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
                     <span className="mc-seg3 wide" role="radiogroup" aria-label="Opens to">
                       {choices.map(([k, l]) => (
                         <button key={k} type="button" role="radio" aria-checked={cur === k} className={cur === k ? "on" : ""}
-                          onClick={() => { try { localStorage.setItem(`lpcf:pref:open:${store}`, k); } catch (e) {} buzz(8); prefTick((n) => n + 1); }}>{l}</button>
+                          onClick={() => { try { localStorage.setItem(`lpcf:pref:open:${store}`, k); } catch (e) {} buzz(8); prefTick((n) => n + 1); }}>{({ last: "Last used", home: "Home", floor: "Live Floor", line: "Phone Line" })[k] || l}</button>
                       ))}
                     </span>
                   </div>
                 );
               })()}
+            </div>
+            <div className="mc-cap">ALERTS AND MOTION</div>
+            <div className="mc-card mc-you-card">
               {[["lpcf:pref:buzz", "tap", "Haptics"],
                 ["lpcf:pref:notif", "bolt", "Notifications"],
                 ["lpcf:pref:streak", "flame", "Streak warnings"],
