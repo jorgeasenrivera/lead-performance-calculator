@@ -1,3 +1,4 @@
+import { salesDirectCheckoutPreviewInput } from "./sales-direct-checkout-preview-input.mjs";
 // Restore the reviewed departure fixture before its existing inverse.
 import { createHash } from "node:crypto";
 const sha = source => createHash("sha256").update(source).digest("hex");
@@ -72,6 +73,7 @@ const slots = [
   ]
 ];
 export function salesCheckoutPreviewInput(source) {
+  source = salesDirectCheckoutPreviewInput(source);
   if (sha(source) === "712d518c956f0df7a50297f8aa4fb1f56f4d09d3f324675e4a7b0ddba908dc51") {
     source = source.replace("&middot; {mcClock(new Date().toISOString())}", "&middot; DAY CLOSED {mcClock(new Date().toISOString())}");
     if (sha(source) !== "39dd9f1ce94641a7f931d6d698438311b2cd64d44d23e0fcdd567a159924fef7") throw new Error("Sales copy fixture bytes changed.");

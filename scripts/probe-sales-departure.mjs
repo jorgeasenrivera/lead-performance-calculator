@@ -26,6 +26,7 @@ try {
       if(req.method()==="PATCH"){
         const payload=req.postDataJSON();
         writes.push({name,data:payload.data});
+        if(checkout) await new Promise(resolve=>setTimeout(resolve,300));
         if(fail===true || fail==="exit"&& !payload.data.line.some(x=>x.id===id)) return route.fulfill({json:{message:"Fixture rejected"},status:500});
         const prev=fakeRow.get(req.url().split("?")[0]);
         assert.ok(prev);
@@ -88,24 +89,13 @@ try {
     assert.equal(writes.length,before);
     await trigger.click();await (forDay?day:now).click();
     if (checkout) {
-      const ticket=p.getByRole("dialog",{name:"End-of-day checkout"});
-      await ticket.waitFor();
+      await p.getByRole("status").filter({hasText:"Leaving Live Floor…"}).waitFor();
       assert.equal(await p.locator(".sf-pane-floor .sf-uptake").count(),0,"checkout owns the screen");
       assert.equal(await p.locator(".sf-pane-floor").getAttribute("inert"),"");
-      assert.equal(await ticket.locator(".mc-tkt").evaluate(e=>getComputedStyle(e).animationName),fail==="exit"?"none":"mcQuietPrint");
-      assert.equal(await ticket.locator(".mc-send s").count(),0,"no competing send lights");
-      const state=ticket.getByRole("status");
-      await state.getByText("ON THE DAILY TRACKER",{exact:true}).waitFor();
-      assert.ok(writes.at(-1).data.checkouts.some(x=>x.id===id));
-      assert.ok(writes.at(-1).data.line.some(x=>x.id===id));
-      assert.equal(await ticket.getByRole("button").count(),1,"only Good night finishes checkout");
-      assert.doesNotMatch(await ticket.locator(".mc-tk-h").innerText(),/DAY CLOSED/i,"header does not claim checkout is finished");
-      if(!fail) await p.screenshot({path:`${evidence}/floor-390-checkout.png`});
-      await p.keyboard.press("Tab");
-      const doneButton=ticket.getByRole("button",{name:"Good night"});
-      assert.equal(await doneButton.evaluate(el=>el===document.activeElement),true);
-      await doneButton.click();
-      await ticket.waitFor({state:"hidden"});
+      assert.equal(await p.getByRole("dialog",{name:"End-of-day checkout"}).count(),0,"no receipt step in the approved flow");
+      assert.equal(await p.getByRole("button",{name:"Good night"}).count(),0);
+      await p.getByRole("status").filter({hasText:"Leaving Live Floor…"}).waitFor({state:"hidden"});
+      assert.equal(await p.getByRole("dialog",{name:"End-of-day checkout"}).count(),0);
     }
     if(fail){
       await p.getByText(/Couldn’t confirm you left/).waitFor();
@@ -113,8 +103,8 @@ try {
       assert.equal(await p.getByText(floor?"Left for the day":"You’ve left the line",{exact:true}).count(),0);
       if(fail==="exit"){
         const persisted=Array.from(fakeRow.entries()).find(([k])=>k.endsWith("/floor_public"))?.[1]?.data;
-        assert.equal(writes.length-before,2,"receipt and rejected departure are separate");
-        assert.equal(persisted.checkouts.filter(x=>x.id===id).length,1,"receipt survives the failed departure");
+        assert.equal(writes.length-before,1,"manual checkout and departure use one write");
+        assert.equal((persisted.checkouts||[]).filter(x=>x.id===id).length,0,"failed departure does not file a checkout");
         assert.equal(persisted.line[0]?.id,id,"position remains on the server");
         await scope.getByRole("heading",{name:"You're up",exact:true}).waitFor();
       }
@@ -123,7 +113,8 @@ try {
       await done.waitFor();
       if (floor) await p.screenshot({path:`${evidence}/floor-${width}-done.png`});
       else await p.waitForFunction(()=>window.__sagePhoneEndedFaceDown===true);
-      assert.equal(writes.length-before,forDay&&floor?2:1);
+      assert.equal(writes.length-before,1);
+      if(checkout) assert.ok(writes.at(-1).data.checkouts.some(x=>x.id===id),"confirmed Floor departure writes the tracker ticket");
       assert.equal(writes.at(-1).name,table);
       assert.ok(!writes.at(-1).data.line.some(x=>x.id===id));
       assert.ok(writes.at(-1).data.line.some(x=>x.id==="demo-ahead"));

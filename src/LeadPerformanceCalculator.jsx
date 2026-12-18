@@ -9549,6 +9549,17 @@ function SalesCheckoutSurface({ phase, onCancel, children }) {
     }}>{children}</div></Overlay>;
 }
 
+function SalesDeparturePending() {
+  const status = useRef(null);
+  useEffect(() => { status.current?.focus({ preventScroll: true }); }, []);
+  return <Overlay><div ref={status} tabIndex={-1} className="sales-departure-done sales-departure-pending" role="status"
+    onPointerDown={e => e.stopPropagation()}
+    onKeyDown={e => { if (e.key === "Tab") { e.preventDefault(); e.stopPropagation(); } }}>
+    <PixIcon glyph="door" size={44} aria-hidden="true" />
+    <strong>Leaving Live Floor…</strong>
+  </div></Overlay>;
+}
+
 function SalesDepartureDone({ tone, forDay, badge, onDone }) {
   useEffect(() => {
     const t = setTimeout(onDone, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 1300 : 1450);
@@ -11701,7 +11712,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   const [leftFloor, setLeftFloor] = useState(null);
   const [leaveNotice, setLeaveNotice] = useState("");
   const leavingFloor = useRef(false);
-  const manualDayExit = useRef(false);
+  const [floorExitPending, setFloorExitPending] = useState(false);
   const clearLeftFloor = useCallback(() => setLeftFloor(null), []);
   useEffect(() => { if (!active) setLeaveChoice(false); }, [active]);
   const [meId, setMeId] = useState(() => { if (account) return account; try { return localStorage.getItem(`lpcf:${store}:${date}`) || null; } catch { return null; } });
@@ -11977,6 +11988,14 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   };
   // The ticket: print, then file to the desk, then good night.
   const startTicket = () => { if (!meId) return; buzz(10); setTicket("printing"); };
+  const checkoutSnapshot = () => ({ calls: mine && mine.calls, video: mine && mine.video,
+    tasks: mine && mine.tasks, tasksPosted: mine && mine.tasksPosted, units: mine && mine.units,
+    rocked: mine && mine.rocked, points: pointsForDay(mine || {}, std).points, asOf: mineAt || null });
+  const fileCheckout = (cur, snap, at) => {
+    cur.checkouts = (cur.checkouts || []).filter(c => c.id !== meId);
+    cur.checkouts.push({ id: meId, who: meLabel || meFull, name: meFull || meLabel, t: at, ...snap });
+    return cur;
+  };
   /* Left from the lock screen, out on the road, with no page open to print a
      ticket or file the day's numbers. The desk got a stub at the time; this
      fills it in the next time the app is opened and shows the person the
@@ -12010,15 +12029,8 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     const t = setTimeout(async () => {
       setTicket("sending");
       try {
-        const snap = { calls: mine && mine.calls, video: mine && mine.video, tasks: mine && mine.tasks,
-          tasksPosted: mine && mine.tasksPosted, units: mine && mine.units, rocked: mine && mine.rocked,
-          points: pointsForDay(mine || {}, std).points, asOf: mineAt || null };
-        const saved = await mutateFloorRow(store, date, (cur) => {
-          if (!cur) return null;
-          cur.checkouts = (cur.checkouts || []).filter((c) => c.id !== meId);
-          cur.checkouts.push({ id: meId, who: meLabel || meFull, name: meFull || meLabel, t: qNowIso(), ...snap });
-          return cur;
-        });
+        const snap = checkoutSnapshot();
+        const saved = await mutateFloorRow(store, date, (cur) => cur ? fileCheckout(cur, snap, qNowIso()) : null);
         setTicket(saved?.checkouts?.some(c => c.id === meId) ? "sent" : "failed");
       } catch (e) { setTicket("failed"); }
     }, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : CHECKOUT_PRINT_MS);
@@ -12255,8 +12267,18 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     leavingFloor.current = true;
     setLeaveChoice(false);
     setLeaveNotice("");
+    setFloorExitPending(true);
     try {
-      const next = await mutateRow((cur) => salesRoomExitRow(cur, meId, qNowIso(), false));
+      const at = qNowIso();
+      const snap = forDay ? checkoutSnapshot() : null;
+      // The preview has no receipt step. Keep the tracker record and queue departure
+      // in the same version-checked room write so they cannot disagree.
+      const next = await mutateRow((cur) => {
+        const wasInLine = (cur?.line || []).some(x => x.id === meId);
+        const result = salesRoomExitRow(cur, meId, at, false);
+        return result && forDay && wasInLine ? fileCheckout(result, snap, at) : result;
+      });
+      if (forDay && !next?.checkouts?.some(c => c.id === meId && c.t === at)) throw new Error("Checkout could not be confirmed.");
       if (next) setRow(next);
       remember(account || null);
       setStep("name");
@@ -12264,15 +12286,10 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     } catch {
       setLeaveNotice("Couldn’t confirm you left. Check your place before trying again.");
       refetch(true);
-    } finally { leavingFloor.current = false; }
+    } finally { leavingFloor.current = false; setFloorExitPending(false); }
   }
   const askFloorExit = () => { buzz(10); setLeaveNotice(""); setLeaveChoice(true); };
-  const chooseFloorExit = (forDay) => {
-    setLeaveChoice(false);
-    if (!forDay) { finishFloorExit(false); return; }
-    manualDayExit.current = true;
-    startTicket();
-  };
+  const chooseFloorExit = (forDay) => { finishFloorExit(forDay); };
 
   /* ---- leaving the lot ----
      Somebody who drives off without pressing anything stays in line all
@@ -12433,7 +12450,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
      the door and about to be. */
   const inShell = (eff === "done" && !!me) || eff === "home";
   const checkoutOpen = active && eff === "done" && !!me && !!ticket;
-  const departureOwnsScreen = active && (leaveChoice || checkoutOpen || !!leftFloor);
+  const departureOwnsScreen = active && (leaveChoice || checkoutOpen || floorExitPending || !!leftFloor);
   const [textSize, setTextSize] = useState(textSizeOf);
   useEffect(() => { applyTextSize(textSize); }, [textSize]);
   const [, prefTick] = useState(0);
@@ -12575,7 +12592,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
        a banner that never goes away is a banner nobody reads. */
     const nudgedMins = me.nudgedAt ? qMinsSince(me.nudgedAt) : null;
     const nudgeOn = nudgedMins != null && nudgedMins < 10;
-    up = isNext && !tookIt && !checkoutOpen && !leftFloor;
+    up = isNext && !tookIt && !checkoutOpen && !floorExitPending && !leftFloor;
     content = (
       <div className={"sf-live mcf" + (st !== "waiting" ? " sf-off" : "")}>
         {nudgeOn && (
@@ -12870,12 +12887,12 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     <div className={"q-page f-page sf sf-floor sf-panes" + (inShell ? " mc-shell" : "") + (inShell && tab !== "corner" ? " mc-floor" : "") + (up ? " sf-held" : "")} ref={pageRef}>
       {corner && (
         <div className={"sf-pane sf-pane-home" + (at === 0 ? " on" : "") + (inShell && lightMode ? " mc-light" : "")}
-          inert={at === 0 && !checkoutOpen ? undefined : ""} ref={setHomeHost}>
+          inert={at === 0 && !checkoutOpen && !floorExitPending ? undefined : ""} ref={setHomeHost}>
           <div className="sf-scroll"><div className="q-stage">{corner}</div></div>
         </div>
       )}
       <div className={"sf-pane sf-pane-floor" + (at === 1 ? " on" : "") + (inShell ? " mc-floor" : "")}
-        inert={at === 1 && !checkoutOpen ? undefined : ""}>
+        inert={at === 1 && !checkoutOpen && !floorExitPending ? undefined : ""}>
         <div className="sf-scroll"><div className="q-stage" key={eff + (eff === "done" && me ? ":" + me.status : "")}>{content}</div></div>
       </div>
       {inShell && !onTab && !checkoutOpen && (() => {
@@ -12897,6 +12914,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
         onClose={() => setFloorPause(null)}
         onConfirm={() => { setFloorPause(null); setFlag(confirmingPause); }} />}
       {active && me && leaveChoice && !ticket && <SalesDepartureChoice tone="floor" onClose={() => setLeaveChoice(false)} onChoose={chooseFloorExit} />}
+      {active && floorExitPending && <SalesDeparturePending />}
       {active && leftFloor && <SalesDepartureDone tone="floor" forDay={leftFloor.forDay} badge={leftFloor.badge} onDone={clearLeftFloor} />}
       {active && leaveNotice && <div className="sales-departure-notice" role="alert">{leaveNotice}</div>}
       {eff === "done" && me && lotAsk && !ticket && !leaveChoice && (
@@ -12939,7 +12957,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
         </div>
       )}
       {checkoutOpen && (
-        <SalesCheckoutSurface phase={ticket} onCancel={() => { manualDayExit.current = false; setTicket(null); }}>
+        <SalesCheckoutSurface phase={ticket} onCancel={() => setTicket(null)}>
           <div className="mc-tkwrap">
           <div className="mc-slot" />
           <div className="mc-tkt">
@@ -12963,19 +12981,10 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
             <div className={"mc-send" + (ticket === "sent" ? " done" : ticket === "failed" ? " fail" : "")} role="status">
               {ticket === "sent" ? <>ON THE DAILY TRACKER <PixIcon glyph="check" size={10} /></>
                 : ticket === "failed" ? "TICKET DIDN’T SAVE"
-                : ticket === "leaving" ? "LEAVING LIVE FLOOR"
                 : ticket === "sending" ? "SENDING TO THE DESK" : null}
             </div>
             <button type="button" className="mc-tk-go" disabled={ticket !== "sent" && ticket !== "failed"}
-              onClick={async () => {
-                if (leavingFloor.current) return;
-                buzz("taken");
-                const manual = manualDayExit.current;
-                manualDayExit.current = false;
-                if (manual) { setTicket("leaving"); await finishFloorExit(true); }
-                else leave();
-                setTicket(null);
-              }}>Good night</button>
+              onClick={() => { buzz("taken"); setTicket(null); leave(); }}>Good night</button>
           </div>
           </div>
         </SalesCheckoutSurface>
@@ -18657,6 +18666,7 @@ html.net-off .q-page.sf{ --glow:rgba(140,150,160,.35); --a1:#7A8794; --a2:#8C97A
 .sales-departure .sales-room-confirm-back{ display:flex; margin:4px auto 0; align-items:center; gap:7px; }
 .sales-departure-done{ position:fixed; z-index:181; inset:0; display:grid; place-content:center; justify-items:center; gap:12px; padding:28px; overflow:auto; text-align:center; background:#101713; color:#F0E8CF; animation:salesRoomConfirmIn .22s var(--ease,ease-out) both; }
 .sales-departure-done.phone{ background:#111a23; color:#AACDE8; }
+.sales-departure-pending{ animation:none; outline:none; }
 .sales-departure-done span{ font:750 1rem var(--font-ui,system-ui); }
 .sales-departure-done strong{ font:800 clamp(1.4rem,8vw,2.6rem) var(--font-display,system-ui); }
 .sales-departure-door{ position:relative; margin:4px 0 9px; color:#EDCD89; display:grid; place-items:center; }
