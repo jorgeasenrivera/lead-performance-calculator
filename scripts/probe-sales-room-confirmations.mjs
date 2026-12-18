@@ -73,10 +73,13 @@ for(const [width, state] of [[320,"waiting"],[390,"guest"],[390,"waiting"]]) {
       await k.click();
       await d.waitFor();
       if(width===390 && control==="Away"){
+        const sameButton = await k.elementHandle();
         const save=p.waitForResponse(r=>mutations(r.request())&&r.url().includes("/rest/v1/floor_public"));
         await d.getByRole("button",{name:action,exact:true}).click();
         assert.ok((await save).ok());
         await p.getByText("Out of the line",{exact:true}).waitFor();
+        assert.equal(await k.getAttribute("aria-checked"),"true");
+        assert.ok(await sameButton.evaluate(e=>e.isConnected),"availability changes keep the segmented control mounted");
       }else{
         await p.keyboard.press("Escape");
         await d.waitFor({state:"hidden"});

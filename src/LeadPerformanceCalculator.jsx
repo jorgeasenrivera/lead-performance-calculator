@@ -8516,6 +8516,7 @@ function AssociateRooms({ config, store, date, account, onSignOut }) {
   const landBuzz = useRef(null);
   useEffect(() => () => clearTimeout(landBuzz.current), []);
   const go = (t, bySwipe, dx) => {
+    if (holdRef.current === "checkout") return;
     if (bySwipe) {
       clearTimeout(landBuzz.current);
       landBuzz.current = setTimeout(() => buzz(8), MOTION.wipe);
@@ -9468,6 +9469,167 @@ function SalesRoomConfirm({ title, action, onConfirm, onClose, tone = "floor", g
   </div></Overlay>;
 }
 
+function SalesDepartureChoice({ tone, onClose, onChoose }) {
+  const panel = useRef(null);
+  const back = useRef(null);
+  const phone = tone === "phone";
+  useEffect(() => {
+    const trigger = document.activeElement;
+    const keepFocus = (e) => {
+      if (panel.current && !panel.current.contains(e.target)) back.current?.focus({ preventScroll: true });
+    };
+    back.current?.focus({ preventScroll: true });
+    document.addEventListener("focusin", keepFocus);
+    return () => {
+      document.removeEventListener("focusin", keepFocus);
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body && trigger?.isConnected) trigger.focus({ preventScroll: true });
+      });
+    };
+  }, []);
+  const onKeyDown = (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      onClose();
+    } else if (e.key === "Tab") {
+      const buttons = Array.from(panel.current.querySelectorAll("button"));
+      const i = buttons.indexOf(document.activeElement);
+      e.preventDefault();
+      e.stopPropagation();
+      buttons[(i + (e.shiftKey ? buttons.length - 1 : 1)) % buttons.length]?.focus({ preventScroll: true });
+    }
+  };
+  return <Overlay><div className="sales-room-scrim sales-departure-scrim" onPointerDown={e => e.stopPropagation()}>
+    <div ref={panel} className={`sales-room-confirm sales-departure ${tone}`} role="dialog" aria-modal="true"
+      aria-label={phone ? "Leave Phone Line?" : "Leave Live Floor?"} aria-describedby="sales-departure-detail" onKeyDown={onKeyDown}>
+      <h2>{phone ? "Leave Phone Line?" : "Leave Live Floor?"}</h2>
+      <p id="sales-departure-detail">For now or for the day? Either way, you’ll leave this line and give up your place.</p>
+      <div className="sales-departure-actions">
+        <button type="button" className="sales-room-confirm-go" onClick={() => onChoose(false)}>
+          <PixIcon glyph="clock" size={22} />Leave for now
+        </button>
+        <button type="button" className="sales-room-confirm-go" onClick={() => onChoose(true)}>
+          <PixIcon glyph="calendar" size={22} />Leave for the day
+        </button>
+      </div>
+      <button type="button" ref={back} className="sales-room-confirm-back" onClick={onClose}>
+        <PixIcon glyph="arrowleft" size={14} />Go back
+      </button>
+    </div>
+  </div></Overlay>;
+}
+
+const CHECKOUT_PRINT_MS = 940;
+
+function SalesCheckoutSurface({ phase, onCancel, children }) {
+  const panel = useRef(null);
+  useEffect(() => {
+    const prior = document.activeElement;
+    panel.current?.focus({ preventScroll: true });
+    const keepFocus = (e) => {
+      if (panel.current && !panel.current.contains(e.target)) panel.current.focus({ preventScroll: true });
+    };
+    document.addEventListener("focusin", keepFocus);
+    return () => {
+      document.removeEventListener("focusin", keepFocus);
+      if (document.activeElement === document.body && prior?.isConnected) prior.focus({ preventScroll: true });
+    };
+  }, []);
+  return <Overlay><div ref={panel} tabIndex={-1} className="mc-tkov sales-checkout" role="dialog" aria-modal="true"
+    aria-label="End-of-day checkout" data-phase={phase} style={{ "--checkout-print": `${CHECKOUT_PRINT_MS}ms` }}
+    onPointerDown={e => e.stopPropagation()}
+    onKeyDown={e => {
+      if (e.key === "Escape" && phase === "printing") { e.preventDefault(); e.stopPropagation(); onCancel(); }
+      if (e.key === "Tab") {
+        e.preventDefault();
+        e.stopPropagation();
+        (panel.current?.querySelector("button:not([disabled])") || panel.current)?.focus({ preventScroll: true });
+      }
+    }}>{children}</div></Overlay>;
+}
+
+function SalesDeparturePending() {
+  const status = useRef(null);
+  useEffect(() => { status.current?.focus({ preventScroll: true }); }, []);
+  return <Overlay><div ref={status} tabIndex={-1} className="sales-departure-done sales-departure-pending" role="status"
+    onPointerDown={e => e.stopPropagation()}
+    onKeyDown={e => { if (e.key === "Tab") { e.preventDefault(); e.stopPropagation(); } }}>
+    <PixIcon glyph="door" size={44} aria-hidden="true" />
+    <strong>Leaving Live Floor…</strong>
+  </div></Overlay>;
+}
+
+/* These four timings and the visual beats follow the approved Sales walkthrough. */
+function SalesDepartureDone({ tone, forDay, badge, origin, onDone }) {
+  const mark = useRef(null);
+  const phone = tone === "phone";
+  const duration = phone ? (forDay ? 1880 : 1460) : (forDay ? 2380 : 1770);
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  useEffect(() => {
+    const t = setTimeout(onDone, reduce ? 1300 : duration);
+    return () => clearTimeout(t);
+  }, [duration, onDone, reduce]);
+  useLayoutEffect(() => {
+    const node = mark.current;
+    if (!node?.animate || reduce) return undefined;
+    const box = node.getBoundingClientRect();
+    const start = origin?.width && box.width
+      ? `translate3d(${origin.x-box.x}px,${origin.y-box.y}px,0) scale(${origin.width/box.width},${origin.height/box.height})`
+      : "translateX(34px) scale(.78)";
+    const destination = (x, scale) => `translate3d(${x-101-29*scale}px,${29-29*scale}px,0) scale(${scale})`;
+    const flight = node.animate([
+      { transform:start, opacity:1, easing:"cubic-bezier(.22,.71,.22,1)" },
+      { transform:destination(137,1), opacity:1, offset:.23, easing:"cubic-bezier(.34,.06,.30,1)" },
+      { transform:destination(91,.69), opacity:1, offset:.44, easing:"ease-out" },
+      { transform:destination(74,.47), opacity:1, offset:.52, easing:"ease-in" },
+      { transform:destination(74,.3), opacity:0, offset:.63 },
+      { transform:destination(74,.3), opacity:0 },
+    ], { duration, fill:"both" });
+    return () => flight.cancel();
+  }, [duration, origin, reduce]);
+  return <Overlay><div className="sales-floor-exit-cue" data-room={tone} data-day={forDay} data-reduced={reduce}
+    style={{ "--exit-time":`${duration}ms` }} role="status" aria-live="polite" onPointerDown={e => e.stopPropagation()}>
+    <div className="sales-floor-exit-wash" aria-hidden="true" />
+    <div className="sales-floor-exit-art" aria-hidden="true">
+      {phone ? <span className="sales-phone-exit-cradle">
+        <span className="sales-phone-exit-bed" />
+        <span className="sales-phone-exit-receiver"><span className="sales-phone-exit-turn">
+          <span className="sales-phone-exit-face sales-phone-exit-face-front"><PixIcon glyph="handset" size={70} /></span>
+          <span className="sales-phone-exit-face sales-phone-exit-face-back"><PixIcon glyph="handset" size={70} /></span>
+        </span></span>
+        <span className="sales-phone-exit-seats"><i /><i /></span>
+        <span className="sales-phone-exit-base"><i /></span>
+      </span> : <>
+        <span className="sales-floor-exit-track" />
+        <span className="sales-floor-exit-threshold" />
+        <span className="sales-floor-exit-door"><span className="sales-floor-exit-leaf" /></span>
+        <span ref={mark} className="sales-floor-exit-badge">{badge}</span>
+      </>}
+    </div>
+    <div className="sales-floor-exit-receipt">
+      {!forDay && <small>{phone ? "Phone Line" : "Live Floor"}</small>}
+      <strong>{forDay ? "Left for the day" : phone ? "You’ve left the line" : "You’ve left the floor"}</strong>
+    </div>
+  </div></Overlay>;
+}
+
+/* A full exit frees the seat and gives up the queue position in the same write.
+   A desk-only release still uses its old path and stays in line. */
+function salesRoomExitRow(cur, id, at, phone) {
+  if (!cur) return null;
+  const entry = (cur.line || []).find((x) => x.id === id);
+  const released = releasePerson(cur, id, at, "out");
+  if (!entry && !released.changed) return null;
+  const next = released.changed ? released.row : cur;
+  next.line = (next.line || []).filter((x) => x.id !== id);
+  if (entry) {
+    next.history = next.history || [];
+    next.history.push({ t: at, action: "left", ...(phone ? { from: entry.awayReason || null } : {}), id, who: entry.label, by: "self" });
+  }
+  return next;
+}
+
 function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -9597,6 +9759,12 @@ function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
 function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = false,
   account = null, onSignOut = null, rooms = null, onRoom = null, active = true , onReady = null }) {
   const [row, setRow] = useState(undefined);
+  const [leaveChoice, setLeaveChoice] = useState(false);
+  const [leftLine, setLeftLine] = useState(null);
+  const [leaveNotice, setLeaveNotice] = useState("");
+  const leavingLine = useRef(false);
+  const clearLeftLine = useCallback(() => setLeftLine(null), []);
+  useEffect(() => { if (!active) setLeaveChoice(false); }, [active]);
   /* An account that a manager has joined to a name IS the identity, the same
      way it already is on the floor: no daily code, no name to type. The QR
      stays the second door into this very screen for anybody without one. */
@@ -9902,6 +10070,23 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
     setStep("name");
   }
 
+  async function finishLineExit(forDay) {
+    if (!meId || !me || leavingLine.current) return;
+    leavingLine.current = true;
+    setLeaveChoice(false);
+    setLeaveNotice("");
+    try {
+      const next = await mutateRow((cur) => salesRoomExitRow(cur, meId, qNowIso(), true));
+      if (next) setRow(next);
+      if (!account) remember(null);
+      setStep("name");
+      setLeftLine({ forDay });
+    } catch {
+      setLeaveNotice("Couldn’t confirm you left. Check your place before trying again.");
+      refetch(true);
+    } finally { leavingLine.current = false; }
+  }
+
   /* ---------- render ---------- */
   const storeName = (row && row.storeName) || "Phone Line";
 
@@ -9989,7 +10174,7 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
         <button type="button" className="sf-link" onClick={() => { buzz(10); setMyDay(true); }}>
           <SfIcon name="mine" size={14} /><span>My day</span>
         </button>
-        <button type="button" className="sf-link sf-link-quiet" onClick={leave}>
+        <button type="button" className="sf-link sf-link-quiet" onClick={variant.kind === "line" ? () => { setLeaveNotice(""); setLeaveChoice(true); } : leave}>
           <SfIcon name="door" size={14} /><span>{variant.leave}</span>
         </button>
       </div>
@@ -10077,6 +10262,9 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
 
   return (
     <div className={`q-page sf ${variant.sf}`} ref={pageRef}>
+      {active && me && leaveChoice && <SalesDepartureChoice tone="phone" onClose={() => setLeaveChoice(false)} onChoose={finishLineExit} />}
+      {active && leftLine && <SalesDepartureDone tone="phone" forDay={leftLine.forDay} onDone={clearLeftLine} />}
+      {active && leaveNotice && <div className="sales-departure-notice" role="alert">{leaveNotice}</div>}
       <div className="q-stage" key={eff + (eff === "done" && me ? ":" + me.status : "")}>{content}</div>
       <SageCurtain wiping={wiping} hold={held} />
       {/* Everyone gets a way out of a problem, including the people with no account. */}
@@ -11555,6 +11743,14 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
 function FloorSignIn({ store, date, token, tag = null, test = false, account = null, onSignOut = null, active = true,
   tab: tabFrom = null, onTab = null, onHold = null, onSlide = null, onReady = null }) {
   const [row, setRow] = useState(undefined);
+  const [leaveChoice, setLeaveChoice] = useState(false);
+  const [leftFloor, setLeftFloor] = useState(null);
+  const [leaveNotice, setLeaveNotice] = useState("");
+  const leavingFloor = useRef(false);
+  const floorExitOrigin = useRef(null);
+  const [floorExitPending, setFloorExitPending] = useState(false);
+  const clearLeftFloor = useCallback(() => setLeftFloor(null), []);
+  useEffect(() => { if (!active) setLeaveChoice(false); }, [active]);
   const [meId, setMeId] = useState(() => { if (account) return account; try { return localStorage.getItem(`lpcf:${store}:${date}`) || null; } catch { return null; } });
   /* The salesperson's home. Corner is the default room; the floor screen is one
      tap on the pill, and being up next drags the view there on its own because
@@ -11828,6 +12024,14 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   };
   // The ticket: print, then file to the desk, then good night.
   const startTicket = () => { if (!meId) return; buzz(10); setTicket("printing"); };
+  const checkoutSnapshot = () => ({ calls: mine && mine.calls, video: mine && mine.video,
+    tasks: mine && mine.tasks, tasksPosted: mine && mine.tasksPosted, units: mine && mine.units,
+    rocked: mine && mine.rocked, points: pointsForDay(mine || {}, std).points, asOf: mineAt || null });
+  const fileCheckout = (cur, snap, at) => {
+    cur.checkouts = (cur.checkouts || []).filter(c => c.id !== meId);
+    cur.checkouts.push({ id: meId, who: meLabel || meFull, name: meFull || meLabel, t: at, ...snap });
+    return cur;
+  };
   /* Left from the lock screen, out on the road, with no page open to print a
      ticket or file the day's numbers. The desk got a stub at the time; this
      fills it in the next time the app is opened and shows the person the
@@ -11861,18 +12065,11 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     const t = setTimeout(async () => {
       setTicket("sending");
       try {
-        const snap = { calls: mine && mine.calls, video: mine && mine.video, tasks: mine && mine.tasks,
-          tasksPosted: mine && mine.tasksPosted, units: mine && mine.units, rocked: mine && mine.rocked,
-          points: pointsForDay(mine || {}, std).points, asOf: mineAt || null };
-        await mutateFloorRow(store, date, (cur) => {
-          if (!cur) return null;
-          cur.checkouts = (cur.checkouts || []).filter((c) => c.id !== meId);
-          cur.checkouts.push({ id: meId, who: meLabel || meFull, name: meFull || meLabel, t: qNowIso(), ...snap });
-          return cur;
-        });
-        setTicket("sent");
+        const snap = checkoutSnapshot();
+        const saved = await mutateFloorRow(store, date, (cur) => cur ? fileCheckout(cur, snap, qNowIso()) : null);
+        setTicket(saved?.checkouts?.some(c => c.id === meId) ? "sent" : "failed");
       } catch (e) { setTicket("failed"); }
-    }, 2700);
+    }, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : CHECKOUT_PRINT_MS);
     return () => clearTimeout(t);
   }, [ticket]);   // eslint-disable-line
   const daysClean = (() => {
@@ -11884,7 +12081,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     return n;
   })();
   const iAmUp = (() => { if (!me || me.status !== "waiting") return false; const i = line.findIndex((p) => p.id === meId); return i >= 0 && line.slice(0, i).filter((p) => p.status === "waiting").length === 0; })();
-  useEffect(() => { if (iAmUp) buzz("up"); }, [iAmUp]);
+  useEffect(() => { if (iAmUp && !ticket && !leaveChoice) buzz("up"); }, [iAmUp]);
   const myIdx = me ? line.findIndex((p) => p.id === meId) : -1;
   const aheadCount = myIdx >= 0 ? line.slice(0, myIdx).filter((p) => p.status === "waiting").length : 0;
   const wasOn = useRef(false);
@@ -11950,9 +12147,10 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   else if (accountPerson && step === "name") screen = "known";
   else screen = "name";
 
-  // A wipe should fire between EVERY page they touch — including flag changes on the
-  // live screen (which don't change `screen`). Key it on screen + live status.
-  const liveKey = (screen === "done" && me) ? `done:${me.status}${me.appt ? ":a" : ""}` : screen;
+  // Here, Lunch and Away are one floor scene. Let the segmented control move
+  // without repainting a full-screen curtain or remounting its buttons.
+  const floorScene = me && (me.status === "waiting" || FLOOR_SELF_FLAGS.includes(me.status) ? "availability" : me.status);
+  const liveKey = (screen === "done" && me) ? `done:${floorScene}${me.appt ? ":a" : ""}` : screen;
   useEffect(() => {
     if (liveKey === shownKey) return undefined;
     /* The curtain sat over the page while the line loaded, so the first page
@@ -12100,6 +12298,41 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     remember(account || null);
     setStep("name");
   }
+
+  async function finishFloorExit(forDay) {
+    if (!meId || !me || leavingFloor.current) return;
+    leavingFloor.current = true;
+    setLeaveChoice(false);
+    setLeaveNotice("");
+    setFloorExitPending(true);
+    try {
+      const at = qNowIso();
+      const snap = forDay ? checkoutSnapshot() : null;
+      // The preview has no receipt step. Keep the tracker record and queue departure
+      // in the same version-checked room write so they cannot disagree.
+      const next = await mutateRow((cur) => {
+        const wasInLine = (cur?.line || []).some(x => x.id === meId);
+        const result = salesRoomExitRow(cur, meId, at, false);
+        return result && forDay && wasInLine ? fileCheckout(result, snap, at) : result;
+      });
+      if (forDay && !next?.checkouts?.some(c => c.id === meId && c.t === at)) throw new Error("Checkout could not be confirmed.");
+      if (next) setRow(next);
+      remember(account || null);
+      setStep("name");
+      setLeftFloor({ forDay, badge: initialsOf(meLabel || meFull), origin: floorExitOrigin.current });
+    } catch {
+      setLeaveNotice("Couldn’t confirm you left. Check your place before trying again.");
+      refetch(true);
+    } finally { leavingFloor.current = false; setFloorExitPending(false); }
+  }
+  const askFloorExit = (e) => {
+    const box = pageRef.current?.querySelector(".mcf-you")?.getBoundingClientRect();
+    floorExitOrigin.current = box?.width ? box : e.currentTarget.getBoundingClientRect();
+    buzz(10);
+    setLeaveNotice("");
+    setLeaveChoice(true);
+  };
+  const chooseFloorExit = (forDay) => { finishFloorExit(forDay); };
 
   /* ---- leaving the lot ----
      Somebody who drives off without pressing anything stays in line all
@@ -12259,6 +12492,8 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   /* The salesperson shell: pill, palette and moments. On the line, or through
      the door and about to be. */
   const inShell = (eff === "done" && !!me) || eff === "home";
+  const checkoutOpen = active && eff === "done" && !!me && !!ticket;
+  const departureOwnsScreen = active && (leaveChoice || checkoutOpen || floorExitPending || !!leftFloor);
   const [textSize, setTextSize] = useState(textSizeOf);
   useEffect(() => { applyTextSize(textSize); }, [textSize]);
   const [, prefTick] = useState(0);
@@ -12400,6 +12635,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
        a banner that never goes away is a banner nobody reads. */
     const nudgedMins = me.nudgedAt ? qMinsSince(me.nudgedAt) : null;
     const nudgeOn = nudgedMins != null && nudgedMins < 10;
+    up = isNext && !tookIt && !checkoutOpen && !floorExitPending && !leftFloor;
     content = (
       <div className={"sf-live mcf" + (st !== "waiting" ? " sf-off" : "")}>
         {nudgeOn && (
@@ -12465,15 +12701,15 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
             <AssistBlock meId={meId} meName={meFull || meLabel}
               fence={storeFence} plan={floorPlanOf(cfg, store)} row={row} commit={commit} />
           )}
-          <div className="sf-links">
-            <button type="button" className="sf-link sf-link-quiet" onClick={() => { buzz(10); startTicket(); }}>
+          {!up && <div className="sf-links">
+            <button type="button" className="sf-link sf-link-quiet" onClick={askFloorExit}>
               <SfIcon name="door" size={14} /><span>Leave the floor</span>
             </button>
-          </div>
+          </div>}
         </div>
         <MyStationDay row={row} meId={meId} store={store} date={date} />
-        {isNext && !tookIt && (
-          <div className="sf-uptake">
+        {up && (
+          <div className={"sf-uptake" + (leaveChoice ? " sf-uptake-quiet" : "")}>
             {/* The ring is wrapped around the number rather than dropped into
                 the column: an absolutely positioned child of a centred flex
                 column takes its static position from the column, which put the
@@ -12487,6 +12723,9 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
             <h2>You're up</h2>
             <p>Head to the door. The next one is yours.</p>
             <button className="sf-go" onClick={() => { buzz("taken"); setTookIt(true); setFlag("customer"); }}>I've got it</button>
+            <button type="button" className="sf-link sf-up-depart" onClick={askFloorExit}>
+              <SfIcon name="door" size={14} /><span>Leave the floor</span>
+            </button>
           </div>
         )}
         {doorAside && <p className="sf-door-aside">{doorAside}</p>}
@@ -12496,7 +12735,6 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
        that brings it on screen is its arrival, and its cards do not slide
        in on top of that. Jorge's decision of 18 September, S2. Born in
        sight, at sign-in or at open, they arrive as they always have. */
-    up = isNext && !tookIt;
     corner = (
       <MyCorner still={tab !== "corner"} host={homeHost} store={store} date={date} me={me} meId={meId} meFull={meFull} meLabel={meLabel}
         mine={mine} mineAt={mineAt} std={std} cfg={cfg} monthStats={monthStats} boardThr={boardThr}
@@ -12536,7 +12774,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
      front of them whichever pane they were reading. S4, 18 September. The
      rooms are told what holds and why, so the swipe and the bar refuse it. */
   const holdWhy = up ? "up" : corner ? null : "one";
-  useEffect(() => { if (onHold) onHold(holdWhy); }, [onHold, holdWhy]);
+  useEffect(() => { if (onHold) onHold(departureOwnsScreen ? "checkout" : holdWhy); }, [onHold, holdWhy, departureOwnsScreen]);
   useEffect(() => { if (up && tab === "corner") setTab("floor"); }, [up, tab]);   // eslint-disable-line
   const at = corner && tab === "corner" ? 0 : 1;   // which pane is in the frame
   /* ---- the page is the scroller ----
@@ -12692,15 +12930,15 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     <div className={"q-page f-page sf sf-floor sf-panes" + (inShell ? " mc-shell" : "") + (inShell && tab !== "corner" ? " mc-floor" : "") + (up ? " sf-held" : "")} ref={pageRef}>
       {corner && (
         <div className={"sf-pane sf-pane-home" + (at === 0 ? " on" : "") + (inShell && lightMode ? " mc-light" : "")}
-          inert={at === 0 ? undefined : ""} ref={setHomeHost}>
+          inert={at === 0 && !checkoutOpen && !floorExitPending ? undefined : ""} ref={setHomeHost}>
           <div className="sf-scroll"><div className="q-stage">{corner}</div></div>
         </div>
       )}
       <div className={"sf-pane sf-pane-floor" + (at === 1 ? " on" : "") + (inShell ? " mc-floor" : "")}
-        inert={at === 1 ? undefined : ""}>
-        <div className="sf-scroll"><div className="q-stage" key={eff + (eff === "done" && me ? ":" + me.status : "")}>{content}</div></div>
+        inert={at === 1 && !checkoutOpen && !floorExitPending ? undefined : ""}>
+        <div className="sf-scroll"><div className="q-stage" key={eff + (eff === "done" && me ? ":" + floorScene : "")}>{content}</div></div>
       </div>
-      {inShell && !onTab && (() => {
+      {inShell && !onTab && !checkoutOpen && (() => {
         const idx = line.findIndex((p2) => p2.id === meId);
         const upRoot = !!me && me.status === "waiting" && idx >= 0 && line.slice(0, idx).filter((p2) => p2.status === "waiting").length === 0;
         return (
@@ -12718,7 +12956,11 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
         action={confirmingPause === "lunch" ? "Confirm lunch" : "Confirm away"}
         onClose={() => setFloorPause(null)}
         onConfirm={() => { setFloorPause(null); setFlag(confirmingPause); }} />}
-      {eff === "done" && me && lotAsk && !ticket && (
+      {active && me && leaveChoice && !ticket && <SalesDepartureChoice tone="floor" onClose={() => setLeaveChoice(false)} onChoose={chooseFloorExit} />}
+      {active && floorExitPending && <SalesDeparturePending />}
+      {active && leftFloor && <SalesDepartureDone tone="floor" forDay={leftFloor.forDay} badge={leftFloor.badge} origin={leftFloor.origin} onDone={clearLeftFloor} />}
+      {active && leaveNotice && <div className="sales-departure-notice" role="alert">{leaveNotice}</div>}
+      {eff === "done" && me && lotAsk && !ticket && !leaveChoice && (
         <div className="mc-lotov" onClick={(e) => { if (e.target === e.currentTarget) lotLater(); }}>
           <div className="mc-lot" role="dialog" aria-label="Leaving the lot">
             <PixIcon glyph="door" size={26} />
@@ -12757,12 +12999,12 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
           <div className="mc-send done">YOUR DAY WENT ON THE TRACKER <PixIcon glyph="check" size={10} /></div>
         </div>
       )}
-      {eff === "done" && me && ticket && (
-        <div className="mc-tkov" onClick={(e) => { if (e.target === e.currentTarget && ticket !== "sending") setTicket(null); }}>
+      {checkoutOpen && (
+        <SalesCheckoutSurface phase={ticket} onCancel={() => setTicket(null)}>
           <div className="mc-tkwrap">
           <div className="mc-slot" />
           <div className="mc-tkt">
-            <div className="mc-tk-h">{(row && row.storeName) || "Live Floor"} &middot; DAY CLOSED {mcClock(new Date().toISOString())}</div>
+            <div className="mc-tk-h">{(row && row.storeName) || "Live Floor"} &middot; {mcClock(new Date().toISOString())}</div>
             <div className="mc-tk-n">{(meFull || meLabel || "").toUpperCase()}</div>
             <div className="mc-tk-big">
               <span className="mc-tk-dm"><LedNumber value={myUnits != null ? myUnits : 0} color="#2A2418" cell={7} gap={3} dim="transparent" /></span>
@@ -12779,19 +13021,18 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
               <span className="mc-tk-note">ROCKED,<br />THEN HOME</span>
             </div>
             <div className="mc-bcode" />
+            <div className={"mc-send" + (ticket === "sent" ? " done" : ticket === "failed" ? " fail" : "")} role="status">
+              {ticket === "sent" ? <>ON THE DAILY TRACKER <PixIcon glyph="check" size={10} /></>
+                : ticket === "failed" ? "TICKET DIDN’T SAVE"
+                : ticket === "sending" ? "SENDING TO THE DESK" : null}
+            </div>
             <button type="button" className="mc-tk-go" disabled={ticket !== "sent" && ticket !== "failed"}
               onClick={() => { buzz("taken"); setTicket(null); leave(); }}>Good night</button>
           </div>
           </div>
-          <div className={"mc-send" + (ticket === "sent" ? " done" : ticket === "failed" ? " fail" : "")}>
-            {ticket === "sent" ? <>ON THE DAILY TRACKER <PixIcon glyph="check" size={10} /></>
-              : ticket === "failed" ? "THE DESK DID NOT ANSWER. TRY AGAIN IN A MOMENT."
-              : ticket === "printing" ? <><s /><s /><s />PRINTING</>
-              : <><s /><s /><s />SENDING TO THE DESK</>}
-          </div>
-        </div>
+        </SalesCheckoutSurface>
       )}
-      {inShell && mile != null && (
+      {inShell && mile != null && !departureOwnsScreen && (
         <CornerMilestone key={mile} mile={mile} goalMade={mile === myGoal} units={myUnits}
           daysLeft={Math.max(0, new Date(parseInt(date.slice(0, 4)), parseInt(date.slice(5, 7)), 0).getDate() - parseInt(date.slice(8, 10)))}
           onClose={() => setMile(null)} />
@@ -18431,6 +18672,19 @@ html.net-off .q-page.sf{ --glow:rgba(140,150,160,.35); --a1:#7A8794; --a2:#8C97A
    a receipt taller than the screen scrolls instead of running under the edge. */
 .mc-tkwrap{ flex:1 1 auto; min-height:0; display:flex; flex-direction:column; overflow-x:hidden; overflow-y:auto; padding-bottom:12px; }
 .mc-tkwrap .mc-tkt{ flex:0 0 auto; }
+/* Checkout has the screen. The paper moves once; the status lives on it. */
+.mc-tkov.sales-checkout{ z-index:182; align-items:center; justify-content:center; padding:max(20px,var(--sat)) 0 max(20px,var(--sab)); background:#101713; overscroll-behavior:contain; }
+.sales-checkout .mc-tkwrap{ width:min(420px,100%); flex:0 1 auto; }
+.sales-checkout .mc-tkt{ animation:mcQuietPrint var(--checkout-print) cubic-bezier(.18,.64,.3,1) both; }
+.sales-checkout .mc-send{ min-height:1.3em; color:#46604a; padding:0; margin-top:11px; }
+.sales-checkout .mc-send.done{ color:#176039; }
+.sales-checkout .mc-send.fail{ color:#8a3226; }
+.sales-checkout[data-phase="printing"] .mc-tk-go{ visibility:hidden; }
+.sales-checkout .mc-tk-go{ min-height:44px; }
+.sales-checkout .mc-tk-go:focus-visible{ outline:2px solid #305d46; outline-offset:3px; }
+.sales-checkout:focus{ outline:none; }
+@keyframes mcQuietPrint{ from{ transform:translateY(-104%); } to{ transform:none; } }
+@media (prefers-reduced-motion:reduce){ .sales-checkout .mc-tkt{ animation:none; } }
 /* the customer has gone: one button, said plainly */
 .mcf .mcf-left{ margin:14px auto 0; display:flex; align-items:center; justify-content:center; gap:9px; }
 /* leaving the lot */
@@ -18443,6 +18697,69 @@ html.net-off .q-page.sf{ --glow:rgba(140,150,160,.35); --a1:#7A8794; --a2:#8C97A
 .sales-room-confirm.phone .sales-room-confirm-go{ background:#AACDE8; color:#142b40; }
 .sales-room-confirm-back{ background:none; color:inherit; border:0; margin-top:4px; border-radius:11px; }
 .sales-room-confirm button:focus-visible{ outline:2px solid #EFF4E2; outline-offset:2px; }
+.sales-room-scrim.sales-departure-scrim{ background:#030c0994; }
+.sales-room-confirm.sales-departure{ max-inline-size:min(340px,calc(100vw - 44px)); padding:22px 18px 12px; background:#f9f5e9; color:#173b2e; border-color:#b4c4ad; border-radius:22px; text-align:start; box-shadow:0 20px 56px #061a1599; }
+.sales-departure h2{ margin:0; letter-spacing:-.035em; font-size:1.38rem; line-height:1.15; }
+.sales-departure p{ font-size:.93rem; line-height:1.5; margin:9px 0 16px; }
+.sales-departure-actions{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+.sales-departure-actions button{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; min-block-size:70px; padding:9px 4px; overflow-wrap:anywhere; }
+.sales-room-confirm.sales-departure .sales-departure-actions button{ background:#dce7dc; color:#173b2e; text-wrap:balance; }
+.sales-room-confirm.sales-departure .sales-departure-actions button:first-child{ background:#244b39; color:#fff3d8; }
+.sales-room-confirm.sales-departure button:focus-visible{ outline-color:#36594b; }
+.sales-departure .sales-room-confirm-back{ display:flex; margin:4px auto 0; align-items:center; gap:7px; }
+.sales-departure-done{ position:fixed; z-index:181; inset:0; display:grid; place-content:center; justify-items:center; gap:12px; padding:28px; overflow:auto; text-align:center; background:#101713; color:#F0E8CF; animation:salesRoomConfirmIn .22s var(--ease,ease-out) both; }
+ .sales-departure-pending{ animation:none; outline:none; }
+.sales-departure-pending strong{ font:800 clamp(1.4rem,8vw,2.6rem) var(--font-display,system-ui); }
+/* Approved Sales walkthrough exit art, with Sage's live badge and Pix handset. */
+.sales-floor-exit-cue{--exit-accent:#9bd0ad;z-index:181;isolation:isolate;pointer-events:auto;color:#f8e9c8;place-content:center;justify-items:center;gap:16px;display:grid;position:fixed;inset:0;overflow:hidden}
+.sales-floor-exit-cue[data-day=true]{--exit-accent:#f4d594}
+.sales-floor-exit-wash{z-index:-1;background-blend-mode:soft-light;animation:sales-floor-exit-wash var(--exit-time) linear both;background:#061b14 url(/sage/forest-grain.webp);position:absolute;inset:0}
+.sales-floor-exit-art{width:248px;height:156px;animation:sales-floor-exit-stage var(--exit-time) linear both;place-items:center;display:grid;position:relative}
+.sales-floor-exit-track{background:linear-gradient(90deg,var(--exit-accent),transparent);transform-origin:0;height:2px;animation:sales-floor-exit-track var(--exit-time) both;position:absolute;top:50%;left:32px;right:35px}
+.sales-floor-exit-threshold,.sales-floor-exit-door{box-sizing:border-box;width:70px;height:108px;animation:sales-floor-exit-threshold var(--exit-time) both;border-radius:9px 9px 2px 2px;position:absolute;top:25px;left:39px}
+.sales-floor-exit-threshold{background:linear-gradient(135deg,#0a2119 10%,color-mix(in srgb,var(--exit-accent) 44%,#183d2c) 80%);box-shadow:0 0 27px color-mix(in srgb,var(--exit-accent) 36%,transparent)}
+.sales-floor-exit-door{z-index:2;border:5px solid var(--exit-accent);box-shadow:0 0 0 2px #0b271d,inset 0 0 0 2px #152e24}
+.sales-floor-exit-leaf{border:2px solid color-mix(in srgb,var(--exit-accent) 54%,#1e4634);transform-origin:0;animation:sales-floor-exit-leaf var(--exit-time) cubic-bezier(.29,.7,.28,1) both;background:linear-gradient(120deg,#30604b,#12362a);border-radius:3px 3px 0 0;position:absolute;inset:0}
+.sales-floor-exit-leaf:after{content:"";background:var(--exit-accent);border-radius:2px;width:7px;height:7px;position:absolute;top:54%;right:8px}
+.sales-floor-exit-badge{z-index:1;box-sizing:border-box;border:1px solid var(--exit-accent);display:grid;place-items:center;background:#193e2e;color:#f8e9c8;transform-origin:0 0;border-radius:50%;width:58px;height:58px;font-size:22px;font-weight:790;position:absolute;top:50px;left:101px}
+.sales-floor-exit-receipt{text-align:center;animation:sales-floor-exit-receipt var(--exit-time) both;justify-items:center;gap:8px;padding:0 18px;display:grid}
+.sales-floor-exit-receipt strong{letter-spacing:-.045em;font:830 clamp(28px,8vw,42px)/1.04 var(--font-display,system-ui)}
+.sales-floor-exit-receipt small{letter-spacing:.11em;text-transform:uppercase;color:var(--exit-accent);font:700 11px/1.1 var(--sfmono,monospace)}
+.sales-floor-exit-cue[data-room=phone]{--exit-accent:#b2dcf4;color:#eff6ff;gap:5px}
+.sales-floor-exit-cue[data-room=phone] .sales-floor-exit-wash{animation:sales-phone-exit-wash var(--exit-time) linear both;background:radial-gradient(at 50% 43%,#1a4056 0%,#0d2538 54%,#071625 100%)}
+.sales-floor-exit-cue[data-room=phone] .sales-floor-exit-art{height:132px;animation:sales-phone-exit-art var(--exit-time) linear both}
+.sales-floor-exit-cue[data-room=phone] .sales-floor-exit-receipt{animation:sales-phone-exit-receipt var(--exit-time) both}
+.sales-phone-exit-cradle{width:126px;height:118px;color:var(--exit-accent);animation:sales-phone-exit-contact var(--exit-time) both;position:absolute;top:8px;left:50%;translate:-50%}
+.sales-phone-exit-bed{background:#162e43;border:1px solid #7ea9c0;border-radius:8px 8px 4px 4px;height:15px;position:absolute;top:90px;left:8px;right:8px;box-shadow:inset 0 2px #8db4c542}
+.sales-phone-exit-receiver{perspective:230px;height:70px;animation:sales-phone-exit-hangup var(--exit-time) both;place-items:center;display:grid;position:absolute;top:29px;left:0;right:0}
+.sales-phone-exit-turn{width:70px;height:70px;transform-style:preserve-3d;animation:sales-phone-exit-turn var(--exit-time) both;position:relative}
+.sales-phone-exit-face{backface-visibility:hidden;place-items:center;display:grid;position:absolute;inset:0}
+.sales-phone-exit-face-front{color:#91b9cf;transform:translateZ(1px)}
+.sales-phone-exit-face-front .pix{animation:sales-phone-exit-align var(--exit-time) both}
+.sales-phone-exit-face-back{transform:rotateX(180deg)translateZ(1px)}
+.sales-phone-exit-face-back .pix{color:#c1edff;transform:scaleY(-1)rotate(-46deg)}
+.sales-phone-exit-base{background:linear-gradient(#315b75,#24475e 63%,#18374d 64%);border:1px solid #7ea7bf;border-radius:6px;height:21px;position:absolute;top:97px;left:0;right:0;box-shadow:0 6px #081b2c,0 13px 17px #050f1c86}
+.sales-phone-exit-base i{width:6px;height:4px;animation:sales-phone-exit-lamp var(--exit-time) both;background:#c0f1ff;border-radius:1px;position:absolute;top:6px;left:50%;translate:-50%;box-shadow:0 0 7px #9edeff}
+.sales-phone-exit-seats{position:absolute;top:89px;left:0;right:0}
+.sales-phone-exit-seats i{background:#315873;border:1px solid #769db5;border-top-color:#9db8ca;border-radius:3px 3px 1px 1px;width:23px;height:10px;position:absolute;top:0;left:23px;box-shadow:inset 0 -3px #18364d}
+.sales-phone-exit-seats i+i{left:79px}
+@keyframes sales-floor-exit-wash{0%{opacity:0}14%,86%{opacity:1}to{opacity:0}}
+@keyframes sales-floor-exit-stage{0%,84%{opacity:1}96%,to{opacity:0}}
+@keyframes sales-floor-exit-track{0%,13%{opacity:0;transform:scaleX(.15)}30%{opacity:.6;transform:scaleX(1)}65%,to{opacity:0;transform:scaleX(.3)}}
+@keyframes sales-floor-exit-threshold{0%,8%{opacity:0}21%,77%{opacity:1}94%,to{opacity:0}}
+@keyframes sales-floor-exit-leaf{0%,20%{transform:scaleX(1)}39%,50%{transform:scaleX(.13)skewY(-7deg)}66%,to{transform:scaleX(1)}}
+@keyframes sales-floor-exit-receipt{0%,45%{opacity:0;transform:translateY(9px)}58%,85%{opacity:1;transform:none}to{opacity:0;transform:none}}
+@keyframes sales-phone-exit-wash{0%{opacity:0}13%,85%{opacity:1}to{opacity:0}}
+@keyframes sales-phone-exit-art{0%{opacity:0}15%,83%{opacity:1}96%,to{opacity:0}}
+@keyframes sales-phone-exit-hangup{0%,12%{animation-timing-function:ease-out;transform:translate(8px,-43px)}30%{animation-timing-function:cubic-bezier(.32,.03,.62,1);transform:translate(3px,-39px)}48%,to{transform:translateY(9px)}}
+@keyframes sales-phone-exit-turn{0%,12%{animation-timing-function:cubic-bezier(.4,.03,.52,.98);transform:rotateX(0)}42%,to{transform:rotateX(-180deg)}}
+@keyframes sales-phone-exit-align{0%,12%{transform:rotate(0)}33%,to{transform:rotate(-46deg)}}
+@keyframes sales-phone-exit-contact{0%,48%{transform:none}51%{transform:translateY(2px)}56%,to{transform:none}}
+@keyframes sales-phone-exit-lamp{0%,48%{opacity:1}49%,to{opacity:.16}}
+@keyframes sales-phone-exit-receipt{0%,47%{opacity:0;transform:translateY(4px)}58%,84%{opacity:1;transform:none}97%,to{opacity:0;transform:none}}
+.sales-floor-exit-cue[data-reduced=true],.sales-floor-exit-cue[data-reduced=true] *{ animation:none; }
+.sales-floor-exit-cue[data-reduced=true] .sales-floor-exit-art{ display:none; }
+.sales-departure-notice{ position:fixed; z-index:178; inset:auto 16px calc(84px + env(safe-area-inset-bottom)); margin:0 auto; max-inline-size:375px; padding:12px; color:#F0E8CF; background:#221511; border:1px solid #A56D58; border-radius:12px; }
 .sales-room-confirm{ animation:salesRoomConfirmIn .22s var(--ease,ease-out) both; }
 @keyframes salesRoomConfirmIn{ from{ opacity:0; transform:scale(.97); } to{ opacity:1; transform:none; } }
 @media (prefers-reduced-motion:reduce){ .sales-room-confirm{ animation:none; } }
@@ -18563,6 +18880,8 @@ html.net-off .q-page.sf{ --glow:rgba(140,150,160,.35); --a1:#7A8794; --a2:#8C97A
 @media (prefers-reduced-motion: reduce){ .sf-shock{ animation:none; opacity:.3; } }
 .sf-uptake .dm{ --cell:clamp(12px,4.4vw,17px); --led:#fff; --ld-off:rgba(255,255,255,.3); position:relative; z-index:1; animation:sfThrob 1.3s ease-in-out infinite; }
 .sf-uptake .dm .ld.on{ box-shadow:0 0 10px rgba(255,255,255,.6); }
+.sf-uptake-quiet .sf-shock,.sf-uptake-quiet .dm{ animation-play-state:paused; }
+.sf-up-depart{ display:inline-flex; align-items:center; gap:7px; min-height:44px; margin-top:9px; color:#10261e; }
 @keyframes sfThrob{ 0%,100%{ transform:scale(1); } 50%{ transform:scale(1.05); } }
 .sf-uptake h2{ font-size:clamp(40px,13vw,54px); font-weight:700; letter-spacing:-.04em; color:#04140f; line-height:.95; }
 .sf-uptake p{ margin-top:12px; font-size:clamp(15px,4.4vw,17px); font-weight:500; color:rgba(4,20,15,.78); max-width:340px; }
