@@ -1,0 +1,53 @@
+.sh-week { min-width: 0; }
+.sh-week-tools { display: flex; justify-content: flex-end; }
+.sh-week-open, .sh-rates { background: none; color: #e4c98d; border: 0; cursor: pointer; }
+.sh-week-open { display: grid; width: 36px; min-height: 32px; place-items: center; }
+.sh-week-scroll { position: relative; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x pan-y; }
+.sh-week-scroll::-webkit-scrollbar { display: none; }
+.sh-week-page { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 4px; scroll-snap-align: start; flex: 0 0 100%; }
+.sh-week-day { min-width: 0; padding: 3px 0; min-height: 44px; border-radius: 8px; border: 1px solid #a9c4ac45; background: #a9c4ac18; color: #efe7d0; display: grid; align-content: center; justify-items: center; gap: 2px; cursor: pointer; }
+.sh-week-day span { font: 700 min(0.58rem, 2.4vw)/1 var(--sfmono); letter-spacing: .04em; text-transform: uppercase; }
+.sh-week-day b { font: 800 1.02rem/1.1 var(--font-display); }
+.sh-week-day[aria-current] { background: #f0cb83; border-color: #f0cb83; color: #233529; }
+.sh-week-day:focus-visible, .sh-week-open:focus-visible, .sh-rates:focus-visible, .sh-mode button:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+.mc-shell .sh-pace.mc-hero { position: relative; top: auto; z-index: auto; background: linear-gradient(144deg, #20483f, #163d36 65%, #122f46); border-color: #a9c4ac70; }
+.sh-pace-title { display: flex; align-items: baseline; justify-content: space-between; gap: 5px 10px; flex-wrap: wrap; color: #efe7d0; position: relative; z-index: 1; }
+.sh-pace-title b { font: 700 .96rem/1.2 var(--font-display); }
+.sh-pace-title span { font-size: .82rem; }
+.sh-pace-title strong { color: #f0cb83; }
+.mc .sh-pace .mc-trail { height: auto; margin: 8px 0 2px; }
+.mc .sh-pace .mc-trail svg { height: auto; aspect-ratio: 340/130; }
+.sh-pace .sh-axis { fill: #d1d4be; font: 9px var(--sfmono); }
+.sh-pace .sh-current { fill: #1c422f; font: 800 11px var(--sfmono); text-anchor: middle; dominant-baseline: middle; }
+.sh-pace .sh-current-bg { fill: #efe7d0; }
+.mc .sh-pace .pace { stroke: #e4c98d; stroke-dasharray: 4 4; }
+.mc .sh-pace .mc-legend { display: flex; justify-content: center; margin-top: 4px; flex-wrap: wrap; color: #efe7d0; }
+.sh-rates { font-weight: 750; text-align: left; display: flex; justify-content: space-between; align-items: center; padding: 2px 6px; min-height: 36px; }
+.sh-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; border: 1px solid #a9c4ac50; border-radius: 100px; padding: 3px; }
+.sh-mode button { display: flex; min-width: 0; min-height: 38px; justify-content: center; align-items: center; gap: 5px; border-radius: inherit; border: 0; background: none; color: #efe7d0; font: 700 .84rem/1 var(--font-ui); cursor: pointer; }
+.sh-mode button[aria-pressed=true] { background: #f0cb83; color: #233529; }
+.sh-position { min-height: 7rem; display: grid; place-items: center; text-align: center; gap: 6px; color: #efe7d0; margin-top: 8px; }
+.sh-position strong { font: 800 2rem/1 var(--font-display); }
+.sh-position button { font: inherit; cursor: pointer; border-radius: 100px; border: 1px solid #a9c4ac80; background: transparent; color: inherit; padding: 8px 14px; }
+.mc-sc.sh-calendar button { aspect-ratio: 1; min-width: 0; min-height: 30px; border: 1px solid #a9c4ac34; border-radius: 8px; background: #a9c4ac20; color: inherit; font: 700 .8rem var(--font-ui); cursor: pointer; }
+.mc-sc.sh-calendar button[aria-current] { border-color: #e4c98d; }
+.mc-sc.sh-calendar button[aria-pressed=true] { background: #e4c98d; color: #1c2b23; }
+.sh-month-nav { display: grid; grid-template-columns: 34px 1fr 34px; align-items: center; text-align: center; }
+.sh-month-nav button { color: inherit; background: transparent; border: 0; min-height: 44px; font-size: 1.3em; cursor: pointer; }
+.mc-shell.mc-light .sh-week-day:not([aria-current]), .mc-shell.mc-light .sh-mode button:not([aria-pressed=true]), .mc-shell.mc-light .sh-rates, .mc-shell.mc-light .sh-week-open { color: #294537; border-color: #57775e; }
+@media (prefers-reduced-motion: reduce) { .sh-week-scroll { scroll-behavior: auto; } }
+.mc .sh-today { display: grid; gap: 4px; padding: 10px; background: #f7e8c9; color: #2b3d33; }
+.mc .sh-today .mc-cap-t { color: #294537; margin: 0 0 2px 4px; }
+.mc .sh-today .mc-row { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 7px; min-height: 42px; padding: 5px 8px; border: 0; border-radius: 7px; background: #f0c4b6; color: #642e2b; }
+.mc .sh-today .mc-row:nth-of-type(3) { background: #c1dcd6; color: #254f47; }
+.mc .sh-today .mc-row:nth-of-type(4) { background: #b8d6e8; color: #1c4358; }
+.mc .sh-today .mc-row.met { background: #b8dac5; color: #255240; }
+.mc .sh-today .mc-num { width: auto; }
+.mc .sh-today .mc-tx b { color: inherit; font-size: .84rem; }
+.sh-today-count { font: 750 .71rem/1.1 var(--sfmono); white-space: nowrap; }
+/* Goal totals remain visible at every size. Legacy status text is still
+   available to assistive tech, without repeating the visible goal. */
+.mc .sh-today .mc-tx .st, .mc .sh-today .mc-made { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.mc .sh-today .mc-tx .bar { display: none; }
+.sh-today-camera { display: inline-block; position: relative; width: 10px; height: 9px; margin-inline-end: 5px; border: 2px dotted currentColor; }
+.sh-today-camera::after { content: ""; position: absolute; left: 100%; top: -1px; width: 6px; height: 7px; background: currentColor; clip-path: polygon(0 30%,100% 0,100% 100%,0 70%); }

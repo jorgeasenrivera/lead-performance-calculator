@@ -1,3 +1,4 @@
+import { salesHomeWeekPreviewInput } from "./sales-home-week-preview-input.mjs";
 import { salesHomeRailPreviewInput } from "./sales-home-rail-preview-input.mjs";
 import { managerCoachCoreInput } from "./manager-coach-preview-input.mjs";
 import { managerTargetsCoreInput, managerTargetsNavInput } from "./manager-targets-preview-input.mjs";
@@ -21,7 +22,7 @@ import { managerPagesPreviewInput } from "./manager-pages-preview-input.mjs";
 export const MANAGER_SHA =
   "4b0d34b022b84a06bc05f7acf479d555e39c42e61acceca26b79a7968db918ef";
 export function patchPhoneLayout(source) {
-  source = mobilePeopleCoreInput(salesHomeClosingPreviewInput(celebrationVisualPreviewInput(managerTargetsCoreInput(managerCoachCoreInput(salesHomeRailPreviewInput(source))))));
+  source = mobilePeopleCoreInput(salesHomeClosingPreviewInput(celebrationVisualPreviewInput(managerTargetsCoreInput(managerCoachCoreInput(salesHomeRailPreviewInput(salesHomeWeekPreviewInput(source)))))));
   if (createHash("sha256").update(source).digest("hex") !== "44cc89f8efe5d4f739de43212780f91c453ccc1f8bdf804c61257917eb50cc66") throw Error("Core layout boundary changed. Re-review preview transform.");
   const old = 'function usePhoneLayout() {\n  const q = "(max-width: 700px)";';
   if (!source.includes(old)) throw Error("Phone layout hook not found");
