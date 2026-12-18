@@ -26,7 +26,7 @@ test("a browser that goes away mid-run is named, and a missed bar is not", () =>
   /* The case this is all for: a run that failed on its own merits, with the
      browser still there. Calling this a lost browser would hide a real
      regression behind "run it again", which is worse than the noise it fixes. */
-  assert.equal(w.why(new Error("tap Lunch to shown: expected 9 ms, got 210")), null);
+  assert.equal(w.why(new Error("confirm Lunch to shown: expected 9 ms, got 210")), null);
   b.connected = false; b.emit("disconnected");
   assert.match(w.why(new Error("anything")), /went away mid-run/);
 });
@@ -164,7 +164,7 @@ test("partial screenshot artifacts survive failure and are not described as comp
 test("WebKit diagnostics retain browser stderr and the last screenshot stage", () => {
   assert.match(flow, /name: Measure in WebKit\n\s+env:\n\s+DEBUG: pw:browser/);
   assert.match(flow, /name: Picture the phone in WebKit\n\s+id: picture\n\s+env:\n\s+DEBUG: pw:browser/);
-  assert.match(feel, /row3\("tap Lunch to shown", lunch, BAR\.tap\)/);
+  assert.match(feel, /row3\("confirm Lunch to shown", lunch, BAR\.tap\)/);
   assert.match(shots, /shots: failed during \$\{currentStage\}/);
   assert.match(shots, /await signIn\(page, undefined, \(name\) => stage\(`normal-up: \$\{name\}`\)\)/);
 });

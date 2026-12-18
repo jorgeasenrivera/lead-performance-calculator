@@ -1,3 +1,4 @@
+import { salesRoomConfirmationsPreviewInput } from "./sales-room-confirmations-preview-input.mjs";
 // Restore the exact reviewed Scheduler fixture before the existing restore chain.
 import { createHash } from "node:crypto";
 const sha = source => createHash("sha256").update(source).digest("hex");
@@ -24,6 +25,7 @@ const slots = [
   ]
 ];
 export function salesLeaderboardPreviewInput(source) {
+  source = salesRoomConfirmationsPreviewInput(source);
   if (sha(source) !== "24c082f316d5960e9e008e9c72046565fd422bfe47a883531d9881fdc03ab656") return source;
   for (const [from,to] of slots) {
     if (source.split(from).length !== 2) throw new Error("Sales Leaderboard preview anchor changed.");
