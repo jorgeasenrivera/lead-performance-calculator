@@ -9468,6 +9468,92 @@ function SalesRoomConfirm({ title, action, onConfirm, onClose, tone = "floor", g
   </div></Overlay>;
 }
 
+function SalesDepartureChoice({ tone, onClose, onChoose }) {
+  const panel = useRef(null);
+  const back = useRef(null);
+  const phone = tone === "phone";
+  useEffect(() => {
+    const trigger = document.activeElement;
+    const keepFocus = (e) => {
+      if (panel.current && !panel.current.contains(e.target)) back.current?.focus({ preventScroll: true });
+    };
+    back.current?.focus({ preventScroll: true });
+    document.addEventListener("focusin", keepFocus);
+    return () => {
+      document.removeEventListener("focusin", keepFocus);
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body && trigger?.isConnected) trigger.focus({ preventScroll: true });
+      });
+    };
+  }, []);
+  const onKeyDown = (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      onClose();
+    } else if (e.key === "Tab") {
+      const buttons = Array.from(panel.current.querySelectorAll("button"));
+      const i = buttons.indexOf(document.activeElement);
+      e.preventDefault();
+      e.stopPropagation();
+      buttons[(i + (e.shiftKey ? buttons.length - 1 : 1)) % buttons.length]?.focus({ preventScroll: true });
+    }
+  };
+  return <Overlay><div className="sales-room-scrim sales-departure-scrim" onPointerDown={e => e.stopPropagation()}>
+    <div ref={panel} className={`sales-room-confirm sales-departure ${tone}`} role="dialog" aria-modal="true"
+      aria-label={phone ? "Leave Phone Line?" : "Leave Live Floor?"} aria-describedby="sales-departure-detail" onKeyDown={onKeyDown}>
+      <h2>{phone ? "Leave Phone Line?" : "Leave Live Floor?"}</h2>
+      <p id="sales-departure-detail">For now or for the day? Either way, you’ll leave this line and give up your place.</p>
+      <div className="sales-departure-actions">
+        <button type="button" className="sales-room-confirm-go" onClick={() => onChoose(false)}>
+          <PixIcon glyph="clock" size={22} />Leave for now
+        </button>
+        <button type="button" className="sales-room-confirm-go" onClick={() => onChoose(true)}>
+          <PixIcon glyph="calendar" size={22} />Leave for the day
+        </button>
+      </div>
+      <button type="button" ref={back} className="sales-room-confirm-back" onClick={onClose}>
+        <PixIcon glyph="arrowleft" size={14} />Go back
+      </button>
+    </div>
+  </div></Overlay>;
+}
+
+function SalesDepartureDone({ tone, forDay, badge, onDone }) {
+  useEffect(() => {
+    const t = setTimeout(onDone, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 1300 : 1450);
+    return () => clearTimeout(t);
+  }, [onDone]);
+  const phone = tone === "phone";
+  return <Overlay><div className={`sales-departure-done ${tone}`} role="status" aria-live="polite">
+    {phone ? <div className="sales-departure-cradle" aria-hidden="true">
+      <div className="sales-departure-mark"><PixIcon glyph="handset" size={78} /></div>
+      <i /><i />
+    </div> : <div className="sales-departure-door" aria-hidden="true">
+      <PixIcon glyph="door" size={83} />
+      <div className="sales-departure-badge">{badge}</div>
+    </div>}
+    {!forDay && <span>{phone ? "Phone Line" : "Live Floor"}</span>}
+    <strong>{forDay ? "Left for the day" : phone ? "You’ve left the line" : "You’ve left the floor"}</strong>
+  </div></Overlay>;
+}
+
+/* A full exit frees the seat and gives up the queue position in the same write.
+   A desk-only release still uses its old path and stays in line. */
+function salesRoomExitRow(cur, id, at, phone) {
+  if (!cur) return null;
+  const entry = (cur.line || []).find((x) => x.id === id);
+  const released = releasePerson(cur, id, at, "out");
+  if (!entry && !released.changed) return null;
+  const next = released.changed ? released.row : cur;
+  next.line = (next.line || []).filter((x) => x.id !== id);
+  if (entry) {
+    next.history = next.history || [];
+    next.history.push({ t: at, action: "left", ...(phone ? { from: entry.awayReason || null } : {}), id, who: entry.label, by: "self" });
+  }
+  return next;
+}
+
 function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -9597,6 +9683,12 @@ function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
 function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = false,
   account = null, onSignOut = null, rooms = null, onRoom = null, active = true , onReady = null }) {
   const [row, setRow] = useState(undefined);
+  const [leaveChoice, setLeaveChoice] = useState(false);
+  const [leftLine, setLeftLine] = useState(null);
+  const [leaveNotice, setLeaveNotice] = useState("");
+  const leavingLine = useRef(false);
+  const clearLeftLine = useCallback(() => setLeftLine(null), []);
+  useEffect(() => { if (!active) setLeaveChoice(false); }, [active]);
   /* An account that a manager has joined to a name IS the identity, the same
      way it already is on the floor: no daily code, no name to type. The QR
      stays the second door into this very screen for anybody without one. */
@@ -9902,6 +9994,23 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
     setStep("name");
   }
 
+  async function finishLineExit(forDay) {
+    if (!meId || !me || leavingLine.current) return;
+    leavingLine.current = true;
+    setLeaveChoice(false);
+    setLeaveNotice("");
+    try {
+      const next = await mutateRow((cur) => salesRoomExitRow(cur, meId, qNowIso(), true));
+      if (next) setRow(next);
+      if (!account) remember(null);
+      setStep("name");
+      setLeftLine({ forDay });
+    } catch {
+      setLeaveNotice("Couldn’t confirm you left. Check your place before trying again.");
+      refetch(true);
+    } finally { leavingLine.current = false; }
+  }
+
   /* ---------- render ---------- */
   const storeName = (row && row.storeName) || "Phone Line";
 
@@ -9989,7 +10098,7 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
         <button type="button" className="sf-link" onClick={() => { buzz(10); setMyDay(true); }}>
           <SfIcon name="mine" size={14} /><span>My day</span>
         </button>
-        <button type="button" className="sf-link sf-link-quiet" onClick={leave}>
+        <button type="button" className="sf-link sf-link-quiet" onClick={variant.kind === "line" ? () => { setLeaveNotice(""); setLeaveChoice(true); } : leave}>
           <SfIcon name="door" size={14} /><span>{variant.leave}</span>
         </button>
       </div>
@@ -10077,6 +10186,9 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
 
   return (
     <div className={`q-page sf ${variant.sf}`} ref={pageRef}>
+      {active && me && leaveChoice && <SalesDepartureChoice tone="phone" onClose={() => setLeaveChoice(false)} onChoose={finishLineExit} />}
+      {active && leftLine && <SalesDepartureDone tone="phone" forDay={leftLine.forDay} onDone={clearLeftLine} />}
+      {active && leaveNotice && <div className="sales-departure-notice" role="alert">{leaveNotice}</div>}
       <div className="q-stage" key={eff + (eff === "done" && me ? ":" + me.status : "")}>{content}</div>
       <SageCurtain wiping={wiping} hold={held} />
       {/* Everyone gets a way out of a problem, including the people with no account. */}
@@ -11555,6 +11667,13 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
 function FloorSignIn({ store, date, token, tag = null, test = false, account = null, onSignOut = null, active = true,
   tab: tabFrom = null, onTab = null, onHold = null, onSlide = null, onReady = null }) {
   const [row, setRow] = useState(undefined);
+  const [leaveChoice, setLeaveChoice] = useState(false);
+  const [leftFloor, setLeftFloor] = useState(null);
+  const [leaveNotice, setLeaveNotice] = useState("");
+  const leavingFloor = useRef(false);
+  const manualDayExit = useRef(false);
+  const clearLeftFloor = useCallback(() => setLeftFloor(null), []);
+  useEffect(() => { if (!active) setLeaveChoice(false); }, [active]);
   const [meId, setMeId] = useState(() => { if (account) return account; try { return localStorage.getItem(`lpcf:${store}:${date}`) || null; } catch { return null; } });
   /* The salesperson's home. Corner is the default room; the floor screen is one
      tap on the pill, and being up next drags the view there on its own because
@@ -12101,6 +12220,29 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     setStep("name");
   }
 
+  async function finishFloorExit(forDay) {
+    if (!meId || !me || leavingFloor.current) return;
+    leavingFloor.current = true;
+    setLeaveChoice(false);
+    setLeaveNotice("");
+    try {
+      const next = await mutateRow((cur) => salesRoomExitRow(cur, meId, qNowIso(), false));
+      if (next) setRow(next);
+      remember(account || null);
+      setStep("name");
+      setLeftFloor({ forDay, badge: initialsOf(meLabel || meFull) });
+    } catch {
+      setLeaveNotice("Couldn’t confirm you left. Check your place before trying again.");
+      refetch(true);
+    } finally { leavingFloor.current = false; }
+  }
+  const chooseFloorExit = (forDay) => {
+    setLeaveChoice(false);
+    if (!forDay) { finishFloorExit(false); return; }
+    manualDayExit.current = true;
+    startTicket();
+  };
+
   /* ---- leaving the lot ----
      Somebody who drives off without pressing anything stays in line all
      evening, gets called for a customer who is not theirs, and keeps a card on
@@ -12466,7 +12608,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
               fence={storeFence} plan={floorPlanOf(cfg, store)} row={row} commit={commit} />
           )}
           <div className="sf-links">
-            <button type="button" className="sf-link sf-link-quiet" onClick={() => { buzz(10); startTicket(); }}>
+            <button type="button" className="sf-link sf-link-quiet" onClick={() => { buzz(10); setLeaveNotice(""); setLeaveChoice(true); }}>
               <SfIcon name="door" size={14} /><span>Leave the floor</span>
             </button>
           </div>
@@ -12718,7 +12860,10 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
         action={confirmingPause === "lunch" ? "Confirm lunch" : "Confirm away"}
         onClose={() => setFloorPause(null)}
         onConfirm={() => { setFloorPause(null); setFlag(confirmingPause); }} />}
-      {eff === "done" && me && lotAsk && !ticket && (
+      {active && me && leaveChoice && !ticket && <SalesDepartureChoice tone="floor" onClose={() => setLeaveChoice(false)} onChoose={chooseFloorExit} />}
+      {active && leftFloor && <SalesDepartureDone tone="floor" forDay={leftFloor.forDay} badge={leftFloor.badge} onDone={clearLeftFloor} />}
+      {active && leaveNotice && <div className="sales-departure-notice" role="alert">{leaveNotice}</div>}
+      {eff === "done" && me && lotAsk && !ticket && !leaveChoice && (
         <div className="mc-lotov" onClick={(e) => { if (e.target === e.currentTarget) lotLater(); }}>
           <div className="mc-lot" role="dialog" aria-label="Leaving the lot">
             <PixIcon glyph="door" size={26} />
@@ -12780,7 +12925,14 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
             </div>
             <div className="mc-bcode" />
             <button type="button" className="mc-tk-go" disabled={ticket !== "sent" && ticket !== "failed"}
-              onClick={() => { buzz("taken"); setTicket(null); leave(); }}>Good night</button>
+              onClick={() => {
+                buzz("taken");
+                setTicket(null);
+                const manual = manualDayExit.current;
+                manualDayExit.current = false;
+                if (manual) finishFloorExit(true);
+                else leave();
+              }}>Good night</button>
           </div>
           </div>
           <div className={"mc-send" + (ticket === "sent" ? " done" : ticket === "failed" ? " fail" : "")}>
@@ -18443,6 +18595,35 @@ html.net-off .q-page.sf{ --glow:rgba(140,150,160,.35); --a1:#7A8794; --a2:#8C97A
 .sales-room-confirm.phone .sales-room-confirm-go{ background:#AACDE8; color:#142b40; }
 .sales-room-confirm-back{ background:none; color:inherit; border:0; margin-top:4px; border-radius:11px; }
 .sales-room-confirm button:focus-visible{ outline:2px solid #EFF4E2; outline-offset:2px; }
+.sales-room-scrim.sales-departure-scrim{ background:#030c0994; }
+.sales-room-confirm.sales-departure{ max-inline-size:min(340px,calc(100vw - 44px)); padding:22px 18px 12px; background:#f9f5e9; color:#173b2e; border-color:#b4c4ad; border-radius:22px; text-align:start; box-shadow:0 20px 56px #061a1599; }
+.sales-departure h2{ margin:0; letter-spacing:-.035em; font-size:1.38rem; line-height:1.15; }
+.sales-departure p{ font-size:.93rem; line-height:1.5; margin:9px 0 16px; }
+.sales-departure-actions{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+.sales-departure-actions button{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; min-block-size:70px; padding:9px 4px; overflow-wrap:anywhere; }
+.sales-room-confirm.sales-departure .sales-departure-actions button{ background:#dce7dc; color:#173b2e; text-wrap:balance; }
+.sales-room-confirm.sales-departure .sales-departure-actions button:first-child{ background:#244b39; color:#fff3d8; }
+.sales-room-confirm.sales-departure button:focus-visible{ outline-color:#36594b; }
+.sales-departure .sales-room-confirm-back{ display:flex; margin:4px auto 0; align-items:center; gap:7px; }
+.sales-departure-done{ position:fixed; z-index:181; inset:0; display:grid; place-content:center; justify-items:center; gap:12px; padding:28px; overflow:auto; text-align:center; background:#101713; color:#F0E8CF; animation:salesRoomConfirmIn .22s var(--ease,ease-out) both; }
+.sales-departure-done.phone{ background:#111a23; color:#AACDE8; }
+.sales-departure-done span{ font:750 1rem var(--font-ui,system-ui); }
+.sales-departure-done strong{ font:800 clamp(1.4rem,8vw,2.6rem) var(--font-display,system-ui); }
+.sales-departure-door{ position:relative; margin:4px 0 9px; color:#EDCD89; display:grid; place-items:center; }
+.sales-departure-badge{ position:absolute; display:grid; place-content:center; border-radius:12px; inline-size:44px; block-size:44px; background:#EDCD89; color:#1D2C20; font:800 1rem var(--font-ui,system-ui); animation:sageExitFloor .62s var(--ease,ease-out) both; }
+.sales-departure-cradle{ position:relative; display:grid; place-items:start center; inline-size:166px; block-size:97px; color:#AACDE8; }
+.sales-departure-cradle::before{ content:""; position:absolute; inset:auto 4px 0; block-size:32px; border:1px solid #506176; border-radius:15px 15px 9px 9px; background:#172631; box-shadow:inset 0 -5px #101b24; }
+.sales-departure-cradle i{ position:absolute; inset:auto auto 21px 26px; inline-size:35px; block-size:10px; border-radius:3px; background:#506176; }
+.sales-departure-cradle i:last-child{ inset:auto 26px 21px auto; }
+.sales-departure-cradle .sales-departure-mark{ position:relative; z-index:1; transform-origin:center; animation:sageExitPhone .62s var(--ease,ease-out) both; }
+@keyframes sageExitFloor{ 0%{ opacity:1; transform:translateX(-78px); } 68%{ opacity:1; } 100%{ opacity:0; transform:translateX(8px) scale(.62); } }
+@keyframes sageExitPhone{ from{ opacity:.7; transform:perspective(280px) translateY(-14px) rotateX(0); } to{ opacity:1; transform:perspective(280px) translateY(13px) rotateX(180deg); } }
+.sales-departure-notice{ position:fixed; z-index:178; inset:auto 16px calc(84px + env(safe-area-inset-bottom)); margin:0 auto; max-inline-size:375px; padding:12px; color:#F0E8CF; background:#221511; border:1px solid #A56D58; border-radius:12px; }
+@media (prefers-reduced-motion:reduce){
+  .sales-departure-done, .sales-departure-cradle .sales-departure-mark{ animation:none; }
+  .sales-departure-badge{ display:none; }
+  .sales-departure-cradle .sales-departure-mark{ transform:translateY(13px) scaleY(-1); }
+}
 .sales-room-confirm{ animation:salesRoomConfirmIn .22s var(--ease,ease-out) both; }
 @keyframes salesRoomConfirmIn{ from{ opacity:0; transform:scale(.97); } to{ opacity:1; transform:none; } }
 @media (prefers-reduced-motion:reduce){ .sales-room-confirm{ animation:none; } }

@@ -1,3 +1,4 @@
+import { salesRoomDeparturePreviewInput } from "./sales-room-departure-preview-input.mjs";
 // Keep the reviewed Scheduler fixture unchanged by salesperson confirmation UI.
 import { createHash } from "node:crypto";
 const sha = source => createHash("sha256").update(source).digest("hex");
@@ -48,6 +49,7 @@ const slots = [
   ]
 ];
 export function salesRoomConfirmationsPreviewInput(source) {
+  source = salesRoomDeparturePreviewInput(source);
   if (sha(source) !== "019cc789b14dc3c1b196d338f6613d30b7f8963041ec32744a267af2680329f6") return source;
   for (const [from,to] of slots) {
     if (source.split(from).length !== 2) throw new Error("Sales room confirmation anchor changed.");
