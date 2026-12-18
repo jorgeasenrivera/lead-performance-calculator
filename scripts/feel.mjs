@@ -355,8 +355,9 @@ async function run(b) {
      one, sent through the browser. */
   let t;                              // the stopwatch the rows below still use
   const clickFelt = async (sel, ready) => {
-    await p.evaluate(([s, r]) => {
-      const el = r.idx == null ? document.querySelector(s) : document.querySelectorAll(s)[r.idx];
+    const triggerIdx = "triggerIdx" in ready ? ready.triggerIdx : ready.idx;
+    const target = triggerIdx == null ? p.locator(sel) : p.locator(sel).nth(triggerIdx);
+    await target.evaluate((el, r) => {
       window.__felt = { t0: null, done: null };
       const seen = () => {
         if (r.kind === "classOn") { const b = document.querySelectorAll(r.sel)[r.idx]; return !!b && /(^| )on( |$)/.test(b.className); }
@@ -375,9 +376,8 @@ async function run(b) {
         const tick = () => { if (seen()) { window.__felt.done = performance.now(); return; } requestAnimationFrame(tick); };
         requestAnimationFrame(tick);
       }, { once: true, capture: true });
-    }, [sel, ready]);
-    if (ready.idx == null) await p.locator(sel).click({ force: true });
-    else await p.locator(sel).nth(ready.idx).click({ force: true });
+    }, ready);
+    await target.click({ force: true });
     await p.waitForFunction(() => window.__felt && window.__felt.done != null, null, { timeout: 30000 });
     return p.evaluate(() => (window.__felt.pre ? -1 : Math.round(window.__felt.done - window.__felt.t0)));
   };
@@ -413,12 +413,14 @@ async function run(b) {
   const lunchI = await segIdx("Lunch"), hereI = await segIdx("Here");
   const lunch = [], here = [];
   for (let k = 0; k < 3; k++) {
-    lunch.push(await clickFelt(ROOM + " .sf-seg-btn", { kind: "classOn", sel: ROOM + " .sf-seg-btn", idx: lunchI }));
+    await p.locator(ROOM + " .sf-seg-btn").nth(lunchI).click();
+    await p.locator("dialog.sales-room-confirm[open] .sales-room-confirm-go").waitFor();
+    lunch.push(await clickFelt("dialog.sales-room-confirm[open] .sales-room-confirm-go", { kind: "classOn", sel: ROOM + " .sf-seg-btn", idx: lunchI, triggerIdx: null }));
     await segOn("Lunch"); await p.waitForTimeout(700);
     here.push(await clickFelt(ROOM + " .sf-seg-btn", { kind: "classOn", sel: ROOM + " .sf-seg-btn", idx: hereI }));
     await segOn("Here"); await p.waitForTimeout(700);
   }
-  row3("tap Lunch to shown", lunch, BAR.tap);
+  row3("confirm Lunch to shown", lunch, BAR.tap);
   row3("tap Here to shown", here, BAR.tap);
 
   /* the swipe: the page under the thumb, and no frame dropped. Home and Live
@@ -610,7 +612,8 @@ async function run(b) {
     };
     window.__segRaf = requestAnimationFrame(tick);
   });
-  await p.locator(ROOM + ' .sf-seg-btn:has-text("Lunch")').click({ force: true }); await p.waitForTimeout(120);
+  await p.locator(ROOM + ' .sf-seg-btn:has-text("Lunch")').click({ force: true });
+  await p.locator("dialog.sales-room-confirm[open] .sales-room-confirm-go").click(); await p.waitForTimeout(120);
   await p.locator(ROOM + ' .sf-seg-btn:has-text("Here")').click({ force: true });
   await p.waitForTimeout(1600);
   await p.evaluate(() => cancelAnimationFrame(window.__segRaf));

@@ -7716,7 +7716,7 @@ function SfIcon({ name, size = 26 }) {
    Same mechanic as the bottom bar on the manager side: measured off the live
    segment rather than placed by index, because "On a call" is a wider word than
    "Away" and the labels differ per queue. */
-function SfStatusSelect({ value, variant, flags, onPick }) {
+function SfStatusSelect({ value, variant, flags, onPick, deferPause = false }) {
   /* "Here" is always the first segment; the rest are whichever ways this queue
      lets you stand down. Live Floor has no "with customer" state of its own, so
      its track is three wide, not four. */
@@ -7760,7 +7760,7 @@ function SfStatusSelect({ value, variant, flags, onPick }) {
         <button key={st} type="button" role="radio" aria-checked={st === value}
           ref={(el) => { segRefs.current[st] = el; }}
           className={"sf-seg-btn" + (st === value ? " on" : "")}
-          onClick={() => { if (st !== want.current) { want.current = st; buzz(12); onPick(st); } }}>
+          onClick={() => { if (st !== want.current) { if (!deferPause || st === "waiting") want.current = st; buzz(12); onPick(st); } }}>
           <SfIcon name={st} size={22} />
           <span>{label(st)}</span>
         </button>
@@ -9427,6 +9427,26 @@ function SfTiles({ value, options, onPick }) {
   );
 }
 
+function SalesRoomConfirm({ title, action, onConfirm, onClose, tone = "floor", glyph = "door" }) {
+  const dialog = useRef(null);
+  useEffect(() => {
+    const el = dialog.current;
+    const trigger = document.activeElement;
+    el.showModal();
+    return () => {
+      if (el.open) el.close();
+      if (trigger?.isConnected && trigger !== document.body) trigger.focus({ preventScroll: true });
+    };
+  }, []);
+  return <dialog ref={dialog} className={`sales-room-confirm ${tone}`} aria-label={title}
+    onCancel={e => { e.preventDefault(); onClose(); }}>
+    <PixIcon glyph={glyph} size={29} />
+    <h2>{title}</h2>
+    <button type="button" className="sales-room-confirm-go" onClick={onConfirm}>{action}</button>
+    <button type="button" className="sales-room-confirm-back" autoFocus onClick={onClose}>Go back</button>
+  </dialog>;
+}
+
 function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -9487,6 +9507,10 @@ function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
   const today = sitsFor(row, meId).reduce((a, s) =>
     a + (s.in ? Math.max(0, (s.out ? Date.parse(s.out) : now) - Date.parse(s.in)) : 0), 0);
 
+  const [roomConfirm, setRoomConfirm] = useState(null);
+  const roomKey = [meId, st, kind, mine?.n, mine?.at].join("|");
+  const confirming = roomConfirm?.key === roomKey ? roomConfirm.action : null;
+  useEffect(() => { setRoomConfirm(null); }, [roomKey]);
   const options = mine
     ? [{ key: "lunch", label: "Lunch" }, { key: "leave", glyph: "door", label: "Leave the desk" }]
     : [{ key: "waiting", label: "Here" }, ...LINE_SELF_FLAGS.map((k) => ({ key: k, label: k === "lunch" ? "Lunch" : "Away" }))];
@@ -9537,8 +9561,14 @@ function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
           has, in the line's own colour; the tiles stay only for the two actions
           a seated person has, which are verbs, not states. */}
       {mine
-        ? <SfTiles value={null} options={options} onPick={pick} />
-        : <SfStatusSelect value={st} variant={LEAD_VARIANTS.line} flags={LINE_SELF_FLAGS} onPick={pick} />}
+        ? <SfTiles value={null} options={options} onPick={(action) => setRoomConfirm({ action, key: roomKey })} />
+        : <SfStatusSelect value={st} variant={LEAD_VARIANTS.line} flags={LINE_SELF_FLAGS} deferPause
+          onPick={(action) => action === "waiting" ? pick(action) : setRoomConfirm({ action, key: roomKey })} />}
+      {confirming && <SalesRoomConfirm tone="phone" glyph={confirming === "leave" ? "handset" : "clock"}
+        title={confirming === "leave" ? "Leave this desk?" : confirming === "lunch" ? "Going to lunch?" : "Stepping away?"}
+        action={confirming === "leave" ? "Leave the desk" : confirming === "lunch" ? "Confirm lunch" : "Confirm away"}
+        onClose={() => setRoomConfirm(null)}
+        onConfirm={() => { setRoomConfirm(null); pick(confirming); }} />}
     </>
   );
 }
@@ -10548,10 +10578,10 @@ function AssistBlock({ meId, meName, fence, plan, row, commit }) {
     <>
       <div className="fba-row">
         <button type="button" className="fba-btn fly" onClick={() => sheetFor("fly")}>
-          <PixIcon glyph="bolt" size={22} /><b>FlyBy</b><span>Swing by, meet my guest</span>
+          <PixIcon glyph="bolt" size={22} /><b>FlyBy</b>
         </button>
         <button type="button" className="fba-btn to" onClick={() => sheetFor("to")}>
-          <PixIcon glyph="swap" size={22} /><b>T.O.</b><span>I need help now</span>
+          <PixIcon glyph="swap" size={22} /><b>T.O.</b>
         </button>
       </div>
       {open && (
@@ -11996,6 +12026,10 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     setSelected(p); setMsg("");
     joinAs(p);
   }
+  const [floorPause, setFloorPause] = useState(null);
+  const pauseKey = [store, date, meId, me?.status, me?.statusAt].join("|");
+  const confirmingPause = floorPause?.key === pauseKey ? floorPause.action : null;
+  useEffect(() => { setFloorPause(null); }, [pauseKey]);
   function setFlag(status) {
     if (!meId) return;
     // Back in line means the next turn should show the up-take overlay again.
@@ -12390,7 +12424,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
           {canUndo && <button className="sf-leave" onClick={() => { buzz(12); undoCheckin(); }} style={{ color: "var(--led)" }}>That is not my customer. Put me back in line.</button>}
           {st === "customer" && (
             <button type="button" className="sf-go mcf-go mcf-left" onClick={() => { buzz("taken"); setFlag("waiting"); }}>
-              <PixIcon glyph="check" size={16} /><span>Customer left, put me back in line</span>
+              <PixIcon glyph="door" size={16} /><span>Guest left</span>
             </button>
           )}
           {/* The segmented control the phone line uses. It was written to serve
@@ -12402,8 +12436,8 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
               they are drawn only while there is one. Jorge's decisions of 18
               September, B1 and B4. */}
           {st !== "customer" && (
-            <SfStatusSelect value={st} variant={FLOOR_SEG} flags={FLOOR_SELF_FLAGS}
-              onPick={setFlag} />
+            <SfStatusSelect value={st} variant={FLOOR_SEG} flags={FLOOR_SELF_FLAGS} deferPause
+              onPick={(action) => action === "waiting" ? setFlag(action) : setFloorPause({ action, key: pauseKey })} />
           )}
           <SeatBlock store={store} meId={meId} plan={floorPlanOf(cfg, store)} row={row} commit={commit} />
           {st === "customer" && (
@@ -12411,11 +12445,6 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
               fence={storeFence} plan={floorPlanOf(cfg, store)} row={row} commit={commit} />
           )}
           <div className="sf-links">
-            {/* The corner is the main page and already carries the day, so this
-                goes back there rather than opening a second copy of it. */}
-            <button type="button" className="sf-link" onClick={() => { buzz(10); setTab("corner"); }}>
-              <SfIcon name="mine" size={14} /><span>Home</span>
-            </button>
             <button type="button" className="sf-link sf-link-quiet" onClick={() => { buzz(10); startTicket(); }}>
               <SfIcon name="door" size={14} /><span>Leave the floor</span>
             </button>
@@ -12663,6 +12692,11 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
           </div>
         );
       })()}
+      {eff === "done" && confirmingPause && <SalesRoomConfirm glyph="clock"
+        title={confirmingPause === "lunch" ? "Going to lunch?" : "Stepping away?"}
+        action={confirmingPause === "lunch" ? "Confirm lunch" : "Confirm away"}
+        onClose={() => setFloorPause(null)}
+        onConfirm={() => { setFloorPause(null); setFlag(confirmingPause); }} />}
       {eff === "done" && me && lotAsk && !ticket && (
         <div className="mc-lotov" onClick={(e) => { if (e.target === e.currentTarget) lotLater(); }}>
           <div className="mc-lot" role="dialog" aria-label="Leaving the lot">
@@ -18379,6 +18413,18 @@ html.net-off .q-page.sf{ --glow:rgba(140,150,160,.35); --a1:#7A8794; --a2:#8C97A
 /* the customer has gone: one button, said plainly */
 .mcf .mcf-left{ margin:14px auto 0; display:flex; align-items:center; justify-content:center; gap:9px; }
 /* leaving the lot */
+dialog.sales-room-confirm{ box-sizing:border-box; max-inline-size:min(390px,calc(100vw - 28px)); inline-size:100%; max-block-size:calc(var(--dvh, 100%) - 30px); overflow:auto; padding:23px 18px 13px; background:#101713; color:#F0E8CF; border:1px solid #4D6958; border-radius:24px; text-align:center; font-family:var(--font-ui,system-ui); box-shadow:0 30px 62px #0009; }
+dialog.sales-room-confirm::backdrop{ background:#030605c9; }
+.sales-room-confirm.phone{ background:#111a23; border-color:#506176; }
+.sales-room-confirm h2{ font-family:var(--font-display,system-ui); font-size:1.46rem; margin:8px 0 18px; }
+.sales-room-confirm button{ font:750 1rem var(--font-ui,system-ui); min-block-size:48px; padding:12px; cursor:pointer; }
+.sales-room-confirm-go{ width:100%; border:0; border-radius:14px; background:#EDCD89; color:#1D2C20; }
+.sales-room-confirm.phone .sales-room-confirm-go{ background:#AACDE8; color:#142b40; }
+.sales-room-confirm-back{ background:none; color:inherit; border:0; margin-top:4px; border-radius:11px; }
+.sales-room-confirm button:focus-visible{ outline:2px solid #EFF4E2; outline-offset:2px; }
+.sales-room-confirm[open]{ animation:salesRoomConfirmIn .22s var(--ease,ease-out) both; }
+@keyframes salesRoomConfirmIn{ from{ opacity:0; transform:scale(.97); } to{ opacity:1; transform:none; } }
+@media (prefers-reduced-motion:reduce){ .sales-room-confirm[open]{ animation:none; } }
 .mc-lotov{ position:fixed; inset:0; z-index:72; display:flex; align-items:center; justify-content:center; background:rgba(3,6,5,.88); padding:0 14px; }
 .mc-lot{ width:min(430px,100%); border-radius:24px; padding:24px 20px 18px; background:#101713; border:1px solid rgba(228,201,141,.24); color:#E8EEF2; text-align:center; box-shadow:0 32px 70px -20px rgba(0,0,0,.92); animation:mcSheet .3s cubic-bezier(.2,1.15,.35,1) both; will-change:transform,opacity; }
 .mc-lot .pix{ color:#E4C98D; }
