@@ -34,12 +34,38 @@ try {
     await p.locator('input[type=password]').fill("x");
     await p.getByRole("button",{name:"Sign in",exact:true}).click();
     for (const name of ["Close the round-up","Back to work"]) await p.addLocatorHandler(p.getByRole("button",{name,exact:true}),x=>x.click());
-    await p.getByRole("button",{name:"Position",exact:true}).click();
+    const pace = p.getByRole("button",{name:"Pace",exact:true});
+    const position = p.getByRole("button",{name:"Position",exact:true});
     const opener = p.getByRole("button",{name:"View leaderboard",exact:true});
-    assert.equal(await p.locator(".mc-boardbtn").count(),0);
+    await pace.waitFor();
+    assert.equal(await pace.getAttribute("aria-pressed"),"true");
+    assert.equal(await opener.count(),0);
+    assert.equal(await p.locator(".mc-boardbtn, .mc-cap-b").count(),0);
+    await position.click();
+    await opener.waitFor();
+    assert.equal(await opener.count(),1);
+    if (matched) {
+      await p.emulateMedia({reducedMotion:"no-preference"});
+      await opener.evaluate(el=>el.addEventListener("click",()=>{
+        const rect = el.getBoundingClientRect();
+        window.leaderboardTapOrigin = [rect.x + rect.width/2, rect.y + rect.height/2];
+      },{capture:true,once:true}));
+    }
     await opener.click();
     const lb = p.getByRole("dialog",{name:"Leaderboard"}), back = lb.getByRole("button",{name:"Back"});
     await back.waitFor();
+    if (matched) {
+      const motion = await lb.evaluate(async el=>{
+        const style = getComputedStyle(el);
+        const origin = ["--board-x","--board-y"].map(key=>parseFloat(style.getPropertyValue(key)));
+        const name = style.animationName;
+        await Promise.all(el.getAnimations().map(animation=>animation.finished));
+        return {origin,button:window.leaderboardTapOrigin,name};
+      });
+      assert.deepEqual(motion.origin,motion.button);
+      assert.equal(motion.name,"rankIris");
+      await p.emulateMedia({reducedMotion:"reduce"});
+    }
     const box = await lb.boundingBox();
     assert.ok(box.y >= -1 && box.y <= 1 && Math.abs(box.height - 844) < 2);
     assert.equal(await lb.locator(".sales-podium-card").count(),matched ? 3 : 4);
@@ -77,8 +103,13 @@ try {
     await back.click();
     await lb.waitFor({state:"hidden"});
     assert.equal(await p.getByRole("button",{name:"Position",exact:true}).getAttribute("aria-pressed"),"true");
+    await pace.click();
+    assert.equal(await pace.getAttribute("aria-pressed"),"true");
+    assert.equal(await opener.count(),0);
+    assert.equal(await p.locator(".mc-boardbtn, .mc-cap-b").count(),0);
+    await p.screenshot({path:`${dir}/pace-single-entry-${engine.name()}-${width}${matched ? "-reference-data" : ""}.png`});
     assert.deepEqual(errors,[]);
-    console.log(engine.name(),width,"PASS full screen, centered podium, ties, chase markers, expansion, Back and focus");
+    console.log(engine.name(),width,"PASS single entry, full screen, centered podium, ties, chase markers, expansion, Back and focus");
     await c.close();
   }
 } finally {await b.close();}
