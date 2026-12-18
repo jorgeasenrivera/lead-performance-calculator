@@ -13,10 +13,12 @@ const b = await engine.launch(engine === webkit ? {} : {
   args: ["--no-sandbox", "--no-proxy-server"],
 });
 try {
-  for (const [width, roomName, forDay, fail] of [[320,"Live Floor",false,false],[390,"Phone Line",true,false],[390,"Live Floor",true,false],[390,"Phone Line",false,true],[390,"Live Floor",true,"exit"]]) {
+  for (const [width, roomName, forDay, fail, dual] of [[320,"Live Floor",false,false],[390,"Phone Line",true,false],[390,"Live Floor",true,false],[390,"Phone Line",false,true],[390,"Live Floor",true,"exit"],[390,"Live Floor",true,false,"both"],[390,"Phone Line",true,false,"retry"]]) {
+    if (process.env.PROBE_DUAL_ONLY === "1" && !dual) continue;
     const floor = roomName === "Live Floor";
     const table = floor ? "floor_public" : "queue_public";
     const checkout = floor && forDay;
+    let refuseFloor = dual === "retry";
     const c = await b.newContext({ viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:(!floor && !fail)||(checkout&&!fail)?"no-preference":"reduce" });
     const p = await c.newPage(), writes = [], errors = [];
     p.on("pageerror",e=>errors.push(e.message));
@@ -27,7 +29,7 @@ try {
         const payload=req.postDataJSON();
         writes.push({name,data:payload.data});
         if(checkout) await new Promise(resolve=>setTimeout(resolve,300));
-        if(fail===true || fail==="exit"&& !payload.data.line.some(x=>x.id===id)) return route.fulfill({json:{message:"Fixture rejected"},status:500});
+        if((name==="floor_public" && refuseFloor) || fail===true || fail==="exit"&& !payload.data.line.some(x=>x.id===id)) return route.fulfill({json:{message:"Fixture rejected"},status:500});
         const prev=fakeRow.get(req.url().split("?")[0]);
         assert.ok(prev);
         fakeRow.set(req.url().split("?")[0],{...prev,...payload});
@@ -41,7 +43,8 @@ try {
         const self=x.data.line.find(y=>y.id===id)||x.data.line[0];
         const line=[{id:"demo-ahead",label:"Alex Demo",status:"waiting",joinedAt:"2026-12-18T14:00:00Z"},
           ...x.data.line.filter(y=>y.id!==id&&y.id!=="demo-ahead"),
-          {...self,id,label:"Dev Okonjo",name:"Dev Okonjo",status:"waiting"}];
+          ...(dual || name === table ? [{...self,id,label:"Dev Okonjo",name:"Dev Okonjo",
+            status:"waiting",joinedAt:"2026-12-18T14:01:00Z"}] : [])];
         if (checkout && name==="floor_public") line.unshift(line.pop());
         const next={...x,data:{...x.data,line}};
         fakeRow.set(key,next);
@@ -67,7 +70,7 @@ try {
     const d=p.getByRole("dialog",{name:`Leave ${roomName}?`});
     const back=d.getByRole("button",{name:"Go back"});
     const now=d.getByRole("button",{name:"Leave for now"});
-    const day=d.getByRole("button",{name:"Leave for the day"});
+    const day=d.getByRole("button",{name:dual?"For the day":"Leave for the day",exact:true});
     await d.waitFor();
     await p.waitForFunction(()=>document.activeElement?.classList.contains("sales-room-confirm-back"));
     const bounds=await d.boundingBox(), choices=await Promise.all([now.boundingBox(),day.boundingBox()]);
@@ -87,6 +90,34 @@ try {
     await trigger.press("Enter");
     await d.waitFor();
     await (forDay?day:now).click();
+    if (dual) {
+      const both=d.getByRole("button",{name:"Leave both lines for the day",exact:true});
+      await both.waitFor();
+      assert.equal(writes.length,before,"scope is a separate confirmation");
+      await p.screenshot({path:`${evidence}/both-${floor?"floor":"phone"}-scope.png`});
+      await both.click();
+      const done=p.getByText("Left for the day",{exact:true});
+      if (dual === "retry") {
+        await d.getByText(/You’ve left Phone Line. Live Floor isn’t confirmed/).waitFor();
+        assert.equal(await done.count(),0);
+        refuseFloor=false;
+        await d.getByRole("button",{name:"Check again",exact:true}).click();
+      }
+      await done.waitFor().catch(async error => {
+        console.error({dialog:await d.textContent({timeout:1000}).catch(() => null), writes:writes.slice(before).map(x=>x.name), errors});
+        throw error;
+      });
+      assert.deepEqual(writes.slice(before).map(x=>x.name),
+        dual === "retry" ? ["queue_public","floor_public","floor_public"] : ["queue_public","floor_public"]);
+      assert.equal(writes.at(-1).data.checkouts.filter(x=>x.id===id).length,1);
+      assert.ok(!writes.at(-1).data.line.some(x=>x.id===id));
+      assert.ok(!Object.values(writes[before].data.stations||{}).some(x=>x.id===id));
+      assert.deepEqual(errors,[]);
+      console.log(engine.name(),width,roomName,{dual},"PASS");
+      await c.unrouteAll({behavior:"wait"});
+      await c.close();
+      continue;
+    }
     if (checkout) {
       await p.getByRole("status").filter({hasText:"Leaving Live Floor…"}).waitFor();
       assert.equal(await p.locator(".sf-pane-floor .sf-uptake").count(),0,"checkout owns the screen");
