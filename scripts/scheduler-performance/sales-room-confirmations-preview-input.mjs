@@ -27,7 +27,7 @@ const slots = [
     "  return (\n    <>\n      <div className=\"fba-row\">\n        <button type=\"button\" className=\"fba-btn fly\" onClick={() => sheetFor(\"fly\")}>\n          <PixIcon glyph=\"bolt\" size={22} /><b>FlyBy</b><span>Swing by, meet my guest</span>\n        </button>\n        <button type=\"button\" className=\"fba-btn to\" onClick={() => sheetFor(\"to\")}>\n          <PixIcon glyph=\"swap\" size={22} /><b>T.O.</b><span>I need help now</span>\n        </button>\n      </div>\n      {open && (\n        <Overlay>\n"
   ],
   [
-    "  function pickPerson(p) {\n    setSelected(p); setMsg(\"\");\n    joinAs(p);\n  }\n  const [floorPause, setFloorPause] = useState(null);\n  const pauseKey = [store, date, meId, me?.status, me?.statusAt].join(\"|\");\n  const confirmingPause = floorPause?.key === pauseKey ? floorPause.action : null;\n  useEffect(() => { setFloorPause(null); }, [pauseKey]);\n  function setFlag(status) {\n    if (!meId) return;\n    // Back in line means the next turn should show the up-take overlay again.\n    if (status === \"waiting\") setTookIt(false);\n",
+    "  function pickPerson(p) {\n    setSelected(p); setMsg(\"\");\n    joinAs(p);\n  }\n  const [floorPause, setFloorPause] = useState(null);\n  const pauseKey = [store, date, meId, me?.status].join(\"|\");\n  const confirmingPause = floorPause?.key === pauseKey ? floorPause.action : null;\n  useEffect(() => { setFloorPause(null); }, [pauseKey]);\n  function setFlag(status) {\n    if (!meId) return;\n    // Back in line means the next turn should show the up-take overlay again.\n    if (status === \"waiting\") setTookIt(false);\n",
     "  function pickPerson(p) {\n    setSelected(p); setMsg(\"\");\n    joinAs(p);\n  }\n  function setFlag(status) {\n    if (!meId) return;\n    // Back in line means the next turn should show the up-take overlay again.\n    if (status === \"waiting\") setTookIt(false);\n"
   ],
   [
@@ -48,7 +48,7 @@ const slots = [
   ]
 ];
 export function salesRoomConfirmationsPreviewInput(source) {
-  if (sha(source) !== "100506fb518babe9da9bb5928d61fded05611882863cc04c8dd271eba3e14528") return source;
+  if (sha(source) !== "0bec58bd1b8e5fc025efc04c7396217e67142a1a012137a26e95067eaddbbfa1") return source;
   for (const [from,to] of slots) {
     if (source.split(from).length !== 2) throw new Error("Sales room confirmation anchor changed.");
     source = source.replace(from,() => to);

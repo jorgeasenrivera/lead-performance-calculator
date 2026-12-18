@@ -12027,7 +12027,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     joinAs(p);
   }
   const [floorPause, setFloorPause] = useState(null);
-  const pauseKey = [store, date, meId, me?.status, me?.statusAt].join("|");
+  const pauseKey = [store, date, meId, me?.status].join("|");
   const confirmingPause = floorPause?.key === pauseKey ? floorPause.action : null;
   useEffect(() => { setFloorPause(null); }, [pauseKey]);
   function setFlag(status) {
