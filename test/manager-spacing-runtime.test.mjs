@@ -977,8 +977,9 @@ test("Dashboard parity qualifies only its exact product snapshot",()=>{
  assert.equal(policyForPullRequest(588),p);
  assert.equal(p.requireMerge,true);
  assert.equal(p.manifest,POLICY.manifest);
+ assert.equal(p.workLogBlob,'208a859f9368c6ddd0ec7eafd47a909630b1b56a');
  assert.deepEqual(p.base,{commit:"b1df6ecae1cc8019eb233c3317de6ba11dd0c4d7",tree:"ecc2d2d5e15243439937ae84645a0220763fe2d5"});
- assert.deepEqual(p.current,{commit:"ef5c5d550aeb479c842eaf157ff6b88f2b3f7d0c",tree:"fe127583b102e822be7cf0e6f0a482ac1caff90b",parents:["f1e77412aaaa080b0dbc39bc5268d3e84e7677f2"],definitionChanges:[".github/workflows/manager-spacing.yml", ".github/workflows/manager-hero-spacing.yml", "scripts/manager-spacing-runtime.mjs", "test/manager-spacing-runtime.test.mjs", "scripts/manager-nav-current/color-phone.mjs", "scripts/manager-nav-current/manager-spacing.mjs", "scripts/manager-nav-current/manager-selector.mjs", "scripts/hero-freshness.mjs"]});
+ assert.deepEqual(p.current,{commit:"ef5c5d550aeb479c842eaf157ff6b88f2b3f7d0c",tree:"fe127583b102e822be7cf0e6f0a482ac1caff90b",parents:["f1e77412aaaa080b0dbc39bc5268d3e84e7677f2"],definitionChanges:[".github/workflows/manager-spacing.yml", ".github/workflows/manager-hero-spacing.yml", "scripts/manager-spacing-runtime.mjs", "test/manager-spacing-runtime.test.mjs", "scripts/manager-nav-current/color-phone.mjs", "scripts/manager-nav-current/manager-spacing.mjs", "scripts/manager-nav-current/manager-selector.mjs", "scripts/hero-freshness.mjs", "docs/in-flight.md"]});
  const caller=fs.readFileSync(new URL("../.github/workflows/manager-spacing.yml",import.meta.url),"utf8");
  assert.equal(caller.split("github.event.pull_request.number == 588 && github.head_ref == 'codex/mobile-manager-dashboard-parity'").length-1,2);
  const workflow=fs.readFileSync(new URL("../.github/workflows/manager-hero-spacing.yml",import.meta.url),"utf8");
