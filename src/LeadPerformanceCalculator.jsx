@@ -9428,15 +9428,18 @@ function SfTiles({ value, options, onPick }) {
 }
 
 function SalesRoomConfirm({ title, action, onConfirm, onClose, tone = "floor", glyph = "door" }) {
-  const dialog = useRef(null);
+  const panel = useRef(null);
+  const confirm = useRef(null);
+  const back = useRef(null);
   useEffect(() => {
-    const el = dialog.current;
     const trigger = document.activeElement;
-    el.showModal();
+    const containFocus = (e) => {
+      if (panel.current && !panel.current.contains(e.target)) back.current?.focus({ preventScroll: true });
+    };
+    back.current?.focus({ preventScroll: true });
+    document.addEventListener("focusin", containFocus);
     return () => {
-      if (el.open) el.close();
-      // Native close restores focus. Repair it after the room has painted only
-      // if WebKit left focus on the body.
+      document.removeEventListener("focusin", containFocus);
       requestAnimationFrame(() => {
         if (document.activeElement === document.body && trigger?.isConnected && trigger !== document.body) {
           trigger.focus({ preventScroll: true });
@@ -9444,18 +9447,25 @@ function SalesRoomConfirm({ title, action, onConfirm, onClose, tone = "floor", g
       });
     };
   }, []);
-  const finish = (action) => {
-    // Remove the native top layer before the room changes its contents.
-    if (dialog.current?.open) dialog.current.close();
-    action();
+  const key = (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      onClose();
+    } else if (e.key === "Tab") {
+      e.preventDefault();
+      e.stopPropagation();
+      (document.activeElement === back.current ? confirm.current : back.current)?.focus({ preventScroll: true });
+    }
   };
-  return <dialog ref={dialog} className={`sales-room-confirm ${tone}`} aria-label={title}
-    onCancel={e => { e.preventDefault(); finish(onClose); }}>
-    <PixIcon glyph={glyph} size={29} />
-    <h2>{title}</h2>
-    <button type="button" className="sales-room-confirm-go" onClick={() => finish(onConfirm)}>{action}</button>
-    <button type="button" className="sales-room-confirm-back" autoFocus onClick={() => finish(onClose)}>Go back</button>
-  </dialog>;
+  return <Overlay><div className="sales-room-scrim" onPointerDown={e => e.stopPropagation()}>
+    <div ref={panel} className={`sales-room-confirm ${tone}`} role="dialog" aria-modal="true" aria-label={title} onKeyDown={key}>
+      <PixIcon glyph={glyph} size={29} />
+      <h2>{title}</h2>
+      <button type="button" ref={confirm} className="sales-room-confirm-go" onClick={onConfirm}>{action}</button>
+      <button type="button" ref={back} className="sales-room-confirm-back" onClick={onClose}>Go back</button>
+    </div>
+  </div></Overlay>;
 }
 
 function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
@@ -18424,8 +18434,8 @@ html.net-off .q-page.sf{ --glow:rgba(140,150,160,.35); --a1:#7A8794; --a2:#8C97A
 /* the customer has gone: one button, said plainly */
 .mcf .mcf-left{ margin:14px auto 0; display:flex; align-items:center; justify-content:center; gap:9px; }
 /* leaving the lot */
-dialog.sales-room-confirm{ box-sizing:border-box; max-inline-size:min(390px,calc(100vw - 28px)); inline-size:100%; max-block-size:calc(var(--dvh, 100%) - 30px); overflow:auto; padding:23px 18px 13px; background:#101713; color:#F0E8CF; border:1px solid #4D6958; border-radius:24px; text-align:center; font-family:var(--font-ui,system-ui); box-shadow:0 30px 62px #0009; }
-dialog.sales-room-confirm::backdrop{ background:#030605c9; }
+.sales-room-scrim{ position:fixed; inset:0; z-index:180; display:grid; place-items:center; background:#030605c9; overscroll-behavior:contain; }
+.sales-room-confirm{ box-sizing:border-box; max-inline-size:min(390px,calc(100vw - 28px)); inline-size:100%; max-block-size:calc(var(--dvh, 100%) - 30px); overflow:auto; padding:23px 18px 13px; background:#101713; color:#F0E8CF; border:1px solid #4D6958; border-radius:24px; text-align:center; font-family:var(--font-ui,system-ui); box-shadow:0 30px 62px #0009; }
 .sales-room-confirm.phone{ background:#111a23; border-color:#506176; }
 .sales-room-confirm h2{ font-family:var(--font-display,system-ui); font-size:1.46rem; margin:8px 0 18px; }
 .sales-room-confirm button{ font:750 1rem var(--font-ui,system-ui); min-block-size:48px; padding:12px; cursor:pointer; }
@@ -18433,9 +18443,9 @@ dialog.sales-room-confirm::backdrop{ background:#030605c9; }
 .sales-room-confirm.phone .sales-room-confirm-go{ background:#AACDE8; color:#142b40; }
 .sales-room-confirm-back{ background:none; color:inherit; border:0; margin-top:4px; border-radius:11px; }
 .sales-room-confirm button:focus-visible{ outline:2px solid #EFF4E2; outline-offset:2px; }
-.sales-room-confirm[open]{ animation:salesRoomConfirmIn .22s var(--ease,ease-out) both; }
+.sales-room-confirm{ animation:salesRoomConfirmIn .22s var(--ease,ease-out) both; }
 @keyframes salesRoomConfirmIn{ from{ opacity:0; transform:scale(.97); } to{ opacity:1; transform:none; } }
-@media (prefers-reduced-motion:reduce){ .sales-room-confirm[open]{ animation:none; } }
+@media (prefers-reduced-motion:reduce){ .sales-room-confirm{ animation:none; } }
 .mc-lotov{ position:fixed; inset:0; z-index:72; display:flex; align-items:center; justify-content:center; background:rgba(3,6,5,.88); padding:0 14px; }
 .mc-lot{ width:min(430px,100%); border-radius:24px; padding:24px 20px 18px; background:#101713; border:1px solid rgba(228,201,141,.24); color:#E8EEF2; text-align:center; box-shadow:0 32px 70px -20px rgba(0,0,0,.92); animation:mcSheet .3s cubic-bezier(.2,1.15,.35,1) both; will-change:transform,opacity; }
 .mc-lot .pix{ color:#E4C98D; }

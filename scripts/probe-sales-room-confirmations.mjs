@@ -46,7 +46,14 @@ for(const [width, state] of [[320,"waiting"],[390,"guest"],[390,"waiting"]]) {
   const boxFits=async dialog=>{
     const d=await dialog.boundingBox();
     assert.ok(d.x>=0&&d.x+d.width<=width+1&&Math.abs(d.y+d.height/2-422)<3);
-    assert.equal(await dialog.evaluate(el=>el.matches(":modal")),true);
+    assert.equal(await dialog.getAttribute("aria-modal"),"true");
+    const confirm = dialog.locator(".sales-room-confirm-go");
+    const back = dialog.getByRole("button",{name:"Go back"});
+    await p.waitForFunction(()=>document.activeElement?.classList.contains("sales-room-confirm-back"));
+    await back.press("Tab");
+    assert.equal(await confirm.evaluate(el=>el===document.activeElement),true);
+    await confirm.press("Shift+Tab");
+    assert.equal(await back.evaluate(el=>el===document.activeElement),true);
   };
   if(state==="guest"){
     await floor.getByRole("button",{name:"Guest left",exact:true}).waitFor();
