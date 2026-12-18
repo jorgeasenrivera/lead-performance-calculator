@@ -1,0 +1,50 @@
+.sales-ranking {
+  --board-paper:#f0e8cf; --board-sand:#e4c98d;
+  position:fixed; inset:0; z-index:160; isolation:isolate; box-sizing:border-box;
+  background:#080c0a; color:var(--board-paper); overflow:auto; overscroll-behavior:contain;
+  font-family:var(--font-ui); -webkit-overflow-scrolling:touch;
+  animation:rankIris var(--t-settle,.32s) var(--ease,ease-out) both;
+}
+@keyframes rankIris {
+  from { clip-path:circle(0 at var(--board-x) var(--board-y)); }
+  to { clip-path:circle(150vmax at var(--board-x) var(--board-y)); }
+}
+@media (prefers-reduced-motion:reduce) { .sales-ranking { animation:none; } }
+.sales-ranking-inner { box-sizing:border-box; zoom:var(--sftxt,1); max-width:500px; margin:auto; padding:calc(env(safe-area-inset-top,0px) + 21px) 16px calc(env(safe-area-inset-bottom,0px) + 32px); }
+.sales-rank-back { border:0; background:none; color:var(--board-paper); font:700 .86rem var(--font-ui); min-height:44px; cursor:pointer; padding:0 9px 0 0; }
+.sales-rank-back:focus-visible { outline:2px solid var(--board-sand); outline-offset:2px; }
+.sales-rank-title { display:flex; gap:9px; align-items:flex-start; margin:8px 0 15px; }
+.sales-rank-title > span { color:var(--board-sand); margin-top:5px; }
+.sales-rank-title h2 { margin:0; font:800 clamp(1.65rem,8vw,2.15rem)/1.1 var(--font-display); color:inherit; }
+.sales-rank-title p { margin:4px 0 0; font-size:.88rem; color:#bec8b4; }
+.sales-podium { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(104px,47%),1fr)); gap:6px; }
+.sales-podium.three { grid-template-columns:repeat(3,minmax(0,1fr)); align-items:end; }
+.sales-podium.three .place-1 { grid-column:2; grid-row:1; }
+.sales-podium.three .sales-podium-card:nth-child(2) { grid-column:1; grid-row:1; }
+.sales-podium-card {
+  display:grid; justify-items:center; align-content:center; gap:5px; min-width:0; padding:11px 4px;
+  border:1px solid #42604f; border-radius:15px 15px 8px 8px; background:#1e3027;
+  overflow-wrap:anywhere; text-align:center;
+}
+.sales-podium-card.place-1 { background:#4c3d23; border-color:#91754b; padding-top:16px; }
+.sales-podium-card:nth-child(3) { background:#253440; border-color:#516577; }
+.sales-podium-card.mine { outline:1px solid #b1c6a8; outline-offset:-3px; }
+.sales-rank-avatar { height:34px; width:34px; border-radius:50%; display:grid; place-items:center; background:#b6cfb8; color:#22392e; font:800 .7rem var(--sfmono); }
+.place-1 .sales-rank-avatar { background:var(--board-sand); color:#3b2d14; }
+.sales-podium-card > strong { font-size:.83rem; }
+.sales-rank-units { display:grid; place-items:center; min-height:25px; }
+.sales-rank-units .dm { justify-content:center; }
+.sales-rank-place { color:#dde4d0; font-size:.7rem; }
+.sales-rank-chase { margin:12px 0; padding:10px 12px; background:#153c2e; border:1px solid #3a6b54; border-radius:12px; }
+.sales-rank-chase > div { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; font-size:.79rem; }
+.sales-rank-chase strong { color:var(--board-sand); }
+.sales-rank-track { display:block; height:6px; margin:9px 0; border-radius:6px; background:#3b5c4a; overflow:hidden; }
+.sales-rank-track i { display:block; height:100%; background:#9dceb1; border-radius:inherit; }
+.sales-ranking h3 { margin:14px 0 4px; text-transform:uppercase; letter-spacing:.07em; font-size:.76rem; color:#d3d9bf; }
+.sales-rank-list { margin:0; padding:0; border-top:1px solid #496554; }
+.sales-rank-list li { display:grid; grid-template-columns:24px minmax(0,1fr) auto; gap:7px; align-items:center; min-height:38px; padding:5px 7px; border-bottom:1px solid #314239; font-size:.83rem; }
+.sales-rank-list li.mine { background:#284f3d; }
+.sales-rank-list li > span { overflow-wrap:anywhere; }
+.sales-rank-list small { display:inline-block; margin-inline-start:.4em; background:var(--board-sand); color:#2f321f; border-radius:12px; padding:2px 5px; font-size:.58rem; }
+.sales-podium.four { grid-template-columns:repeat(2,minmax(0,1fr)); }
+@media (min-width:370px) { .sales-podium.four { grid-template-columns:repeat(4,minmax(0,1fr)); } }

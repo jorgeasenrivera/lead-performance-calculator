@@ -1,3 +1,4 @@
+import { salesLeaderboardPreviewInput } from "../scripts/scheduler-performance/sales-leaderboard-preview-input.mjs";
 import { salesSheetsPreviewInput } from "../scripts/scheduler-performance/sales-sheets-preview-input.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -10,7 +11,7 @@ test("sales milestones stay above clocks without rewriting room state", () => {
   assert.match(phone,/className="sfl-title"[\s\S]*<SfLineTimers[\s\S]*<SfDeskRow[\s\S]*<SfStatusSelect/);
   const floor = src.slice(src.indexOf("function FloorSignIn"));
   assert.match(floor,/className="mcf-title sfr-guest-title"[\s\S]*?<McTimers/);
-  const old = salesRoomsStatePreviewInput(salesSheetsPreviewInput(src));
+  const old = salesRoomsStatePreviewInput(salesSheetsPreviewInput(salesLeaderboardPreviewInput(src)));
   assert.notEqual(old,src);
   const actions = x => x.match(/const pick = \(k\) => \{\n    if \(k === "leave"\)[\s\S]*?\n  \};/)[0];
   assert.equal(actions(old),actions(src));

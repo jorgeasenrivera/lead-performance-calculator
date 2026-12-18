@@ -1,0 +1,48 @@
+name: Sales Leaderboard
+on:
+  pull_request:
+    paths:
+      - 'src/sales-leaderboard.css'
+      - 'src/LeadPerformanceCalculator.jsx'
+      - 'scripts/probe-sales-leaderboard.mjs'
+      - '.github/workflows/sales-leaderboard.yml'
+permissions:
+  contents: read
+jobs:
+  salesperson-leaderboard:
+    name: Sales Leaderboard (${{ matrix.engine }})
+    runs-on: ubuntu-latest
+    container: mcr.microsoft.com/playwright:v1.63.0-noble
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    env:
+      VITE_SUPABASE_URL: http://127.0.0.1:5433
+      VITE_SUPABASE_ANON_KEY: mock-anon-key
+      FEEL_BROWSER: ${{ matrix.engine }}
+      PROBE_EVIDENCE_DIR: sales-leaderboard-evidence
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci
+      - run: npm i --no-save playwright@1.63.0
+      - name: Exercise Sales Leaderboard with a fictional store
+        shell: bash
+        run: |
+          SALESPERSON=1 node scripts/mock-supabase.mjs &
+          mock=$!
+          npm run dev -- --host 127.0.0.1 --port 5598 --strictPort &
+          app=$!
+          trap 'kill "$mock" "$app" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:5598 >/dev/null; then break; fi
+            sleep 1
+          done
+          node scripts/probe-sales-leaderboard.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sales-week-${{ matrix.engine }}
+          path: sales-leaderboard-evidence/*.png
+          if-no-files-found: ignore
+          retention-days: 5
