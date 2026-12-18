@@ -9435,15 +9435,26 @@ function SalesRoomConfirm({ title, action, onConfirm, onClose, tone = "floor", g
     el.showModal();
     return () => {
       if (el.open) el.close();
-      if (trigger?.isConnected && trigger !== document.body) trigger.focus({ preventScroll: true });
+      // Native close restores focus. Repair it after the room has painted only
+      // if WebKit left focus on the body.
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body && trigger?.isConnected && trigger !== document.body) {
+          trigger.focus({ preventScroll: true });
+        }
+      });
     };
   }, []);
+  const finish = (action) => {
+    // Remove the native top layer before the room changes its contents.
+    if (dialog.current?.open) dialog.current.close();
+    action();
+  };
   return <dialog ref={dialog} className={`sales-room-confirm ${tone}`} aria-label={title}
-    onCancel={e => { e.preventDefault(); onClose(); }}>
+    onCancel={e => { e.preventDefault(); finish(onClose); }}>
     <PixIcon glyph={glyph} size={29} />
     <h2>{title}</h2>
-    <button type="button" className="sales-room-confirm-go" onClick={onConfirm}>{action}</button>
-    <button type="button" className="sales-room-confirm-back" autoFocus onClick={onClose}>Go back</button>
+    <button type="button" className="sales-room-confirm-go" onClick={() => finish(onConfirm)}>{action}</button>
+    <button type="button" className="sales-room-confirm-back" autoFocus onClick={() => finish(onClose)}>Go back</button>
   </dialog>;
 }
 
