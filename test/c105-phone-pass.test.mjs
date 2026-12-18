@@ -1,3 +1,4 @@
+import { salesLeaderboardPreviewInput } from "../scripts/scheduler-performance/sales-leaderboard-preview-input.mjs";
 import { salesSheetsPreviewInput } from "../scripts/scheduler-performance/sales-sheets-preview-input.mjs";
 import { salesRoomsStatePreviewInput } from "../scripts/scheduler-performance/sales-rooms-state-preview-input.mjs";
 import { salesHomeWeekPreviewInput } from "../scripts/scheduler-performance/sales-home-week-preview-input.mjs";
@@ -33,7 +34,7 @@ test("B: the words Jorge took out stay out", () => {
     assert.ok(!app.includes(gone), `${gone} is gone`);
   }
   assert.match(app, /<span>COMPLETED<\/span>/, "Completed, on the green bar");
-  assert.match(salesHomeWeekPreviewInput(salesRoomsStatePreviewInput(salesSheetsPreviewInput(app))), /if \(!r\) return <div className="mc-scr"><span>\{lbl\}<\/span><i \/><span>OFF<\/span><\/div>;/, "historical calendar caption in the reviewed fixture");
+  assert.match(salesHomeWeekPreviewInput(salesRoomsStatePreviewInput(salesSheetsPreviewInput(salesLeaderboardPreviewInput(app)))), /if \(!r\) return <div className="mc-scr"><span>\{lbl\}<\/span><i \/><span>OFF<\/span><\/div>;/, "historical calendar caption in the reviewed fixture");
 });
 
 test("B6: the day's figures print the dot, not its code", () => {

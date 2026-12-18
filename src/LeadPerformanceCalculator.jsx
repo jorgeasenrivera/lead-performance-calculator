@@ -1,5 +1,6 @@
 import "./milestone-award.css";
 import "./sales-sheets-parity.css";
+import { SalesLeaderboard } from "./SalesLeaderboard.jsx";
 import { closingVideoDisplay, canOpenClosingDetail } from "./closing-video-display.mjs";
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, useReducer, useSyncExternalStore } from "react";
 import { createPortal, flushSync } from "react-dom";
@@ -10925,6 +10926,13 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
      place of the first. So the fact is captured here and kept for the life of
      this mount, and the corner never changes its mind about how it arrived. */
   const [arrived] = useState(!!still);
+  const boardEntry = useRef(null);
+  const openBoard = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    boardEntry.current = { trigger: e.currentTarget, origin: { x: (r.left + r.width / 2) + "px", y: (r.top + r.height / 2) + "px" } };
+    buzz(8);
+    setSheet("board");
+  };
   const [pickDay, setPickDay] = useState(null);
   const [homeMode, setHomeMode] = useState("pace");
   const openScheduleDay = (key) => { buzz(8); setPickDay(key); setSheet("sched"); };
@@ -11256,7 +11264,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
           <div className="sh-position">
             <strong>{board && board.meIdx >= 0 ? `#${board.all[board.meIdx].rank}` : "·"}</strong>
             <span>{board && board.meIdx >= 0 ? "Your leaderboard position" : "No leaderboard position yet"}</span>
-            {!!board?.all.length && <button type="button" onClick={() => { buzz(8); setSheet("board"); }}>View leaderboard</button>}
+            {!!board?.all.length && <button type="button" onClick={openBoard}>View leaderboard</button>}
           </div>
         ) : units != null ? (
           <>
@@ -11355,10 +11363,10 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
         </div>
       </div>
 
-      {board && board.all.length > 1 && (
+      {homeMode !== "position" && board && board.all.length > 1 && (
         <>
           <div className="mc-cap mc-cap-b">THE BOARD</div>
-          <button type="button" className="mc-card mc-boardbtn mc-board" onClick={() => { buzz(8); setSheet("board"); }}>
+          <button type="button" className="mc-card mc-boardbtn mc-board" onClick={openBoard}>
             <div className="mc-pod">
               {board.all.slice(0, 3).concat(board.meIdx > 2 ? [board.all[board.meIdx]] : []).map((r2) => {
                 const meRow = r2.k === norm(meFull) || r2.k === norm(meLabel);
@@ -11378,7 +11386,15 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
         </>
       )}
 
-      {sheet && (
+      {sheet === "board" && board && (
+        <Overlay>
+          <SalesLeaderboard board={board} month={calendarMonthLabelForHome} title={title}
+            getInitials={initialsOf} rankNumber={(n) => <LedNumber value={n} cell={4.5} gap={2} color="#f0e8cf" dim="transparent" />}
+            trophy={<PixIcon glyph="trophy" size={24} />} origin={boardEntry.current?.origin}
+            trigger={boardEntry.current?.trigger} close={() => setSheet(null)} />
+        </Overlay>
+      )}
+      {sheet && sheet !== "board" && (
         <Overlay><div className={"mc-ov" + (sheet === "closing" ? " mc-sales-paper" : "")} onClick={(e) => { if (e.target === e.currentTarget) setSheet(null); }}>
           <div className="mc-sheet" role={sheet === "closing" ? "dialog" : undefined} aria-label={sheet === "closing" ? "Closing rates" : undefined}>
             <div className="mc-sheet-head">
@@ -11495,53 +11511,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                 </div>
               </>
             )}
-            {sheet === "board" && board && (() => {
-              /* Jorge's decisions of 20 September (C78): the top three as the
-                 corner's own podium tiles, the leader a step taller, then rows
-                 that read as people: initials in their colour, the full name,
-                 the units as the big number, and the comparison a thin line
-                 under the name rather than a pill in the middle. Ties share a
-                 place, so a tie at third puts four on the podium, and four
-                 fit. Your own row stays in view (sticky) while the list is
-                 above it. */
-              const isMe = (r2) => r2.k === norm(meFull) || r2.k === norm(meLabel);
-              const top = board.all.filter((r2) => r2.rank <= 3), rest = board.all.filter((r2) => r2.rank > 3);
-              const lead = Math.max(1, board.all[0].units);
-              const ord = (n) => n + (["ST", "ND", "RD"][n - 1] || "TH");
-              const av = (meRow, nm2) => ({ background: meRow ? "#E4C98D" : `hsl(${hueFromName(nm2)} 62% 46%)`, color: meRow ? "#15211B" : "#fff" });
-              return (
-                <div className="mc-lb">
-                  <div className="mc-pod mc-lb-pod">
-                    {top.map((r2) => {
-                      const meRow = isMe(r2), nm2 = title(r2.k);
-                      return (
-                        <div className={"mc-pd" + (meRow ? " me" : "") + (r2.rank === 1 ? " first" : "")} key={r2.k}>
-                          <span className="av" style={av(meRow, nm2)}>{initialsOf(nm2)}</span>
-                          <b>{meRow ? "You" : nm2.split(" ")[0]}</b>
-                          <span className="un">{r2.units}</span>
-                          <span className="rk">{ord(r2.rank)}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                  {rest.length > 0 && (
-                    <div className="mc-lb-rows">
-                      {rest.map((r2) => {
-                        const meRow = isMe(r2), nm2 = title(r2.k);
-                        return (
-                          <div className={"mc-lbr" + (meRow ? " me" : "")} key={r2.k}>
-                            <span className="rk">{r2.rank}</span>
-                            <span className="av" style={av(meRow, nm2)}>{initialsOf(nm2)}</span>
-                            <span className="nm"><b>{meRow ? "You" : nm2}</b><s><i style={{ width: Math.round((r2.units / lead) * 100) + "%" }} /></s></span>
-                            <span className="un">{r2.units}</span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
+
           </div>
         </div></Overlay>
       )}
