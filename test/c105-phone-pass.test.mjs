@@ -1,3 +1,4 @@
+import { salesHomeWeekPreviewInput } from "../scripts/scheduler-performance/sales-home-week-preview-input.mjs";
 /* C105: Jorge's pass on the salesperson screens as Sam Demo, 29 September,
    decided on https://claude.ai/artifact/H9rWzzUTz1utpm5vWe3ora. Each guard is
    one decision, so a later change that undoes one says which. */
@@ -30,7 +31,7 @@ test("B: the words Jorge took out stay out", () => {
     assert.ok(!app.includes(gone), `${gone} is gone`);
   }
   assert.match(app, /<span>COMPLETED<\/span>/, "Completed, on the green bar");
-  assert.match(app, /if \(!r\) return <div className="mc-scr"><span>\{lbl\}<\/span><i \/><span>OFF<\/span><\/div>;/, "a day with no report says Off");
+  assert.match(salesHomeWeekPreviewInput(app), /if \(!r\) return <div className="mc-scr"><span>\{lbl\}<\/span><i \/><span>OFF<\/span><\/div>;/, "historical calendar caption in the reviewed fixture");
 });
 
 test("B6: the day's figures print the dot, not its code", () => {

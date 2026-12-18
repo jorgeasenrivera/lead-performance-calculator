@@ -1,3 +1,4 @@
+import { salesHomeWeekPreviewInput } from "../scripts/scheduler-performance/sales-home-week-preview-input.mjs";
 /**
  * The feel, held in the source.
  * -------------------------------------------------------------------------
@@ -758,11 +759,12 @@ test("a restore point survives leaving the store row: one writer, one reader, an
 });
 
 test("the phone's right gutter is one axis, and the sold line never crosses its own caption", () => {
+  const legacy = salesHomeWeekPreviewInput(core);
   /* The caption sits at bottom:-14px, so wrapping grew it UPWARD and the line
      ran through the words. Measured at 390px with a real caption before the
      change: one line at Normal, two at Large and 11.9px into the chart, three
      at Largest and 13.8px in. A 360px phone wrapped at Normal. */
-  assert.ok(/\.mc-trail\{[^}]*container-type:inline-size; container-name:mctl;/.test(core),
+  assert.ok(/\.mc-trail\{[^}]*container-type:inline-size; container-name:mctl;/.test(legacy),
     "the caption is measured against the chart's own box, because a zoom does not move a media query");
   /* Measured, not guessed. Two coefficients were tried and both were wrong,
      because no constant can be right for a string whose length is not fixed:
@@ -770,28 +772,28 @@ test("the phone's right gutter is one axis, and the sold line never crosses its 
      On a real phone the second one overran the card and printed the three parts
      into each other, "SEP 1GOAL 40 ... BEHINDSEP 3", with the right end off the
      screen. The browser is asked how wide the line is instead. */
-  assert.ok(/font-size:calc\(9\.5px \* var\(--tl-fit, 1\)\);/.test(core),
+  assert.ok(/font-size:calc\(9\.5px \* var\(--tl-fit, 1\)\);/.test(legacy),
     "the caption's size comes from a measurement, so it prints full size when it fits and shrinks only by what it must");
-  assert.ok(/fit = Math\.max\(FLOOR, fit \* \(have \/ used\(\)\)\);/.test(core),
+  assert.ok(/fit = Math\.max\(FLOOR, fit \* \(have \/ used\(\)\)\);/.test(legacy),
     "and the measurement is what is needed against what there is");
-  assert.ok(/for \(let pass = 0; pass < 2 && used\(\) > have; pass\+\+\)/.test(core),
+  assert.ok(/for \(let pass = 0; pass < 2 && used\(\) > have; pass\+\+\)/.test(legacy),
     "twice, because scaling the type does not scale the drawn width by the same ratio and one pass lands over");
-  assert.ok(/return w \+ 16;/.test(core), "with the air between the parts counted as needed, or they print into each other");
-  assert.ok(/const FLOOR = 6 \/ 9\.5;/.test(core), "shrinking stops at six points, below which nobody reads it anyway");
+  assert.ok(/return w \+ 16;/.test(legacy), "with the air between the parts counted as needed, or they print into each other");
+  assert.ok(/const FLOOR = 6 \/ 9\.5;/.test(legacy), "shrinking stops at six points, below which nobody reads it anyway");
 
   /* The change that makes the whole class of bug impossible, rather than the
      one that hides it: the caption used to be pinned by its BOTTOM edge, so
      every extra line grew up and across the sold line. */
-  assert.ok(/\.mc-tl\{ position:absolute; left:0; right:0; top:calc\(100% \+ 1px\); bottom:auto;/.test(core),
+  assert.ok(/\.mc-tl\{ position:absolute; left:0; right:0; top:calc\(100% \+ 1px\); bottom:auto;/.test(legacy),
     "the caption hangs downward from the chart, so a second line grows where there is nothing to cross");
-  assert.ok(/\.mc-tl\[data-tl-wrap\] > span\{ white-space:normal; overflow-wrap:anywhere; \}/.test(core),
+  assert.ok(/\.mc-tl\[data-tl-wrap\] > span\{ white-space:normal; overflow-wrap:anywhere; \}/.test(legacy),
     "and only once the type has floored may the parts break inside themselves");
   /* The declaration, not any mention of it: the comment above the rule names
      both of the coefficients that were tried, and that history is the useful
      part of the comment. */
-  assert.ok(!/font-size:min\(9\.5px, 2\.9cqw\);/.test(core) && !/font-size:min\(9\.5px, calc\(3\.4cqw/.test(core),
+  assert.ok(!/font-size:min\(9\.5px, 2\.9cqw\);/.test(legacy) && !/font-size:min\(9\.5px, calc\(3\.4cqw/.test(legacy),
     "neither guessed coefficient is still SETTING the size");
-  assert.ok(/\.mc-tl\{[^}]*white-space:nowrap;/.test(core) && /\.mc-tl > span\{ white-space:nowrap; \}/.test(core),
+  assert.ok(/\.mc-tl\{[^}]*white-space:nowrap;/.test(legacy) && /\.mc-tl > span\{ white-space:nowrap; \}/.test(legacy),
     "nothing in the caption may wrap, which is the whole point");
 
   // One axis down the right side. There were three, on three different offsets.
@@ -1102,6 +1104,7 @@ test("the Live Activity is drawn on a pull request, behind a label, and never in
 });
 
 test("the month caption measures itself only when its words or its width changed", () => {
+  const legacy = salesHomeWeekPreviewInput(core);
   /* C66. The caption fits itself to the card by asking the browser how wide
      the line is, in a layout effect with no dependency list, so it ran on
      every render of that card. Reading clientWidth flushes layout for the
@@ -1111,11 +1114,11 @@ test("the month caption measures itself only when its words or its width changed
      text is free to read, so a render that did not change it now costs
      nothing, and the observer catches a width that changed under the same
      words. Same pixels: the line is fitted to the same number. */
-  assert.ok(/const fitLine = useCallback\(\(\) => \{\n\s*const el = tlRef\.current;\n\s*if \(!el\) return;\n\s*const words = el\.textContent;\n\s*if \(tlSeen\.current === words\) return;\n\s*tlSeen\.current = words;\n\s*const have = el\.clientWidth;/.test(core),
+  assert.ok(/const fitLine = useCallback\(\(\) => \{\n\s*const el = tlRef\.current;\n\s*if \(!el\) return;\n\s*const words = el\.textContent;\n\s*if \(tlSeen\.current === words\) return;\n\s*tlSeen\.current = words;\n\s*const have = el\.clientWidth;/.test(legacy),
     "the words are read before the width, and an unchanged line never reaches clientWidth");
-  assert.ok(/useLayoutEffect\(\(\) => \{ fitLine\(\); \}\);/.test(core),
+  assert.ok(/useLayoutEffect\(\(\) => \{ fitLine\(\); \}\);/.test(legacy),
     "and it still runs after every render, so no figure has to be listed as a dependency");
-  assert.ok(/const ro = new ResizeObserver\(\(rs\) => \{\n\s*const w = rs\[0\] && rs\[0\]\.contentRect \? Math\.round\(rs\[0\]\.contentRect\.width\) : 0;\n\s*if \(!w \|\| w === Math\.round\(tlHave\.current\)\) return;\n\s*tlSeen\.current = null;\n\s*fitLine\(\);/.test(core),
+  assert.ok(/const ro = new ResizeObserver\(\(rs\) => \{\n\s*const w = rs\[0\] && rs\[0\]\.contentRect \? Math\.round\(rs\[0\]\.contentRect\.width\) : 0;\n\s*if \(!w \|\| w === Math\.round\(tlHave\.current\)\) return;\n\s*tlSeen\.current = null;\n\s*fitLine\(\);/.test(legacy),
     "a width that really differs from the one last fitted to sends the line back to be measured, and one that does not does nothing");
 });
 

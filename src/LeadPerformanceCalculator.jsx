@@ -18,6 +18,8 @@ import { openArrivalSurface, startArrivalScan, finishArrivalLanding, prepareArri
 let _papa = null;
 const loadPapa = async () => (_papa || (_papa = import("papaparse").then((m) => m.default || m)));
 import { createClient } from "@supabase/supabase-js";
+import { SalesHomeWeek } from "./SalesHomeWeek.jsx";
+import { monthCells, reportDay } from "./sales-home-week.mjs";
 import { createReportedAuthAdapter } from "./reported-auth.mjs";
 import { acceptLoad, adoptCached, beginLoad, inheritLoadedUnder, invalidateReportedSession, mayLeave, reportedAuthFor, retireSchedulerViews } from "./scheduler-load-context.mjs";
 /* The mark. One drawing on the same 9x9 grid PixIcon uses, so the identity and
@@ -10914,6 +10916,13 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
      this mount, and the corner never changes its mind about how it arrived. */
   const [arrived] = useState(!!still);
   const [pickDay, setPickDay] = useState(null);
+  const [homeMode, setHomeMode] = useState("pace");
+  const openScheduleDay = (key) => { buzz(8); setPickDay(key); setSheet("sched"); };
+  const browseCalendarMonth = (delta) => {
+    const d = new Date((pickDay || date).slice(0, 7) + "-01T12:00:00Z");
+    d.setUTCMonth(d.getUTCMonth() + delta);
+    setPickDay(d.toISOString().slice(0, 10));
+  };
   /* Which channel's thirty days are open, inside the closing sheet. Null is the
      three bars; a key is one of them, expanded. */
   const [openCh, setOpenCh] = useState(null);
@@ -10989,9 +10998,6 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   const goal = (goals && (goals[norm(meFull)] ?? goals[norm(meLabel)])) ?? null;
   const newU = ms && ms.newUnits != null ? ms.newUnits : null;
   const usedU = ms && ms.usedUnits != null ? ms.usedUnits : null;
-  const scale = goal ? Math.max(goal, units || 0, pace || 0) : null;
-  const pct = (v) => (scale ? Math.min(100, Math.round((v / scale) * 100)) : 0);
-  const toGo = goal != null && units != null ? Math.max(0, Math.round((goal - units) * 10) / 10) : null;
   const offMine = (off && (off[norm(meFull)] || off[norm(meLabel)])) || [];
 
   // A clean day met every standard its report can grade. A missed worked day
@@ -11029,19 +11035,10 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
       state: i === 0 ? "now" : (isOffDay ? "off" : (r ? (graded(r) ? "ok" : "bad") : "off")) });
   }
 
-  // The calendar: a dot per day on its true weekday column, warmed by how much
-  // the day's report carried. Only the days the phone can still read light up.
-  const cal = [];
-  const lead = new Date(y, mo - 1, 1).getDay();
-  for (let i = 0; i < lead; i++) cal.push(null);
-  let bestDay = null, bestScore = 0;
-  for (let d = 1; d <= daysInMonth; d++) {
-    const k = `${monthPrefix}-${String(d).padStart(2, "0")}`;
-    const r = byDay[k];
-    const score = r ? (r.units || 0) * 10 + Math.min(2, (r.calls || 0) / Math.max(1, needCalls)) : 0;
-    if (r && score > bestScore) { bestScore = score; bestDay = d; }
-    cal.push({ d, k, past: d <= dayN, r, score, isOff: offMine.includes(k) });
-  }
+  const calendarFocus = pickDay || date;
+  const calendarMonthLabel = new Date(calendarFocus + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
+  const calendarMonthLabelForHome = new Date(date + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
+  const calendarOff = new Set(offMine);
 
   // The line, small: whoever is up, the dots behind them, you in green.
   const ahead = (line || []).slice(0, Math.max(0, myPos - 1));
@@ -11065,103 +11062,18 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   const holidays = new Set(((cfg && cfg.holidays) || []).map((h) => (h && h.date) || h));
   const scheduled = (d) => { const k = `${monthPrefix}-${String(d).padStart(2, "0")}`; return !offMine.includes(k) && !holidays.has(k); };
   const workDays = []; for (let d = 1; d <= daysInMonth; d++) if (scheduled(d)) workDays.push(d);
-  const workedSoFar = workDays.filter((d) => d <= dayN).length;
   const expectedBy = (d) => goal != null && workDays.length ? goal * (workDays.filter((w) => w <= d).length / workDays.length) : null;
   const expectedNow = expectedBy(dayN);
   const paceDiff = expectedNow != null && units != null ? Math.round((units - expectedNow) * 10) / 10 : null;
   const paceState = paceDiff == null ? "" : paceDiff < -1 ? "behind" : paceDiff > 1 ? "ahead" : "on";
   const paceLabel = paceState === "behind" ? "BEHIND PACE" : paceState === "ahead" ? "AHEAD OF PACE" : paceState === "on" ? "ON PACE" : "";
-  /* The caption under the chart is measured rather than guessed at.
-     It used to be font-size:min(9.5px, 2.9cqw), a coefficient tuned so the
-     longest caption I could think of fitted on one line. That was the mistake:
-     the middle of this line is `GOAL 40 · 20 TO GO · 1.3 BEHIND`, and the pace
-     word can be "12.5 BEHIND" as easily as "ON PACE", so its length is not
-     something I get to bound from here. On a real phone it overran the card and
-     the three parts printed into each other: "SEP 1GOAL 40 ... BEHINDSEP 3",
-     with the right end off the screen.
-     So it asks the browser how wide the line actually is and scales to fit.
-     One read per draw of this card, in a layout effect, so it is settled before
-     the frame is shown and never flashes at the wrong size. */
-  const tlRef = useRef(null);
-  const tlSeen = useRef(null);
-  const tlHave = useRef(0);
-  /* Nothing is measured unless the words or the width changed. The effect
-     below has no dependency list on purpose: the caption is built from a dozen
-     figures and listing them is how one gets forgotten. But `clientWidth`
-     flushes layout for the whole document, and during a room cross the whole
-     document is both rooms at once. Measured on the CI runner: the two or
-     three runs this effect got during one cross cost 12 to 19 ms in Chromium
-     and 38 in WebKit, which was all of the gap C66 was opened for. Reading the
-     text costs nothing, so a render that did not change it now costs nothing
-     either, and the observer catches a width that changed under the same
-     words. */
-  const fitLine = useCallback(() => {
-    const el = tlRef.current;
-    if (!el) return;
-    const words = el.textContent;
-    if (tlSeen.current === words) return;
-    tlSeen.current = words;
-    const have = el.clientWidth;
-    if (!have) return;
-    tlHave.current = have;
-    const used = () => {
-      let w = 0;
-      for (const kid of el.children) w += kid.getBoundingClientRect().width;
-      return w + 16;                // the air the ends must keep from the middle
-    };
-    /* Twice, not once. Scaling the type does not scale the drawn width by the
-       same ratio: the mono advances and the .1em tracking round to whole device
-       pixels, so one pass lands a few points over and the ends print into each
-       other. The second pass closes that, and a third is never needed because
-       the first got within a percent or two.
-       FLOOR is where shrinking stops being a kindness. Below about six points
-       nobody reads it anyway, so the line is allowed to wrap instead, which is
-       safe now: the caption hangs DOWNWARD from the chart, so a second line
-       grows into the space below rather than back across the sold line. */
-    const FLOOR = 6 / 9.5;
-    let fit = 1;
-    for (let pass = 0; pass < 2 && used() > have; pass++) {
-      fit = Math.max(FLOOR, fit * (have / used()));
-      el.style.setProperty("--tl-fit", fit.toFixed(3));
-    }
-    if (fit === 1) el.style.removeProperty("--tl-fit");
-    /* Once the type has floored and it STILL does not fit, the parts are
-       allowed to break inside themselves. Only then: a mid-sentence break is
-       uglier than a small caption, so it is the last resort and not the first.
-       This is a 320px phone at Largest with a four-hundred car goal, which is
-       the narrowest screen anybody has against the longest line the app can
-       print. It was two pixels over. */
-    el.toggleAttribute("data-tl-wrap", fit <= FLOOR && used() > have);
-  }, []);
-  useLayoutEffect(() => { fitLine(); });
-  /* The width changing under the same words: a rotation, the text size, the
-     card itself growing. None of those is a render, so it is asked of the
-     element rather than guessed at, and only a width that really differs from
-     the one last fitted to sends the line back to be measured. The fit changes
-     the type's size inside this box, not the box, so this does not chase
-     itself. */
-  useEffect(() => {
-    const el = tlRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return undefined;
-    const ro = new ResizeObserver((rs) => {
-      const w = rs[0] && rs[0].contentRect ? Math.round(rs[0].contentRect.width) : 0;
-      if (!w || w === Math.round(tlHave.current)) return;
-      tlSeen.current = null;
-      fitLine();
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [fitLine]);
-
-  const paceWord = paceState === "behind" ? `${Math.abs(paceDiff)} BEHIND` : paceState === "ahead" ? `${paceDiff} AHEAD` : paceState === "on" ? "ON PACE" : "";
-
   /* ---- the month as a line ----
      Cumulative units day by day from the daily rows, stretched so the last point
      is the month row's total (the two can disagree by a car when a report lands
      late). New and used are split by the month's own ratio, because the daily
      report does not say which was which. */
   const trail = (() => {
-    const W = 330, H = 92;
+    const W = 302, H = 105;
     const total = units != null ? units : null;
     let cum = 0; const pts = [];
     for (let d = 1; d <= dayN; d++) {
@@ -11173,7 +11085,9 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
     const last = pts.length ? pts[pts.length - 1].v : 0;
     const k2 = total != null && last > 0 ? total / last : 1;
     for (const q of pts) q.v = total != null && last === 0 ? (q.d === dayN ? total : 0) : q.v * k2;
-    const top = Math.max(goal || 0, total || 0, pace || 0, 1);
+    const peak = Math.max(goal || 0, total || 0, 1);
+    const step = peak > 20 ? Math.ceil(peak / 20) * 5 : Math.ceil(peak / 4);
+    const top = step * 4;
     const x = (d) => Math.round(((d - 1) / Math.max(1, daysInMonth - 1)) * W * 10) / 10;
     const y = (v) => Math.round((H - 6 - (v / top) * (H - 14)) * 10) / 10;
     const share = newU != null && usedU != null && (newU + usedU) > 0 ? newU / (newU + usedU) : (newU != null ? 1 : 0);
@@ -11182,11 +11096,10 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
     const areaNew = pts.length ? `M${x(1)} ${y(0)} L${newTop.join(" L")} L${x(dayN)} ${y(0)} Z` : "";
     const areaUsed = pts.length ? `M${newTop.join(" L")} L${[...line1].reverse().join(" L")} Z` : "";
     const path = pts.length ? `M${line1.join(" L")}` : "";
-    /* The pace as a step: flat across days off, climbing on scheduled days. */
-    const pacePath = goal != null && workDays.length
-      ? "M0 " + y(0) + " " + Array.from({ length: daysInMonth }, (_, i) => `L${x(i + 1)} ${y(expectedBy(i + 1))}`).join(" ")
-      : "";
-    return { W, H, x, y, areaNew, areaUsed, path, pacePath, hasUsed: share < 1, todayX: x(dayN), todayY: pts.length ? y(pts[pts.length - 1].v) : y(0), goalY: goal != null ? y(goal) : null, bottom: y(0) };
+    // The straight guide illustrates the month goal. Pace grading still
+    // uses the existing scheduled-day calculation, not the guide's slope.
+    const pacePath = goal != null && workDays.length ? `M0 ${y(0)} L${W} ${y(goal)}` : "";
+    return { W, H, x, y, areaNew, areaUsed, path, pacePath, step, hasUsed: share < 1, todayX: x(dayN), todayY: pts.length ? y(pts[pts.length - 1].v) : y(0), goalY: goal != null ? y(goal) : null, bottom: y(0) };
   })();
 
   const board = (() => {
@@ -11273,16 +11186,6 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
           because they are part of it. */}
       {host ? createPortal(fixedBits, host) : fixedBits}
       <div className="mc-head">
-        <button type="button" className="mc-calw mc-card" onClick={() => { buzz(8); setPickDay(null); setSheet("sched"); }} aria-label="The month">
-          <div className="mc-calhead"><PixIcon glyph="calendar" size={14} /><span>{MC_MONTHS[mo - 1]}</span></div>
-          <div className="mc-cal">
-            {cal.map((c, i) => c === null
-              ? <span key={"p" + i} />
-              : <s key={c.d} className={
-                  (c.d === dayN ? "today " : "") + (c.isOff ? "hol" : c.d === bestDay ? "best" : (c.r ? (c.score >= 10 ? "h3" : c.score >= 1.4 ? "h2" : "h1") : (c.past ? "" : "off")))
-                } />)}
-          </div>
-        </button>
         <div className="mc-side">
           {me && me.status === "waiting" && !myMarkerIsVisible && (
             <button type="button" className="mc-aheadlbl" onClick={() => { buzz(8); toFloor(); }}>{availableAhead === 0 ? "YOU ARE UP" : availableAhead + " AHEAD"}</button>
@@ -11333,65 +11236,70 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
           against different boxes: the card's corner is measured from the card's
           padding, the spine from the screen. Same parent, same axis, one line
           down the right side. */}
-      <div className={"mc-hero" + (paceState ? " mc-" + paceState : "")}>
-        {paceState && <i className="mc-glow" aria-hidden="true" />}
-        <span className="mc-statecol">
-          {paceLabel && <span className="mc-state">{paceLabel}</span>}
-          {canOpenClosingDetail(closing, closingVideo) && (
-            <button type="button" className="mc-icobtn" onClick={() => { buzz(8); setSheet("closing"); }} aria-label="Closing detail">
-              <span className="mc-cbars">
-                <i style={{ height: 4, background: chColors.internet }} />
-                <i style={{ height: 8, background: chColors.phone }} />
-                <i style={{ height: 12, background: chColors.showroom }} />
-              </span>
-            </button>
-          )}
-        </span>
-        <div className="mc-hero-top">
-          {units != null
-            ? <span className="mc-units"><LedNumber value={units} color="#F2F6F2" cell={9} gap={4} dim="transparent" /></span>
-            : <span className="mc-units mc-units-none">No month row yet</span>}
-          <span className="mc-units-lbl">units<br />this month</span>
+      <SalesHomeWeek today={date} offDays={calendarOff} openDay={openScheduleDay} calendarIcon={<PixIcon glyph="calendar" size={17} />} />
+      <div className={"mc-hero sh-pace" + (paceState ? " mc-" + paceState : "")}>
+        <div className="sh-pace-title">
+          <b>{homeMode === "position" ? `${calendarMonthLabelForHome} Position` : `${calendarMonthLabelForHome} Pace`}</b>
+          {homeMode === "pace" && units != null && <span><strong>{units}</strong>{goal != null ? ` of ${goal} goal` : " sold"}</span>}
         </div>
-        {units != null && (
+        {homeMode === "position" ? (
+          <div className="sh-position">
+            <strong>{board && board.meIdx >= 0 ? `#${board.all[board.meIdx].rank}` : "·"}</strong>
+            <span>{board && board.meIdx >= 0 ? "Your leaderboard position" : "No leaderboard position yet"}</span>
+            {!!board?.all.length && <button type="button" onClick={() => { buzz(8); setSheet("board"); }}>View leaderboard</button>}
+          </div>
+        ) : units != null ? (
           <>
             <div className="mc-trail">
-              <svg viewBox={`0 0 ${trail.W} ${trail.H}`} preserveAspectRatio="none" aria-hidden="true">
+              <svg viewBox={`-25 0 ${trail.W + 36} ${trail.H + 15}`} role="img" aria-label={`Monthly sales: ${units} sold${goal != null ? ` of ${goal}` : ""}${paceLabel ? `, ${paceLabel.toLowerCase()}` : ""}`}>
                 <defs>
                   <linearGradient id="mcgN" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#E4C98D" stopOpacity=".95" /><stop offset="1" stopColor="#E4C98D" stopOpacity=".35" /></linearGradient>
-                  <linearGradient id="mcgU" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#A9C4AC" stopOpacity=".95" /><stop offset="1" stopColor="#A9C4AC" stopOpacity=".35" /></linearGradient>
+                  <linearGradient id="mcgU" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#91C6EC" stopOpacity=".95" /><stop offset="1" stopColor="#91C6EC" stopOpacity=".3" /></linearGradient>
                 </defs>
-                <g className="grid"><line x1="0" y1={trail.H * .26} x2={trail.W} y2={trail.H * .26} /><line x1="0" y1={trail.H * .52} x2={trail.W} y2={trail.H * .52} /><line x1="0" y1={trail.H * .78} x2={trail.W} y2={trail.H * .78} /></g>
+                <g className="grid">{Array.from({ length: 5 }, (_, i) => {
+                  const yTick = trail.y(i * trail.step);
+                  return <g key={i}><line x1="0" y1={yTick} x2={trail.W} y2={yTick} /><text className="sh-axis" x="-5" y={yTick + 3} textAnchor="end">{i * trail.step}</text></g>;
+                })}</g>
                 {trail.pacePath && <path className="pace" d={trail.pacePath} />}
                 {trail.areaNew && <path className="area" d={trail.areaNew} fill="url(#mcgN)" />}
                 {trail.hasUsed && trail.areaUsed && <path className="area" d={trail.areaUsed} fill="url(#mcgU)" />}
                 {trail.path && <path className="edge" d={trail.path} />}
-                <line className="todayline" x1={trail.todayX} y1="4" x2={trail.todayX} y2={trail.H - 4} />
-                <circle className="todaydot" cx={trail.todayX} cy={trail.todayY} r="4.5" />
-                {trail.goalY != null && <circle className="goalring" cx={trail.W} cy={trail.goalY} r="4" />}
+                <line className="todayline" x1={trail.todayX} y1={trail.todayY} x2={trail.todayX} y2={trail.bottom} />
+                <circle className="todaydot" cx={trail.todayX} cy={trail.todayY} r="3.5" />
+                {trail.goalY != null && <path className="goalring" d={`M${trail.W} ${trail.goalY - 4}l4 4 -4 4 -4 -4Z`} />}
+                {[1, 5, 10, 15, 20, daysInMonth > 29 ? 25 : 24, daysInMonth].map(d => <text key={d} className="sh-axis" x={trail.x(d)} y={trail.bottom + 15} textAnchor="middle">{d}</text>)}
+                <rect className="sh-current-bg" rx="4" width="39" height="17" x={Math.max(0, Math.min(trail.W - 39, trail.todayX + 6))} y={Math.max(0, trail.todayY - 21)} />
+                <text className="sh-current" x={Math.max(0, Math.min(trail.W - 39, trail.todayX + 6)) + 19.5} y={Math.max(0, trail.todayY - 21) + 8.5}>{units}</text>
               </svg>
-              <div className="mc-tl" ref={tlRef}>
-                <span>{MC_MONTHS[mo - 1]} 1</span>
-                {/* The middle used to say "GOAL 40 · 20 TO GO · 4 BEHIND". The
-                    pace line, the goal ring and the pace pill draw all three,
-                    and Jorge had the words taken out on 18 September. */}
-                <span>{MC_MONTHS[mo - 1]} {daysInMonth}</span>
-              </div>
             </div>
             <div className="mc-legend">
-              <span><s className="nw" />NEW {newU != null ? newU : units}</span>
-              {usedU != null && <span><s className="us" />USED {usedU}</span>}
-              {goal != null && <span><s className="pc" />PACE</span>}
+              {newU != null && <span><s className="nw" />New {newU}</span>}
+              {usedU != null && <span><s className="us" style={{ background: "#91C6EC" }} />Used {usedU}</span>}
+              <span>Total {units}</span>
             </div>
           </>
-        )}
+        ) : <span className="mc-units mc-units-none">No month row yet</span>}
+      </div>
+      {canOpenClosingDetail(closing, closingVideo) && (
+        <button type="button" className="sh-rates" onClick={() => { buzz(8); setSheet("closing"); }} aria-label="Closing detail">
+          <span>Closing rates ›</span>
+          <span className="mc-cbars" aria-hidden="true">
+            <i style={{ height: 4, background: chColors.internet }} />
+            <i style={{ height: 8, background: chColors.phone }} />
+            <i style={{ height: 12, background: chColors.showroom }} />
+          </span>
+        </button>
+      )}
+      <div className="sh-mode" aria-label="Monthly sales view">
+        <button type="button" aria-pressed={homeMode === "pace"} onClick={() => { buzz(8); setHomeMode("pace"); }}>Pace</button>
+        <button type="button" aria-pressed={homeMode === "position"} onClick={() => { buzz(8); setHomeMode("position"); }}>Position</button>
       </div>
 
-      <div className="mc-cap mc-cap-t">TODAY</div>
-      <div className="mc-card mc-today">
+      <div className="mc-card mc-today sh-today">
+        <div className="mc-cap mc-cap-t">TODAY</div>
         {rows.map((r2) => (
           <div className={"mc-row" + (r2.met ? " met" : "")} key={r2.label}>
-            <span className="mc-num"><LedNumber value={r2.got} color={r2.met ? "#1E8A4C" : "#D0821E"} cell={5.5} gap={2.5} dim="transparent" /></span>
+            <span className="mc-num sh-today-icon" aria-hidden="true">{r2.label === "Videos" ? <i className="sh-today-camera" /> : <PixIcon glyph={r2.label === "Calls" ? "phone" : "check"} size={16} />}</span>
             <span className="mc-tx">
               <b>{r2.label}</b>
               {r2.met
@@ -11401,6 +11309,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                     <span className="bar"><i style={{ width: Math.min(100, Math.round(((r2.got || 0) / Math.max(1, r2.need)) * 100)) + "%" }} /></span>
                   </>}
             </span>
+            <strong className="sh-today-count">{r2.need > 0 ? `${r2.got} / ${r2.need}` : r2.got}</strong>
           </div>
         ))}
       </div>
@@ -11463,7 +11372,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
         <Overlay><div className="mc-ov" onClick={(e) => { if (e.target === e.currentTarget) setSheet(null); }}>
           <div className="mc-sheet">
             <div className="mc-sheet-head">
-              <b>{sheet === "closing" ? "Closing" : sheet === "sched" ? new Date(y, mo - 1, 1).toLocaleDateString([], { month: "long" }) : "The board"}</b>
+              <b>{sheet === "closing" ? "Closing" : sheet === "sched" ? "Schedule" : "The board"}</b>
               <button type="button" className="mc-x x-close" onClick={() => { setSheet(null); setOpenCh(null); }} aria-label="Close"><PixIcon glyph="close" size={14} /></button>
             </div>
             {sheet === "closing" && (
@@ -11537,31 +11446,32 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
             )}
             {sheet === "sched" && (
               <>
-                <div className="mc-sc">
+                <div className="sh-month-nav">
+                  <button type="button" aria-label="Previous month" onClick={() => browseCalendarMonth(-1)}>‹</button>
+                  <b aria-live="polite">{calendarMonthLabel} {calendarFocus.slice(0, 4)}</b>
+                  <button type="button" aria-label="Next month" onClick={() => browseCalendarMonth(1)}>›</button>
+                </div>
+                <div className="mc-sc sh-calendar">
                   {"SMTWTFS".split("").map((c, i) => <b key={"w" + i}>{c}</b>)}
-                  {cal.map((c, i) => c === null
+                  {monthCells(calendarFocus).map((key, i) => key === null
                     ? <span key={"p" + i} />
-                    : <s key={c.d} onClick={() => setPickDay(c.d)} className={
-                        (pickDay === c.d ? "sel " : "") + (c.d === dayN ? "today " : "") + (c.isOff ? "hol" : c.d === bestDay ? "best" : (c.r ? (c.score >= 10 ? "h3" : c.score >= 1.4 ? "h2" : "h1") : (c.past ? "" : "off")))
-                      } />)}
+                    : <button type="button" key={key} onClick={() => setPickDay(key)}
+                        aria-current={key === date ? "date" : undefined} aria-pressed={key === calendarFocus}
+                        aria-label={new Date(key + "T12:00:00Z").toLocaleDateString("en-US", { dateStyle: "full", timeZone: "UTC" })}>{Number(key.slice(-2))}</button>)}
                 </div>
-                <div className="mc-legend mc-legend-sc">
-                  <span><s className="best" />BEST DAY</span><span><s className="big" />BIG DAY</span><span><s className="hol" />OFF</span>
-                </div>
-                <div className="mc-scd">
+                <div className="mc-scd" aria-live="polite">
                   {(() => {
-                    if (!pickDay) return <span className="mc-scd-hint">Tap a day: its numbers and its hours.</span>;
-                    const c = cal.find((x2) => x2 && x2.d === pickDay);
-                    const r = c && c.r;
-                    const lbl = `${MC_MONTHS[mo - 1]} ${pickDay}`;
-                    if (c && c.isOff) return <div className="mc-scr"><span>{lbl}</span><i /><span>DAY OFF</span></div>;
-                    if (!c || !c.past) return <div className="mc-scr"><span>{lbl}</span><i /><span>SCHEDULED</span></div>;
-                    if (!r) return <div className="mc-scr"><span>{lbl}</span><i /><span>OFF</span></div>;
+                    const r = byDay[calendarFocus];
+                    const lbl = `${calendarMonthLabel} ${Number(calendarFocus.slice(-2))}`;
+                    const state = reportDay({ key: calendarFocus, today: date, row: r, off: calendarOff.has(calendarFocus) });
+                    if (state === "off") return <div className="mc-scr"><span>{lbl}</span><i /><span>DAY OFF</span></div>;
+                    if (state === "unknown") return <div className="mc-scr"><span>{lbl}</span><i /><span>NO SHIFT DATA</span></div>;
+                    if (state === "no-report") return <div className="mc-scr"><span>{lbl}</span><i /><span>NOT REPORTED</span></div>;
                     const pd = pointsForDay(r, std);
                     return (
                       <>
-                        <div className="mc-scr"><span>{lbl}{c.d === bestDay ? " \u00b7 BEST DAY" : ""}</span><i /><span>{pd.noData ? "\u00b7" : pd.points === 0 ? "CLEAN" : "+" + pd.points}</span></div>
-                        <div className="mc-scr"><span>UNITS</span><i /><span>{r.units || 0}</span></div>
+                        <div className="mc-scr"><span>{lbl}</span><i /><span>{pd.noData ? "\u00b7" : pd.points === 0 ? "CLEAN" : "+" + pd.points}</span></div>
+                        <div className="mc-scr"><span>UNITS</span><i /><span>{r.units ?? "·"}</span></div>
                         <div className="mc-scr"><span>{"CALLS \u00b7 VIDEOS"}</span><i /><span>{`${r.calls || 0} \u00b7 ${r.video || 0}`}</span></div>
                         <div className="mc-scr"><span>TASKS</span><i /><span>{r.tasks || 0}{r.tasksPosted ? " / " + r.tasksPosted : ""}</span></div>
                         <div className="mc-scr"><span>ROCKED</span><i /><span>{r.rocked === true ? "YES" : r.rocked === false ? "NO" : "\u00b7"}</span></div>
