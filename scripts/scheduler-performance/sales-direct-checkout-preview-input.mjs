@@ -1,3 +1,4 @@
+import { salesExitMotionPreviewInput } from "./sales-exit-motion-preview-input.mjs";
 // Restore the last reviewed checkout fixture before its existing inverse.
 import { createHash } from "node:crypto";
 const sha = source => createHash("sha256").update(source).digest("hex");
@@ -56,6 +57,7 @@ const slots = [
   ]
 ];
 export function salesDirectCheckoutPreviewInput(source) {
+  source = salesExitMotionPreviewInput(source);
   if (sha(source) !== "6a3efdddd00bb646da517f228dd0048f0c0a8c210dd9f9d9b9a52a18aa264137") return source;
   for (const [from, to] of slots) {
     if (source.split(from).length !== 2) throw new Error("Sales direct checkout anchor changed.");

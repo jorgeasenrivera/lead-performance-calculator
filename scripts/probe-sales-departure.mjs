@@ -52,12 +52,6 @@ try {
     p.setDefaultTimeout(16000);
     await p.clock.setFixedTime(new Date("2026-12-18T16:00:00Z"));
     await p.addInitScript(()=>localStorage.setItem("lpc:last-view","sage-demo"));
-    await p.addInitScript(() => {
-      document.addEventListener("animationend", e => {
-      if (e.animationName !== "sageExitPhone" || !e.target.matches(".sales-departure-mark")) return;
-      window.__sagePhoneEndedFaceDown = new DOMMatrixReadOnly(getComputedStyle(e.target).transform).m22 < -.99;
-      }, true);
-    });
     await p.goto(url);
     await p.locator('input[type=email],input[autocomplete=username]').fill("demo@sageonline.app");
     await p.locator('input[type=password]').fill("x");
@@ -85,9 +79,14 @@ try {
     const before=writes.length;
     await back.click();await d.waitFor({state:"hidden"});
     assert.equal(writes.length,before);
-    await trigger.click();await p.keyboard.press("Escape");await d.waitFor({state:"hidden"});
+    await trigger.press("Enter");
+    await back.waitFor();
+    await back.press("Escape");
+    await d.waitFor({state:"hidden"});
     assert.equal(writes.length,before);
-    await trigger.click();await (forDay?day:now).click();
+    await trigger.press("Enter");
+    await d.waitFor();
+    await (forDay?day:now).click();
     if (checkout) {
       await p.getByRole("status").filter({hasText:"Leaving Live Floor…"}).waitFor();
       assert.equal(await p.locator(".sf-pane-floor .sf-uptake").count(),0,"checkout owns the screen");
@@ -111,8 +110,23 @@ try {
     } else {
       const done=p.getByText(forDay?"Left for the day":floor?"You’ve left the floor":"You’ve left the line",{exact:true});
       await done.waitFor();
-      if (floor) await p.screenshot({path:`${evidence}/floor-${width}-done.png`});
-      else await p.waitForFunction(()=>window.__sagePhoneEndedFaceDown===true);
+      const cue=p.locator(".sales-floor-exit-cue");
+      const duration=(floor ? (forDay ? 2380 : 1770) : (forDay ? 1880 : 1460))+"ms";
+      assert.equal(await cue.evaluate(el=>el.style.getPropertyValue("--exit-time")),duration);
+      if(floor && !checkout) {
+        assert.equal(await cue.getAttribute("data-reduced"),"true");
+        assert.equal(await cue.locator(".sales-floor-exit-art").evaluate(e=>getComputedStyle(e).display),"none");
+      }
+      if(floor && checkout) {
+        assert.equal(await cue.locator(".sales-floor-exit-leaf").evaluate(e=>getComputedStyle(e).animationName),"sales-floor-exit-leaf");
+        await p.waitForFunction(()=>parseFloat(getComputedStyle(document.querySelector(".sales-floor-exit-receipt")).opacity)>.9);
+        await p.screenshot({path:`${evidence}/floor-${width}-done.png`});
+      } else if(!floor) {
+        await p.waitForFunction(()=> {
+          const turn=document.querySelector(".sales-phone-exit-turn");
+          return turn && new DOMMatrixReadOnly(getComputedStyle(turn).transform).m22<-.99;
+        });
+      }
       assert.equal(writes.length-before,1);
       if(checkout) assert.ok(writes.at(-1).data.checkouts.some(x=>x.id===id),"confirmed Floor departure writes the tracker ticket");
       assert.equal(writes.at(-1).name,table);
