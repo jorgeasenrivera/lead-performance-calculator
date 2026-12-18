@@ -13,11 +13,11 @@ const b = await engine.launch(engine === webkit ? {} : {
   args: ["--no-sandbox", "--no-proxy-server"],
 });
 try {
-  for (const [width, roomName, forDay, fail] of [[320,"Live Floor",false,false],[390,"Phone Line",true,false],[390,"Live Floor",true,false],[390,"Phone Line",false,true]]) {
+  for (const [width, roomName, forDay, fail] of [[320,"Live Floor",false,false],[390,"Phone Line",true,false],[390,"Live Floor",true,false],[390,"Phone Line",false,true],[390,"Live Floor",true,"exit"]]) {
     const floor = roomName === "Live Floor";
     const table = floor ? "floor_public" : "queue_public";
     const checkout = floor && forDay;
-    const c = await b.newContext({ viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:(!floor && !fail)||checkout?"no-preference":"reduce" });
+    const c = await b.newContext({ viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:(!floor && !fail)||(checkout&&!fail)?"no-preference":"reduce" });
     const p = await c.newPage(), writes = [], errors = [];
     p.on("pageerror",e=>errors.push(e.message));
     const fakeRow = new Map();
@@ -26,7 +26,7 @@ try {
       if(req.method()==="PATCH"){
         const payload=req.postDataJSON();
         writes.push({name,data:payload.data});
-        if(fail) return route.fulfill({json:{message:"Fixture rejected"},status:500});
+        if(fail===true || fail==="exit"&& !payload.data.line.some(x=>x.id===id)) return route.fulfill({json:{message:"Fixture rejected"},status:500});
         const prev=fakeRow.get(req.url().split("?")[0]);
         assert.ok(prev);
         fakeRow.set(req.url().split("?")[0],{...prev,...payload});
@@ -61,7 +61,15 @@ try {
     await p.locator('input[type=email],input[autocomplete=username]').fill("demo@sageonline.app");
     await p.locator('input[type=password]').fill("x");
     await p.getByRole("button",{name:"Sign in",exact:true}).click();
-    for(const name of ["Close the round-up","Back to work"]) await p.addLocatorHandler(p.getByRole("button",{name,exact:true}),x=>x.click());
+    await p.addLocatorHandler(p.getByRole("button",{name:"Close the round-up",exact:true}),x=>x.click());
+    if(width===320){
+      const award=p.getByRole("dialog",{name:"5-car milestone"});
+      await award.waitFor();
+      assert.match(await award.locator(".mc-award-tally").innerText(),/9 this month/i);
+      await award.getByRole("button",{name:"Back to work"}).click();
+      await award.waitFor({state:"hidden"});
+    }
+    await p.addLocatorHandler(p.getByRole("button",{name:"Back to work",exact:true}),x=>x.click());
     await p.getByRole("tab",{name:roomName}).click();
     const scope=p.locator(floor?".sf-pane-floor:not([inert])":".ar-room[data-room=line]:not([inert])");
     if(!floor) await scope.getByRole("radio",{name:"Leave the desk"}).waitFor();
@@ -91,13 +99,15 @@ try {
       await ticket.waitFor();
       assert.equal(await p.locator(".sf-pane-floor .sf-uptake").count(),0,"checkout owns the screen");
       assert.equal(await p.locator(".sf-pane-floor").getAttribute("inert"),"");
-      assert.equal(await ticket.locator(".mc-tkt").evaluate(e=>getComputedStyle(e).animationName),"mcQuietPrint");
+      assert.equal(await ticket.locator(".mc-tkt").evaluate(e=>getComputedStyle(e).animationName),fail==="exit"?"none":"mcQuietPrint");
       assert.equal(await ticket.locator(".mc-send s").count(),0,"no competing send lights");
       const state=ticket.getByRole("status");
       await state.getByText("ON THE DAILY TRACKER",{exact:true}).waitFor();
       assert.ok(writes.at(-1).data.checkouts.some(x=>x.id===id));
       assert.ok(writes.at(-1).data.line.some(x=>x.id===id));
-      await p.screenshot({path:`${evidence}/floor-390-checkout.png`});
+      assert.equal(await ticket.getByRole("button").count(),1,"only Good night finishes checkout");
+      assert.doesNotMatch(await ticket.locator(".mc-tk-h").innerText(),/DAY CLOSED/i,"header does not claim checkout is finished");
+      if(!fail) await p.screenshot({path:`${evidence}/floor-390-checkout.png`});
       await p.keyboard.press("Tab");
       const doneButton=ticket.getByRole("button",{name:"Good night"});
       assert.equal(await doneButton.evaluate(el=>el===document.activeElement),true);
@@ -107,7 +117,14 @@ try {
     if(fail){
       await p.getByText(/Couldn’t confirm you left/).waitFor();
       await trigger.waitFor();
-      assert.equal(await p.getByText("You’ve left the line",{exact:true}).count(),0);
+      assert.equal(await p.getByText(floor?"Left for the day":"You’ve left the line",{exact:true}).count(),0);
+      if(fail==="exit"){
+        const persisted=Array.from(fakeRow.entries()).find(([k])=>k.endsWith("/floor_public"))?.[1]?.data;
+        assert.equal(writes.length-before,2,"receipt and rejected departure are separate");
+        assert.equal(persisted.checkouts.filter(x=>x.id===id).length,1,"receipt survives the failed departure");
+        assert.equal(persisted.line[0]?.id,id,"position remains on the server");
+        await scope.getByRole("heading",{name:"You're up",exact:true}).waitFor();
+      }
     } else {
       const done=p.getByText(forDay?"Left for the day":floor?"You’ve left the floor":"You’ve left the line",{exact:true});
       await done.waitFor();

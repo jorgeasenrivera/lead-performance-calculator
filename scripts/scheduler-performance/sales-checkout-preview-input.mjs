@@ -72,6 +72,11 @@ const slots = [
   ]
 ];
 export function salesCheckoutPreviewInput(source) {
+  if (sha(source) === "62e620739ae5e29ad57e970fa0ce4ed5c8da9507e4525191918b50a7e27fd393") {
+    source = source.replace("`${mile}-car milestone`", () => "`Unit ${mile}.`")
+      .replace("&middot; {mcClock(new Date().toISOString())}", "&middot; DAY CLOSED {mcClock(new Date().toISOString())}");
+    if (sha(source) !== "39dd9f1ce94641a7f931d6d698438311b2cd64d44d23e0fcdd567a159924fef7") throw new Error("Sales copy fixture bytes changed.");
+  }
   if (sha(source) !== "39dd9f1ce94641a7f931d6d698438311b2cd64d44d23e0fcdd567a159924fef7") return source;
   for (const [from, to] of slots) {
     if (source.split(from).length !== 2) throw new Error("Sales checkout anchor changed.");

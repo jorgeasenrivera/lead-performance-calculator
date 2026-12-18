@@ -11085,7 +11085,7 @@ function CornerMilestone({ mile, goalMade, units, daysLeft, onClose }) {
       </div>
       <div className="mc-award-compose">
         <div className="mc-award-seal" aria-hidden="true"><PixIcon glyph="trophy" size={84} /></div>
-        <h2 id="mc-award-title">{goalMade ? "Goal made." : `Unit ${mile}.`}</h2>
+        <h2 id="mc-award-title">{goalMade ? "Goal made." : `${mile}-car milestone`}</h2>
         <p>{goalMade ? "The month is yours with days to spare." : `${daysLeft} days left in the month.`}</p>
       </div>
       <div className="mc-award-footer">
@@ -12943,7 +12943,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
           <div className="mc-tkwrap">
           <div className="mc-slot" />
           <div className="mc-tkt">
-            <div className="mc-tk-h">{(row && row.storeName) || "Live Floor"} &middot; DAY CLOSED {mcClock(new Date().toISOString())}</div>
+            <div className="mc-tk-h">{(row && row.storeName) || "Live Floor"} &middot; {mcClock(new Date().toISOString())}</div>
             <div className="mc-tk-n">{(meFull || meLabel || "").toUpperCase()}</div>
             <div className="mc-tk-big">
               <span className="mc-tk-dm"><LedNumber value={myUnits != null ? myUnits : 0} color="#2A2418" cell={7} gap={3} dim="transparent" /></span>
