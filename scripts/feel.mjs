@@ -355,8 +355,9 @@ async function run(b) {
      one, sent through the browser. */
   let t;                              // the stopwatch the rows below still use
   const clickFelt = async (sel, ready) => {
-    await p.evaluate(([s, r]) => {
-      const el = r.idx == null ? document.querySelector(s) : document.querySelectorAll(s)[r.idx];
+    const triggerIdx = "triggerIdx" in ready ? ready.triggerIdx : ready.idx;
+    const target = triggerIdx == null ? p.locator(sel) : p.locator(sel).nth(triggerIdx);
+    await target.evaluate((el, r) => {
       window.__felt = { t0: null, done: null };
       const seen = () => {
         if (r.kind === "classOn") { const b = document.querySelectorAll(r.sel)[r.idx]; return !!b && /(^| )on( |$)/.test(b.className); }
@@ -372,14 +373,34 @@ async function run(b) {
       window.__felt.pre = seen();
       el.addEventListener("click", () => {
         window.__felt.t0 = performance.now();
-        const tick = () => { if (seen()) { window.__felt.done = performance.now(); return; } requestAnimationFrame(tick); };
+        const isConfirmation = el.classList.contains("sales-room-confirm-go");
+        let observer;
+        if (isConfirmation) {
+          const elapsed = () => Math.round(performance.now() - window.__felt.t0);
+          window.__felt.phase = { firstFrame: null, stateChanged: null };
+          observer = new MutationObserver(() => {
+            if (seen() && window.__felt.phase.stateChanged === null) window.__felt.phase.stateChanged = elapsed();
+          });
+          const room = document.querySelector('.ar-room[data-room="floor"]');
+          if (room) observer.observe(room, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
+        }
+        const tick = () => {
+          const now = performance.now();
+          if (isConfirmation && window.__felt.phase.firstFrame === null) window.__felt.phase.firstFrame = Math.round(now - window.__felt.t0);
+          if (seen()) { window.__felt.done = now; observer?.disconnect(); return; }
+          requestAnimationFrame(tick);
+        };
         requestAnimationFrame(tick);
       }, { once: true, capture: true });
-    }, [sel, ready]);
-    if (ready.idx == null) await p.locator(sel).click({ force: true });
-    else await p.locator(sel).nth(ready.idx).click({ force: true });
+    }, ready);
+    await target.click({ force: true });
     await p.waitForFunction(() => window.__felt && window.__felt.done != null, null, { timeout: 30000 });
-    return p.evaluate(() => (window.__felt.pre ? -1 : Math.round(window.__felt.done - window.__felt.t0)));
+    const sample = await p.evaluate(() => ({
+      elapsed: window.__felt.pre ? -1 : Math.round(window.__felt.done - window.__felt.t0),
+      phase: window.__felt.phase,
+    }));
+    if (sample.phase) console.log("  confirmation phases (ms from click): " + JSON.stringify({...sample.phase, painted:sample.elapsed}));
+    return sample.elapsed;
   };
   /* Which of the segment's buttons carries a word, so the click and the
      waiting both name the same one. */
@@ -413,12 +434,14 @@ async function run(b) {
   const lunchI = await segIdx("Lunch"), hereI = await segIdx("Here");
   const lunch = [], here = [];
   for (let k = 0; k < 3; k++) {
-    lunch.push(await clickFelt(ROOM + " .sf-seg-btn", { kind: "classOn", sel: ROOM + " .sf-seg-btn", idx: lunchI }));
+    await p.locator(ROOM + " .sf-seg-btn").nth(lunchI).click();
+    await p.locator(".sales-room-confirm .sales-room-confirm-go").waitFor();
+    lunch.push(await clickFelt(".sales-room-confirm .sales-room-confirm-go", { kind: "classOn", sel: ROOM + " .sf-seg-btn", idx: lunchI, triggerIdx: null }));
     await segOn("Lunch"); await p.waitForTimeout(700);
     here.push(await clickFelt(ROOM + " .sf-seg-btn", { kind: "classOn", sel: ROOM + " .sf-seg-btn", idx: hereI }));
     await segOn("Here"); await p.waitForTimeout(700);
   }
-  row3("tap Lunch to shown", lunch, BAR.tap);
+  row3("confirm Lunch to shown", lunch, BAR.tap);
   row3("tap Here to shown", here, BAR.tap);
 
   /* the swipe: the page under the thumb, and no frame dropped. Home and Live
@@ -610,7 +633,8 @@ async function run(b) {
     };
     window.__segRaf = requestAnimationFrame(tick);
   });
-  await p.locator(ROOM + ' .sf-seg-btn:has-text("Lunch")').click({ force: true }); await p.waitForTimeout(120);
+  await p.locator(ROOM + ' .sf-seg-btn:has-text("Lunch")').click({ force: true });
+  await p.locator(".sales-room-confirm .sales-room-confirm-go").click(); await p.waitForTimeout(120);
   await p.locator(ROOM + ' .sf-seg-btn:has-text("Here")').click({ force: true });
   await p.waitForTimeout(1600);
   await p.evaluate(() => cancelAnimationFrame(window.__segRaf));
@@ -660,11 +684,38 @@ async function run(b) {
      row puts me with one first, and back in line after, because the press
      below taps the segment, which is drawn only in line (B1). */
   await setMine("customer", 3); await p.waitForSelector(".fba-btn.fly", { timeout: 15000 });
+  const beforeTO = new Set((await myAssists()).map((a) => a.id));
+  await p.locator(".fba-btn.to").click();
+  await p.getByRole("button", { name: "Send the T.O.", exact: true }).click();
+  const toReceipt = p.locator('.fba-receipt[data-assist-kind="to"][data-assist-state="sent"]');
+  await toReceipt.getByRole("status").filter({ hasText: "T.O. requested" }).waitFor();
+  const toSurface = await toReceipt.evaluate(el => getComputedStyle(el).backgroundColor);
+  await toReceipt.getByRole("button", { name: "Never mind", exact: true }).click();
+  const toCancel = p.getByRole("dialog", { name: "Cancel T.O. request?" });
+  await toCancel.getByRole("button", { name: "Keep request", exact: true }).press("Escape");
+  await toReceipt.waitFor();
+  await toReceipt.getByRole("button", { name: "Never mind", exact: true }).click();
+  await toCancel.getByRole("button", { name: "Cancel request", exact: true }).click();
+  await toReceipt.waitFor({ state: "detached" });
+  await cancelLanded(beforeTO, 8 * LAG + 5000);
+
   /* a FlyBy sent is a chip at once, and taken back at once */
   await p.locator(".fba-btn.fly").click(); await p.waitForSelector(".fba-sheet.ask");
   const before = new Set((await myAssists()).map((a) => a.id));
   await p.locator('.fba-go:has-text("Send the FlyBy")').click(); t = Date.now(); await p.waitForSelector(".fba-chip", { timeout: 5000 }); row("FlyBy sent to chip", ms(t), BAR.chip);
-  await p.waitForTimeout(300); await p.locator(".fba-x").click(); t = Date.now(); await p.waitForSelector(".fba-chip", { state: "detached", timeout: 5000 }); row("Never mind to chip gone", ms(t), BAR.chip);
+  const flyReceipt = p.locator('.fba-receipt[data-assist-kind="fly"][data-assist-state="sent"]');
+  await flyReceipt.getByRole("status").filter({ hasText: "FlyBy requested" }).waitFor();
+  const flySurface = await flyReceipt.evaluate(el => getComputedStyle(el).backgroundColor);
+  if (toSurface === flySurface) throw new Error("FlyBy and T.O. pending receipts must use distinct colors");
+  await p.waitForTimeout(300);
+  await p.locator(".fba-x").click();
+  const flyCancel = p.getByRole("dialog", { name: "Cancel FlyBy request?" });
+  await flyCancel.getByRole("button", { name: "Keep request", exact: true }).click();
+  await p.waitForSelector(".fba-chip");
+  await p.locator(".fba-x").click();
+  await flyCancel.getByRole("button", { name: "Cancel request", exact: true }).click();
+  t = Date.now(); await p.waitForSelector(".fba-chip", { state: "detached", timeout: 5000 });
+  row("Confirm cancel to chip gone", ms(t), BAR.chip);
   /* The chip goes at once, but the send and the cancel are still on their way
      to the server as two read-then-writes, the last landing about four LAGs
      after the send. setMine has no lag, so written now it lands between one of

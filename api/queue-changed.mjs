@@ -26,6 +26,7 @@ import { createClient } from "@supabase/supabase-js";
 import { supabaseUrl } from "./_env.mjs";
 import { decide, contentState, assistPlan, railOf, askOf } from "./_queue-notify.mjs";
 import { liveEnvelope, decidePhone } from "./_live-standing.mjs";
+import { roomsOf } from "./_rooms.mjs";
 import { alertPayload, liveUpdatePayload, liveEndPayload, liveStartPayload, sendApns } from "./_push-apns.mjs";
 import { fcmUpMessage, fcmStandingMessage, fcmEndMessage, sendFcm } from "./_push-fcm.mjs";
 import { sendAlert, worthSending } from "./_report-alert.mjs";
@@ -116,14 +117,17 @@ export default async function handler(req, res) {
 
   /* The other room's row, so the card carries both lanes: a person on the
      floor AND the phone line gets one card, not the last room to write. */
+  let otherRoomKnown = false;
   let floorRow = kind === "floor" ? after.data : null;
   let queueRow = kind === "line" ? after.data : null;
   try {
     if (kind === "floor") {
-      const { data } = await db.from("queue_public").select("data").eq("id", `${store}:${date}`).maybeSingle();
+      const { data, error } = await db.from("queue_public").select("data").eq("id", `${store}:${date}`).maybeSingle();
+      otherRoomKnown = !error;
       queueRow = (data && data.data) || null;
     } else if (kind === "line") {
-      const { data } = await db.from("floor_public").select("data").eq("id", `${store}:${date}`).maybeSingle();
+      const { data, error } = await db.from("floor_public").select("data").eq("id", `${store}:${date}`).maybeSingle();
+      otherRoomKnown = !error;
       floorRow = (data && data.data) || null;
     }
   } catch { /* one lane is still a card */ }
@@ -178,8 +182,24 @@ export default async function handler(req, res) {
       if (dev.platform === "ios") {
         if (item.kind === "end") {
           if (dev.activity_token) {
+            // iOS has one activity for both rooms. A row's End is only a
+            // removal from this room, not necessarily the end of that activity.
+            const other = kind === "line" ? "floor" : kind === "floor" ? "line" : null;
+            const otherEnabled = !!(config && other && roomsOf(config, store)[other]);
+            // An unreadable row is not an empty line. Let the next confirmed
+            // change reconcile the card instead of removing it prematurely.
+            if (otherEnabled && !otherRoomKnown) return;
+            const remains = otherEnabled && env.v === 2 && env.status !== "gone" &&
+              !!(kind === "line" ? env.floor : env.phone);
+            const next = remains ? contentState({ ahead: env.ahead ?? 0, up: env.status === "up",
+              status: env.status, label: env.rep || item.label }, {
+              v: 2, hot: env.hot, floor: env.floor || null, phone: env.phone || null,
+              line: env.line, table: env.table, since: env.since, nudge: env.nudge,
+              ask: env.ask, askAt: env.askAt, askBy: env.askBy,
+            }) : state;
             results.push(await sendApns({ token: dev.activity_token, pushType: "liveactivity",
-              payload: liveEndPayload({ state }), priority: 5, collapseId }));
+              payload: remains ? liveUpdatePayload({ state: next }) : liveEndPayload({ state: next }),
+              priority: 5, collapseId }));
           }
         } else if (item.kind === "up" || item.kind === "nudge" || item.kind === "offer") {
           // The buzz goes to the device; the display moves on its own token.

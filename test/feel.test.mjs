@@ -1,3 +1,9 @@
+// On the Scheduler draft (#570) its own inverse runs first, as in the build; on main it changes nothing.
+import { phoneOwnReadCoreInput } from "../scripts/scheduler-performance/phone-own-read-preview-input.mjs";
+import { salesLeaderboardPreviewInput } from "../scripts/scheduler-performance/sales-leaderboard-preview-input.mjs";
+import { salesSheetsPreviewInput } from "../scripts/scheduler-performance/sales-sheets-preview-input.mjs";
+import { salesRoomsStatePreviewInput } from "../scripts/scheduler-performance/sales-rooms-state-preview-input.mjs";
+import { salesHomeWeekPreviewInput } from "../scripts/scheduler-performance/sales-home-week-preview-input.mjs";
 /**
  * The feel, held in the source.
  * -------------------------------------------------------------------------
@@ -476,7 +482,7 @@ test("consistency pass, items 1, 4, 7 and 9: one close, one name each, honest ic
 test("consistency pass, items 2, 3, 5, 6 and 8: one primary, one status control, three shapes, two bars one language, help is help", () => {
   assert.ok(/\.fr-b\.pri, \.fr-b\.go\{ flex-basis:100%; min-height:48px; font-size:16px; background:var\(--frp2d\);/.test(mgr), "the room's go button is the primary, 48 px on the phone");
   assert.ok(/\.fh-go \{[^}]*min-height:40px;[^}]*color:#fff; background:var\(--facc, #10B981\);/.test(mgr) && /\.lpc \.btn\.btn-primary\{ min-height:40px; \}/.test(core), "the floor's assign is a filled 40 px primary like the desk's");
-  assert.ok(/<SfStatusSelect value=\{st\} variant=\{LEAD_VARIANTS\.line\} flags=\{LINE_SELF_FLAGS\} onPick=\{pick\} \/>/.test(core), "the line wears the floor's status pill");
+  assert.ok(/<SfStatusSelect value=\{st\} variant=\{LEAD_VARIANTS\.line\} flags=\{LINE_SELF_FLAGS\} deferPause[\s\S]*?onPick=\{\(action\) => action === "waiting" \? pick\(action\) : setRoomConfirm/.test(core), "the line wears the floor's status pill");
   assert.ok(/\.lpc \.sect-strip\{ background:rgba\(118,118,128,\.14\); border-radius:12px;/.test(core) && /\.lpc \.sect-strip \.sect-pill\{ background:rgba\(255,255,255,\.92\); border-radius:9px;/.test(core), "the phone's strip is the desk's strip");
   assert.ok(/\.mc-you \.mc-seg3 button\.on\{ background:#8FD8AF; color:#12251B; \}/.test(core) && /\.lpc \.qpick \.qpick-btn\{ flex-direction:row;[^}]*border-radius:999px; background:var\(--qa\); color:#fff;/.test(core), "the corner's three-ways are the status pill; Up Next's tiles are tool pills");
   assert.ok(/<span className="ar-lbl">\{LABEL\[t\]\}<\/span>/.test(core) && /display:flex; padding:4px; border-radius:26px;/.test(core), "the salesperson's bar names its rooms and shares the dock's geometry");
@@ -758,11 +764,12 @@ test("a restore point survives leaving the store row: one writer, one reader, an
 });
 
 test("the phone's right gutter is one axis, and the sold line never crosses its own caption", () => {
+  const legacy = salesHomeWeekPreviewInput(salesRoomsStatePreviewInput(salesSheetsPreviewInput(salesLeaderboardPreviewInput(phoneOwnReadCoreInput(core)))));
   /* The caption sits at bottom:-14px, so wrapping grew it UPWARD and the line
      ran through the words. Measured at 390px with a real caption before the
      change: one line at Normal, two at Large and 11.9px into the chart, three
      at Largest and 13.8px in. A 360px phone wrapped at Normal. */
-  assert.ok(/\.mc-trail\{[^}]*container-type:inline-size; container-name:mctl;/.test(core),
+  assert.ok(/\.mc-trail\{[^}]*container-type:inline-size; container-name:mctl;/.test(legacy),
     "the caption is measured against the chart's own box, because a zoom does not move a media query");
   /* Measured, not guessed. Two coefficients were tried and both were wrong,
      because no constant can be right for a string whose length is not fixed:
@@ -770,28 +777,28 @@ test("the phone's right gutter is one axis, and the sold line never crosses its 
      On a real phone the second one overran the card and printed the three parts
      into each other, "SEP 1GOAL 40 ... BEHINDSEP 3", with the right end off the
      screen. The browser is asked how wide the line is instead. */
-  assert.ok(/font-size:calc\(9\.5px \* var\(--tl-fit, 1\)\);/.test(core),
+  assert.ok(/font-size:calc\(9\.5px \* var\(--tl-fit, 1\)\);/.test(legacy),
     "the caption's size comes from a measurement, so it prints full size when it fits and shrinks only by what it must");
-  assert.ok(/fit = Math\.max\(FLOOR, fit \* \(have \/ used\(\)\)\);/.test(core),
+  assert.ok(/fit = Math\.max\(FLOOR, fit \* \(have \/ used\(\)\)\);/.test(legacy),
     "and the measurement is what is needed against what there is");
-  assert.ok(/for \(let pass = 0; pass < 2 && used\(\) > have; pass\+\+\)/.test(core),
+  assert.ok(/for \(let pass = 0; pass < 2 && used\(\) > have; pass\+\+\)/.test(legacy),
     "twice, because scaling the type does not scale the drawn width by the same ratio and one pass lands over");
-  assert.ok(/return w \+ 16;/.test(core), "with the air between the parts counted as needed, or they print into each other");
-  assert.ok(/const FLOOR = 6 \/ 9\.5;/.test(core), "shrinking stops at six points, below which nobody reads it anyway");
+  assert.ok(/return w \+ 16;/.test(legacy), "with the air between the parts counted as needed, or they print into each other");
+  assert.ok(/const FLOOR = 6 \/ 9\.5;/.test(legacy), "shrinking stops at six points, below which nobody reads it anyway");
 
   /* The change that makes the whole class of bug impossible, rather than the
      one that hides it: the caption used to be pinned by its BOTTOM edge, so
      every extra line grew up and across the sold line. */
-  assert.ok(/\.mc-tl\{ position:absolute; left:0; right:0; top:calc\(100% \+ 1px\); bottom:auto;/.test(core),
+  assert.ok(/\.mc-tl\{ position:absolute; left:0; right:0; top:calc\(100% \+ 1px\); bottom:auto;/.test(legacy),
     "the caption hangs downward from the chart, so a second line grows where there is nothing to cross");
-  assert.ok(/\.mc-tl\[data-tl-wrap\] > span\{ white-space:normal; overflow-wrap:anywhere; \}/.test(core),
+  assert.ok(/\.mc-tl\[data-tl-wrap\] > span\{ white-space:normal; overflow-wrap:anywhere; \}/.test(legacy),
     "and only once the type has floored may the parts break inside themselves");
   /* The declaration, not any mention of it: the comment above the rule names
      both of the coefficients that were tried, and that history is the useful
      part of the comment. */
-  assert.ok(!/font-size:min\(9\.5px, 2\.9cqw\);/.test(core) && !/font-size:min\(9\.5px, calc\(3\.4cqw/.test(core),
+  assert.ok(!/font-size:min\(9\.5px, 2\.9cqw\);/.test(legacy) && !/font-size:min\(9\.5px, calc\(3\.4cqw/.test(legacy),
     "neither guessed coefficient is still SETTING the size");
-  assert.ok(/\.mc-tl\{[^}]*white-space:nowrap;/.test(core) && /\.mc-tl > span\{ white-space:nowrap; \}/.test(core),
+  assert.ok(/\.mc-tl\{[^}]*white-space:nowrap;/.test(legacy) && /\.mc-tl > span\{ white-space:nowrap; \}/.test(legacy),
     "nothing in the caption may wrap, which is the whole point");
 
   // One axis down the right side. There were three, on three different offsets.
@@ -1102,6 +1109,7 @@ test("the Live Activity is drawn on a pull request, behind a label, and never in
 });
 
 test("the month caption measures itself only when its words or its width changed", () => {
+  const legacy = salesHomeWeekPreviewInput(salesRoomsStatePreviewInput(salesSheetsPreviewInput(salesLeaderboardPreviewInput(phoneOwnReadCoreInput(core)))));
   /* C66. The caption fits itself to the card by asking the browser how wide
      the line is, in a layout effect with no dependency list, so it ran on
      every render of that card. Reading clientWidth flushes layout for the
@@ -1111,11 +1119,11 @@ test("the month caption measures itself only when its words or its width changed
      text is free to read, so a render that did not change it now costs
      nothing, and the observer catches a width that changed under the same
      words. Same pixels: the line is fitted to the same number. */
-  assert.ok(/const fitLine = useCallback\(\(\) => \{\n\s*const el = tlRef\.current;\n\s*if \(!el\) return;\n\s*const words = el\.textContent;\n\s*if \(tlSeen\.current === words\) return;\n\s*tlSeen\.current = words;\n\s*const have = el\.clientWidth;/.test(core),
+  assert.ok(/const fitLine = useCallback\(\(\) => \{\n\s*const el = tlRef\.current;\n\s*if \(!el\) return;\n\s*const words = el\.textContent;\n\s*if \(tlSeen\.current === words\) return;\n\s*tlSeen\.current = words;\n\s*const have = el\.clientWidth;/.test(legacy),
     "the words are read before the width, and an unchanged line never reaches clientWidth");
-  assert.ok(/useLayoutEffect\(\(\) => \{ fitLine\(\); \}\);/.test(core),
+  assert.ok(/useLayoutEffect\(\(\) => \{ fitLine\(\); \}\);/.test(legacy),
     "and it still runs after every render, so no figure has to be listed as a dependency");
-  assert.ok(/const ro = new ResizeObserver\(\(rs\) => \{\n\s*const w = rs\[0\] && rs\[0\]\.contentRect \? Math\.round\(rs\[0\]\.contentRect\.width\) : 0;\n\s*if \(!w \|\| w === Math\.round\(tlHave\.current\)\) return;\n\s*tlSeen\.current = null;\n\s*fitLine\(\);/.test(core),
+  assert.ok(/const ro = new ResizeObserver\(\(rs\) => \{\n\s*const w = rs\[0\] && rs\[0\]\.contentRect \? Math\.round\(rs\[0\]\.contentRect\.width\) : 0;\n\s*if \(!w \|\| w === Math\.round\(tlHave\.current\)\) return;\n\s*tlSeen\.current = null;\n\s*fitLine\(\);/.test(legacy),
     "a width that really differs from the one last fitted to sends the line back to be measured, and one that does not does nothing");
 });
 
@@ -1167,7 +1175,7 @@ test("a timed row prints its three samples, so a miss can be read instead of gue
      nothing on the page could say whether one sample was slow or all three. */
   assert.ok(/const row3 = \(name, xs, bar\) => row\(name, mid\(xs\), bar, mid\(xs\) <= bar, xs\);/.test(feel));
   assert.ok(/\$\{r\.xs \? "   \[" \+ r\.xs\.join\(", "\) \+ "\]" : ""\}/.test(feel), "the line carries them");
-  for (const name of ["tap Lunch to shown", "tap Here to shown", "Floor to Phone tab", "Phone to Floor tab"]) {
+  for (const name of ["confirm Lunch to shown", "tap Here to shown", "Floor to Phone tab", "Phone to Floor tab"]) {
     assert.ok(feel.includes(`row3("${name}", `), `${name} is a row of three`);
   }
 });

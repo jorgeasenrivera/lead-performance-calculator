@@ -178,12 +178,13 @@ test('publish and withdrawal change Calendar and Day Off, not any Sales performa
     const cfg = {}, std = {}, goal = 30, units = 15.5, needCalls = 1, SF_DAYS = 7;
     const days = [{ day: '2026-12-14', row: { points: 0 } }, { day: '2026-12-15', row: { points: 1 } }];
     const pointsForDay = r => r;
+    const pickDay = null;
     ${block('  const offMine =', '  // The line, small:')}
     ${block('  const holidays = new Set(((cfg', '  const paceLabel =')}
     ${block('  const daysClean =', '  const iAmUp =')}
     return { expected: Number(expectedNow.toFixed(2)), paceState, points, daysClean,
       pointStrip: week.find(w => w.k === '2026-12-15').state,
-      calendar: cal.filter(c => c?.isOff).map(c => c.k) };
+      calendar: [...calendarOff].sort() };
   `);
   const boardOff = [];
   const date = '2026-12-16', monthKey = '2026-12';

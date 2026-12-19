@@ -1,0 +1,21 @@
+/* Mobile Dashboard: the walkthrough's quiet action row sits below the hero. */
+.bp-dashboard-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;border-bottom:1px solid #adbdad;padding:3px 0;margin:3px 0 0}
+.bp-dashboard-actions>.sc-entry{display:contents}
+.bp-dashboard-actions .sc-entry .sc-toggle{grid-column:1;grid-row:1;width:100%;min-height:44px;margin:0}
+.bp-dashboard-actions .sc-hero-dates{grid-column:1/-1;grid-row:2}
+.bp-dashboard-actions .bp-recap-open{grid-column:2;grid-row:1;display:flex;gap:8px;align-items:center;min-height:44px;border:0;background:none;padding:6px 10px;color:#173b2a;text-align:left;font:inherit}
+.bp-dashboard-actions:has(.sc-toggle) .bp-recap-open{border-left:1px solid #a9bba9}
+.bp-dashboard-actions .bp-recap-open:only-child{grid-column:1/-1}
+.bp-recap-open strong,.bp-recap-open small{display:block;line-height:1.15}
+.bp-recap-open small{margin-top:3px;font-size:.72em}
+.bp-recap-open:focus-visible{outline:2px solid #355a47;outline-offset:-2px}
+.bp-weak-standard{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;margin:9px 0;padding:8px;border:1px solid #71894b;border-radius:9px;background:#49632f;color:#fff7df}
+.bp-weak-standard div span,.bp-weak-standard div strong{display:block;overflow-wrap:anywhere}
+.bp-weak-standard div span{color:#f3e4b1;font-size:.65em;letter-spacing:.07em;text-transform:uppercase}
+.bp-weak-standard div strong{font-size:.88em}
+.bp-weak-standard b{color:#fff4ca;font-family:var(--font-mono,monospace)}
+
+.bp-dashboard-actions .sc-entry .sc-toggle{display:flex;align-items:center;gap:8px;background:transparent;border:0;border-radius:0;color:#173b2a;padding:6px 10px;text-align:left;box-shadow:none}
+.bp-dashboard-actions .sc-entry .sc-toggle:enabled:hover{background:#dbe7d6;color:#173b2a;transform:none}
+.bp-dashboard-actions .sc-entry .sc-toggle:focus-visible{outline:2px solid #355a47;outline-offset:-2px}
+.bp-dashboard-actions .sc-entry .sc-toggle strong{font-size:.85em;line-height:1.15;color:inherit}
