@@ -144,7 +144,8 @@ export function publishView(draft, publish, people) {
   else if (unconfirmed) message = `Publish not confirmed, so check again before you publish ${name}.`;
   else if (publish?.status === 'missing-hours') message = missingHoursMessage(publish.missing, people, month);
   else if (publish?.status === 'failed') { message = `${name} didn't publish, so the team still has the last schedule.`; retry = settled; }
-  else if (draft?.dirty || draft?.pending) message = 'Save before you publish.';
+  else if (draft?.pending) message = 'Finish or cancel the open form to save it.';
+  else if (draft?.dirty) message = 'Saving your changes.';
   else if (unchanged) message = `The team has ${name} on their phones.`;
   else if (published && saved) message = `The team has the ${timeText(published.at)} schedule until you publish again.`;
   return Object.freeze({label, message, retry, check: unconfirmed, buttonText: `Publish ${name}`,

@@ -62,8 +62,10 @@ test('loaded data is distinguished from a saved receipt and pending or newer edi
   assert.match(manualDraftView(snapshot('ready'),month).message,/loaded/);
   assert.doesNotMatch(manualDraftView(snapshot('ready'),month).message,/saved/);
   assert.match(manualDraftView(snapshot('saved'),month).message,/saved/);
-  assert.match(manualDraftView(snapshot('saved',{dirty:true}),month).message,/Save before you publish/);
-  assert.match(manualDraftView(snapshot('saved',{pending:true}),month).message,/not saved/);
+  assert.match(manualDraftView(snapshot('saved',{dirty:true}),month).message,/^Saving your changes\.$/);
+  assert.match(manualDraftView(snapshot('saved',{pending:true}),month).message,/^Finish or cancel the open form to save it\.$/);
+  // Fix 1: the line reads Saved and the time once this window has seen the save.
+  assert.match(manualDraftView(snapshot('saved'),month,null,{savedAt:Date.UTC(2026,10,3,20,42)}).message,/^Saved \d{1,2}:42 [AP]M$/);
   assert.equal(manualDraftView(snapshot('saved',{pending:true}),month).canSave,false);
   assert.equal(manualDraftView(snapshot('ready'),month).canSave,false,'clean confirmed draft is not resubmitted');
   assert.equal(manualDraftView(snapshot('absent'),month).canSave,true,'confirmed absence may create its first draft');
