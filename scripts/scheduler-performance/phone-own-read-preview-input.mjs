@@ -12,7 +12,18 @@ const POPUP=[["  /* Home's calendar and its month popup take days off from the b
 // leave main's own file exactly, which main's Sales Home rail, Coach and Targets inputs then reverse in turn.
 const ON_MAIN="281beeee4b488a14ca121ab9c4f842e5a73fc1527b5f6127cda94c5b2128d339";
 const MAIN="c6bca7e61607ccaceebfe7d8ffaa884d59a8187dcd6b4820792962659c8c8ed9";
+// The calendar-only change is excluded from the same historical preview, without
+// changing any reviewed output or allowing other source changes to pass.
+const CALENDAR_ONLY="1972ddc233e77f9892e70cc93fdf7903e8e1a49599d2a5318111c3897195c8cf";
+const RESTORE_CALENDAR_ONLY=[["goals, off, scheduleOff, days, offToday","goals, off, days, offToday",1],["  // Published shifts can change the calendar without changing report grades or pace.\n  const calendarOff = scheduleOff ?? offMine;\n","",1],["r, score, isOff: calendarOff.includes(k)","r, score, isOff: offMine.includes(k)",1],["  const activityNow","  /* Home's calendar and its month popup take days off from the board's map by name, so my\n     entry carries the published days too. Without this the card said Day off today while\n     the popup still drew today as a working day. */\n  const offForMe = own ? { ...boardExtra.off, [norm(meFull)]: myOff, [norm(meLabel)]: myOff } : boardExtra.off;\n  const activityNow",1],["if (boardOff.includes(d.day)) continue;","if (myOff.includes(d.day)) continue;",1],["off={boardExtra.off} scheduleOff={myOff} days={days}","off={offForMe} days={days}",2]];
 export function phoneOwnReadCoreInput(source) {
+  if (sha(source) === CALENDAR_ONLY) {
+    for (const [from,to,count] of RESTORE_CALENDAR_ONLY) {
+      if (source.split(from).length !== count+1) throw Error("Phone calendar-only preview anchor changed.");
+      source=source.split(from).join(to);
+    }
+    if (sha(source) !== ON_MAIN) throw Error("Phone calendar-only change did not restore the reviewed draft.");
+  }
   if (sha(source) === ON_MAIN) {
     for (const [from, to] of [...POPUP, ...SLOTS]) {
       if (source.split(from).length !== 2) throw Error("Phone own-read preview anchor changed.");

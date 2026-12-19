@@ -10903,7 +10903,7 @@ function CornerMilestone({ mile, goalMade, units, daysLeft, onClose }) {
 }
 
 function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, cfg,
-                    monthStats, boardThr, goals, off, days, offToday, offState, activityNow, onOffAnswer, onHelp, onYou = null,
+                    monthStats, boardThr, goals, off, scheduleOff, days, offToday, offState, activityNow, onOffAnswer, onHelp, onYou = null,
                     line, myPos, availableAhead, toFloor, joinable = false, upsToday = 0, roster = [], still = false, host = null }) {
   const [sheet, setSheet] = useState(null);   // "closing" | "board" | "sched" | null
   /* Whether this corner arrived on a slide, read ONCE, at birth. The slide's
@@ -10993,6 +10993,8 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   const pct = (v) => (scale ? Math.min(100, Math.round((v / scale) * 100)) : 0);
   const toGo = goal != null && units != null ? Math.max(0, Math.round((goal - units) * 10) / 10) : null;
   const offMine = (off && (off[norm(meFull)] || off[norm(meLabel)])) || [];
+  // Published shifts can change the calendar without changing report grades or pace.
+  const calendarOff = scheduleOff ?? offMine;
 
   // A clean day met every standard its report can grade. A missed worked day
   // costs one point; nobody can tap it away, only work it away.
@@ -11040,7 +11042,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
     const r = byDay[k];
     const score = r ? (r.units || 0) * 10 + Math.min(2, (r.calls || 0) / Math.max(1, needCalls)) : 0;
     if (r && score > bestScore) { bestScore = score; bestDay = d; }
-    cal.push({ d, k, past: d <= dayN, r, score, isOff: offMine.includes(k) });
+    cal.push({ d, k, past: d <= dayN, r, score, isOff: calendarOff.includes(k) });
   }
 
   // The line, small: whoever is up, the dots behind them, you in green.
@@ -11928,10 +11930,6 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   const myOff = own ? own.lib.ownDaysOff({ ...ownArgs, month: ownMonth }) : boardOff;
   const offToday = own ? own.lib.offTodayFor({ ...ownArgs, date })
     : ownOn && !(ownSnap && ownSnap.at === ownAt) && ownLate !== ownAt ? false : boardOff.includes(date);
-  /* Home's calendar and its month popup take days off from the board's map by name, so my
-     entry carries the published days too. Without this the card said Day off today while
-     the popup still drew today as a working day. */
-  const offForMe = own ? { ...boardExtra.off, [norm(meFull)]: myOff, [norm(meLabel)]: myOff } : boardExtra.off;
   const activityNow = !!(mine && ((mine.calls || 0) > 0 || (mine.video || 0) > 0 || (mine.units || 0) > 0));
   const answerOff = async (working) => {
     let nextState = working ? "in" : (offState === "no1" && activityNow ? "no2" : "no1");
@@ -12006,7 +12004,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     if (!days) return 0;
     let n = 0;
     const sorted = days.slice().sort((a2, b2) => (a2.day < b2.day ? 1 : -1));
-    for (const d of sorted) { if (d.day >= date) continue; if (!d.row) continue; if (myOff.includes(d.day)) continue;
+    for (const d of sorted) { if (d.day >= date) continue; if (!d.row) continue; if (boardOff.includes(d.day)) continue;
       const pd = pointsForDay(d.row, std); if (pd.noData) continue; if (pd.points === 0) n++; else break; }
     return n;
   })();
@@ -12498,7 +12496,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     corner = (
       <MyCorner still={tab !== "corner"} host={homeHost} store={store} date={date} me={null} meId={meId} meFull={meFull} meLabel={meLabel}
         mine={mine} mineAt={mineAt} std={std} cfg={cfg} monthStats={monthStats} boardThr={boardThr}
-        goals={boardExtra.goals} off={offForMe} days={days}
+        goals={boardExtra.goals} off={boardExtra.off} scheduleOff={myOff} days={days}
         offToday={offToday} offState={offState} activityNow={activityNow} onOffAnswer={answerOff}
         onHelp={() => { buzz(8); setHelpPanel(true); }} onYou={() => { buzz(8); setHelpOpen(true); }}
         line={line} myPos={0} availableAhead={0} joinable={open && !!accountPerson} toFloor={() => setTab("floor")}
@@ -12617,7 +12615,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     corner = (
       <MyCorner still={tab !== "corner"} host={homeHost} store={store} date={date} me={me} meId={meId} meFull={meFull} meLabel={meLabel}
         mine={mine} mineAt={mineAt} std={std} cfg={cfg} monthStats={monthStats} boardThr={boardThr}
-        goals={boardExtra.goals} off={offForMe} days={days}
+        goals={boardExtra.goals} off={boardExtra.off} scheduleOff={myOff} days={days}
         offToday={offToday} offState={offState} activityNow={activityNow} onOffAnswer={answerOff}
         onHelp={() => { buzz(8); setHelpPanel(true); }} onYou={() => { buzz(8); setHelpOpen(true); }}
         line={line} myPos={myPos} availableAhead={availableAhead} toFloor={() => setTab("floor")}

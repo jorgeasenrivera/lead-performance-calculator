@@ -149,15 +149,74 @@ test('for the same store and month, an older revision arriving late does not rep
   assert.equal(off('2026-12-16', keepOwnSnapshot(newer, older, wanted)), true);
 });
 
-// Home's month popup draws days off from the map it is handed. Both places that open Home
-// hand it the map with my published days in it, so the popup and the Day off today card
-// agree. On staging the card said off while the popup drew Dec 16 as a working day.
-test('Home and its month popup get the published days off, not only the board', async () => {
+// Both Home entry points pass separate schedule and performance inputs.
+test('the published schedule feeds both calendars without overriding the performance off list', async () => {
   const { readFileSync } = await import('node:fs');
   const app = readFileSync(new URL('../src/LeadPerformanceCalculator.jsx', import.meta.url), 'utf8');
-  assert.match(app, /const offForMe = own \? \{ \.\.\.boardExtra\.off, \[norm\(meFull\)\]: myOff, \[norm\(meLabel\)\]: myOff \} : boardExtra\.off;/);
-  assert.equal(app.match(/<MyCorner [\s\S]*?off=\{offForMe\}/g)?.length, 2);
-  assert.equal((app.match(/off=\{boardExtra\.off\}/g) || []).length, 0);
+  const corners = [...app.matchAll(/<MyCorner\b[\s\S]*?\/>/g)];
+  assert.equal(corners.length, 2);
+  for (const [corner] of corners) {
+    assert.match(corner, /\boff=\{boardExtra\.off\}/);
+    assert.match(corner, /\bscheduleOff=\{myOff\}/);
+  }
+  assert.doesNotMatch(app, /offForMe/);
+});
+
+test('publish and withdrawal change Calendar and Day Off, not any Sales performance display', async () => {
+  const { readFileSync } = await import('node:fs');
+  const app = readFileSync(new URL('../src/LeadPerformanceCalculator.jsx', import.meta.url), 'utf8');
+  const block = (from, to) => {
+    const first = app.indexOf(from);
+    const end = app.indexOf(to, first + from.length);
+    assert.ok(first !== -1 && end > first, from);
+    return app.slice(first, end);
+  };
+  // Execute the actual pure view calculations with unchanged, pre-graded fictional reports.
+  const result = new Function('scheduleOff', 'off', 'boardOff', `
+    const norm = s => s.toLowerCase(), meFull = 'Sam Demo', meLabel = 'Sam';
+    const date = '2026-12-16', y = 2026, mo = 12, dayN = 16, daysInMonth = 31;
+    const cfg = {}, std = {}, goal = 30, units = 15.5, needCalls = 1, SF_DAYS = 7;
+    const days = [{ day: '2026-12-14', row: { points: 0 } }, { day: '2026-12-15', row: { points: 1 } }];
+    const pointsForDay = r => r;
+    ${block('  const offMine =', '  // The line, small:')}
+    ${block('  const holidays = new Set(((cfg', '  const paceLabel =')}
+    ${block('  const daysClean =', '  const iAmUp =')}
+    return { expected: Number(expectedNow.toFixed(2)), paceState, points, daysClean,
+      pointStrip: week.find(w => w.k === '2026-12-15').state,
+      calendar: cal.filter(c => c?.isOff).map(c => c.k) };
+  `);
+  const boardOff = [];
+  const date = '2026-12-16', monthKey = '2026-12';
+  const want = ownReadKey({ ...who, month: monthKey });
+  const read = (status, body) => readOwnMonth({ ...who, month: monthKey,
+    request: async () => ({ status, body, ok: status === 200 }) });
+  const view = snapshot => {
+    const inputs = { ...who, snapshot, legacyOff: boardOff };
+    return { ...result(ownDaysOff({ ...inputs, month: monthKey }), { 'sam demo': boardOff }, boardOff),
+      card: offTodayFor({ ...inputs, date }) };
+  };
+  const baseline = { expected: 15.48, paceState: 'on', points: 1, daysClean: 0, pointStrip: 'bad' };
+  assert.deepEqual(view(null), { ...baseline, calendar: [], card: false });
+  const future = ['20', '21', '22', '23', '24'].map(n => monthKey + '-' + n);
+  assert.deepEqual(view(await read(200, month(4, future.map(d => day(d, 'off'))))),
+    { ...baseline, calendar: future, card: false });
+  const offDates = ['2026-12-15', date, ...future];
+  const posted = month(5, offDates.map(d => day(d, 'off')));
+  const open = await read(200, posted);
+  const showing = { ...baseline, calendar: offDates, card: true };
+  assert.deepEqual(view(open), showing);
+  assert.deepEqual(view(keepOwnSnapshot(open, await read(503), want)), showing);
+
+  let release;
+  const delayed = readOwnMonth({ ...who, month: monthKey, request: () => new Promise(resolve => { release = resolve; }) });
+  const withdrawn = keepOwnSnapshot(open, await read(403), want);
+  const fallback = { ...baseline, calendar: [], card: false };
+  assert.deepEqual(view(withdrawn), fallback);
+  release({ status: 200, ok: true, body: posted });
+  assert.deepEqual(view(keepOwnSnapshot(withdrawn, await delayed, want)), fallback);
+
+  const noPublish = result(undefined, { 'sam demo': ['2026-12-22'] }, ['2026-12-22']);
+  assert.deepEqual(noPublish.calendar, ['2026-12-22'], 'older callers retain legacy days');
 });
 
 // Rolling the Scheduler back while a salesperson's phone is open. The server saying no (401
