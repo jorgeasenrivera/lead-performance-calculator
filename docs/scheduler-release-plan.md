@@ -171,12 +171,15 @@ Who writes the row is the open decision (see the end).
 2. Before the rows, read-only: every salesperson at the pilot store has a
    `floor_people` row with their account linked. Anyone without one keeps the
    board's days off.
-3. Publish next month first. Salespeople read the current month only, so a
-   January schedule published in December reaches nobody until 1 January.
-   Check it with a read-only query of `heads` and `publication_bindings_v2`, and
-   in the calendar's Published label.
-4. Then the current month, with Jorge on one phone as the manager and a
-   salesperson on another, the same steps as the staging run.
+3. Treat the first pilot publish as staff-visible. With timed Sales Week
+   enabled, a December week crossing into January can show the newly published
+   January shifts before January 1. Use fictional accounts in the protected
+   preview. For a pilot, confirm the store, staff, dates, and shifts before
+   publishing. Check the Published label and the linked salesperson's calendar
+   after foregrounding the app.
+4. Verify withdrawal in the protected preview: turn the fictional store's
+   publication scope off and foreground the phone. Timed shifts should clear;
+   a temporary storage outage should keep the last verified schedule.
 
 ### Way back for stage 3
 

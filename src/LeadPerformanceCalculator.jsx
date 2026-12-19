@@ -21,6 +21,8 @@ let _papa = null;
 const loadPapa = async () => (_papa || (_papa = import("papaparse").then((m) => m.default || m)));
 import { createClient } from "@supabase/supabase-js";
 import { SalesHomeWeek } from "./SalesHomeWeek.jsx";
+import { SalesCalendarWeek, watchMonthSpread } from "./SalesCalendarWeek.jsx";
+import { timedWeekDates } from "./sales-timed-week.mjs";
 import { monthCells, reportDay } from "./sales-home-week.mjs";
 import { createReportedAuthAdapter } from "./reported-auth.mjs";
 import { acceptLoad, adoptCached, beginLoad, inheritLoadedUnder, invalidateReportedSession, mayLeave, reportedAuthFor, retireSchedulerViews } from "./scheduler-load-context.mjs";
@@ -11328,7 +11330,7 @@ function CornerMilestone({ mile, goalMade, units, daysLeft, onClose }) {
 }
 
 function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, cfg,
-                    monthStats, boardThr, goals, off, scheduleOff, days, offToday, offState, activityNow, onOffAnswer, onHelp, onYou = null,
+                    monthStats, boardThr, goals, off, scheduleOff, scheduleAccount, days, offToday, offState, activityNow, onOffAnswer, onHelp, onYou = null,
                     line, myPos, availableAhead, toFloor, joinable = false, upsToday = 0, roster = [], still = false, host = null }) {
   const [sheet, setSheet] = useState(null);   // "closing" | "board" | "sched" | null
   /* Whether this corner arrived on a slide, read ONCE, at birth. The slide's
@@ -11347,7 +11349,10 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   };
   const [pickDay, setPickDay] = useState(null);
   const [homeMode, setHomeMode] = useState("pace");
-  const openScheduleDay = (key) => { buzz(8); setPickDay(key); setSheet("sched"); };
+  const [scheduleView, setScheduleView] = useState("month");
+  const monthGrid = useRef(null);
+  const scheduleToken = useCallback(async () => (await getTokens())?.access_token, []);
+  const openScheduleDay = (key) => { buzz(8); setPickDay(key); setScheduleView("month"); setSheet("sched"); };
   const browseCalendarMonth = (delta) => {
     const d = new Date((pickDay || date).slice(0, 7) + "-01T12:00:00Z");
     d.setUTCMonth(d.getUTCMonth() + delta);
@@ -11472,6 +11477,13 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   const calendarOff = new Set(scheduleOff ?? offMine);
 
   // The line, small: whoever is up, the dots behind them, you in green.
+  useEffect(() => {
+    if (sheet !== "sched" || scheduleView !== "month" || !scheduleAccount || !monthGrid.current) return;
+    return watchMonthSpread(monthGrid.current, key => {
+      if (!timedWeekDates(key).includes(calendarFocus)) setPickDay(key);
+      setScheduleView("week");
+    });
+  }, [sheet, scheduleView, scheduleAccount, calendarFocus]);
   const ahead = (line || []).slice(0, Math.max(0, myPos - 1));
   const headP = ahead[0] || null;
   const iAmUp = !!me && me.status === "waiting" && availableAhead === 0;
@@ -11865,16 +11877,24 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
             )}
             {sheet === "sched" && (
               <>
+                {scheduleAccount && <div className="stw-view-controls" role="group" aria-label="Schedule view">
+                  <button type="button" aria-pressed={scheduleView === "week"} onClick={() => setScheduleView("week")}>Week</button>
+                  <button type="button" aria-pressed={scheduleView !== "week"} onClick={() => setScheduleView("month")}>Month</button>
+                </div>}
+                {scheduleView === "week" && scheduleAccount
+                  ? <SalesCalendarWeek storeId={store} accountId={scheduleAccount} day={calendarFocus}
+                      selectDay={setPickDay} closeWeek={() => setScheduleView("month")} getToken={scheduleToken} />
+                  : <>
                 <div className="sh-month-nav">
                   <button type="button" aria-label="Previous month" onClick={() => browseCalendarMonth(-1)}>‹</button>
                   <b aria-live="polite">{calendarMonthLabel} {calendarFocus.slice(0, 4)}</b>
                   <button type="button" aria-label="Next month" onClick={() => browseCalendarMonth(1)}>›</button>
                 </div>
-                <div className="mc-sc sh-calendar">
+                <div className="mc-sc sh-calendar" ref={monthGrid}>
                   {"SMTWTFS".split("").map((c, i) => <b key={"w" + i}>{c}</b>)}
                   {monthCells(calendarFocus).map((key, i) => key === null
                     ? <span key={"p" + i} />
-                    : <button type="button" key={key} onClick={() => setPickDay(key)}
+                    : <button type="button" key={key} data-week-anchor={key} onClick={() => setPickDay(key)}
                         aria-current={key === date ? "date" : undefined} aria-pressed={key === calendarFocus}
                         aria-label={new Date(key + "T12:00:00Z").toLocaleDateString("en-US", { dateStyle: "full", timeZone: "UTC" })}>{Number(key.slice(-2))}</button>)}
                 </div>
@@ -11899,6 +11919,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                     );
                   })()}
                 </div>
+                  </>}
               </>
             )}
 
@@ -12834,7 +12855,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     corner = (
       <MyCorner still={tab !== "corner"} host={homeHost} store={store} date={date} me={null} meId={meId} meFull={meFull} meLabel={meLabel}
         mine={mine} mineAt={mineAt} std={std} cfg={cfg} monthStats={monthStats} boardThr={boardThr}
-        goals={boardExtra.goals} off={boardExtra.off} scheduleOff={myOff} days={days}
+        goals={boardExtra.goals} off={boardExtra.off} scheduleOff={myOff} scheduleAccount={ownOn && import.meta.env.VITE_SALES_TIMED_WEEK === "1" ? account : null} days={days}
         offToday={offToday} offState={offState} activityNow={activityNow} onOffAnswer={answerOff}
         onHelp={() => { buzz(8); setHelpPanel(true); }} onYou={() => { buzz(8); setHelpOpen(true); }}
         line={line} myPos={0} availableAhead={0} joinable={open && !!accountPerson} toFloor={() => setTab("floor")}
@@ -12962,7 +12983,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     corner = (
       <MyCorner still={tab !== "corner"} host={homeHost} store={store} date={date} me={me} meId={meId} meFull={meFull} meLabel={meLabel}
         mine={mine} mineAt={mineAt} std={std} cfg={cfg} monthStats={monthStats} boardThr={boardThr}
-        goals={boardExtra.goals} off={boardExtra.off} scheduleOff={myOff} days={days}
+        goals={boardExtra.goals} off={boardExtra.off} scheduleOff={myOff} scheduleAccount={ownOn && import.meta.env.VITE_SALES_TIMED_WEEK === "1" ? account : null} days={days}
         offToday={offToday} offState={offState} activityNow={activityNow} onOffAnswer={answerOff}
         onHelp={() => { buzz(8); setHelpPanel(true); }} onYou={() => { buzz(8); setHelpOpen(true); }}
         line={line} myPos={myPos} availableAhead={availableAhead} toFloor={() => setTab("floor")}
