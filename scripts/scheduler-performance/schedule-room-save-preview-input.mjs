@@ -6,8 +6,8 @@ const sha=source=>createHash("sha256").update(source).digest("hex");
 // day put back on also loses its Mark off). That move changes no pixels; this
 // restores only those two exact hunks and checks that main's own Manager comes
 // back, which main's Coach and Targets preview inputs then reverse in turn.
-const current="9e82785c9c575841f5e3cff1b22a76febcec33f265b4cd318a778223d0ee56b7";
-const before="525a5cbfd7628c542c413a24a738b275d5c3dadc048ea0cc4830ab542849bb5a";
+const current="8742ba8d8653cc5176be9b368e423ceab204fd12e5adbebd7a6e7dcda77a01e3";
+const before="24b3a960e4f5d8b559e11a9b9b47bca551a29b339a975ec31281cd01bbdde9a0";
 const slots=[
   ["import { scheduleRoomSave } from \"./schedule-room-save.mjs\";\n",""],
   [

@@ -85,6 +85,13 @@ Coarse Location is declared although coordinates never leave the phone (only
 "on the lot or not" is sent), because the app asks for location Always and a
 reviewer will look for it. Jorge's A5.
 
+**14 November: build 54 turned down under 2.5.4** for the location background
+mode, with employee tracking as its only use. The mode is gone (10 December):
+the lot is watched by iOS region monitoring, which needs Always and no
+background mode, and a crossing marks the salesperson away rather than asking.
+The notes below say so, and the reply to the rejection carries the same words
+with the screen recording.
+
 ## App Review information
 
 | Field | Value |
@@ -101,7 +108,7 @@ Sage is a work app for car dealership staff. Accounts are set up by the dealersh
 
 Two demo logins. The one in the fields above, demo.sales@sageonline.app, is Sam Demo, a salesperson: you land on his corner, with Live Floor and Phone Line at the bottom. To see the manager's screens, sign out (You, then Sign out) and sign in as demo@sageonline.app, password: [Jorge types it here].
 
-Location "Always": only if a store has drawn its lot. The iPhone watches the edge of the lot and, when the salesperson leaves, asks on the phone whether they are done for the day, so the rotation does not keep calling somebody who has gone home. Coordinates never leave the phone. Location can be refused and the app still works; it asks instead of noticing.
+Location: Sage has no location background mode. While the app is open, it checks that the salesperson is on the lot when they join Live Floor (the store's walk-in rotation) or the phone line. With "Always", iOS region monitoring watches one circle around the lot, only while they are on Live Floor or the phone line. When the phone leaves it, iOS opens Sage briefly and Sage marks the salesperson away, so the next walk-in customer goes to somebody who is on site. Their place is kept and Back puts them in again. Somebody out with a customer (a test drive) is left alone. The server is told only that the person left, never where the phone is or went. Watching stops when they leave the floor. Location can be refused and the app still works. A screen recording of the lot exit is attached.
 
 Live Activity: as Sam, tap Live Floor, then Get me on. A lock screen card shows your place in line.
 

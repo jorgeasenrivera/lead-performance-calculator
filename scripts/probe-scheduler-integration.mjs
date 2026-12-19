@@ -74,6 +74,9 @@ try{
     await page.locator(ENABLED?'.sc-toggle:visible:enabled':'.s2-hero').first().waitFor({timeout:30000});
     await roundup.waitFor({state:'visible',timeout:6000}).catch(()=>{});
     if(await roundup.isVisible())await roundup.click();
+    // The round-up can rise later than the wait above on a slower engine (it waits for the arrival to land, then
+    // 700 ms), so a later click that finds it in the way closes it first.
+    await page.addLocatorHandler(roundup,async()=>{await roundup.click();});
     if(ENABLED)assert.equal(await page.locator('[data-delivery-status=unavailable]').count()>0,true,'absent counts remain unavailable');
     else assert.equal(await page.locator('.sc-toggle').count(),0,'flag OFF preserves existing entry');
   });
@@ -218,7 +221,20 @@ try{
     for(const [name,value] of [['open','9'],['close','17'],['minimum','1'],['capacity','4']])await sheet.locator(`[name=${name}]`).fill(value);
     for(const width of [700,390,1280]){await page.setViewportSize({width,height:900});assert.equal(await sheet.locator('[name=open]').inputValue(),'9');}
     await page.locator('.sc-close').click();assert.equal(await page.locator('.sc-planner-dialog').isVisible(),true,'pending edits veto close when discard is declined');
-    await sheet.locator('button.primary').click();await planner().locator('#schedule-edit-day:enabled').click();
+    await sheet.locator('button.primary').click();
+    if(process.env.PROBE_NEW_SHIFT_DEFAULT==='1'){
+      await page.setViewportSize({width:390,height:844});
+      assert.equal(await page.getByRole('button',{name:/^Save draft$|^Publish$/i}).count(),0,'no durable write controls');
+      await planner().locator('[data-view-switch]:visible').selectOption('week');
+      await planner().locator('#direct-add').click();
+      assert.equal(await planner().locator('#direct-start').inputValue(),'09:00');
+      assert.equal(await planner().locator('#direct-end').inputValue(),'17:00');
+      await planner().locator('#direct-close').click();
+      assert.equal(await planner().locator('#direct-form').count(),0,'untouched defaults close without confirmation');
+      console.log('PASS actual Manager Add shift at 390px defaults to 09:00–17:00 and exposes no durable writes');
+      await page.setViewportSize({width:1280,height:900});
+    }
+    await planner().locator('#schedule-edit-day:enabled').click();
     const status=planner().locator('[data-status-person]').first(),personId=await status.getAttribute('data-status-person');await status.selectOption('Off');
     await planner().locator('.day-commit button.primary').click();
     const applied=()=>planner().locator(`.additional-person[data-person="${personId}"] strong`);

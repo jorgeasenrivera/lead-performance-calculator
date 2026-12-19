@@ -1,4 +1,6 @@
 import "./milestone-award.css";
+import "./sales-sheets-parity.css";
+import { SalesLeaderboard } from "./SalesLeaderboard.jsx";
 import { closingVideoDisplay, canOpenClosingDetail } from "./closing-video-display.mjs";
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, useReducer, useSyncExternalStore } from "react";
 import { createPortal, flushSync } from "react-dom";
@@ -18,6 +20,8 @@ import { openArrivalSurface, startArrivalScan, finishArrivalLanding, prepareArri
 let _papa = null;
 const loadPapa = async () => (_papa || (_papa = import("papaparse").then((m) => m.default || m)));
 import { createClient } from "@supabase/supabase-js";
+import { SalesHomeWeek } from "./SalesHomeWeek.jsx";
+import { monthCells, reportDay } from "./sales-home-week.mjs";
 import { createReportedAuthAdapter } from "./reported-auth.mjs";
 import { acceptLoad, adoptCached, beginLoad, inheritLoadedUnder, invalidateReportedSession, mayLeave, reportedAuthFor, retireSchedulerViews } from "./scheduler-load-context.mjs";
 /* The mark. One drawing on the same 9x9 grid PixIcon uses, so the identity and
@@ -50,6 +54,7 @@ import { stationPlanOf, claimStation, releaseStation,
 import { stationGate, needsOverride } from "../api/_station-gate.mjs";
 import { occupancy, attribution, personDay } from "../api/_station-day.mjs";
 import { homeLinkFor } from "../api/_people-link.mjs";
+import { beginBothDeparture, finishBothDeparture, matchesConfirmedVisit } from "./sales-both-lines.mjs";
 import { roomListOf, openRoom, roomsOf, openAtFor, localClock, openedBy, clockLabel, VIEW_ROOMS, viewRoomsOf, viewRoomsFor } from "../api/_rooms.mjs";
 import { liveEnvelope } from "../api/_live-standing.mjs";
 import { registrationBody } from "../api/_device.mjs";
@@ -509,6 +514,7 @@ const PIX = {
   bolt:      ["0001110","0011100","0111000","1111111","0001110","0011100","0111000"],
   flame:     ["0001000","0011000","0011100","0111110","0110110","0111110","0011100"],
   car:       ["0000000","0011100","0111110","1111111","1111111","1111111","0110110"],
+  handset:   ["0110000","1110000","1100000","0110010","0011111","0001111","0000110"],
   phone:     ["0111110","0100010","0100010","0100010","0100010","0100010","0111110"],
   handshake: ["0000000","1100000","1110000","0111100","0001111","0000011","0000000"],
   lunch:     ["1010011","1010011","1110011","0100011","0100010","0100010","0100010"],
@@ -7711,7 +7717,7 @@ function SfIcon({ name, size = 26 }) {
    Same mechanic as the bottom bar on the manager side: measured off the live
    segment rather than placed by index, because "On a call" is a wider word than
    "Away" and the labels differ per queue. */
-function SfStatusSelect({ value, variant, flags, onPick }) {
+function SfStatusSelect({ value, variant, flags, onPick, deferPause = false }) {
   /* "Here" is always the first segment; the rest are whichever ways this queue
      lets you stand down. Live Floor has no "with customer" state of its own, so
      its track is three wide, not four. */
@@ -7755,7 +7761,7 @@ function SfStatusSelect({ value, variant, flags, onPick }) {
         <button key={st} type="button" role="radio" aria-checked={st === value}
           ref={(el) => { segRefs.current[st] = el; }}
           className={"sf-seg-btn" + (st === value ? " on" : "")}
-          onClick={() => { if (st !== want.current) { want.current = st; buzz(12); onPick(st); } }}>
+          onClick={() => { if (st !== want.current) { if (!deferPause || st === "waiting") want.current = st; buzz(12); onPick(st); } }}>
           <SfIcon name={st} size={22} />
           <span>{label(st)}</span>
         </button>
@@ -8263,6 +8269,10 @@ class RoomBoundary extends React.Component {
 
 function AssociateRooms({ config, store, date, account, onSignOut }) {
   const list = roomListOf(config, store);
+  const checkoutScope = useRef(null);
+  checkoutScope.current = list.includes("floor") && list.includes("line") && account ? { account, store, date } : null;
+  useEffect(() => () => { checkoutScope.current = null; }, []);
+  const dualDeparture = checkoutScope.current ? checkoutScope : null;
   const key = `lpcf:room:${store}`;
   /* "Opens to" wins over the memory of the last room when it is set; the
      memory still runs underneath, for the day they set it back to Last. */
@@ -8511,6 +8521,7 @@ function AssociateRooms({ config, store, date, account, onSignOut }) {
   const landBuzz = useRef(null);
   useEffect(() => () => clearTimeout(landBuzz.current), []);
   const go = (t, bySwipe, dx) => {
+    if (holdRef.current === "checkout") return;
     if (bySwipe) {
       clearTimeout(landBuzz.current);
       landBuzz.current = setTimeout(() => buzz(8), MOTION.wipe);
@@ -9072,7 +9083,7 @@ function AssociateRooms({ config, store, date, account, onSignOut }) {
         inert={room !== "line" ? "" : undefined}>
         {seen.current.line && (<RoomBoundary name="line">
           <QueueSignIn key={"line:" + store + ":" + date} store={store} date={date} token={null}
-            variant={LEAD_VARIANTS.line} account={account} onSignOut={onSignOut} active={room === "line"} onReady={onReady} /></RoomBoundary>)}
+            variant={LEAD_VARIANTS.line} account={account} onSignOut={onSignOut} active={room === "line"} onReady={onReady} dualDeparture={dualDeparture} /></RoomBoundary>)}
       </div>
       <div className={"ar-room" + (cross && cross.to === "floor" ? " ar-in" : cross && cross.from === "floor" ? " ar-out" : "")
         + (drag ? (drag.room === "floor" ? " ar-nxt" : " ar-cur") : "")} data-room="floor"
@@ -9080,7 +9091,7 @@ function AssociateRooms({ config, store, date, account, onSignOut }) {
         inert={room === "line" ? "" : undefined}>
         {seen.current.floor && (<RoomBoundary name="floor">
           <FloorSignIn key={"floor:" + store + ":" + date} store={store} date={date} token={null}
-            account={account} onSignOut={onSignOut} tab={tab} onTab={chooseTab} onHold={onHold} onSlide={onSlide} active={room !== "line"} onReady={onReady} /></RoomBoundary>)}
+            account={account} onSignOut={onSignOut} tab={tab} onTab={chooseTab} onHold={onHold} onSlide={onSlide} active={room !== "line"} onReady={onReady} dualDeparture={dualDeparture} /></RoomBoundary>)}
       </div>
       </div>
       {tabs.length > 1 && (
@@ -9422,6 +9433,344 @@ function SfTiles({ value, options, onPick }) {
   );
 }
 
+function SalesRoomConfirm({ title, action, onConfirm, onClose, tone = "floor", glyph = "door", description, backLabel = "Go back" }) {
+  const panel = useRef(null);
+  const confirm = useRef(null);
+  const back = useRef(null);
+  useEffect(() => {
+    const trigger = document.activeElement;
+    const containFocus = (e) => {
+      if (panel.current && !panel.current.contains(e.target)) back.current?.focus({ preventScroll: true });
+    };
+    back.current?.focus({ preventScroll: true });
+    document.addEventListener("focusin", containFocus);
+    return () => {
+      document.removeEventListener("focusin", containFocus);
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body && trigger?.isConnected && trigger !== document.body) {
+          trigger.focus({ preventScroll: true });
+        }
+      });
+    };
+  }, []);
+  const key = (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      onClose();
+    } else if (e.key === "Tab") {
+      e.preventDefault();
+      e.stopPropagation();
+      (document.activeElement === back.current ? confirm.current : back.current)?.focus({ preventScroll: true });
+    }
+  };
+  return <Overlay><div className="sales-room-scrim" onPointerDown={e => e.stopPropagation()}>
+    <div ref={panel} className={`sales-room-confirm ${tone}`} role="dialog" aria-modal="true" aria-label={title} onKeyDown={key}>
+      <PixIcon glyph={glyph} size={29} />
+      <h2>{title}</h2>
+      {description && <p>{description}</p>}
+      <button type="button" ref={confirm} className="sales-room-confirm-go" onClick={onConfirm}>{action}</button>
+      <button type="button" ref={back} className="sales-room-confirm-back" onClick={onClose}>{backLabel}</button>
+    </div>
+  </div></Overlay>;
+}
+
+function SalesDepartureChoice({ tone, onClose, onChoose, dual = null }) {
+  const [scopeChoice, setScopeChoice] = useState(false);
+  const currentDetail = scopeChoice && dual?.available;
+  const checking = !!dual?.checking;
+  const activeButtons = () => Array.from(panel.current?.querySelectorAll("button:not(:disabled)") || []);
+  const panel = useRef(null);
+  const back = useRef(null);
+  const phone = tone === "phone";
+  useEffect(() => {
+    const trigger = document.activeElement;
+    const keepFocus = (e) => {
+      if (panel.current && !panel.current.contains(e.target)) back.current?.focus({ preventScroll: true });
+    };
+    back.current?.focus({ preventScroll: true });
+    document.addEventListener("focusin", keepFocus);
+    return () => {
+      document.removeEventListener("focusin", keepFocus);
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body && trigger?.isConnected) trigger.focus({ preventScroll: true });
+      });
+    };
+  }, []);
+  const onKeyDown = (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!dual?.pending) onClose();
+    } else if (e.key === "Tab") {
+      const buttons = activeButtons();
+      if (!buttons.length) { e.preventDefault(); return; }
+      const i = buttons.indexOf(document.activeElement);
+      e.preventDefault();
+      e.stopPropagation();
+      buttons[(i + (e.shiftKey ? buttons.length - 1 : 1)) % buttons.length]?.focus({ preventScroll: true });
+    }
+  };
+  return <Overlay><div className="sales-room-scrim sales-departure-scrim" onPointerDown={e => e.stopPropagation()}>
+    <div ref={panel} className={`sales-room-confirm sales-departure ${tone}`} role="dialog" aria-modal="true"
+      aria-label={phone ? "Leave Phone Line?" : "Leave Live Floor?"} aria-describedby="sales-departure-detail" onKeyDown={onKeyDown}>
+      <h2>{phone ? "Leave Phone Line?" : "Leave Live Floor?"}</h2>
+      <p id="sales-departure-detail">{dual?.failure
+        ? dual.failure
+        : dual?.pending ? "Checking both lines…"
+        : currentDetail ? "Which lines are you leaving for the day?"
+        : "For now or for the day? Either way, you’ll leave this line and give up your place."}</p>
+      <div className="sales-departure-actions">
+        {dual?.failure || dual?.pending ? (
+          <button type="button" className="sales-room-confirm-go" disabled={dual.pending} onClick={dual.run}>
+            <PixIcon glyph="door" size={22} />{dual.pending ? "Leaving…" : "Check again"}
+          </button>
+        ) : currentDetail ? <>
+          <button type="button" className="sales-room-confirm-go" onClick={() => onChoose(true)}>
+            <PixIcon glyph={phone ? "handset" : "door"} size={22} />Leave {phone ? "Phone Line" : "Live Floor"} for the day
+          </button>
+          <button type="button" className="sales-room-confirm-go" onClick={dual.run}>
+            <span aria-hidden="true"><PixIcon glyph="door" size={19} /><PixIcon glyph="handset" size={19} /></span>Leave both lines for the day
+          </button>
+        </> : <>
+          <button type="button" className="sales-room-confirm-go" onClick={() => onChoose(false)}>
+            <PixIcon glyph="clock" size={22} />Leave for now
+          </button>
+          <button type="button" className="sales-room-confirm-go" disabled={checking}
+            onClick={() => dual?.available ? setScopeChoice(true) : onChoose(true)}>
+            <PixIcon glyph="calendar" size={22} />{dual?.available ? "For the day" : "Leave for the day"}
+          </button>
+        </>}
+      </div>
+      <button type="button" ref={back} className="sales-room-confirm-back" disabled={dual?.pending} onClick={onClose}>
+        <PixIcon glyph="arrowleft" size={14} />Go back
+      </button>
+    </div>
+  </div></Overlay>;
+}
+
+const CHECKOUT_PRINT_MS = 940;
+
+function SalesCheckoutSurface({ phase, onCancel, children }) {
+  const panel = useRef(null);
+  useEffect(() => {
+    const prior = document.activeElement;
+    panel.current?.focus({ preventScroll: true });
+    const keepFocus = (e) => {
+      if (panel.current && !panel.current.contains(e.target)) panel.current.focus({ preventScroll: true });
+    };
+    document.addEventListener("focusin", keepFocus);
+    return () => {
+      document.removeEventListener("focusin", keepFocus);
+      if (document.activeElement === document.body && prior?.isConnected) prior.focus({ preventScroll: true });
+    };
+  }, []);
+  return <Overlay><div ref={panel} tabIndex={-1} className="mc-tkov sales-checkout" role="dialog" aria-modal="true"
+    aria-label="End-of-day checkout" data-phase={phase} style={{ "--checkout-print": `${CHECKOUT_PRINT_MS}ms` }}
+    onPointerDown={e => e.stopPropagation()}
+    onKeyDown={e => {
+      if (e.key === "Escape" && phase === "printing") { e.preventDefault(); e.stopPropagation(); onCancel(); }
+      if (e.key === "Tab") {
+        e.preventDefault();
+        e.stopPropagation();
+        (panel.current?.querySelector("button:not([disabled])") || panel.current)?.focus({ preventScroll: true });
+      }
+    }}>{children}</div></Overlay>;
+}
+
+function SalesDeparturePending() {
+  const status = useRef(null);
+  useEffect(() => { status.current?.focus({ preventScroll: true }); }, []);
+  return <Overlay><div ref={status} tabIndex={-1} className="sales-departure-done sales-departure-pending" role="status"
+    onPointerDown={e => e.stopPropagation()}
+    onKeyDown={e => { if (e.key === "Tab") { e.preventDefault(); e.stopPropagation(); } }}>
+    <PixIcon glyph="door" size={44} aria-hidden="true" />
+    <strong>Leaving Live Floor…</strong>
+  </div></Overlay>;
+}
+
+/* These four timings and the visual beats follow the approved Sales walkthrough. */
+function SalesDepartureDone({ tone, forDay, badge, origin, onDone }) {
+  const mark = useRef(null);
+  const phone = tone === "phone";
+  const duration = phone ? (forDay ? 1880 : 1460) : (forDay ? 2380 : 1770);
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  useEffect(() => {
+    const t = setTimeout(onDone, reduce ? 1300 : duration);
+    return () => clearTimeout(t);
+  }, [duration, onDone, reduce]);
+  useLayoutEffect(() => {
+    const node = mark.current;
+    if (!node?.animate || reduce) return undefined;
+    const box = node.getBoundingClientRect();
+    const start = origin?.width && box.width
+      ? `translate3d(${origin.x-box.x}px,${origin.y-box.y}px,0) scale(${origin.width/box.width},${origin.height/box.height})`
+      : "translateX(34px) scale(.78)";
+    const destination = (x, scale) => `translate3d(${x-101-29*scale}px,${29-29*scale}px,0) scale(${scale})`;
+    const flight = node.animate([
+      { transform:start, opacity:1, easing:"cubic-bezier(.22,.71,.22,1)" },
+      { transform:destination(137,1), opacity:1, offset:.23, easing:"cubic-bezier(.34,.06,.30,1)" },
+      { transform:destination(91,.69), opacity:1, offset:.44, easing:"ease-out" },
+      { transform:destination(74,.47), opacity:1, offset:.52, easing:"ease-in" },
+      { transform:destination(74,.3), opacity:0, offset:.63 },
+      { transform:destination(74,.3), opacity:0 },
+    ], { duration, fill:"both" });
+    return () => flight.cancel();
+  }, [duration, origin, reduce]);
+  return <Overlay><div className="sales-floor-exit-cue" data-room={tone} data-day={forDay} data-reduced={reduce}
+    style={{ "--exit-time":`${duration}ms` }} role="status" aria-live="polite" onPointerDown={e => e.stopPropagation()}>
+    <div className="sales-floor-exit-wash" aria-hidden="true" />
+    <div className="sales-floor-exit-art" aria-hidden="true">
+      {phone ? <span className="sales-phone-exit-cradle">
+        <span className="sales-phone-exit-bed" />
+        <span className="sales-phone-exit-receiver"><span className="sales-phone-exit-turn">
+          <span className="sales-phone-exit-face sales-phone-exit-face-front"><PixIcon glyph="handset" size={70} /></span>
+          <span className="sales-phone-exit-face sales-phone-exit-face-back"><PixIcon glyph="handset" size={70} /></span>
+        </span></span>
+        <span className="sales-phone-exit-seats"><i /><i /></span>
+        <span className="sales-phone-exit-base"><i /></span>
+      </span> : <>
+        <span className="sales-floor-exit-track" />
+        <span className="sales-floor-exit-threshold" />
+        <span className="sales-floor-exit-door"><span className="sales-floor-exit-leaf" /></span>
+        <span ref={mark} className="sales-floor-exit-badge">{badge}</span>
+      </>}
+    </div>
+    <div className="sales-floor-exit-receipt">
+      {!forDay && <small>{phone ? "Phone Line" : "Live Floor"}</small>}
+      <strong>{forDay ? "Left for the day" : phone ? "You’ve left the line" : "You’ve left the floor"}</strong>
+    </div>
+  </div></Overlay>;
+}
+
+/* A full exit frees the seat and gives up the queue position in the same write.
+   A desk-only release still uses its old path and stays in line. */
+function salesRoomExitRow(cur, id, at, phone) {
+  if (!cur) return null;
+  const entry = (cur.line || []).find((x) => x.id === id);
+  const released = releasePerson(cur, id, at, "out");
+  if (!entry && !released.changed) return null;
+  const next = released.changed ? released.row : cur;
+  next.line = (next.line || []).filter((x) => x.id !== id);
+  if (entry) {
+    next.history = next.history || [];
+    next.history.push({ t: at, action: "left", ...(phone ? { from: entry.awayReason || null } : {}), id, who: entry.label, by: "self" });
+  }
+  return next;
+}
+
+// Cross-room checkout is only available from the linked AssociateRooms shell.
+function useSalesBothDeparture(scopeRef, open, person, onDone) {
+  const [fresh, setFresh] = useState(null);
+  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState("");
+  const operation = useRef(null);
+  const busy = useRef(false);
+  const scope = scopeRef?.current;
+  const account = scope?.account;
+  const store = scope?.store;
+  const date = scope?.date;
+  useEffect(() => {
+    if (!open || !account || person !== account) { setFresh(null); return undefined; }
+    let live = true;
+    setFresh(null);
+    setFailure("");
+    operation.current = null;
+    Promise.all([loadFloorRow(store,date), loadQueueRow(store,date)]).then(([floor, phone]) => {
+      if (!live) return;
+      const own = row => (row?.line || []).find(item => item.id === account);
+      const same = scopeRef.current?.account === account && scopeRef.current?.store === store && scopeRef.current?.date === date;
+      setFresh({
+        scope: same ? scopeRef.current : null,
+        floor: { enabled: same, entry: own(floor) },
+        phone: { enabled: same, entry: own(phone) },
+      });
+    });
+    return () => { live = false; };
+  }, [open, account, store, date, person, scopeRef]);
+  if (!scopeRef) return null;
+  const liveScope = () => scopeRef.current?.date === today() ? scopeRef.current : null;
+  const start = fresh?.scope && fresh.scope.account === account && fresh.scope.store === store && fresh.scope.date === date
+    ? beginBothDeparture(fresh.scope, fresh, qNowIso()) : null;
+  const run = async () => {
+    if (busy.current || (!operation.current && !start)) return;
+    busy.current = true;
+    setPending(true);
+    setFailure("");
+    const op = operation.current || start;
+    const read = async (key) => {
+      const row = await (key === "phone" ? loadQueueRow(store,date) : loadFloorRow(store,date));
+      if (!row) return undefined;
+      const entry = (row.line || []).find(item => item.id === account);
+      return {
+        entry, member: !!entry, holdsDesk: !!stationOf(row, account),
+        exitAt: (row.history || []).find(x => x.id === account && x.action === "left" && x.by === "self" && x.t === op.at)?.t,
+        checkoutAt: (row.checkouts || []).find(x => x.id === account && x.t === op.at)?.t,
+      };
+    };
+    try {
+      const configRead = async () => {
+        const { data, error } = await supabase.from("app_data").select("value").eq("key", CONFIG_KEY).maybeSingle();
+        if (error || !data?.value) return null;
+        const enabled = roomsOf(data.value, store);
+        return enabled.floor && enabled.line ? data.value : null;
+      };
+      if (!await configRead() || !liveScope()) {
+        setFailure("Couldn’t verify both lines are available. Go back to leave just this line.");
+        return;
+      }
+      const result = await finishBothDeparture(op, liveScope, {
+        phone: {
+          read: () => read("phone"),
+          apply: (ctx, current) => mutateQueueRow(store,date,cur =>
+            current() && matchesConfirmedVisit(ctx,"phone",cur) ? salesRoomExitRow(cur,account,ctx.at,true) : null),
+        },
+        floor: {
+          read: () => read("floor"),
+          apply: async (ctx, current) => {
+            const [stats, config, board] = await Promise.all([
+              loadShared(floorStatsKey(store,date),null,true), configRead(), loadShared(boardKey(store),null,true),
+            ]);
+            if (!current() || !config) return;
+            const enabled = roomsOf(config, store);
+            if (!enabled.floor || !enabled.line) return;
+            const std = { ...DEFAULT_ACTIVITY_STANDARDS, ...(config.stores?.find(s => s.id === store)?.activityStandards || {}) };
+            await mutateFloorRow(store,date,cur => {
+              if (!current() || !matchesConfirmedVisit(ctx,"floor",cur)) return null;
+              const rosterEntry = (cur.roster || []).find(p => p.id === account);
+              const boardEntry = (board?.roster || []).find(p => p.id === account);
+              const person = rosterEntry || boardEntry;
+              if (!person?.name && !person?.label) return null;
+              const label = person.label || shortLabel(person.name), name = person.name || label;
+              const stat = stats?.[norm(name)] || stats?.[norm(label)] || null;
+              const next = salesRoomExitRow(cur,account,ctx.at,false);
+              if (!next) return null;
+              next.checkouts = (next.checkouts || []).filter(c => c.id !== account);
+              next.checkouts.push({ id: account, who: label, name, t: ctx.at, calls: stat && stat.calls,
+                video: stat && stat.video, tasks: stat && stat.tasks, tasksPosted: stat && stat.tasksPosted,
+                units: stat && stat.units, rocked: stat && stat.rocked,
+                points: pointsForDay(stat || {}, std).points, asOf: stat?.uploadedAt || null });
+              return next;
+            });
+          },
+        },
+      });
+      operation.current = result.operation;
+      if (result.outcome === "done") { operation.current = null; onDone(); }
+      else if (result.outcome === "scope-changed" || result.outcome === "visit-changed") {
+        setFailure("Your line status changed. Go back and check where you are.");
+      } else {
+        setFailure(result.operation.confirmed.phone
+          ? "You’ve left Phone Line. Live Floor isn’t confirmed. Check again before leaving."
+          : "Phone Line isn’t confirmed. Live Floor hasn’t been changed.");
+      }
+    } catch {
+      setFailure("Couldn’t check both lines. Go back and check your place.");
+    } finally { busy.current = false; setPending(false); }
+  };
+  return { available: !!start, checking: open && !fresh && !!account && person === account, pending, failure, run };
+}
+
 function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -9471,7 +9820,7 @@ function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
   const n = mine ? mine.n : offered ? offered.n : freeSeat ? freeSeat.n : null;
   const cap = mine ? "DESK" : offered ? "GO TO DESK" : "FREE DESK";
   const title = st === "lunch" ? "At lunch" : st === "away" ? "Away" : st === "customer" ? "On a call"
-    : mine ? `You're at desk ${n}` : offered ? `Desk ${n} is yours` : freeSeat ? `Desk ${n} is free`
+    : mine ? `At desk ${n}` : offered ? `Desk ${n} is yours` : freeSeat ? `Desk ${n} is free`
     : ahead.length === 0 ? "You're next for a desk" : "Waiting for a desk";
 
   const joined = me.joinedAt ? Date.parse(me.joinedAt) : now;
@@ -9482,6 +9831,10 @@ function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
   const today = sitsFor(row, meId).reduce((a, s) =>
     a + (s.in ? Math.max(0, (s.out ? Date.parse(s.out) : now) - Date.parse(s.in)) : 0), 0);
 
+  const [roomConfirm, setRoomConfirm] = useState(null);
+  const roomKey = [meId, st, kind, mine?.n, mine?.at].join("|");
+  const confirming = roomConfirm?.key === roomKey ? roomConfirm.action : null;
+  useEffect(() => { setRoomConfirm(null); }, [roomKey]);
   const options = mine
     ? [{ key: "lunch", label: "Lunch" }, { key: "leave", glyph: "door", label: "Leave the desk" }]
     : [{ key: "waiting", label: "Here" }, ...LINE_SELF_FLAGS.map((k) => ({ key: k, label: k === "lunch" ? "Lunch" : "Away" }))];
@@ -9493,8 +9846,7 @@ function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
 
   return (
     <>
-      <div className="sfl-top">
-        <SfDeskRow seats={board.seats} meId={meId} />
+      <div className={"sfl-top" + (kind === "seat" ? " sfl-seated" : "")}>
         <div className="sfl-hero">
           {st !== "waiting" ? (
             <div className="sfl-stage"><div className="sfl-num"><span className="mcf-sticon"><SfIcon name={st} size={64} /></span></div></div>
@@ -9509,30 +9861,51 @@ function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
               <div className={"sfl-stage" + (n == null || landing ? " off" : "")}>
                 {n != null && !landing && (
                   <div className="sfl-num">
-                    <div className="sfl-cap">{cap}</div>
-                    <div className="sfl-big"><DmNumber value={n} /></div>
+                    {kind === "seat" ? (
+                      <div className="sfr-pair" aria-hidden="true">
+                        <span className="sfr-person">{sfInitials(me.label || me.name)}</span>
+                        <i />
+                        <span className="sfr-object"><PixIcon glyph="handset" size={33} /></span>
+                      </div>
+                    ) : <>
+                      <div className="sfl-cap">{cap}</div>
+                      <div className="sfl-big"><DmNumber value={n} /></div>
+                    </>}
                   </div>
                 )}
               </div>
             </>
           )}
         </div>
-        <SfLineTimers onLine={onLine} atDesk={atDesk} today={today} />
         <div className="sfl-title" key={title}>{title}</div>
+        <SfLineTimers onLine={onLine} atDesk={atDesk} today={today} />
+        <SfDeskRow seats={board.seats} meId={meId} />
       </div>
       {/* One status control (consistency pass, item 3): the same pill the floor
           has, in the line's own colour; the tiles stay only for the two actions
           a seated person has, which are verbs, not states. */}
       {mine
-        ? <SfTiles value={null} options={options} onPick={pick} />
-        : <SfStatusSelect value={st} variant={LEAD_VARIANTS.line} flags={LINE_SELF_FLAGS} onPick={pick} />}
+        ? <SfTiles value={null} options={options} onPick={(action) => setRoomConfirm({ action, key: roomKey })} />
+        : <SfStatusSelect value={st} variant={LEAD_VARIANTS.line} flags={LINE_SELF_FLAGS} deferPause
+          onPick={(action) => action === "waiting" ? pick(action) : setRoomConfirm({ action, key: roomKey })} />}
+      {confirming && <SalesRoomConfirm tone="phone" glyph={confirming === "leave" ? "handset" : "clock"}
+        title={confirming === "leave" ? "Leave this desk?" : confirming === "lunch" ? "Going to lunch?" : "Stepping away?"}
+        action={confirming === "leave" ? "Leave the desk" : confirming === "lunch" ? "Confirm lunch" : "Confirm away"}
+        onClose={() => setRoomConfirm(null)}
+        onConfirm={() => { setRoomConfirm(null); pick(confirming); }} />}
     </>
   );
 }
 
 function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = false,
-  account = null, onSignOut = null, rooms = null, onRoom = null, active = true , onReady = null }) {
+  account = null, onSignOut = null, rooms = null, onRoom = null, active = true , onReady = null, dualDeparture = null }) {
   const [row, setRow] = useState(undefined);
+  const [leaveChoice, setLeaveChoice] = useState(false);
+  const [leftLine, setLeftLine] = useState(null);
+  const [leaveNotice, setLeaveNotice] = useState("");
+  const leavingLine = useRef(false);
+  const clearLeftLine = useCallback(() => setLeftLine(null), []);
+  useEffect(() => { if (!active) setLeaveChoice(false); }, [active]);
   /* An account that a manager has joined to a name IS the identity, the same
      way it already is on the floor: no daily code, no name to type. The QR
      stays the second door into this very screen for anybody without one. */
@@ -9838,6 +10211,30 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
     setStep("name");
   }
 
+  async function finishLineExit(forDay) {
+    if (!meId || !me || leavingLine.current) return;
+    leavingLine.current = true;
+    setLeaveChoice(false);
+    setLeaveNotice("");
+    try {
+      const next = await mutateRow((cur) => salesRoomExitRow(cur, meId, qNowIso(), true));
+      if (next) setRow(next);
+      if (!account) remember(null);
+      setStep("name");
+      setLeftLine({ forDay });
+    } catch {
+      setLeaveNotice("Couldn’t confirm you left. Check your place before trying again.");
+      refetch(true);
+    } finally { leavingLine.current = false; }
+  }
+
+  const bothDeparture = useSalesBothDeparture(dualDeparture, leaveChoice, meId, () => {
+    setLeaveChoice(false);
+    setStep("name");
+    refetch(true);
+    setLeftLine({ forDay: true });
+  });
+
   /* ---------- render ---------- */
   const storeName = (row && row.storeName) || "Phone Line";
 
@@ -9925,7 +10322,7 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
         <button type="button" className="sf-link" onClick={() => { buzz(10); setMyDay(true); }}>
           <SfIcon name="mine" size={14} /><span>My day</span>
         </button>
-        <button type="button" className="sf-link sf-link-quiet" onClick={leave}>
+        <button type="button" className="sf-link sf-link-quiet" onClick={variant.kind === "line" ? () => { setLeaveNotice(""); setLeaveChoice(true); } : leave}>
           <SfIcon name="door" size={14} /><span>{variant.leave}</span>
         </button>
       </div>
@@ -10013,6 +10410,9 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
 
   return (
     <div className={`q-page sf ${variant.sf}`} ref={pageRef}>
+      {active && leaveChoice && (me || bothDeparture?.pending || bothDeparture?.failure) && <SalesDepartureChoice tone="phone" onClose={() => setLeaveChoice(false)} onChoose={finishLineExit} dual={bothDeparture} />}
+      {active && leftLine && <SalesDepartureDone tone="phone" forDay={leftLine.forDay} onDone={clearLeftLine} />}
+      {active && leaveNotice && <div className="sales-departure-notice" role="alert">{leaveNotice}</div>}
       <div className="q-stage" key={eff + (eff === "done" && me ? ":" + me.status : "")}>{content}</div>
       <SageCurtain wiping={wiping} hold={held} />
       {/* Everyone gets a way out of a problem, including the people with no account. */}
@@ -10467,11 +10867,25 @@ function PlanMap({ plan, cls = "", deco, onTap, children }) {
 
 /* ---- the salesperson's side: two buttons, a where, and the chip that waits
    with you. Lives on the floor phone screen, under the status control. ---- */
-function AssistBlock({ meId, meName, fence, plan, row, commit }) {
+function AssistReceiptCue({ kind, claimed }) {
+  const fly = kind !== "to";
+  return <div className="fba-cue" aria-hidden="true">
+    {fly && !claimed && <span className="fba-cue-halo" />}
+    {!fly && !claimed && <><span className="fba-cue-person" data-side="left"><PixIcon glyph="user" size={18} /></span>
+      <span className="fba-cue-person" data-side="right"><PixIcon glyph="user" size={18} /></span></>}
+    <span className="fba-cue-mark"><PixIcon glyph={claimed ? "check" : fly ? "target" : "handshake"} size={22} /></span>
+  </div>;
+}
+function AssistBlock({ meId, meName, fence, plan, row, commit, active = true }) {
   const [open, setOpen] = useState(null);          // "fly" | "to" | null
   const [where, setWhere] = useState(null);        // table n, or "lot"
   const [note, setNote] = useState("");
   const mine = activeAssists(row).find((a) => a.byId === meId) || null;
+  const [cancelTarget, setCancelTarget] = useState(null);
+  const mayCancel = !!(active && cancelTarget && mine?.id === cancelTarget && !mine.claimedBy);
+  useEffect(() => {
+    if (cancelTarget && !mayCancel) setCancelTarget(null);
+  }, [cancelTarget, mayCancel]);
   useAssistTick(!!mine);
 
   /* The refinement: a phone confidently outside the BUILDING outline defaults
@@ -10506,45 +10920,56 @@ function AssistBlock({ meId, meName, fence, plan, row, commit }) {
     buzz("sent");
   };
   const cancel = () => {
-    if (!mine) return;
-    const id = mine.id;
+    if (!mayCancel) return;
+    const id = cancelTarget;
+    setCancelTarget(null);
     commit((cur) => {
       if (!cur) return null;
-      const x = (cur.assists || []).find((a) => a.id === id);
-      if (x && !x.doneAt) { x.doneAt = qNowIso(); x.cancelled = true; }
+      // The desk may have claimed it while this confirmation was open.
+      const x = (cur.assists || []).find((a) => a.id === id && a.byId === meId);
+      if (!x || x.doneAt || x.claimedBy) return null;
+      x.doneAt = qNowIso();
+      x.cancelled = true;
       return cur;
     });
   };
 
   if (mine) {
-    const age = assistAge(mine);
-    return (
-      <div className={"fba-chip" + (mine.claimedBy ? " ok" : "")}>
-        <span className="fba-ring" aria-hidden="true" />
-        <span className="fba-tx">
-          <b>{mine.claimedBy ? `${mine.claimedBy} is on the way` : "Asking the floor"}</b>
-          <i>{(mine.kind === "to" ? "T.O." : "FlyBy")} · {assistWhere(mine)}{mine.note ? ` · ${mine.note}` : ""}</i>
-        </span>
-        <span className="fba-age">{mine.claimedBy ? "" : fmtAssistAge(age)}</span>
-        {!mine.claimedBy && <button type="button" className="fba-x" onClick={cancel} aria-label="Never mind">Never mind</button>}
+    const claimed = !!mine.claimedBy, kind = mine.kind === "to" ? "to" : "fly";
+    const label = kind === "to" ? "T.O." : "FlyBy";
+    return <>
+      <div className="fba-chip fba-receipt" data-assist-kind={kind} data-assist-state={claimed ? "claimed" : "sent"}>
+        <div className="fba-receipt-top">
+          <div className="fba-tx" role="status">
+            <b>{!claimed && <PixIcon glyph={kind === "to" ? "swap" : "bolt"} size={14} />}
+              {claimed ? `${mine.claimedBy} is on the way` : `${label} requested`}</b>
+            <i>{claimed ? `${label} · ` : ""}{assistWhere(mine)}{mine.note ? ` · ${mine.note}` : ""}</i>
+          </div>
+          {!claimed && <span className="fba-age" aria-hidden="true">{fmtAssistAge(assistAge(mine))}</span>}
+        </div>
+        <AssistReceiptCue key={`${mine.id}:${claimed}`} kind={kind} claimed={claimed} />
+        {!claimed && <button type="button" className="fba-x" onClick={() => setCancelTarget(mine.id)}>Never mind</button>}
       </div>
-    );
+      {mayCancel && <SalesRoomConfirm glyph="close" title={`Cancel ${label} request?`}
+        description="Your table and guest status stay the same." action="Cancel request" backLabel="Keep request"
+        onClose={() => setCancelTarget(null)} onConfirm={cancel} />}
+    </>;
   }
 
   return (
     <>
       <div className="fba-row">
         <button type="button" className="fba-btn fly" onClick={() => sheetFor("fly")}>
-          <PixIcon glyph="bolt" size={22} /><b>FlyBy</b><span>Swing by, meet my guest</span>
+          <PixIcon glyph="bolt" size={22} /><b>FlyBy</b>
         </button>
         <button type="button" className="fba-btn to" onClick={() => sheetFor("to")}>
-          <PixIcon glyph="swap" size={22} /><b>T.O.</b><span>I need help now</span>
+          <PixIcon glyph="swap" size={22} /><b>T.O.</b>
         </button>
       </div>
       {open && (
         <Overlay>
         <div className="fba-sheetwrap" onClick={() => setOpen(null)}>
-          <div className="fba-sheet ask" onClick={(e) => e.stopPropagation()}>
+          <div className="fba-sheet ask" data-assist-kind={open} onClick={(e) => e.stopPropagation()}>
             <div className="fba-cap">{open === "to" ? "T.O. · where are you?" : "FlyBy · where are you?"}</div>
             <PlanMap plan={plan} cls="mini"
               deco={(t) => ({ cls: where === t.n ? "sel" : "" })}
@@ -10903,7 +11328,7 @@ function CornerMilestone({ mile, goalMade, units, daysLeft, onClose }) {
 }
 
 function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, cfg,
-                    monthStats, boardThr, goals, off, days, offToday, offState, activityNow, onOffAnswer, onHelp, onYou = null,
+                    monthStats, boardThr, goals, off, scheduleOff, days, offToday, offState, activityNow, onOffAnswer, onHelp, onYou = null,
                     line, myPos, availableAhead, toFloor, joinable = false, upsToday = 0, roster = [], still = false, host = null }) {
   const [sheet, setSheet] = useState(null);   // "closing" | "board" | "sched" | null
   /* Whether this corner arrived on a slide, read ONCE, at birth. The slide's
@@ -10913,7 +11338,21 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
      place of the first. So the fact is captured here and kept for the life of
      this mount, and the corner never changes its mind about how it arrived. */
   const [arrived] = useState(!!still);
+  const boardEntry = useRef(null);
+  const openBoard = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    boardEntry.current = { trigger: e.currentTarget, origin: { x: (r.left + r.width / 2) + "px", y: (r.top + r.height / 2) + "px" } };
+    buzz(8);
+    setSheet("board");
+  };
   const [pickDay, setPickDay] = useState(null);
+  const [homeMode, setHomeMode] = useState("pace");
+  const openScheduleDay = (key) => { buzz(8); setPickDay(key); setSheet("sched"); };
+  const browseCalendarMonth = (delta) => {
+    const d = new Date((pickDay || date).slice(0, 7) + "-01T12:00:00Z");
+    d.setUTCMonth(d.getUTCMonth() + delta);
+    setPickDay(d.toISOString().slice(0, 10));
+  };
   /* Which channel's thirty days are open, inside the closing sheet. Null is the
      three bars; a key is one of them, expanded. */
   const [openCh, setOpenCh] = useState(null);
@@ -10989,9 +11428,6 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   const goal = (goals && (goals[norm(meFull)] ?? goals[norm(meLabel)])) ?? null;
   const newU = ms && ms.newUnits != null ? ms.newUnits : null;
   const usedU = ms && ms.usedUnits != null ? ms.usedUnits : null;
-  const scale = goal ? Math.max(goal, units || 0, pace || 0) : null;
-  const pct = (v) => (scale ? Math.min(100, Math.round((v / scale) * 100)) : 0);
-  const toGo = goal != null && units != null ? Math.max(0, Math.round((goal - units) * 10) / 10) : null;
   const offMine = (off && (off[norm(meFull)] || off[norm(meLabel)])) || [];
 
   // A clean day met every standard its report can grade. A missed worked day
@@ -11029,19 +11465,11 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
       state: i === 0 ? "now" : (isOffDay ? "off" : (r ? (graded(r) ? "ok" : "bad") : "off")) });
   }
 
-  // The calendar: a dot per day on its true weekday column, warmed by how much
-  // the day's report carried. Only the days the phone can still read light up.
-  const cal = [];
-  const lead = new Date(y, mo - 1, 1).getDay();
-  for (let i = 0; i < lead; i++) cal.push(null);
-  let bestDay = null, bestScore = 0;
-  for (let d = 1; d <= daysInMonth; d++) {
-    const k = `${monthPrefix}-${String(d).padStart(2, "0")}`;
-    const r = byDay[k];
-    const score = r ? (r.units || 0) * 10 + Math.min(2, (r.calls || 0) / Math.max(1, needCalls)) : 0;
-    if (r && score > bestScore) { bestScore = score; bestDay = d; }
-    cal.push({ d, k, past: d <= dayN, r, score, isOff: offMine.includes(k) });
-  }
+  const calendarFocus = pickDay || date;
+  const calendarMonthLabel = new Date(calendarFocus + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
+  const calendarMonthLabelForHome = new Date(date + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
+  // Published shifts can change the calendar without changing report grades or pace.
+  const calendarOff = new Set(scheduleOff ?? offMine);
 
   // The line, small: whoever is up, the dots behind them, you in green.
   const ahead = (line || []).slice(0, Math.max(0, myPos - 1));
@@ -11065,103 +11493,18 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   const holidays = new Set(((cfg && cfg.holidays) || []).map((h) => (h && h.date) || h));
   const scheduled = (d) => { const k = `${monthPrefix}-${String(d).padStart(2, "0")}`; return !offMine.includes(k) && !holidays.has(k); };
   const workDays = []; for (let d = 1; d <= daysInMonth; d++) if (scheduled(d)) workDays.push(d);
-  const workedSoFar = workDays.filter((d) => d <= dayN).length;
   const expectedBy = (d) => goal != null && workDays.length ? goal * (workDays.filter((w) => w <= d).length / workDays.length) : null;
   const expectedNow = expectedBy(dayN);
   const paceDiff = expectedNow != null && units != null ? Math.round((units - expectedNow) * 10) / 10 : null;
   const paceState = paceDiff == null ? "" : paceDiff < -1 ? "behind" : paceDiff > 1 ? "ahead" : "on";
   const paceLabel = paceState === "behind" ? "BEHIND PACE" : paceState === "ahead" ? "AHEAD OF PACE" : paceState === "on" ? "ON PACE" : "";
-  /* The caption under the chart is measured rather than guessed at.
-     It used to be font-size:min(9.5px, 2.9cqw), a coefficient tuned so the
-     longest caption I could think of fitted on one line. That was the mistake:
-     the middle of this line is `GOAL 40 · 20 TO GO · 1.3 BEHIND`, and the pace
-     word can be "12.5 BEHIND" as easily as "ON PACE", so its length is not
-     something I get to bound from here. On a real phone it overran the card and
-     the three parts printed into each other: "SEP 1GOAL 40 ... BEHINDSEP 3",
-     with the right end off the screen.
-     So it asks the browser how wide the line actually is and scales to fit.
-     One read per draw of this card, in a layout effect, so it is settled before
-     the frame is shown and never flashes at the wrong size. */
-  const tlRef = useRef(null);
-  const tlSeen = useRef(null);
-  const tlHave = useRef(0);
-  /* Nothing is measured unless the words or the width changed. The effect
-     below has no dependency list on purpose: the caption is built from a dozen
-     figures and listing them is how one gets forgotten. But `clientWidth`
-     flushes layout for the whole document, and during a room cross the whole
-     document is both rooms at once. Measured on the CI runner: the two or
-     three runs this effect got during one cross cost 12 to 19 ms in Chromium
-     and 38 in WebKit, which was all of the gap C66 was opened for. Reading the
-     text costs nothing, so a render that did not change it now costs nothing
-     either, and the observer catches a width that changed under the same
-     words. */
-  const fitLine = useCallback(() => {
-    const el = tlRef.current;
-    if (!el) return;
-    const words = el.textContent;
-    if (tlSeen.current === words) return;
-    tlSeen.current = words;
-    const have = el.clientWidth;
-    if (!have) return;
-    tlHave.current = have;
-    const used = () => {
-      let w = 0;
-      for (const kid of el.children) w += kid.getBoundingClientRect().width;
-      return w + 16;                // the air the ends must keep from the middle
-    };
-    /* Twice, not once. Scaling the type does not scale the drawn width by the
-       same ratio: the mono advances and the .1em tracking round to whole device
-       pixels, so one pass lands a few points over and the ends print into each
-       other. The second pass closes that, and a third is never needed because
-       the first got within a percent or two.
-       FLOOR is where shrinking stops being a kindness. Below about six points
-       nobody reads it anyway, so the line is allowed to wrap instead, which is
-       safe now: the caption hangs DOWNWARD from the chart, so a second line
-       grows into the space below rather than back across the sold line. */
-    const FLOOR = 6 / 9.5;
-    let fit = 1;
-    for (let pass = 0; pass < 2 && used() > have; pass++) {
-      fit = Math.max(FLOOR, fit * (have / used()));
-      el.style.setProperty("--tl-fit", fit.toFixed(3));
-    }
-    if (fit === 1) el.style.removeProperty("--tl-fit");
-    /* Once the type has floored and it STILL does not fit, the parts are
-       allowed to break inside themselves. Only then: a mid-sentence break is
-       uglier than a small caption, so it is the last resort and not the first.
-       This is a 320px phone at Largest with a four-hundred car goal, which is
-       the narrowest screen anybody has against the longest line the app can
-       print. It was two pixels over. */
-    el.toggleAttribute("data-tl-wrap", fit <= FLOOR && used() > have);
-  }, []);
-  useLayoutEffect(() => { fitLine(); });
-  /* The width changing under the same words: a rotation, the text size, the
-     card itself growing. None of those is a render, so it is asked of the
-     element rather than guessed at, and only a width that really differs from
-     the one last fitted to sends the line back to be measured. The fit changes
-     the type's size inside this box, not the box, so this does not chase
-     itself. */
-  useEffect(() => {
-    const el = tlRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return undefined;
-    const ro = new ResizeObserver((rs) => {
-      const w = rs[0] && rs[0].contentRect ? Math.round(rs[0].contentRect.width) : 0;
-      if (!w || w === Math.round(tlHave.current)) return;
-      tlSeen.current = null;
-      fitLine();
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [fitLine]);
-
-  const paceWord = paceState === "behind" ? `${Math.abs(paceDiff)} BEHIND` : paceState === "ahead" ? `${paceDiff} AHEAD` : paceState === "on" ? "ON PACE" : "";
-
   /* ---- the month as a line ----
      Cumulative units day by day from the daily rows, stretched so the last point
      is the month row's total (the two can disagree by a car when a report lands
      late). New and used are split by the month's own ratio, because the daily
      report does not say which was which. */
   const trail = (() => {
-    const W = 330, H = 92;
+    const W = 302, H = 105;
     const total = units != null ? units : null;
     let cum = 0; const pts = [];
     for (let d = 1; d <= dayN; d++) {
@@ -11173,7 +11516,9 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
     const last = pts.length ? pts[pts.length - 1].v : 0;
     const k2 = total != null && last > 0 ? total / last : 1;
     for (const q of pts) q.v = total != null && last === 0 ? (q.d === dayN ? total : 0) : q.v * k2;
-    const top = Math.max(goal || 0, total || 0, pace || 0, 1);
+    const peak = Math.max(goal || 0, total || 0, 1);
+    const step = peak > 20 ? Math.ceil(peak / 20) * 5 : Math.ceil(peak / 4);
+    const top = step * 4;
     const x = (d) => Math.round(((d - 1) / Math.max(1, daysInMonth - 1)) * W * 10) / 10;
     const y = (v) => Math.round((H - 6 - (v / top) * (H - 14)) * 10) / 10;
     const share = newU != null && usedU != null && (newU + usedU) > 0 ? newU / (newU + usedU) : (newU != null ? 1 : 0);
@@ -11182,11 +11527,10 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
     const areaNew = pts.length ? `M${x(1)} ${y(0)} L${newTop.join(" L")} L${x(dayN)} ${y(0)} Z` : "";
     const areaUsed = pts.length ? `M${newTop.join(" L")} L${[...line1].reverse().join(" L")} Z` : "";
     const path = pts.length ? `M${line1.join(" L")}` : "";
-    /* The pace as a step: flat across days off, climbing on scheduled days. */
-    const pacePath = goal != null && workDays.length
-      ? "M0 " + y(0) + " " + Array.from({ length: daysInMonth }, (_, i) => `L${x(i + 1)} ${y(expectedBy(i + 1))}`).join(" ")
-      : "";
-    return { W, H, x, y, areaNew, areaUsed, path, pacePath, hasUsed: share < 1, todayX: x(dayN), todayY: pts.length ? y(pts[pts.length - 1].v) : y(0), goalY: goal != null ? y(goal) : null, bottom: y(0) };
+    // The straight guide illustrates the month goal. Pace grading still
+    // uses the existing scheduled-day calculation, not the guide's slope.
+    const pacePath = goal != null && workDays.length ? `M0 ${y(0)} L${W} ${y(goal)}` : "";
+    return { W, H, x, y, areaNew, areaUsed, path, pacePath, step, hasUsed: share < 1, todayX: x(dayN), todayY: pts.length ? y(pts[pts.length - 1].v) : y(0), goalY: goal != null ? y(goal) : null, bottom: y(0) };
   })();
 
   const board = (() => {
@@ -11273,16 +11617,6 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
           because they are part of it. */}
       {host ? createPortal(fixedBits, host) : fixedBits}
       <div className="mc-head">
-        <button type="button" className="mc-calw mc-card" onClick={() => { buzz(8); setPickDay(null); setSheet("sched"); }} aria-label="The month">
-          <div className="mc-calhead"><PixIcon glyph="calendar" size={14} /><span>{MC_MONTHS[mo - 1]}</span></div>
-          <div className="mc-cal">
-            {cal.map((c, i) => c === null
-              ? <span key={"p" + i} />
-              : <s key={c.d} className={
-                  (c.d === dayN ? "today " : "") + (c.isOff ? "hol" : c.d === bestDay ? "best" : (c.r ? (c.score >= 10 ? "h3" : c.score >= 1.4 ? "h2" : "h1") : (c.past ? "" : "off")))
-                } />)}
-          </div>
-        </button>
         <div className="mc-side">
           {me && me.status === "waiting" && !myMarkerIsVisible && (
             <button type="button" className="mc-aheadlbl" onClick={() => { buzz(8); toFloor(); }}>{availableAhead === 0 ? "YOU ARE UP" : availableAhead + " AHEAD"}</button>
@@ -11333,65 +11667,70 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
           against different boxes: the card's corner is measured from the card's
           padding, the spine from the screen. Same parent, same axis, one line
           down the right side. */}
-      <div className={"mc-hero" + (paceState ? " mc-" + paceState : "")}>
-        {paceState && <i className="mc-glow" aria-hidden="true" />}
-        <span className="mc-statecol">
-          {paceLabel && <span className="mc-state">{paceLabel}</span>}
-          {canOpenClosingDetail(closing, closingVideo) && (
-            <button type="button" className="mc-icobtn" onClick={() => { buzz(8); setSheet("closing"); }} aria-label="Closing detail">
-              <span className="mc-cbars">
-                <i style={{ height: 4, background: chColors.internet }} />
-                <i style={{ height: 8, background: chColors.phone }} />
-                <i style={{ height: 12, background: chColors.showroom }} />
-              </span>
-            </button>
-          )}
-        </span>
-        <div className="mc-hero-top">
-          {units != null
-            ? <span className="mc-units"><LedNumber value={units} color="#F2F6F2" cell={9} gap={4} dim="transparent" /></span>
-            : <span className="mc-units mc-units-none">No month row yet</span>}
-          <span className="mc-units-lbl">units<br />this month</span>
+      <SalesHomeWeek today={date} offDays={calendarOff} openDay={openScheduleDay} calendarIcon={<PixIcon glyph="calendar" size={17} />} />
+      <div className={"mc-hero sh-pace" + (paceState ? " mc-" + paceState : "")}>
+        <div className="sh-pace-title">
+          <b>{homeMode === "position" ? `${calendarMonthLabelForHome} Position` : `${calendarMonthLabelForHome} Pace`}</b>
+          {homeMode === "pace" && units != null && <span><strong>{units}</strong>{goal != null ? ` of ${goal} goal` : " sold"}</span>}
         </div>
-        {units != null && (
+        {homeMode === "position" ? (
+          <div className="sh-position">
+            <strong>{board && board.meIdx >= 0 ? `#${board.all[board.meIdx].rank}` : "·"}</strong>
+            <span>{board && board.meIdx >= 0 ? "Your leaderboard position" : "No leaderboard position yet"}</span>
+            {!!board?.all.length && <button type="button" onClick={openBoard}>View leaderboard</button>}
+          </div>
+        ) : units != null ? (
           <>
             <div className="mc-trail">
-              <svg viewBox={`0 0 ${trail.W} ${trail.H}`} preserveAspectRatio="none" aria-hidden="true">
+              <svg viewBox={`-25 0 ${trail.W + 36} ${trail.H + 15}`} role="img" aria-label={`Monthly sales: ${units} sold${goal != null ? ` of ${goal}` : ""}${paceLabel ? `, ${paceLabel.toLowerCase()}` : ""}`}>
                 <defs>
                   <linearGradient id="mcgN" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#E4C98D" stopOpacity=".95" /><stop offset="1" stopColor="#E4C98D" stopOpacity=".35" /></linearGradient>
-                  <linearGradient id="mcgU" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#A9C4AC" stopOpacity=".95" /><stop offset="1" stopColor="#A9C4AC" stopOpacity=".35" /></linearGradient>
+                  <linearGradient id="mcgU" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#91C6EC" stopOpacity=".95" /><stop offset="1" stopColor="#91C6EC" stopOpacity=".3" /></linearGradient>
                 </defs>
-                <g className="grid"><line x1="0" y1={trail.H * .26} x2={trail.W} y2={trail.H * .26} /><line x1="0" y1={trail.H * .52} x2={trail.W} y2={trail.H * .52} /><line x1="0" y1={trail.H * .78} x2={trail.W} y2={trail.H * .78} /></g>
+                <g className="grid">{Array.from({ length: 5 }, (_, i) => {
+                  const yTick = trail.y(i * trail.step);
+                  return <g key={i}><line x1="0" y1={yTick} x2={trail.W} y2={yTick} /><text className="sh-axis" x="-5" y={yTick + 3} textAnchor="end">{i * trail.step}</text></g>;
+                })}</g>
                 {trail.pacePath && <path className="pace" d={trail.pacePath} />}
                 {trail.areaNew && <path className="area" d={trail.areaNew} fill="url(#mcgN)" />}
                 {trail.hasUsed && trail.areaUsed && <path className="area" d={trail.areaUsed} fill="url(#mcgU)" />}
                 {trail.path && <path className="edge" d={trail.path} />}
-                <line className="todayline" x1={trail.todayX} y1="4" x2={trail.todayX} y2={trail.H - 4} />
-                <circle className="todaydot" cx={trail.todayX} cy={trail.todayY} r="4.5" />
-                {trail.goalY != null && <circle className="goalring" cx={trail.W} cy={trail.goalY} r="4" />}
+                <line className="todayline" x1={trail.todayX} y1={trail.todayY} x2={trail.todayX} y2={trail.bottom} />
+                <circle className="todaydot" cx={trail.todayX} cy={trail.todayY} r="3.5" />
+                {trail.goalY != null && <path className="goalring" d={`M${trail.W} ${trail.goalY - 4}l4 4 -4 4 -4 -4Z`} />}
+                {[1, 5, 10, 15, 20, daysInMonth > 29 ? 25 : 24, daysInMonth].map(d => <text key={d} className="sh-axis" x={trail.x(d)} y={trail.bottom + 15} textAnchor="middle">{d}</text>)}
+                <rect className="sh-current-bg" rx="4" width="39" height="17" x={Math.max(0, Math.min(trail.W - 39, trail.todayX + 6))} y={Math.max(0, trail.todayY - 21)} />
+                <text className="sh-current" x={Math.max(0, Math.min(trail.W - 39, trail.todayX + 6)) + 19.5} y={Math.max(0, trail.todayY - 21) + 8.5}>{units}</text>
               </svg>
-              <div className="mc-tl" ref={tlRef}>
-                <span>{MC_MONTHS[mo - 1]} 1</span>
-                {/* The middle used to say "GOAL 40 · 20 TO GO · 4 BEHIND". The
-                    pace line, the goal ring and the pace pill draw all three,
-                    and Jorge had the words taken out on 18 September. */}
-                <span>{MC_MONTHS[mo - 1]} {daysInMonth}</span>
-              </div>
             </div>
             <div className="mc-legend">
-              <span><s className="nw" />NEW {newU != null ? newU : units}</span>
-              {usedU != null && <span><s className="us" />USED {usedU}</span>}
-              {goal != null && <span><s className="pc" />PACE</span>}
+              {newU != null && <span><s className="nw" />New {newU}</span>}
+              {usedU != null && <span><s className="us" style={{ background: "#91C6EC" }} />Used {usedU}</span>}
+              <span>Total {units}</span>
             </div>
           </>
-        )}
+        ) : <span className="mc-units mc-units-none">No month row yet</span>}
+      </div>
+      {canOpenClosingDetail(closing, closingVideo) && (
+        <button type="button" className="sh-rates" onClick={() => { buzz(8); setSheet("closing"); }} aria-label="Closing detail">
+          <span>Closing rates ›</span>
+          <span className="mc-cbars" aria-hidden="true">
+            <i style={{ height: 4, background: chColors.internet }} />
+            <i style={{ height: 8, background: chColors.phone }} />
+            <i style={{ height: 12, background: chColors.showroom }} />
+          </span>
+        </button>
+      )}
+      <div className="sh-mode" aria-label="Monthly sales view">
+        <button type="button" aria-pressed={homeMode === "pace"} onClick={() => { buzz(8); setHomeMode("pace"); }}>Pace</button>
+        <button type="button" aria-pressed={homeMode === "position"} onClick={() => { buzz(8); setHomeMode("position"); }}>Position</button>
       </div>
 
-      <div className="mc-cap mc-cap-t">TODAY</div>
-      <div className="mc-card mc-today">
+      <div className="mc-card mc-today sh-today">
+        <div className="mc-cap mc-cap-t">TODAY</div>
         {rows.map((r2) => (
           <div className={"mc-row" + (r2.met ? " met" : "")} key={r2.label}>
-            <span className="mc-num"><LedNumber value={r2.got} color={r2.met ? "#1E8A4C" : "#D0821E"} cell={5.5} gap={2.5} dim="transparent" /></span>
+            <span className="mc-num sh-today-icon" aria-hidden="true">{r2.label === "Videos" ? <i className="sh-today-camera" /> : <PixIcon glyph={r2.label === "Calls" ? "phone" : "check"} size={16} />}</span>
             <span className="mc-tx">
               <b>{r2.label}</b>
               {r2.met
@@ -11401,6 +11740,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                     <span className="bar"><i style={{ width: Math.min(100, Math.round(((r2.got || 0) / Math.max(1, r2.need)) * 100)) + "%" }} /></span>
                   </>}
             </span>
+            <strong className="sh-today-count">{r2.need > 0 ? `${r2.got} / ${r2.need}` : r2.got}</strong>
           </div>
         ))}
       </div>
@@ -11436,34 +11776,19 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
         </div>
       </div>
 
-      {board && board.all.length > 1 && (
-        <>
-          <div className="mc-cap mc-cap-b">THE BOARD</div>
-          <button type="button" className="mc-card mc-boardbtn mc-board" onClick={() => { buzz(8); setSheet("board"); }}>
-            <div className="mc-pod">
-              {board.all.slice(0, 3).concat(board.meIdx > 2 ? [board.all[board.meIdx]] : []).map((r2) => {
-                const meRow = r2.k === norm(meFull) || r2.k === norm(meLabel);
-                const rank = r2.rank;
-                const nm2 = title(r2.k);
-                return (
-                  <div className={"mc-pd" + (meRow ? " me" : "")} key={r2.k}>
-                    <span className="av" style={{ background: meRow ? "#E4C98D" : `hsl(${hueFromName(nm2)} 62% 46%)`, color: meRow ? "#15211B" : "#fff" }}>{initialsOf(nm2)}</span>
-                    <b>{meRow ? "You" : nm2.split(" ")[0]}</b>
-                    <span className="un">{r2.units}</span>
-                    <span className="rk">{rank}{["ST", "ND", "RD"][rank - 1] || "TH"}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </button>
-        </>
+      {sheet === "board" && board && (
+        <Overlay>
+          <SalesLeaderboard board={board} month={calendarMonthLabelForHome} title={title}
+            getInitials={initialsOf} rankNumber={(n) => <LedNumber value={n} cell={4.5} gap={2} color="#f0e8cf" dim="transparent" />}
+            trophy={<PixIcon glyph="trophy" size={24} />} origin={boardEntry.current?.origin}
+            trigger={boardEntry.current?.trigger} close={() => setSheet(null)} />
+        </Overlay>
       )}
-
-      {sheet && (
-        <Overlay><div className="mc-ov" onClick={(e) => { if (e.target === e.currentTarget) setSheet(null); }}>
-          <div className="mc-sheet">
+      {sheet && sheet !== "board" && (
+        <Overlay><div className={"mc-ov" + (sheet === "closing" ? " mc-sales-paper" : "")} onClick={(e) => { if (e.target === e.currentTarget) setSheet(null); }}>
+          <div className="mc-sheet" role={sheet === "closing" ? "dialog" : undefined} aria-label={sheet === "closing" ? "Closing rates" : undefined}>
             <div className="mc-sheet-head">
-              <b>{sheet === "closing" ? "Closing" : sheet === "sched" ? new Date(y, mo - 1, 1).toLocaleDateString([], { month: "long" }) : "The board"}</b>
+              <b>{sheet === "closing" ? "Closing rates" : sheet === "sched" ? "Schedule" : "The board"}</b>
               <button type="button" className="mc-x x-close" onClick={() => { setSheet(null); setOpenCh(null); }} aria-label="Close"><PixIcon glyph="close" size={14} /></button>
             </div>
             {sheet === "closing" && (
@@ -11475,7 +11800,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                        line is the thing somebody actually came here to ask for. */
                     <button type="button" key={c.k}
                       className={"mc-cl" + (openCh === c.k ? " on" : "")}
-                      aria-expanded={openCh === c.k}
+                      aria-expanded={openCh === c.k} data-grade={gradeOf(c)}
                       onClick={() => { buzz(8); setOpenCh(openCh === c.k ? null : c.k); }}>
                       <b style={{ color: GRADE_INK[gradeOf(c)] || chColors[c.k] }}>{c.pct != null ? c.pct + "%" : "\u00b7"}</b>
                       <span className="vb">
@@ -11492,7 +11817,9 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                   ))}
                 </div>
                 {hasVideo && (
-                  <ul role="list" className="mc-video-rates" aria-label="Video rates">
+                  <section className="mc-paper-video">
+                    <b><PixIcon glyph="chart" size={13} /> Video percentages</b>
+                    <ul role="list" className="mc-video-rates" aria-label="Video rates">
                     {closingVideo.map(({key, label, rate, goal, status, percent}) => (
                       <li key={key} className={goal === null || rate === null ? "" : status === "Below goal" ? "below" : "met"}>
                         <small>{label}</small>
@@ -11505,6 +11832,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                       </li>
                     ))}
                   </ul>
+                  </section>
                 )}
                 {openCh && (
                   <div className="mc-clopen">
@@ -11537,31 +11865,32 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
             )}
             {sheet === "sched" && (
               <>
-                <div className="mc-sc">
+                <div className="sh-month-nav">
+                  <button type="button" aria-label="Previous month" onClick={() => browseCalendarMonth(-1)}>‹</button>
+                  <b aria-live="polite">{calendarMonthLabel} {calendarFocus.slice(0, 4)}</b>
+                  <button type="button" aria-label="Next month" onClick={() => browseCalendarMonth(1)}>›</button>
+                </div>
+                <div className="mc-sc sh-calendar">
                   {"SMTWTFS".split("").map((c, i) => <b key={"w" + i}>{c}</b>)}
-                  {cal.map((c, i) => c === null
+                  {monthCells(calendarFocus).map((key, i) => key === null
                     ? <span key={"p" + i} />
-                    : <s key={c.d} onClick={() => setPickDay(c.d)} className={
-                        (pickDay === c.d ? "sel " : "") + (c.d === dayN ? "today " : "") + (c.isOff ? "hol" : c.d === bestDay ? "best" : (c.r ? (c.score >= 10 ? "h3" : c.score >= 1.4 ? "h2" : "h1") : (c.past ? "" : "off")))
-                      } />)}
+                    : <button type="button" key={key} onClick={() => setPickDay(key)}
+                        aria-current={key === date ? "date" : undefined} aria-pressed={key === calendarFocus}
+                        aria-label={new Date(key + "T12:00:00Z").toLocaleDateString("en-US", { dateStyle: "full", timeZone: "UTC" })}>{Number(key.slice(-2))}</button>)}
                 </div>
-                <div className="mc-legend mc-legend-sc">
-                  <span><s className="best" />BEST DAY</span><span><s className="big" />BIG DAY</span><span><s className="hol" />OFF</span>
-                </div>
-                <div className="mc-scd">
+                <div className="mc-scd" aria-live="polite">
                   {(() => {
-                    if (!pickDay) return <span className="mc-scd-hint">Tap a day: its numbers and its hours.</span>;
-                    const c = cal.find((x2) => x2 && x2.d === pickDay);
-                    const r = c && c.r;
-                    const lbl = `${MC_MONTHS[mo - 1]} ${pickDay}`;
-                    if (c && c.isOff) return <div className="mc-scr"><span>{lbl}</span><i /><span>DAY OFF</span></div>;
-                    if (!c || !c.past) return <div className="mc-scr"><span>{lbl}</span><i /><span>SCHEDULED</span></div>;
-                    if (!r) return <div className="mc-scr"><span>{lbl}</span><i /><span>OFF</span></div>;
+                    const r = byDay[calendarFocus];
+                    const lbl = `${calendarMonthLabel} ${Number(calendarFocus.slice(-2))}`;
+                    const state = reportDay({ key: calendarFocus, today: date, row: r, off: calendarOff.has(calendarFocus) });
+                    if (state === "off") return <div className="mc-scr"><span>{lbl}</span><i /><span>DAY OFF</span></div>;
+                    if (state === "unknown") return <div className="mc-scr"><span>{lbl}</span><i /><span>NO SHIFT DATA</span></div>;
+                    if (state === "no-report") return <div className="mc-scr"><span>{lbl}</span><i /><span>NOT REPORTED</span></div>;
                     const pd = pointsForDay(r, std);
                     return (
                       <>
-                        <div className="mc-scr"><span>{lbl}{c.d === bestDay ? " \u00b7 BEST DAY" : ""}</span><i /><span>{pd.noData ? "\u00b7" : pd.points === 0 ? "CLEAN" : "+" + pd.points}</span></div>
-                        <div className="mc-scr"><span>UNITS</span><i /><span>{r.units || 0}</span></div>
+                        <div className="mc-scr"><span>{lbl}</span><i /><span>{pd.noData ? "\u00b7" : pd.points === 0 ? "CLEAN" : "+" + pd.points}</span></div>
+                        <div className="mc-scr"><span>UNITS</span><i /><span>{r.units ?? "·"}</span></div>
                         <div className="mc-scr"><span>{"CALLS \u00b7 VIDEOS"}</span><i /><span>{`${r.calls || 0} \u00b7 ${r.video || 0}`}</span></div>
                         <div className="mc-scr"><span>TASKS</span><i /><span>{r.tasks || 0}{r.tasksPosted ? " / " + r.tasksPosted : ""}</span></div>
                         <div className="mc-scr"><span>ROCKED</span><i /><span>{r.rocked === true ? "YES" : r.rocked === false ? "NO" : "\u00b7"}</span></div>
@@ -11572,53 +11901,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                 </div>
               </>
             )}
-            {sheet === "board" && board && (() => {
-              /* Jorge's decisions of 20 September (C78): the top three as the
-                 corner's own podium tiles, the leader a step taller, then rows
-                 that read as people: initials in their colour, the full name,
-                 the units as the big number, and the comparison a thin line
-                 under the name rather than a pill in the middle. Ties share a
-                 place, so a tie at third puts four on the podium, and four
-                 fit. Your own row stays in view (sticky) while the list is
-                 above it. */
-              const isMe = (r2) => r2.k === norm(meFull) || r2.k === norm(meLabel);
-              const top = board.all.filter((r2) => r2.rank <= 3), rest = board.all.filter((r2) => r2.rank > 3);
-              const lead = Math.max(1, board.all[0].units);
-              const ord = (n) => n + (["ST", "ND", "RD"][n - 1] || "TH");
-              const av = (meRow, nm2) => ({ background: meRow ? "#E4C98D" : `hsl(${hueFromName(nm2)} 62% 46%)`, color: meRow ? "#15211B" : "#fff" });
-              return (
-                <div className="mc-lb">
-                  <div className="mc-pod mc-lb-pod">
-                    {top.map((r2) => {
-                      const meRow = isMe(r2), nm2 = title(r2.k);
-                      return (
-                        <div className={"mc-pd" + (meRow ? " me" : "") + (r2.rank === 1 ? " first" : "")} key={r2.k}>
-                          <span className="av" style={av(meRow, nm2)}>{initialsOf(nm2)}</span>
-                          <b>{meRow ? "You" : nm2.split(" ")[0]}</b>
-                          <span className="un">{r2.units}</span>
-                          <span className="rk">{ord(r2.rank)}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                  {rest.length > 0 && (
-                    <div className="mc-lb-rows">
-                      {rest.map((r2) => {
-                        const meRow = isMe(r2), nm2 = title(r2.k);
-                        return (
-                          <div className={"mc-lbr" + (meRow ? " me" : "")} key={r2.k}>
-                            <span className="rk">{r2.rank}</span>
-                            <span className="av" style={av(meRow, nm2)}>{initialsOf(nm2)}</span>
-                            <span className="nm"><b>{meRow ? "You" : nm2}</b><s><i style={{ width: Math.round((r2.units / lead) * 100) + "%" }} /></s></span>
-                            <span className="un">{r2.units}</span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
+
           </div>
         </div></Overlay>
       )}
@@ -11632,8 +11915,16 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
    to type; the corner is home whether or not they are on the line
    yet, and the floor tab is where they get on. */
 function FloorSignIn({ store, date, token, tag = null, test = false, account = null, onSignOut = null, active = true,
-  tab: tabFrom = null, onTab = null, onHold = null, onSlide = null, onReady = null }) {
+  tab: tabFrom = null, onTab = null, onHold = null, onSlide = null, onReady = null, dualDeparture = null }) {
   const [row, setRow] = useState(undefined);
+  const [leaveChoice, setLeaveChoice] = useState(false);
+  const [leftFloor, setLeftFloor] = useState(null);
+  const [leaveNotice, setLeaveNotice] = useState("");
+  const leavingFloor = useRef(false);
+  const floorExitOrigin = useRef(null);
+  const [floorExitPending, setFloorExitPending] = useState(false);
+  const clearLeftFloor = useCallback(() => setLeftFloor(null), []);
+  useEffect(() => { if (!active) setLeaveChoice(false); }, [active]);
   const [meId, setMeId] = useState(() => { if (account) return account; try { return localStorage.getItem(`lpcf:${store}:${date}`) || null; } catch { return null; } });
   /* The salesperson's home. Corner is the default room; the floor screen is one
      tap on the pill, and being up next drags the view there on its own because
@@ -11928,10 +12219,6 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   const myOff = own ? own.lib.ownDaysOff({ ...ownArgs, month: ownMonth }) : boardOff;
   const offToday = own ? own.lib.offTodayFor({ ...ownArgs, date })
     : ownOn && !(ownSnap && ownSnap.at === ownAt) && ownLate !== ownAt ? false : boardOff.includes(date);
-  /* Home's calendar and its month popup take days off from the board's map by name, so my
-     entry carries the published days too. Without this the card said Day off today while
-     the popup still drew today as a working day. */
-  const offForMe = own ? { ...boardExtra.off, [norm(meFull)]: myOff, [norm(meLabel)]: myOff } : boardExtra.off;
   const activityNow = !!(mine && ((mine.calls || 0) > 0 || (mine.video || 0) > 0 || (mine.units || 0) > 0));
   const answerOff = async (working) => {
     let nextState = working ? "in" : (offState === "no1" && activityNow ? "no2" : "no1");
@@ -11955,6 +12242,14 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   };
   // The ticket: print, then file to the desk, then good night.
   const startTicket = () => { if (!meId) return; buzz(10); setTicket("printing"); };
+  const checkoutSnapshot = () => ({ calls: mine && mine.calls, video: mine && mine.video,
+    tasks: mine && mine.tasks, tasksPosted: mine && mine.tasksPosted, units: mine && mine.units,
+    rocked: mine && mine.rocked, points: pointsForDay(mine || {}, std).points, asOf: mineAt || null });
+  const fileCheckout = (cur, snap, at) => {
+    cur.checkouts = (cur.checkouts || []).filter(c => c.id !== meId);
+    cur.checkouts.push({ id: meId, who: meLabel || meFull, name: meFull || meLabel, t: at, ...snap });
+    return cur;
+  };
   /* Left from the lock screen, out on the road, with no page open to print a
      ticket or file the day's numbers. The desk got a stub at the time; this
      fills it in the next time the app is opened and shows the person the
@@ -11988,30 +12283,23 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     const t = setTimeout(async () => {
       setTicket("sending");
       try {
-        const snap = { calls: mine && mine.calls, video: mine && mine.video, tasks: mine && mine.tasks,
-          tasksPosted: mine && mine.tasksPosted, units: mine && mine.units, rocked: mine && mine.rocked,
-          points: pointsForDay(mine || {}, std).points, asOf: mineAt || null };
-        await mutateFloorRow(store, date, (cur) => {
-          if (!cur) return null;
-          cur.checkouts = (cur.checkouts || []).filter((c) => c.id !== meId);
-          cur.checkouts.push({ id: meId, who: meLabel || meFull, name: meFull || meLabel, t: qNowIso(), ...snap });
-          return cur;
-        });
-        setTicket("sent");
+        const snap = checkoutSnapshot();
+        const saved = await mutateFloorRow(store, date, (cur) => cur ? fileCheckout(cur, snap, qNowIso()) : null);
+        setTicket(saved?.checkouts?.some(c => c.id === meId) ? "sent" : "failed");
       } catch (e) { setTicket("failed"); }
-    }, 2700);
+    }, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : CHECKOUT_PRINT_MS);
     return () => clearTimeout(t);
   }, [ticket]);   // eslint-disable-line
   const daysClean = (() => {
     if (!days) return 0;
     let n = 0;
     const sorted = days.slice().sort((a2, b2) => (a2.day < b2.day ? 1 : -1));
-    for (const d of sorted) { if (d.day >= date) continue; if (!d.row) continue; if (myOff.includes(d.day)) continue;
+    for (const d of sorted) { if (d.day >= date) continue; if (!d.row) continue; if (boardOff.includes(d.day)) continue;
       const pd = pointsForDay(d.row, std); if (pd.noData) continue; if (pd.points === 0) n++; else break; }
     return n;
   })();
   const iAmUp = (() => { if (!me || me.status !== "waiting") return false; const i = line.findIndex((p) => p.id === meId); return i >= 0 && line.slice(0, i).filter((p) => p.status === "waiting").length === 0; })();
-  useEffect(() => { if (iAmUp) buzz("up"); }, [iAmUp]);
+  useEffect(() => { if (iAmUp && !ticket && !leaveChoice) buzz("up"); }, [iAmUp]);
   const myIdx = me ? line.findIndex((p) => p.id === meId) : -1;
   const aheadCount = myIdx >= 0 ? line.slice(0, myIdx).filter((p) => p.status === "waiting").length : 0;
   const wasOn = useRef(false);
@@ -12077,9 +12365,10 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   else if (accountPerson && step === "name") screen = "known";
   else screen = "name";
 
-  // A wipe should fire between EVERY page they touch — including flag changes on the
-  // live screen (which don't change `screen`). Key it on screen + live status.
-  const liveKey = (screen === "done" && me) ? `done:${me.status}${me.appt ? ":a" : ""}` : screen;
+  // Here, Lunch and Away are one floor scene. Let the segmented control move
+  // without repainting a full-screen curtain or remounting its buttons.
+  const floorScene = me && (me.status === "waiting" || FLOOR_SELF_FLAGS.includes(me.status) ? "availability" : me.status);
+  const liveKey = (screen === "done" && me) ? `done:${floorScene}${me.appt ? ":a" : ""}` : screen;
   useEffect(() => {
     if (liveKey === shownKey) return undefined;
     /* The curtain sat over the page while the line loaded, so the first page
@@ -12174,6 +12463,10 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     setSelected(p); setMsg("");
     joinAs(p);
   }
+  const [floorPause, setFloorPause] = useState(null);
+  const pauseKey = [store, date, meId, me?.status].join("|");
+  const confirmingPause = floorPause?.key === pauseKey ? floorPause.action : null;
+  useEffect(() => { setFloorPause(null); }, [pauseKey]);
   function setFlag(status) {
     if (!meId) return;
     // Back in line means the next turn should show the up-take overlay again.
@@ -12223,6 +12516,47 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     remember(account || null);
     setStep("name");
   }
+
+  async function finishFloorExit(forDay) {
+    if (!meId || !me || leavingFloor.current) return;
+    leavingFloor.current = true;
+    setLeaveChoice(false);
+    setLeaveNotice("");
+    setFloorExitPending(true);
+    try {
+      const at = qNowIso();
+      const snap = forDay ? checkoutSnapshot() : null;
+      // The preview has no receipt step. Keep the tracker record and queue departure
+      // in the same version-checked room write so they cannot disagree.
+      const next = await mutateRow((cur) => {
+        const wasInLine = (cur?.line || []).some(x => x.id === meId);
+        const result = salesRoomExitRow(cur, meId, at, false);
+        return result && forDay && wasInLine ? fileCheckout(result, snap, at) : result;
+      });
+      if (forDay && !next?.checkouts?.some(c => c.id === meId && c.t === at)) throw new Error("Checkout could not be confirmed.");
+      if (next) setRow(next);
+      remember(account || null);
+      setStep("name");
+      setLeftFloor({ forDay, badge: initialsOf(meLabel || meFull), origin: floorExitOrigin.current });
+    } catch {
+      setLeaveNotice("Couldn’t confirm you left. Check your place before trying again.");
+      refetch(true);
+    } finally { leavingFloor.current = false; setFloorExitPending(false); }
+  }
+  const askFloorExit = (e) => {
+    const box = pageRef.current?.querySelector(".mcf-you")?.getBoundingClientRect();
+    floorExitOrigin.current = box?.width ? box : e.currentTarget.getBoundingClientRect();
+    buzz(10);
+    setLeaveNotice("");
+    setLeaveChoice(true);
+  };
+  const chooseFloorExit = (forDay) => { finishFloorExit(forDay); };
+  const bothDeparture = useSalesBothDeparture(dualDeparture, leaveChoice, meId, () => {
+    setLeaveChoice(false);
+    setStep("name");
+    refetch(true);
+    setLeftFloor({ forDay: true, badge: initialsOf(meLabel || meFull), origin: floorExitOrigin.current });
+  });
 
   /* ---- leaving the lot ----
      Somebody who drives off without pressing anything stays in line all
@@ -12382,6 +12716,8 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   /* The salesperson shell: pill, palette and moments. On the line, or through
      the door and about to be. */
   const inShell = (eff === "done" && !!me) || eff === "home";
+  const checkoutOpen = active && eff === "done" && !!me && !!ticket;
+  const departureOwnsScreen = active && (leaveChoice || checkoutOpen || floorExitPending || !!leftFloor);
   const [textSize, setTextSize] = useState(textSizeOf);
   useEffect(() => { applyTextSize(textSize); }, [textSize]);
   const [, prefTick] = useState(0);
@@ -12498,7 +12834,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     corner = (
       <MyCorner still={tab !== "corner"} host={homeHost} store={store} date={date} me={null} meId={meId} meFull={meFull} meLabel={meLabel}
         mine={mine} mineAt={mineAt} std={std} cfg={cfg} monthStats={monthStats} boardThr={boardThr}
-        goals={boardExtra.goals} off={offForMe} days={days}
+        goals={boardExtra.goals} off={boardExtra.off} scheduleOff={myOff} days={days}
         offToday={offToday} offState={offState} activityNow={activityNow} onOffAnswer={answerOff}
         onHelp={() => { buzz(8); setHelpPanel(true); }} onYou={() => { buzz(8); setHelpOpen(true); }}
         line={line} myPos={0} availableAhead={0} joinable={open && !!accountPerson} toFloor={() => setTab("floor")}
@@ -12514,7 +12850,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     const doorAside = doorNote && doorNote.allow && doorNote.why !== "inside" ? doorNote.note : null;
     const canUndo = me.status === "customer" && me.autoFlip && me.accidentalUntil && new Date(me.accidentalUntil) > new Date();
     const st = me.status;
-    const title = st === "customer" ? "With a customer" : st === "lunch" ? "At lunch" : st === "away" ? "Out of the line" : isNext ? "You're up" : "You're on the floor";
+    const title = st === "customer" ? "With a guest" : st === "lunch" ? "At lunch" : st === "away" ? "Out of the line" : isNext ? "You're up" : "You're on the floor";
     const sub = st === "customer" ? <>Holding your spot at <strong>#{myPos}</strong>{me.appt ? " for your appointment" : ""}. Tap below when they leave.</>
       : st === "away" ? "Still on the floor for the day, just not taking a turn. Tap Here when you want back in."
       : st === "lunch" ? "You'll be passed until you tap back in."
@@ -12523,6 +12859,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
        a banner that never goes away is a banner nobody reads. */
     const nudgedMins = me.nudgedAt ? qMinsSince(me.nudgedAt) : null;
     const nudgeOn = nudgedMins != null && nudgedMins < 10;
+    up = isNext && !tookIt && !checkoutOpen && !floorExitPending && !leftFloor;
     content = (
       <div className={"sf-live mcf" + (st !== "waiting" ? " sf-off" : "")}>
         {nudgeOn && (
@@ -12547,17 +12884,28 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
           </div>
         ) : (
           <div className="mcf-top">
-            <span className="mcf-sticon"><SfIcon name={st} size={64} /></span>
-            <McTimers sinceOn={me.joinedAt} sinceMove={me.statusAt || me.joinedAt} />
-            <div className="mcf-title" key={title}>{title}</div>
-            <div className="mcf-sub">{sub}</div>
+            {st === "customer" ? <>
+              <div className="sfr-pair" aria-hidden="true">
+                <span className="sfr-person">{sfInitials(meFull || meLabel)}</span>
+                <i />
+                <span className="sfr-object"><PixIcon glyph="user" size={31} /></span>
+              </div>
+              <div className="mcf-title sfr-guest-title" key={title}>{title}</div>
+              <span className="sfr-sr">{sub}</span>
+              <McTimers sinceOn={me.joinedAt} sinceMove={me.statusAt || me.joinedAt} />
+            </> : <>
+              <span className="mcf-sticon"><SfIcon name={st} size={64} /></span>
+              <McTimers sinceOn={me.joinedAt} sinceMove={me.statusAt || me.joinedAt} />
+              <div className="mcf-title" key={title}>{title}</div>
+              <div className="mcf-sub">{sub}</div>
+            </>}
           </div>
         )}
         <div className="sf-actions">
           {canUndo && <button className="sf-leave" onClick={() => { buzz(12); undoCheckin(); }} style={{ color: "var(--led)" }}>That is not my customer. Put me back in line.</button>}
           {st === "customer" && (
             <button type="button" className="sf-go mcf-go mcf-left" onClick={() => { buzz("taken"); setFlag("waiting"); }}>
-              <PixIcon glyph="check" size={16} /><span>Customer left, put me back in line</span>
+              <PixIcon glyph="door" size={16} /><span>Guest left</span>
             </button>
           )}
           {/* The segmented control the phone line uses. It was written to serve
@@ -12569,28 +12917,23 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
               they are drawn only while there is one. Jorge's decisions of 18
               September, B1 and B4. */}
           {st !== "customer" && (
-            <SfStatusSelect value={st} variant={FLOOR_SEG} flags={FLOOR_SELF_FLAGS}
-              onPick={setFlag} />
+            <SfStatusSelect value={st} variant={FLOOR_SEG} flags={FLOOR_SELF_FLAGS} deferPause
+              onPick={(action) => action === "waiting" ? setFlag(action) : setFloorPause({ action, key: pauseKey })} />
           )}
           <SeatBlock store={store} meId={meId} plan={floorPlanOf(cfg, store)} row={row} commit={commit} />
           {st === "customer" && (
             <AssistBlock meId={meId} meName={meFull || meLabel}
-              fence={storeFence} plan={floorPlanOf(cfg, store)} row={row} commit={commit} />
+              fence={storeFence} plan={floorPlanOf(cfg, store)} row={row} commit={commit} active={active && (!account || tab === "floor")} />
           )}
-          <div className="sf-links">
-            {/* The corner is the main page and already carries the day, so this
-                goes back there rather than opening a second copy of it. */}
-            <button type="button" className="sf-link" onClick={() => { buzz(10); setTab("corner"); }}>
-              <SfIcon name="mine" size={14} /><span>Home</span>
-            </button>
-            <button type="button" className="sf-link sf-link-quiet" onClick={() => { buzz(10); startTicket(); }}>
+          {!up && <div className="sf-links">
+            <button type="button" className="sf-link sf-link-quiet" onClick={askFloorExit}>
               <SfIcon name="door" size={14} /><span>Leave the floor</span>
             </button>
-          </div>
+          </div>}
         </div>
         <MyStationDay row={row} meId={meId} store={store} date={date} />
-        {isNext && !tookIt && (
-          <div className="sf-uptake">
+        {up && (
+          <div className={"sf-uptake" + (leaveChoice ? " sf-uptake-quiet" : "")}>
             {/* The ring is wrapped around the number rather than dropped into
                 the column: an absolutely positioned child of a centred flex
                 column takes its static position from the column, which put the
@@ -12604,6 +12947,9 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
             <h2>You're up</h2>
             <p>Head to the door. The next one is yours.</p>
             <button className="sf-go" onClick={() => { buzz("taken"); setTookIt(true); setFlag("customer"); }}>I've got it</button>
+            <button type="button" className="sf-link sf-up-depart" onClick={askFloorExit}>
+              <SfIcon name="door" size={14} /><span>Leave the floor</span>
+            </button>
           </div>
         )}
         {doorAside && <p className="sf-door-aside">{doorAside}</p>}
@@ -12613,11 +12959,10 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
        that brings it on screen is its arrival, and its cards do not slide
        in on top of that. Jorge's decision of 18 September, S2. Born in
        sight, at sign-in or at open, they arrive as they always have. */
-    up = isNext && !tookIt;
     corner = (
       <MyCorner still={tab !== "corner"} host={homeHost} store={store} date={date} me={me} meId={meId} meFull={meFull} meLabel={meLabel}
         mine={mine} mineAt={mineAt} std={std} cfg={cfg} monthStats={monthStats} boardThr={boardThr}
-        goals={boardExtra.goals} off={offForMe} days={days}
+        goals={boardExtra.goals} off={boardExtra.off} scheduleOff={myOff} days={days}
         offToday={offToday} offState={offState} activityNow={activityNow} onOffAnswer={answerOff}
         onHelp={() => { buzz(8); setHelpPanel(true); }} onYou={() => { buzz(8); setHelpOpen(true); }}
         line={line} myPos={myPos} availableAhead={availableAhead} toFloor={() => setTab("floor")}
@@ -12653,7 +12998,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
      front of them whichever pane they were reading. S4, 18 September. The
      rooms are told what holds and why, so the swipe and the bar refuse it. */
   const holdWhy = up ? "up" : corner ? null : "one";
-  useEffect(() => { if (onHold) onHold(holdWhy); }, [onHold, holdWhy]);
+  useEffect(() => { if (onHold) onHold(departureOwnsScreen ? "checkout" : holdWhy); }, [onHold, holdWhy, departureOwnsScreen]);
   useEffect(() => { if (up && tab === "corner") setTab("floor"); }, [up, tab]);   // eslint-disable-line
   const at = corner && tab === "corner" ? 0 : 1;   // which pane is in the frame
   /* ---- the page is the scroller ----
@@ -12809,15 +13154,15 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     <div className={"q-page f-page sf sf-floor sf-panes" + (inShell ? " mc-shell" : "") + (inShell && tab !== "corner" ? " mc-floor" : "") + (up ? " sf-held" : "")} ref={pageRef}>
       {corner && (
         <div className={"sf-pane sf-pane-home" + (at === 0 ? " on" : "") + (inShell && lightMode ? " mc-light" : "")}
-          inert={at === 0 ? undefined : ""} ref={setHomeHost}>
+          inert={at === 0 && !checkoutOpen && !floorExitPending ? undefined : ""} ref={setHomeHost}>
           <div className="sf-scroll"><div className="q-stage">{corner}</div></div>
         </div>
       )}
       <div className={"sf-pane sf-pane-floor" + (at === 1 ? " on" : "") + (inShell ? " mc-floor" : "")}
-        inert={at === 1 ? undefined : ""}>
-        <div className="sf-scroll"><div className="q-stage" key={eff + (eff === "done" && me ? ":" + me.status : "")}>{content}</div></div>
+        inert={at === 1 && !checkoutOpen && !floorExitPending ? undefined : ""}>
+        <div className="sf-scroll"><div className="q-stage" key={eff + (eff === "done" && me ? ":" + floorScene : "")}>{content}</div></div>
       </div>
-      {inShell && !onTab && (() => {
+      {inShell && !onTab && !checkoutOpen && (() => {
         const idx = line.findIndex((p2) => p2.id === meId);
         const upRoot = !!me && me.status === "waiting" && idx >= 0 && line.slice(0, idx).filter((p2) => p2.status === "waiting").length === 0;
         return (
@@ -12830,7 +13175,16 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
           </div>
         );
       })()}
-      {eff === "done" && me && lotAsk && !ticket && (
+      {eff === "done" && confirmingPause && <SalesRoomConfirm glyph="clock"
+        title={confirmingPause === "lunch" ? "Going to lunch?" : "Stepping away?"}
+        action={confirmingPause === "lunch" ? "Confirm lunch" : "Confirm away"}
+        onClose={() => setFloorPause(null)}
+        onConfirm={() => { setFloorPause(null); setFlag(confirmingPause); }} />}
+      {active && leaveChoice && !ticket && (me || bothDeparture?.pending || bothDeparture?.failure) && <SalesDepartureChoice tone="floor" onClose={() => setLeaveChoice(false)} onChoose={chooseFloorExit} dual={bothDeparture} />}
+      {active && floorExitPending && <SalesDeparturePending />}
+      {active && leftFloor && <SalesDepartureDone tone="floor" forDay={leftFloor.forDay} badge={leftFloor.badge} origin={leftFloor.origin} onDone={clearLeftFloor} />}
+      {active && leaveNotice && <div className="sales-departure-notice" role="alert">{leaveNotice}</div>}
+      {eff === "done" && me && lotAsk && !ticket && !leaveChoice && (
         <div className="mc-lotov" onClick={(e) => { if (e.target === e.currentTarget) lotLater(); }}>
           <div className="mc-lot" role="dialog" aria-label="Leaving the lot">
             <PixIcon glyph="door" size={26} />
@@ -12869,12 +13223,12 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
           <div className="mc-send done">YOUR DAY WENT ON THE TRACKER <PixIcon glyph="check" size={10} /></div>
         </div>
       )}
-      {eff === "done" && me && ticket && (
-        <div className="mc-tkov" onClick={(e) => { if (e.target === e.currentTarget && ticket !== "sending") setTicket(null); }}>
+      {checkoutOpen && (
+        <SalesCheckoutSurface phase={ticket} onCancel={() => setTicket(null)}>
           <div className="mc-tkwrap">
           <div className="mc-slot" />
           <div className="mc-tkt">
-            <div className="mc-tk-h">{(row && row.storeName) || "Live Floor"} &middot; DAY CLOSED {mcClock(new Date().toISOString())}</div>
+            <div className="mc-tk-h">{(row && row.storeName) || "Live Floor"} &middot; {mcClock(new Date().toISOString())}</div>
             <div className="mc-tk-n">{(meFull || meLabel || "").toUpperCase()}</div>
             <div className="mc-tk-big">
               <span className="mc-tk-dm"><LedNumber value={myUnits != null ? myUnits : 0} color="#2A2418" cell={7} gap={3} dim="transparent" /></span>
@@ -12891,19 +13245,18 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
               <span className="mc-tk-note">ROCKED,<br />THEN HOME</span>
             </div>
             <div className="mc-bcode" />
+            <div className={"mc-send" + (ticket === "sent" ? " done" : ticket === "failed" ? " fail" : "")} role="status">
+              {ticket === "sent" ? <>ON THE DAILY TRACKER <PixIcon glyph="check" size={10} /></>
+                : ticket === "failed" ? "TICKET DIDN’T SAVE"
+                : ticket === "sending" ? "SENDING TO THE DESK" : null}
+            </div>
             <button type="button" className="mc-tk-go" disabled={ticket !== "sent" && ticket !== "failed"}
               onClick={() => { buzz("taken"); setTicket(null); leave(); }}>Good night</button>
           </div>
           </div>
-          <div className={"mc-send" + (ticket === "sent" ? " done" : ticket === "failed" ? " fail" : "")}>
-            {ticket === "sent" ? <>ON THE DAILY TRACKER <PixIcon glyph="check" size={10} /></>
-              : ticket === "failed" ? "THE DESK DID NOT ANSWER. TRY AGAIN IN A MOMENT."
-              : ticket === "printing" ? <><s /><s /><s />PRINTING</>
-              : <><s /><s /><s />SENDING TO THE DESK</>}
-          </div>
-        </div>
+        </SalesCheckoutSurface>
       )}
-      {inShell && mile != null && (
+      {inShell && mile != null && !departureOwnsScreen && (
         <CornerMilestone key={mile} mile={mile} goalMade={mile === myGoal} units={myUnits}
           daysLeft={Math.max(0, new Date(parseInt(date.slice(0, 4)), parseInt(date.slice(5, 7)), 0).getDate() - parseInt(date.slice(8, 10)))}
           onClose={() => setMile(null)} />
@@ -12921,9 +13274,9 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
           hero, then this phone, then reach, then the day. It was a list of
           hairlines that read as a different app from the cards above it. */}
       {inShell && helpOpen && (
-        <Overlay><div className="mc-ov" onClick={(e) => { if (e.target === e.currentTarget) setHelpOpen(false); }}>
-          <div className="mc-sheet mc-you">
-            <div className="mc-sheet-head"><b>You</b>
+        <Overlay><div className="mc-ov mc-sales-paper" onClick={(e) => { if (e.target === e.currentTarget) setHelpOpen(false); }}>
+          <div className="mc-sheet mc-you" role="dialog" aria-label="Settings">
+            <div className="mc-sheet-head"><b>Settings</b>
               <button type="button" className="mc-x x-close" onClick={() => setHelpOpen(false)} aria-label="Close"><PixIcon glyph="close" size={14} /></button></div>
             <div className="mc-you-hero">
               <span className="mc-set-av" style={{ background: `hsl(${(String(meFull || meLabel).split("").reduce((h2, c2) => (h2 * 31 + c2.charCodeAt(0)) % 360, 0))} 62% 46%)` }}>{String(meLabel || meFull).trim().split(/\s+/).map((w) => w[0]).join("").toUpperCase().slice(0, 2)}</span>
@@ -12933,13 +13286,13 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
 
             <div className="mc-cap">THIS PHONE</div>
             <div className="mc-card mc-you-card">
-              <div className="mc-set-row">
+              <div className="mc-set-row stack">
                 <span className="ic"><PixIcon glyph="search" size={16} /></span>
                 <span>Text size</span>
-                <span className="mc-seg3 txt" role="radiogroup" aria-label="Text size">
+                <span className="mc-seg3 txt wide" role="radiogroup" aria-label="Text size">
                   {TEXT_SIZES.map(([k, l]) => (
                     <button key={k} type="button" role="radio" aria-checked={textSize === k} aria-label={l} className={textSize === k ? "on" : ""}
-                      onClick={() => { try { localStorage.setItem("lpcf:pref:text", k); } catch (e) {} setTextSize(k); buzz(8); }}>A</button>
+                      onClick={() => { try { localStorage.setItem("lpcf:pref:text", k); } catch (e) {} setTextSize(k); buzz(8); }}>{l}</button>
                   ))}
                 </span>
               </div>
@@ -12955,12 +13308,15 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
                     <span className="mc-seg3 wide" role="radiogroup" aria-label="Opens to">
                       {choices.map(([k, l]) => (
                         <button key={k} type="button" role="radio" aria-checked={cur === k} className={cur === k ? "on" : ""}
-                          onClick={() => { try { localStorage.setItem(`lpcf:pref:open:${store}`, k); } catch (e) {} buzz(8); prefTick((n) => n + 1); }}>{l}</button>
+                          onClick={() => { try { localStorage.setItem(`lpcf:pref:open:${store}`, k); } catch (e) {} buzz(8); prefTick((n) => n + 1); }}>{({ last: "Last used", home: "Home", floor: "Live Floor", line: "Phone Line" })[k] || l}</button>
                       ))}
                     </span>
                   </div>
                 );
               })()}
+            </div>
+            <div className="mc-cap">ALERTS AND MOTION</div>
+            <div className="mc-card mc-you-card">
               {[["lpcf:pref:buzz", "tap", "Haptics"],
                 ["lpcf:pref:notif", "bolt", "Notifications"],
                 ["lpcf:pref:streak", "flame", "Streak warnings"],
@@ -18540,9 +18896,97 @@ html.net-off .q-page.sf{ --glow:rgba(140,150,160,.35); --a1:#7A8794; --a2:#8C97A
    a receipt taller than the screen scrolls instead of running under the edge. */
 .mc-tkwrap{ flex:1 1 auto; min-height:0; display:flex; flex-direction:column; overflow-x:hidden; overflow-y:auto; padding-bottom:12px; }
 .mc-tkwrap .mc-tkt{ flex:0 0 auto; }
+/* Checkout has the screen. The paper moves once; the status lives on it. */
+.mc-tkov.sales-checkout{ z-index:182; align-items:center; justify-content:center; padding:max(20px,var(--sat)) 0 max(20px,var(--sab)); background:#101713; overscroll-behavior:contain; }
+.sales-checkout .mc-tkwrap{ width:min(420px,100%); flex:0 1 auto; }
+.sales-checkout .mc-tkt{ animation:mcQuietPrint var(--checkout-print) cubic-bezier(.18,.64,.3,1) both; }
+.sales-checkout .mc-send{ min-height:1.3em; color:#46604a; padding:0; margin-top:11px; }
+.sales-checkout .mc-send.done{ color:#176039; }
+.sales-checkout .mc-send.fail{ color:#8a3226; }
+.sales-checkout[data-phase="printing"] .mc-tk-go{ visibility:hidden; }
+.sales-checkout .mc-tk-go{ min-height:44px; }
+.sales-checkout .mc-tk-go:focus-visible{ outline:2px solid #305d46; outline-offset:3px; }
+.sales-checkout:focus{ outline:none; }
+@keyframes mcQuietPrint{ from{ transform:translateY(-104%); } to{ transform:none; } }
+@media (prefers-reduced-motion:reduce){ .sales-checkout .mc-tkt{ animation:none; } }
 /* the customer has gone: one button, said plainly */
 .mcf .mcf-left{ margin:14px auto 0; display:flex; align-items:center; justify-content:center; gap:9px; }
 /* leaving the lot */
+.sales-room-scrim{ position:fixed; inset:0; z-index:180; display:grid; place-items:center; background:#030605c9; overscroll-behavior:contain; }
+.sales-room-confirm{ box-sizing:border-box; max-inline-size:min(390px,calc(100vw - 28px)); inline-size:100%; max-block-size:calc(var(--dvh, 100%) - 30px); overflow:auto; padding:23px 18px 13px; background:#101713; color:#F0E8CF; border:1px solid #4D6958; border-radius:24px; text-align:center; font-family:var(--font-ui,system-ui); box-shadow:0 30px 62px #0009; }
+.sales-room-confirm.phone{ background:#111a23; border-color:#506176; }
+.sales-room-confirm h2{ font-family:var(--font-display,system-ui); font-size:1.46rem; margin:8px 0 18px; }
+.sales-room-confirm button{ font:750 1rem var(--font-ui,system-ui); min-block-size:48px; padding:12px; cursor:pointer; }
+.sales-room-confirm-go{ width:100%; border:0; border-radius:14px; background:#EDCD89; color:#1D2C20; }
+.sales-room-confirm.phone .sales-room-confirm-go{ background:#AACDE8; color:#142b40; }
+.sales-room-confirm-back{ background:none; color:inherit; border:0; margin-top:4px; border-radius:11px; }
+.sales-room-confirm button:focus-visible{ outline:2px solid #EFF4E2; outline-offset:2px; }
+.sales-room-scrim.sales-departure-scrim{ background:#030c0994; }
+.sales-room-confirm.sales-departure{ max-inline-size:min(340px,calc(100vw - 44px)); padding:22px 18px 12px; background:#f9f5e9; color:#173b2e; border-color:#b4c4ad; border-radius:22px; text-align:start; box-shadow:0 20px 56px #061a1599; }
+.sales-departure h2{ margin:0; letter-spacing:-.035em; font-size:1.38rem; line-height:1.15; }
+.sales-departure p{ font-size:.93rem; line-height:1.5; margin:9px 0 16px; }
+.sales-departure-actions{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+.sales-departure-actions button{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; min-block-size:70px; padding:9px 4px; overflow-wrap:anywhere; }
+.sales-room-confirm.sales-departure .sales-departure-actions button{ background:#dce7dc; color:#173b2e; text-wrap:balance; }
+.sales-room-confirm.sales-departure .sales-departure-actions button:first-child{ background:#244b39; color:#fff3d8; }
+.sales-room-confirm.sales-departure button:focus-visible{ outline-color:#36594b; }
+.sales-departure .sales-room-confirm-back{ display:flex; margin:4px auto 0; align-items:center; gap:7px; }
+.sales-departure-done{ position:fixed; z-index:181; inset:0; display:grid; place-content:center; justify-items:center; gap:12px; padding:28px; overflow:auto; text-align:center; background:#101713; color:#F0E8CF; animation:salesRoomConfirmIn .22s var(--ease,ease-out) both; }
+ .sales-departure-pending{ animation:none; outline:none; }
+.sales-departure-pending strong{ font:800 clamp(1.4rem,8vw,2.6rem) var(--font-display,system-ui); }
+/* Approved Sales walkthrough exit art, with Sage's live badge and Pix handset. */
+.sales-floor-exit-cue{--exit-accent:#9bd0ad;z-index:181;isolation:isolate;pointer-events:auto;color:#f8e9c8;place-content:center;justify-items:center;gap:16px;display:grid;position:fixed;inset:0;overflow:hidden}
+.sales-floor-exit-cue[data-day=true]{--exit-accent:#f4d594}
+.sales-floor-exit-wash{z-index:-1;background-blend-mode:soft-light;animation:sales-floor-exit-wash var(--exit-time) linear both;background:#061b14 url(/sage/forest-grain.webp);position:absolute;inset:0}
+.sales-floor-exit-art{width:248px;height:156px;animation:sales-floor-exit-stage var(--exit-time) linear both;place-items:center;display:grid;position:relative}
+.sales-floor-exit-track{background:linear-gradient(90deg,var(--exit-accent),transparent);transform-origin:0;height:2px;animation:sales-floor-exit-track var(--exit-time) both;position:absolute;top:50%;left:32px;right:35px}
+.sales-floor-exit-threshold,.sales-floor-exit-door{box-sizing:border-box;width:70px;height:108px;animation:sales-floor-exit-threshold var(--exit-time) both;border-radius:9px 9px 2px 2px;position:absolute;top:25px;left:39px}
+.sales-floor-exit-threshold{background:linear-gradient(135deg,#0a2119 10%,color-mix(in srgb,var(--exit-accent) 44%,#183d2c) 80%);box-shadow:0 0 27px color-mix(in srgb,var(--exit-accent) 36%,transparent)}
+.sales-floor-exit-door{z-index:2;border:5px solid var(--exit-accent);box-shadow:0 0 0 2px #0b271d,inset 0 0 0 2px #152e24}
+.sales-floor-exit-leaf{border:2px solid color-mix(in srgb,var(--exit-accent) 54%,#1e4634);transform-origin:0;animation:sales-floor-exit-leaf var(--exit-time) cubic-bezier(.29,.7,.28,1) both;background:linear-gradient(120deg,#30604b,#12362a);border-radius:3px 3px 0 0;position:absolute;inset:0}
+.sales-floor-exit-leaf:after{content:"";background:var(--exit-accent);border-radius:2px;width:7px;height:7px;position:absolute;top:54%;right:8px}
+.sales-floor-exit-badge{z-index:1;box-sizing:border-box;border:1px solid var(--exit-accent);display:grid;place-items:center;background:#193e2e;color:#f8e9c8;transform-origin:0 0;border-radius:50%;width:58px;height:58px;font-size:22px;font-weight:790;position:absolute;top:50px;left:101px}
+.sales-floor-exit-receipt{text-align:center;animation:sales-floor-exit-receipt var(--exit-time) both;justify-items:center;gap:8px;padding:0 18px;display:grid}
+.sales-floor-exit-receipt strong{letter-spacing:-.045em;font:830 clamp(28px,8vw,42px)/1.04 var(--font-display,system-ui)}
+.sales-floor-exit-receipt small{letter-spacing:.11em;text-transform:uppercase;color:var(--exit-accent);font:700 11px/1.1 var(--sfmono,monospace)}
+.sales-floor-exit-cue[data-room=phone]{--exit-accent:#b2dcf4;color:#eff6ff;gap:5px}
+.sales-floor-exit-cue[data-room=phone] .sales-floor-exit-wash{animation:sales-phone-exit-wash var(--exit-time) linear both;background:radial-gradient(at 50% 43%,#1a4056 0%,#0d2538 54%,#071625 100%)}
+.sales-floor-exit-cue[data-room=phone] .sales-floor-exit-art{height:132px;animation:sales-phone-exit-art var(--exit-time) linear both}
+.sales-floor-exit-cue[data-room=phone] .sales-floor-exit-receipt{animation:sales-phone-exit-receipt var(--exit-time) both}
+.sales-phone-exit-cradle{width:126px;height:118px;color:var(--exit-accent);animation:sales-phone-exit-contact var(--exit-time) both;position:absolute;top:8px;left:50%;translate:-50%}
+.sales-phone-exit-bed{background:#162e43;border:1px solid #7ea9c0;border-radius:8px 8px 4px 4px;height:15px;position:absolute;top:90px;left:8px;right:8px;box-shadow:inset 0 2px #8db4c542}
+.sales-phone-exit-receiver{perspective:230px;height:70px;animation:sales-phone-exit-hangup var(--exit-time) both;place-items:center;display:grid;position:absolute;top:29px;left:0;right:0}
+.sales-phone-exit-turn{width:70px;height:70px;transform-style:preserve-3d;animation:sales-phone-exit-turn var(--exit-time) both;position:relative}
+.sales-phone-exit-face{backface-visibility:hidden;place-items:center;display:grid;position:absolute;inset:0}
+.sales-phone-exit-face-front{color:#91b9cf;transform:translateZ(1px)}
+.sales-phone-exit-face-front .pix{animation:sales-phone-exit-align var(--exit-time) both}
+.sales-phone-exit-face-back{transform:rotateX(180deg)translateZ(1px)}
+.sales-phone-exit-face-back .pix{color:#c1edff;transform:scaleY(-1)rotate(-46deg)}
+.sales-phone-exit-base{background:linear-gradient(#315b75,#24475e 63%,#18374d 64%);border:1px solid #7ea7bf;border-radius:6px;height:21px;position:absolute;top:97px;left:0;right:0;box-shadow:0 6px #081b2c,0 13px 17px #050f1c86}
+.sales-phone-exit-base i{width:6px;height:4px;animation:sales-phone-exit-lamp var(--exit-time) both;background:#c0f1ff;border-radius:1px;position:absolute;top:6px;left:50%;translate:-50%;box-shadow:0 0 7px #9edeff}
+.sales-phone-exit-seats{position:absolute;top:89px;left:0;right:0}
+.sales-phone-exit-seats i{background:#315873;border:1px solid #769db5;border-top-color:#9db8ca;border-radius:3px 3px 1px 1px;width:23px;height:10px;position:absolute;top:0;left:23px;box-shadow:inset 0 -3px #18364d}
+.sales-phone-exit-seats i+i{left:79px}
+@keyframes sales-floor-exit-wash{0%{opacity:0}14%,86%{opacity:1}to{opacity:0}}
+@keyframes sales-floor-exit-stage{0%,84%{opacity:1}96%,to{opacity:0}}
+@keyframes sales-floor-exit-track{0%,13%{opacity:0;transform:scaleX(.15)}30%{opacity:.6;transform:scaleX(1)}65%,to{opacity:0;transform:scaleX(.3)}}
+@keyframes sales-floor-exit-threshold{0%,8%{opacity:0}21%,77%{opacity:1}94%,to{opacity:0}}
+@keyframes sales-floor-exit-leaf{0%,20%{transform:scaleX(1)}39%,50%{transform:scaleX(.13)skewY(-7deg)}66%,to{transform:scaleX(1)}}
+@keyframes sales-floor-exit-receipt{0%,45%{opacity:0;transform:translateY(9px)}58%,85%{opacity:1;transform:none}to{opacity:0;transform:none}}
+@keyframes sales-phone-exit-wash{0%{opacity:0}13%,85%{opacity:1}to{opacity:0}}
+@keyframes sales-phone-exit-art{0%{opacity:0}15%,83%{opacity:1}96%,to{opacity:0}}
+@keyframes sales-phone-exit-hangup{0%,12%{animation-timing-function:ease-out;transform:translate(8px,-43px)}30%{animation-timing-function:cubic-bezier(.32,.03,.62,1);transform:translate(3px,-39px)}48%,to{transform:translateY(9px)}}
+@keyframes sales-phone-exit-turn{0%,12%{animation-timing-function:cubic-bezier(.4,.03,.52,.98);transform:rotateX(0)}42%,to{transform:rotateX(-180deg)}}
+@keyframes sales-phone-exit-align{0%,12%{transform:rotate(0)}33%,to{transform:rotate(-46deg)}}
+@keyframes sales-phone-exit-contact{0%,48%{transform:none}51%{transform:translateY(2px)}56%,to{transform:none}}
+@keyframes sales-phone-exit-lamp{0%,48%{opacity:1}49%,to{opacity:.16}}
+@keyframes sales-phone-exit-receipt{0%,47%{opacity:0;transform:translateY(4px)}58%,84%{opacity:1;transform:none}97%,to{opacity:0;transform:none}}
+.sales-floor-exit-cue[data-reduced=true],.sales-floor-exit-cue[data-reduced=true] *{ animation:none; }
+.sales-floor-exit-cue[data-reduced=true] .sales-floor-exit-art{ display:none; }
+.sales-departure-notice{ position:fixed; z-index:178; inset:auto 16px calc(84px + env(safe-area-inset-bottom)); margin:0 auto; max-inline-size:375px; padding:12px; color:#F0E8CF; background:#221511; border:1px solid #A56D58; border-radius:12px; }
+.sales-room-confirm{ animation:salesRoomConfirmIn .22s var(--ease,ease-out) both; }
+@keyframes salesRoomConfirmIn{ from{ opacity:0; transform:scale(.97); } to{ opacity:1; transform:none; } }
+@media (prefers-reduced-motion:reduce){ .sales-room-confirm{ animation:none; } }
 .mc-lotov{ position:fixed; inset:0; z-index:72; display:flex; align-items:center; justify-content:center; background:rgba(3,6,5,.88); padding:0 14px; }
 .mc-lot{ width:min(430px,100%); border-radius:24px; padding:24px 20px 18px; background:#101713; border:1px solid rgba(228,201,141,.24); color:#E8EEF2; text-align:center; box-shadow:0 32px 70px -20px rgba(0,0,0,.92); animation:mcSheet .3s cubic-bezier(.2,1.15,.35,1) both; will-change:transform,opacity; }
 .mc-lot .pix{ color:#E4C98D; }
@@ -18660,6 +19104,8 @@ html.net-off .q-page.sf{ --glow:rgba(140,150,160,.35); --a1:#7A8794; --a2:#8C97A
 @media (prefers-reduced-motion: reduce){ .sf-shock{ animation:none; opacity:.3; } }
 .sf-uptake .dm{ --cell:clamp(12px,4.4vw,17px); --led:#fff; --ld-off:rgba(255,255,255,.3); position:relative; z-index:1; animation:sfThrob 1.3s ease-in-out infinite; }
 .sf-uptake .dm .ld.on{ box-shadow:0 0 10px rgba(255,255,255,.6); }
+.sf-uptake-quiet .sf-shock,.sf-uptake-quiet .dm{ animation-play-state:paused; }
+.sf-up-depart{ display:inline-flex; align-items:center; gap:7px; min-height:44px; margin-top:9px; color:#10261e; }
 @keyframes sfThrob{ 0%,100%{ transform:scale(1); } 50%{ transform:scale(1.05); } }
 .sf-uptake h2{ font-size:clamp(40px,13vw,54px); font-weight:700; letter-spacing:-.04em; color:#04140f; line-height:.95; }
 .sf-uptake p{ margin-top:12px; font-size:clamp(15px,4.4vw,17px); font-weight:500; color:rgba(4,20,15,.78); max-width:340px; }
@@ -18822,6 +19268,32 @@ html.net-off .q-page.sf{ --glow:rgba(140,150,160,.35); --a1:#7A8794; --a2:#8C97A
 .fba-age{margin-left:auto;font:700 14.5px var(--font-mono);color:#10B981;}
 .fba-x{border:1px solid rgba(255,255,255,.3);background:transparent;color:rgba(255,255,255,.8);border-radius:99px;
   padding:8px 12px;font:600 12.5px var(--font-ui);cursor:pointer;flex:0 0 auto;}
+.fba-chip.fba-receipt,.fba-sheet.ask[data-assist-kind]{
+  --fba-accent:#c0e3bb;--fba-border:#83bba4;--fba-ink:#1b382c;--fba-fill:#214b3f;--fba-quiet:#132e28;
+}
+.fba-chip.fba-receipt[data-assist-kind=to],.fba-sheet.ask[data-assist-kind=to]{
+  --fba-accent:#f1c7a3;--fba-border:#d29c80;--fba-ink:#482c24;--fba-fill:#56372d;--fba-quiet:#382d28;
+}
+.fba-chip.fba-receipt{display:grid;gap:2px;padding:9px 11px 3px;border:1px solid var(--fba-border);border-radius:13px;background:var(--fba-fill);color:#fbefd4;}
+.fba-chip.fba-receipt[data-assist-state=claimed]{background:var(--fba-quiet);}
+.fba-receipt-top{display:flex;align-items:flex-start;gap:8px;min-width:0;}
+.fba-receipt .fba-tx{min-width:0;}
+.fba-receipt .fba-tx b{display:flex;align-items:center;gap:6px;color:var(--fba-accent);overflow-wrap:anywhere;}
+.fba-receipt .fba-tx i{display:block;color:#e3e5cf;overflow-wrap:anywhere;margin-top:3px;}
+.fba-receipt .fba-age{color:var(--fba-accent);flex:none;}
+.fba-receipt .fba-x{justify-self:end;min-height:44px;color:var(--fba-accent);border:0;padding:0 4px;}
+.fba-cue{position:relative;isolation:isolate;min-height:47px;display:grid;place-items:center;color:var(--fba-accent);}
+.fba-cue-mark,.fba-cue-person{display:grid;place-items:center;border-radius:50%;}
+.fba-cue-mark{width:37px;height:37px;z-index:1;background:var(--fba-accent);color:var(--fba-ink);box-shadow:inset 0 -3px #0002;animation:.31s cubic-bezier(.21,.72,.24,1) both fbaLockIn;}
+.fba-cue-halo{position:absolute;opacity:0;width:38px;height:38px;border-radius:50%;background:currentColor;animation:.55s cubic-bezier(.23,.64,.2,1) both fbaLight;}
+.fba-cue-person{position:absolute;left:calc(50% - 14px + var(--fba-side)*39px);width:28px;height:28px;background:color-mix(in srgb,currentColor 19%,transparent);animation:.44s cubic-bezier(.23,.64,.2,1) both fbaMeet;}
+.fba-cue-person[data-side=left]{--fba-side:-1;}.fba-cue-person[data-side=right]{--fba-side:1;}
+.fba-receipt[data-assist-kind=to][data-assist-state=sent] .fba-cue-mark{animation-delay:.11s;}
+@keyframes fbaLight{0%{opacity:.52;transform:scale(.8)}to{opacity:0;transform:scale(1.95)}}
+@keyframes fbaMeet{0%{transform:translateX(calc(var(--fba-side)*12px));opacity:0}47%{transform:translateX(calc(var(--fba-side)*-9px));opacity:1}to{opacity:1;transform:none}}
+@keyframes fbaLockIn{0%{opacity:.65;transform:scale(.82)}60%{opacity:1;transform:scale(1.075)}to{transform:none}}
+@media (prefers-reduced-motion:reduce){.fba-cue-mark,.fba-cue-halo,.fba-cue-person{animation:none!important;}}
+.fba-sheet.ask[data-assist-kind] .fba-send > .fba-go{background:var(--fba-accent);color:var(--fba-ink);min-height:44px;}
 /* ---- the pickers: where are you, and which table ----
    One sheet for both, in the floor's own dark: the screen it opens over is
    ink and sage, and a paper card dropped on it read as a different app. On a
@@ -19340,6 +19812,17 @@ html.net-off .q-page.sf{ --glow:rgba(140,150,160,.35); --a1:#7A8794; --a2:#8C97A
 .sfl-big .ld:nth-child(n+13) { animation-delay:.28s; }
 @keyframes sflSettle { from { opacity:0; transform:translateY(-70px) scale(.3); } to { opacity:1; transform:none; } }
 .sfl-tmr { margin-top:6px; }
+.sfl-top > .sfd-row { margin-top:12px; }
+.sfl-seated .sfl-hero { height:75px; }
+.sfr-pair { display:flex; align-items:center; justify-content:center; gap:8px; margin:4px auto; color:#ede7ce; }
+.sfr-pair i { width:clamp(14px,8vw,36px); height:1px; background:currentColor; opacity:.5; }
+.sfr-person, .sfr-object { display:grid; place-items:center; width:clamp(42px,14vw,58px); aspect-ratio:1; border-radius:15px; }
+.sfr-person { background:#e4c98d; color:#273c32; font:800 1rem var(--sfmono); box-shadow:inset 0 -4px #a78958; }
+.sfr-object { background:#a9c4ac20; border:1px solid #a9c4ac88; }
+.sfl-seated .sfr-object { color:#e4f3ff; background:#9dc3ff19; border-color:#9dc3ff88; }
+.sfl-seated .sfl-title, .sfr-guest-title { margin:5px 0 8px; font-size:clamp(24px,8vw,42px); line-height:1.08; }
+.sfr-sr { position:absolute; width:1px; height:1px; clip:rect(0,0,0,0); overflow:hidden; white-space:nowrap; }
+
 .sfl-title { font-family:var(--font-display); font-size:27px; font-weight:700; letter-spacing:-.02em;
         color:#fff; text-align:center; margin-top:10px; }
 .sft-row { display:flex; gap:6px; }

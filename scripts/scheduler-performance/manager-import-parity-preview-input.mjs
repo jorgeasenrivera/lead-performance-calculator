@@ -1,3 +1,4 @@
+import { managerDashboardPreviewInput } from "./manager-dashboard-preview-input.mjs";
 // Reverse only the exact phone Import presentation for the frozen preview.
 import { createHash } from "node:crypto";
 const digest = source => createHash("sha256").update(source).digest("hex");
@@ -16,6 +17,7 @@ const SLOTS = [
   ]
 ];
 export function managerImportParityInput(source) {
+  source = managerDashboardPreviewInput(source);
   if (digest(source) !== "525a5cbfd7628c542c413a24a738b275d5c3dadc048ea0cc4830ab542849bb5a") return source;
   for (const [from, to] of SLOTS) {
     if (source.split(from).length !== 2) throw Error("Manager Import preview anchor changed.");

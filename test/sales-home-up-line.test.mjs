@@ -1,3 +1,7 @@
+import { salesLeaderboardPreviewInput } from "../scripts/scheduler-performance/sales-leaderboard-preview-input.mjs";
+import { salesSheetsPreviewInput } from "../scripts/scheduler-performance/sales-sheets-preview-input.mjs";
+import { salesRoomsStatePreviewInput } from "../scripts/scheduler-performance/sales-rooms-state-preview-input.mjs";
+import { salesHomeWeekPreviewInput } from "../scripts/scheduler-performance/sales-home-week-preview-input.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -21,8 +25,8 @@ test("fixture accepts only the exact new Sales Home source and restores prior by
   // Compare the restore with the preceding mobile Coach Core fixture, not a re-baseline.
   // On the Scheduler draft (#570) its own inverse runs first, as in the build; on main it changes nothing.
   const main=phoneOwnReadCoreInput(source);
-  const restored=salesHomeRailPreviewInput(main);
-  assert.notEqual(restored,main);
+  const restored=salesHomeRailPreviewInput(salesHomeWeekPreviewInput(salesRoomsStatePreviewInput(salesSheetsPreviewInput(salesLeaderboardPreviewInput(main)))));
+  assert.notEqual(restored,salesHomeWeekPreviewInput(salesRoomsStatePreviewInput(salesSheetsPreviewInput(salesLeaderboardPreviewInput(main)))));
   assert.equal(createHash("sha256").update(restored).digest("hex"),"3d0f6e1515b43646cf4e136a1ed35d653815b1e5af4453b864f0bb19afa7b181");
   assert.equal(salesHomeRailPreviewInput(main+"\n"),main+"\n");
 });

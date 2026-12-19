@@ -1,8 +1,11 @@
+// On the Scheduler draft (#570) its own inverse runs first, as in the build; on main it changes nothing.
+import { scheduleRoomSaveManagerInput } from "./schedule-room-save-preview-input.mjs";
+import {managerDashboardPreviewInput} from './manager-dashboard-preview-input.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {deliveryRoutes} from './delivery-routing.mjs';
-const source=readFileSync(new URL('../../src/Manager.jsx',import.meta.url),'utf8');
+const source=managerDashboardPreviewInput(scheduleRoomSaveManagerInput(readFileSync(new URL('../../src/Manager.jsx',import.meta.url),'utf8')));
 const phone=s=>s.slice(s.indexOf('function BoardRoomPhone('),s.indexOf('function StoreHero('));
 test('preview consolidates daily surfaces while preserving monthly values and pace context verbatim',()=>{
  const transformed=deliveryRoutes(source),p=phone(transformed),original=phone(source);
