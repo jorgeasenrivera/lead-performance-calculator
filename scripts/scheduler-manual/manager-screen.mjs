@@ -620,7 +620,12 @@ try{
  pp.on('dialog',dialog=>dialog.dismiss());
  const phoneShot=name=>pp.screenshot({path:path.join(EVIDENCE,'phone-'+name+'.png')}).catch(()=>{});
  const samReads=()=>requests.filter(r=>r.action==='own'&&r.from===ids.sam&&r.status===200).length;
- const corner=()=>pp.locator('.mc-head:visible').first().waitFor({timeout:40000});
+ // Sales Home's week (main's #580) is the first thing Home draws; the old .mc-head can be
+ // empty now, and an empty box never counts as visible.
+ const corner=()=>pp.locator('.sh-week:visible').first().waitFor({timeout:40000});
+ // The Sales Week marks a day off in its label, from the published schedule where it has one.
+ const weekToday=async(off,label)=>{const name=await pp.locator('.sh-week-day[aria-current="date"]:visible').first().getAttribute('aria-label');
+  assert.equal(/, day off$/.test(name||''),off,label+': Sales Week reads '+JSON.stringify(name));};
  // After a load or a return to the front: the corner is up, a new read of Sam's month has
  // been answered, and the page has had a moment to draw what it answered.
  const settled=async(before,label)=>{const until=Date.now()+30000;
@@ -639,7 +644,7 @@ try{
   await pp.getByRole('button',{name:'Sign in',exact:true}).click();
   await corner();await settled(before,'sign-in');
   await phoneShot('open-day-working');
-  await noCard(openDay);
+  await noCard(openDay);await weekToday(false,openDay);
  });
  await check(`on ${friday}, a store closure the board never had off: no day-off card, so no new "I'm in today"`,async()=>{
   await openOn(friday,friday);await phoneShot('closed-day');
@@ -694,10 +699,10 @@ try{
   // in front, so the signal is sent by hand; the app's handler and the read are the real ones.
   await pp.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
   await settled(before,'foreground');
-  await dayOffCard('after the republish');await phoneShot('republished-foreground');
+  await dayOffCard('after the republish');await weekToday(true,'after the republish');await phoneShot('republished-foreground');
  });
  await check(`a refresh on ${openDay} still shows the republished day off`,async()=>{
-  await openOn(openDay,'refresh');await dayOffCard('after a refresh');await phoneShot('republished-refresh');
+  await openOn(openDay,'refresh');await dayOffCard('after a refresh');await weekToday(true,'after a refresh');await phoneShot('republished-refresh');
  });
  await phone.close();
  await check('a manager from another store cannot read, check or publish this store',async()=>{
