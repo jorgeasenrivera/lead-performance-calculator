@@ -25,22 +25,35 @@ export function assembleManualSource(raw){
   if(!Object.hasOwn(supplement.months,month))fail('MANUAL_POLICY_UNAVAILABLE');
   months[month]=d.draft;
  }
+ // Every person and day still missing hours is collected, so the manager is told
+ // all of them at once. The first failure's code is unchanged: once one day is
+ // missing, a later hard failure ends the walk with that same missing error.
+ const missing=[];let missingCode=null;
+ const flag=(code,personId,day)=>{missingCode??=code;if(missing.length<200&&!missing.some(m=>m.personId===personId&&m.day===day))missing.push({personId,day});};
+ const stop=code=>{if(missing.length)throw Object.assign(new Error(missingCode),{code:missingCode,missing:missing.slice()});fail(code);};
  for(const day of span.days){
   const d=months[day.slice(0,7)],rule=ruleFor(d.store.rules,day);
-  if(!rule)fail('MANUAL_HOURS_REQUIRED');
+  if(!rule)stop('MANUAL_HOURS_REQUIRED');
   const state=rule.holidays[day]||(rule.closedDays.includes(weekday(day))?'closed':'open');
   if(state==='closed')continue;
-  if(state!=='open')fail('MANUAL_HOURS_REQUIRED');
-  const record=d.overrides[day];if(!record||Array.isArray(record))fail('MANUAL_EXPLICIT_DAY_REQUIRED');
+  if(state!=='open')stop('MANUAL_HOURS_REQUIRED');
+  const record=d.overrides[day];
+  if(!record||Array.isArray(record)){
+   for(const p of d.store.people)if(!employmentProblem(p,day))flag('MANUAL_EXPLICIT_DAY_REQUIRED',p.id,day);
+   if(!missing.length)fail('MANUAL_EXPLICIT_DAY_REQUIRED');
+   continue;
+  }
   const shifted=new Set((record.shifts||[]).map(s=>s.personId));
-  if((record.on||[]).some(id=>!shifted.has(id)))fail('MANUAL_EXPLICIT_TIMES_REQUIRED');
-  for(const shift of record.shifts||[])if(shiftProblem(shift,{...d.store,id:scope.storeId},day,{strictHours:true}))fail('MANUAL_EXPLICIT_TIMES_REQUIRED');
+  const bare=(record.on||[]).filter(id=>!shifted.has(id));
+  for(const id of bare)flag('MANUAL_EXPLICIT_TIMES_REQUIRED',id,day);
+  for(const shift of record.shifts||[])if(shiftProblem(shift,{...d.store,id:scope.storeId},day,{strictHours:true}))stop('MANUAL_EXPLICIT_TIMES_REQUIRED');
   for(const p of d.store.people){
    const employment=employmentProblem(p,day);
-   if(employment){if(shifted.has(p.id)||(record.on||[]).includes(p.id))fail('MANUAL_EMPLOYMENT_CONFLICT');continue;}
-   if(!shifted.has(p.id)&&!(record.off||[]).includes(p.id))fail('MANUAL_EXPLICIT_DAY_REQUIRED');
+   if(employment){if(shifted.has(p.id)||(record.on||[]).includes(p.id))stop('MANUAL_EMPLOYMENT_CONFLICT');continue;}
+   if(!shifted.has(p.id)&&!bare.includes(p.id)&&!(record.off||[]).includes(p.id))flag('MANUAL_EXPLICIT_DAY_REQUIRED',p.id,day);
   }
  }
+ if(missing.length)stop(missingCode);
  const assembled=assembleSource(raw,{explicitManual:true});
  // Every open span day is explicitly stored; inherited attendance is not an input.
  assembled.snapshot.reviewInput.base=Object.fromEntries(span.days.map(day=>[day,null]));

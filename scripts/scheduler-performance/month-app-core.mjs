@@ -30,6 +30,7 @@ import {
   enteredMonth,
 } from "./month-model.mjs";
 import { storeRuleDraft, applyStoreRuleForm, effectiveExceptions } from "./store-editor.mjs";
+import { setupBlank, carriedSetup } from "./setup-carry.mjs";
 import { assignmentSummary } from "./assignment-view.mjs";
 import { dayDemand, historicalCalendar, historicalAverageText } from "./demand-context.mjs";
 import { icon } from "./sage-icons.mjs";
@@ -197,6 +198,8 @@ function bindHistoryPopovers(root){
 }
 let dayHapticToken=null;
 let quickEdit = false, localSettingsChanged=false;
+// Months waiting on the manager to pick their store hours, because the month before changed them (see setup-carry).
+const carryAsks = new Map();
 let editorReturnScroll = null;
 let mobileDaySession = null, restoringDayFocus = false,lastDayInput='keyboard';
 listen(app,'pointerdown',e=>{lastDayInput=e.pointerType||'mouse';},{capture:true});
@@ -233,6 +236,14 @@ function updateSelection() {
   }
 }
 let editing = false, mode = "mixed", selectedDay = null, monthExpanded = true;
+// With a saved draft connected, a month stays read-only until its draft has loaded: an edit made before the load
+// would block that load and could be lost to it. Null means no saved draft is connected, as in the preview.
+let draftGate=null;
+const editLocked=()=>draftGate!==null&&!draftGate.has(month);
+const LOCKED_NOTE='Editing opens once this month has loaded.';
+const needsDraft=()=>editLocked()?' data-needs-draft aria-disabled="true"':' data-needs-draft';
+const refuseLocked=()=>{if(!editLocked())return false;const note=app.querySelector('#message');if(note)note.textContent=LOCKED_NOTE;feedback('refused');return true;};
+const syncDraftLock=()=>{for(const el of hostDocument.querySelectorAll('[data-needs-draft]')){if(editLocked())el.setAttribute('aria-disabled','true');else el.removeAttribute('aria-disabled');}};
 let timelineScroll={top:null,left:null,week:null};
 let closeAgendaDrag=()=>{},closeShiftTransfer=()=>{},closeDirectShift=()=>{},directDirty=false,activeResize=null;
 const CSS=hostWindow.CSS, matchMedia=hostWindow.matchMedia.bind(hostWindow), confirm=window.confirm;
@@ -372,7 +383,7 @@ function shiftAgendaMarkup(list) {
  const selectedContext=weekRows.find(item=>item.day===selectedDay),otherStatuses=selectedContext?.row&&selectedContext.store?selectedScheduleRows(selectedContext.row,selectedContext.store).filter(p=>p.state!=='On'):[],selectedEntries=entries.filter(e=>e.day===selectedDay);
  const reviewCount=entries.filter(e=>e.issues.length||unverified.some(x=>x.day===e.day&&x.id===e.id)).length+untimed.length;
  const issues=entries.filter(e=>e.issues.length&&!unverified.some(x=>x.day===e.day&&x.id===e.id));
- return `<section id="week-schedule" class="shift-agenda schedule-week" ${monthExpanded?'hidden':''} aria-labelledby="${scopeId}-shift-agenda-title"><header class="week-heading"><div><h2 id="${scopeId}-shift-agenda-title"><span class="sr-only">${esc(fullWeek)}</span>${miniMonth}</h2><p class="week-eyebrow">${PREVIEW?(editing?'Editing · Preview':'Preview'):(editing?'Editing · Unsaved':'Schedule')}</p></div><label class="calendar-view-switch"><span class="sr-only">Calendar view</span><select data-view-switch aria-label="Calendar view"><option value="week" ${!monthExpanded?'selected':''}>Week view</option><option value="month" ${monthExpanded?'selected':''}>Month view</option></select></label></header><div class="week-strip" aria-label="Days this week">${weekRows.map(dateButton).join('')}</div><div class="timeline-scroll" tabindex="0" aria-label="Weekly shift time grid, scroll for times and days" data-week="${esc(start)}" data-frame-start="${frameStart}" data-frame-end="${frameEnd}" data-initial-left="${initialLeft}"><div class="timeline-grid" style="--timeline-day-width:${dayWidth}px"><div class="timeline-corner" aria-hidden="true"></div>${projected.map(header).join('')}<div class="timeline-axis" aria-hidden="true">${Array.from({length:24},(_,h)=>`<span style="top:calc(var(--timeline-hour) * ${h})">${displayTime(h*60)}</span>`).join('')}${all.length?`<i class="timeline-snap timeline-snap-before" style="top:calc(var(--timeline-hour) * ${frameStart/60})"></i><i class="timeline-snap timeline-snap-after" style="top:calc(var(--timeline-hour) * ${frameEnd/60})"></i>`:''}</div>${projected.map(d=>`<section class="timeline-column" data-grid-day="${esc(d.day)}" aria-label="${esc(dateLabel(d.day))}, ${esc(dateStatus(d)||'shift times')}" ${d.state==='outside'?'data-grid-disabled="true"':''}>${rules}${d.events.map(eventCard).join('')}</section>`).join('')}</div></div>${reviewCount?`<button type="button" id="timeline-review">${reviewCount} ${reviewCount===1?'shift needs':'shifts need'} review</button>`:''}${issues.length?`<details class="timeline-issues"><summary>Shifts needing review · ${issues.length}</summary>${issues.map(card).join('')}</details>`:''}${unverified.length||untimed.length?`<details class="timeline-unverified"><summary>Unverified times · not plotted · ${unverified.length+untimed.length}</summary>${unverified.map(card).join('')}${untimed.map(e=>`<p>${esc(dateLabel(e.day))} · ${esc(e.name)} · hours not specified</p>`).join('')}</details>`:''}<button type="button" id="schedule-edit-day" aria-label="Edit selected day" ${canEditDay?'':'disabled'}>Edit day</button><p id="${scopeId}-agenda-instruction" class="shift-agenda-instruction">Hold or drag · Tap for options</p><p id="agenda-drag-status" class="sr-only" role="status"></p></section>`;
+ return `<section id="week-schedule" class="shift-agenda schedule-week" ${monthExpanded?'hidden':''} aria-labelledby="${scopeId}-shift-agenda-title"><header class="week-heading"><div><h2 id="${scopeId}-shift-agenda-title"><span class="sr-only">${esc(fullWeek)}</span>${miniMonth}</h2><p class="week-eyebrow">${PREVIEW?(editing?'Editing · Preview':'Preview'):(editing?'Editing · Unsaved':'Schedule')}</p></div><label class="calendar-view-switch"><span class="sr-only">Calendar view</span><select data-view-switch aria-label="Calendar view"><option value="week" ${!monthExpanded?'selected':''}>Week view</option><option value="month" ${monthExpanded?'selected':''}>Month view</option></select></label></header><div class="week-strip" aria-label="Days this week">${weekRows.map(dateButton).join('')}</div><div class="timeline-scroll" tabindex="0" aria-label="Weekly shift time grid, scroll for times and days" data-week="${esc(start)}" data-frame-start="${frameStart}" data-frame-end="${frameEnd}" data-initial-left="${initialLeft}"><div class="timeline-grid" style="--timeline-day-width:${dayWidth}px"><div class="timeline-corner" aria-hidden="true"></div>${projected.map(header).join('')}<div class="timeline-axis" aria-hidden="true">${Array.from({length:24},(_,h)=>`<span style="top:calc(var(--timeline-hour) * ${h})">${displayTime(h*60)}</span>`).join('')}${all.length?`<i class="timeline-snap timeline-snap-before" style="top:calc(var(--timeline-hour) * ${frameStart/60})"></i><i class="timeline-snap timeline-snap-after" style="top:calc(var(--timeline-hour) * ${frameEnd/60})"></i>`:''}</div>${projected.map(d=>`<section class="timeline-column" data-grid-day="${esc(d.day)}" aria-label="${esc(dateLabel(d.day))}, ${esc(dateStatus(d)||'shift times')}" ${d.state==='outside'?'data-grid-disabled="true"':''}>${rules}${d.events.map(eventCard).join('')}</section>`).join('')}</div></div>${reviewCount?`<button type="button" id="timeline-review">${reviewCount} ${reviewCount===1?'shift needs':'shifts need'} review</button>`:''}${issues.length?`<details class="timeline-issues"><summary>Shifts needing review · ${issues.length}</summary>${issues.map(card).join('')}</details>`:''}${unverified.length||untimed.length?`<details class="timeline-unverified"><summary>Unverified times · not plotted · ${unverified.length+untimed.length}</summary>${unverified.map(card).join('')}${untimed.map(e=>`<p>${esc(dateLabel(e.day))} · ${esc(e.name)} · hours not specified</p>`).join('')}</details>`:''}<button type="button" id="schedule-edit-day"${needsDraft()} aria-label="Edit selected day" ${canEditDay?'':'disabled'}>Edit day</button><p id="${scopeId}-agenda-instruction" class="shift-agenda-instruction">Hold or drag · Tap for options</p><p id="agenda-drag-status" class="sr-only" role="status"></p></section>`;
 }
 
 function openMonthDay(day,opener){
@@ -385,11 +396,11 @@ function openMonthDay(day,opener){
  const cards=entries.map(e=>`<button type="button" class="month-pop-shift month-selected-shift team-tone-${esc(e.teamTone)}" data-month-person="${esc(e.id)}"><strong>${esc(e.name)}</strong><span>${esc(e.hours)}</span><span>${esc(e.teamLabel)}</span>${e.issues.length?`<span>Needs review: ${esc(e.issues.join('; '))}</span>`:''}</button>`).join('');
  const untimed=view.unverified.map(id=>store.people.find(p=>p.id===id)?.name||`Unknown person (${id})`),statuses=selectedScheduleRows(row,store).filter(p=>p.state!=='On');
  const empty=row.state==='closed'?'Store closed':row.state!=='open'?'Store hours unknown':!view.recorded?'Schedule not recorded':entries.length?'':'No scheduled times';
- dialog.innerHTML=`<header class="month-pop-header"><h2 id="${scopeId}-month-pop-title">${esc(dateLabel(day))}</h2><button type="button" class="month-pop-close" aria-label="Close day schedule">${icon('close')}</button></header><div class="month-pop-body">${empty?`<p class="month-pop-state">${esc(empty)}</p>`:''}${timeline}${cards?`<div class="month-pop-list" aria-label="Scheduled shifts">${cards}</div>`:''}${untimed.length?`<p>Times unconfirmed: ${esc(untimed.join(', '))}</p>`:''}${statuses.length?`<div class="month-pop-statuses"><strong>Other statuses</strong>${statuses.map(p=>`<p>${esc(p.name)} · ${esc(p.state)}</p>`).join('')}</div>`:''}</div><footer><button type="button" class="month-pop-edit" ${row.state==='open'?'':'disabled'}>Edit day</button></footer>`;
+ dialog.innerHTML=`<header class="month-pop-header"><h2 id="${scopeId}-month-pop-title">${esc(dateLabel(day))}</h2><button type="button" class="month-pop-close" aria-label="Close day schedule">${icon('close')}</button></header><div class="month-pop-body">${empty?`<p class="month-pop-state">${esc(empty)}</p>`:''}${timeline}${cards?`<div class="month-pop-list" aria-label="Scheduled shifts">${cards}</div>`:''}${untimed.length?`<p>Times unconfirmed: ${esc(untimed.join(', '))}</p>`:''}${statuses.length?`<div class="month-pop-statuses"><strong>Other statuses</strong>${statuses.map(p=>`<p>${esc(p.name)} · ${esc(p.state)}</p>`).join('')}</div>`:''}</div><footer><button type="button" class="month-pop-edit"${needsDraft()} ${row.state==='open'?'':'disabled'}>Edit day</button></footer>`;
  let restore=true;dialog.onclose=()=>{if(restore&&opener?.isConnected)opener.focus({preventScroll:true});};dialog.oncancel=e=>{e.preventDefault();dialog.close();};dialog.onclick=e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();}};
  dialog.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();dialog.close();return;}if(e.key!=='Tab')return;const items=[...dialog.querySelectorAll('button:not([disabled]),[tabindex="0"]')].filter(el=>el.getClientRects().length);if(!items.length)return;const i=items.indexOf(document.activeElement);if(e.shiftKey&&i<=0){e.preventDefault();items.at(-1).focus();}else if(!e.shiftKey&&(i<0||i===items.length-1)){e.preventDefault();items[0].focus();}};
- dialog.querySelector('.month-pop-close').onclick=()=>dialog.close();dialog.querySelector('.month-pop-edit').onclick=()=>{restore=false;dialog.close();quickEdit=true;editing=true;render();daySheet(day);};
- for(const card of dialog.querySelectorAll('[data-month-person]'))card.onclick=()=>{restore=false;dialog.close();startShiftTransfer(day,card.dataset.monthPerson,null,opener);};
+ dialog.querySelector('.month-pop-close').onclick=()=>dialog.close();dialog.querySelector('.month-pop-edit').onclick=()=>{if(editLocked()){dialog.close();refuseLocked();return;}restore=false;dialog.close();quickEdit=true;editing=true;render();daySheet(day);};
+ for(const card of dialog.querySelectorAll('[data-month-person]'))card.onclick=()=>{if(editLocked()){dialog.close();refuseLocked();return;}restore=false;dialog.close();openShift(day,card.dataset.monthPerson,opener);};
  dialog.showModal();dialog.querySelector('.month-pop-close').focus({preventScroll:true});
 }
 function render(focusId, announcement = "") {
@@ -407,6 +418,7 @@ function renderNow(focusId, announcement = "") {
   closeGeneration();
   closeImport();
   if (!selectedDay?.startsWith(month)) selectedDay = initialDay();
+  if (editing && editLocked()) { editing = false; quickEdit = false; }
   Object.assign(app.dataset,{hapticMonth:month,hapticDate:selectedDay,hapticView:String(editing)+mode});
   app.classList.toggle("planning-workspace", editing);
   const dates = monthDays(month),
@@ -419,18 +431,18 @@ function renderNow(focusId, announcement = "") {
   const heat = new Map(salesHeat(d.store, month, today()).map(r => [r.day, r]));
   const reviewed = d.accepted && d.reviewFingerprint === fingerprint(list);
   const byDay = new Map(list.map((r) => [r.day, r]));
-  content.innerHTML = `<div class="toolbar">${embeddedPlanner?'':`<button id="preview-back" aria-label="Back to dashboard">${icon("arrowleft")}<span class="sr-only">Back to dashboard</span></button>`}<button id="workspace" aria-label="${editing?'Return to manager view':'Make Schedule'}" title="${editing?'Return to manager view':'Make Schedule'}" class="${editing?'':'primary'}">${icon(editing?"arrowleft":"calendar")}${editing?'<span>Done</span>':'<span class="sr-only">Make Schedule</span><span class="schedule-add" aria-hidden="true">+</span>'}</button></div>
+  content.innerHTML = `<div class="toolbar">${embeddedPlanner?'':`<button id="preview-back" aria-label="Back to dashboard">${icon("arrowleft")}<span class="sr-only">Back to dashboard</span></button>`}<button id="workspace"${editing?'':needsDraft()} aria-label="${editing?'Return to manager view':'Make Schedule'}" title="${editing?'Return to manager view':'Make Schedule'}" class="${editing?'':'primary'}">${icon(editing?"arrowleft":"calendar")}${editing?'<span>Done</span>':'<span class="sr-only">Make Schedule</span><span class="schedule-add" aria-hidden="true">+</span>'}</button></div>
  <div class="month-navigation"><nav class="period-control" aria-label="${monthExpanded?'Month':'Week'} navigation"><button type="button" id="previous" aria-label="Previous ${monthExpanded?'month':'week'}" ${(monthExpanded?month==='2014-01':!validMonth(addDays(selectedDay,-7).slice(0,7)))?'disabled':''}>${icon("arrowleft")}</button><button id="period-heading" popovertarget="month-picker" aria-label="Choose month, ${monthLabel(month)}">${monthLabel(month)}</button><button type="button" id="next" aria-label="Next ${monthExpanded?'month':'week'}" ${(monthExpanded?month==='2100-12':!validMonth(addDays(selectedDay,7).slice(0,7)))?'disabled':''}>${icon("arrow")}</button></nav><button id="today">Today</button></div>
  <div id="month-picker" class="scheduler-popover" popover role="dialog" aria-label="Choose month"><label>Month (YYYY-MM)<input id="month" type="text" maxlength="7" value="${month}" min="2014-01" max="2100-12" pattern="[0-9]{4}-[0-9]{2}" placeholder="YYYY-MM" required></label><button data-dismiss="month-picker">Done</button></div>
 
- ${editing ? `<nav class="schedule-tools editor-tools" aria-label="Schedule tools"><strong class="editing-indicator" aria-label="Editing draft">Editing</strong><button id="direct-add" aria-label="Add shift" title="Add shift"><span aria-hidden="true" class="direct-plus">+</span></button><button id="generate-month" aria-label="Generate month" title="Generate month">${icon('calendar')}</button><button id="import-schedule" aria-label="Import schedule" title="Import schedule">${icon('arrow')}</button><button id="off-day-tools" aria-label="Move or copy off-day" title="Move or copy off-day">${icon('roundup')}</button>${lastOffDayUndo?.index===selected?'<button id="off-day-undo" aria-label="Undo off-day change">Undo</button>':''}<button id="setup" aria-label="Schedule setup" title="Schedule setup" aria-expanded="false" >${icon('gear')}</button></nav><section id="editor-setup" class="panel" hidden aria-label="Schedule setup"><h2 tabindex="-1">Schedule setup</h2><div class="actions"><button id="teams">Teams</button><button id="people">${icon("users")}People</button><button id="rules">${icon("clock")}Store hours</button></div><button id="close-setup">Back to month</button></section>` : ""}
+ ${editing ? `<nav class="schedule-tools editor-tools" aria-label="Schedule tools"><strong class="editing-indicator" aria-label="Editing draft">Editing</strong><button id="direct-add" aria-label="Add shift" title="Add shift"><span aria-hidden="true" class="direct-plus">+</span></button><button id="generate-month" aria-label="Generate month" title="Generate month">${icon('calendar')}</button><button id="import-schedule" aria-label="Import schedule" title="Import schedule">${icon('arrow')}</button><button id="off-day-tools" aria-label="Move or copy off-day" title="Move or copy off-day">${icon('roundup')}</button>${lastOffDayUndo?.index===selected?'<button id="off-day-undo" aria-label="Undo off-day change">Undo</button>':''}<button id="setup" aria-label="Schedule setup" title="Schedule setup" aria-expanded="false" >${icon('gear')}</button></nav><section id="editor-setup" class="panel" hidden aria-label="Schedule setup"><h2 tabindex="-1">Schedule setup</h2><div class="actions"><button id="teams">Teams</button><button id="people">${icon("users")}People</button><button id="rules">${icon("clock")}Store hours</button></div><button id="close-setup">Back to month</button></section>${carryAskMarkup()||(firstTimeSetup()?`<section id="setup-start" class="panel setup-start" aria-label="Set up this store"><h2>Set up this store</h2><p>Add store hours and each person’s hours once. Later months keep them until you change them.</p><button type="button" class="primary" id="start-setup">Set up</button></section>`:'')}` : ""}
  <section id="generation-sheet" class="panel" hidden aria-label="Monthly schedule generation"></section>
  <section id="off-day-sheet" class="panel" hidden aria-label="Off-day operation"></section>
  <section id="shift-sheet" class="panel" hidden aria-label="Shift operation"></section>
  <section id="import-sheet" class="panel" hidden aria-label="Import schedule review"></section>
  <section id="settings-sheet" class="panel" hidden aria-label="Planning settings"></section>
 
- ${editing&&[...pendingAssignments.keys()].some(k=>k.startsWith(`${selected}:${month}`))?'<p class="month-pending" role="status">Pending day choices kept in this page. Open a date to apply or cancel.</p>':''}
+ ${editing&&[...pendingAssignments.keys()].some(k=>k.startsWith(`${selected}:${month}`))?'<p class="month-pending" role="status">A day has choices not saved yet. Open it to save or cancel them.</p>':''}
  ${shiftAgendaMarkup(list)}
  <div class="schedule-layout"><section class="calendar-pane month-disclosure" ${monthExpanded?'':'hidden'} aria-label="Month calendar"><div class="month-controls"><label class="calendar-view-switch"><span class="sr-only">Calendar view</span><select data-view-switch aria-label="Calendar view"><option value="week">Week view</option><option value="month" selected>Month view</option></select></label></div><div class="calendar-context"><span>${editing ? "Shading: history · Numbers: coverage" : "Teams with scheduled people · Delivered: — pending · ? unknown"}</span></div>
  <p class="calendar-list-label">Day list · enlarged text</p><p class="sr-only" id="${scopeId}-day-plan-help">${monthLabel(month)}. Open this date’s daily plan.</p>
@@ -449,7 +461,7 @@ function renderNow(focusId, announcement = "") {
  ${editing ? `<details class="month-review"><summary>Review month · ${issues ? `${issues} to resolve` : reviewed ? "Reviewed" : "Ready for review"}</summary>${balancePanel()}<div id="selected-week-audit">${weeklyAuditMarkup(selectedDay||month+"-01")}</div><div class="actions"><button id="accept" class="primary">${icon("check")}Mark reviewed</button><button id="reset">${icon("roundup")}Reset this draft</button></div></details>` : ""}
 
  ${editing ? `<p id="message" role="status">${esc(announcement)}</p>
- ${PREVIEW?`<details class="panel review"><summary>About this draft</summary><p>Connected month and roster viewing is separate from deliberate people and coverage editing. This is a fictional preview, not a published staff schedule.</p><p>Each store/month starts with a separate copy of fictional availability and store rules. Edits to those settings apply only inside that month’s draft; they are not automatically copied into other months. Returning to Performance keeps applied drafts while this page stays open. Reset affects assignments and settings only in the selected store/month. Dated team history remains until explicitly edited.</p><p>Weekly person limits run Monday–Sunday, including earlier dates from the previous month. Those dates use that month’s draft if one exists, otherwise fictional defaults. Editing an earlier month can change a later month’s boundary-week suggestions and invalidate its review; explicit overrides remain intact.</p><p>Six fictional stores have synthetic history from 1 Jan 2014 to 13 Oct 2026. Explicit NA is Closed, missing is Unknown, and zero means zero delivered cars. Ranges illustrate prior same-weekday counts, not validated forecasts. Future months reuse the available fictional history; there is no future observation.</p></details>`:`<details class="panel review"><summary>About this draft</summary><p>Nothing here is saved to the schedule. Changes stay in this page, and closing the editor discards them.</p></details>`}
+ ${PREVIEW?`<details class="panel review"><summary>About this draft</summary><p>Connected month and roster viewing is separate from deliberate people and coverage editing. This is a fictional preview, not a published staff schedule.</p><p>Each store/month starts with a separate copy of fictional availability and store rules. Edits to those settings apply only inside that month’s draft; they are not automatically copied into other months. Returning to Performance keeps applied drafts while this page stays open. Reset affects assignments and settings only in the selected store/month. Dated team history remains until explicitly edited.</p><p>Weekly person limits run Monday–Sunday, including earlier dates from the previous month. Those dates use that month’s draft if one exists, otherwise fictional defaults. Editing an earlier month can change a later month’s boundary-week suggestions and invalidate its review; explicit overrides remain intact.</p><p>Six fictional stores have synthetic history from 1 Jan 2014 to 13 Oct 2026. Explicit NA is Closed, missing is Unknown, and zero means zero delivered cars. Ranges illustrate prior same-weekday counts, not validated forecasts. Future months reuse the available fictional history; there is no future observation.</p></details>`:`<details class="panel review"><summary>About this draft</summary><p>Changes save to this month’s draft by themselves once the month has loaded. The team sees them after you publish.</p></details>`}
  <details class="footer"><summary>Shift limits</summary><p>Manual On uses full store hours. Imported CSV shifts keep exact minutes. No overnight shifts, DST-change dates, breaks, appointments, overtime policy, database connection or publishing.</p></details>` : `<p id="message" role="status">${esc(announcement)}</p>`}<footer class="calendar-reference" aria-label="Calendar key and history"> ${editing?`<section class="month-history" aria-label="Historical delivery context"><div><strong>Historical average · matching months</strong><span>${historicalView.month.average===null?'Unavailable':`${historicalView.month.average.toFixed(1)} delivered`}</span></div><button id="sales-key" class="history-legend" popovertarget="sales-help" aria-label="Recent weekday pattern: quieter to busier sales. Open samples and calendar key"><span>Historical deliveries</span>${historyScale()}</button></section>`:`<button id="sales-key" class="history-legend" popovertarget="sales-help">Calendar key</button>`} <div id="sales-help" class="scheduler-popover" popover role="dialog" aria-label="Calendar key"><h2>Calendar key</h2>${editing?`<h3>Historical deliveries</h3>${historyScale()}`:''}<h3>Staffing</h3>${editing?scheduleKey():`<ul class="schedule-key"><li><span aria-hidden="true">▮</span><span>Each chip shows a team or person with scheduled work</span></li><li><span aria-hidden="true">+N</span><span>Additional teams or people</span></li><li><span>Times ?</span><span>Some assignment times are missing or unverified</span></li><li><span aria-hidden="true">!</span><span>Schedule conflict or low staff</span></li><li><span>Closed</span><span>Store closed</span></li><li><span>No plan</span><span>Schedule not recorded</span></li><li><span>Hours ?</span><span>Store hours unknown</span></li></ul>`}<details id="roster-options"><summary>Roster grouping</summary><label>Roster display mode<select id="mode">${["team","individual","mixed"].map(m=>`<option ${mode===m?"selected":""}>${m}</option>`).join("")}</select></label></details><p>Delivered = actual recorded total.</p><details><summary>How to read this</summary><p>Needs review: missing schedule, conflict or unconfirmed coverage. Low staff: confirmed coverage below the minimum. These markers do not describe sales.</p><p>${editing?'Hatching means too little history, not zero. ':''}In Delivered, 0 is recorded zero; Unknown is missing, Pending is not yet available, and Closed is a recorded closure.</p></details><button data-dismiss="sales-help">Close calendar key</button></div></footer>`;
   const calendarMeta=app.querySelector('.calendar-reference');app.querySelector('.month-disclosure').append(calendarMeta);
   dock.replaceChildren(content.querySelector('#workspace'));
@@ -490,11 +502,12 @@ function renderNow(focusId, announcement = "") {
       timelineScroll.left=null;render(id);
     };
   document.querySelector("#today").onclick = () => {
-    selectedDay=today();month=selectedDay.slice(0,7);timelineScroll.left=null;
+    // Today is the month with today picked (approved Dec 12), from either view.
+    selectedDay=today();month=selectedDay.slice(0,7);timelineScroll.left=null;monthExpanded=true;
     render("today");
   };
   document.querySelector("#mode").onchange = e => { mode = e.target.value; render(); const options=document.querySelector("#roster-options"),help=app.querySelector('[data-popover-key="sales-help"]');if(options)options.open=true;if(help){help.showPopover();document.querySelector("#mode")?.focus();} };
-  document.querySelector("#workspace").onclick = () => { quickEdit = false; editing = !editing; render("workspace"); };
+  document.querySelector("#workspace").onclick = () => { if (!editing && refuseLocked()) return; quickEdit = false; editing = !editing; render("workspace"); };
   if(editing){
     document.querySelector("#direct-add").onclick=()=>openDirectShift(selectedDay);
     document.querySelector("#generate-month").onclick=startGeneration;
@@ -514,6 +527,8 @@ function renderNow(focusId, announcement = "") {
 
   if (editing) document.querySelector("#people").onclick = () => personSheet();
   if (editing) document.querySelector("#rules").onclick = () => storeSheet();
+  if (editing) { const start=document.querySelector("#start-setup"); if(start) start.onclick=()=>storeSheet(month+"-01",{firstTime:true}); }
+  if (editing) for (const pick of document.querySelectorAll("[data-carry-hours]")) pick.onclick=()=>answerCarryAsk(pick.dataset.carryHours);
   document
     .querySelectorAll("[data-day]")
     .forEach((el) => (el.onclick = () => { if(editing){daySheet(el.dataset.day, undefined, hostWindow.innerWidth<=700||app.classList.contains("stacked-workspace"));}else{selectedDay=el.dataset.day;updateSelection();openMonthDay(selectedDay,el);} }));
@@ -555,12 +570,20 @@ function renderNow(focusId, announcement = "") {
 }
 const hasPendingChoices=()=>[...pendingAssignments.keys(),...pendingSettings.keys()].some(k=>k.startsWith(selected+':'));
 function startShiftTransfer(from,personId,destination=null,opener=null){
- if(hasPendingChoices()){const message=app.querySelector('#message');message.textContent='Apply or cancel pending choices first.';message.tabIndex=-1;message.focus();return;}
+ if(refuseLocked())return;
+ if(hasPendingChoices()){const message=app.querySelector('#message');message.textContent='Save or cancel the open day first.';message.tabIndex=-1;message.focus();return;}
  closeShiftTransfer();
  closeShiftTransfer=openShiftTransferCommand({host:app.querySelector('#shift-sheet'),planner,index:selected,from,personId,initialDestination:destination,hasPending:hasPendingChoices,onClose:()=>{closeShiftTransfer=()=>{};if(opener?.isConnected)opener.focus({preventScroll:true});else render();},onApply:result=>{closeShiftTransfer();closeShiftTransfer=()=>{};selectedDay=result.to;month=result.to.slice(0,7);render(undefined,`${result.personName}'s shift ${result.mode==='move'?'moved':'copied'} in this page.`);}});
 }
+// A tap on a shift opens its hours first. Someone with no single timed shift that day goes straight to Move or copy.
+function openShift(day,personId,opener=null){
+ const shifts=(planner.record(selected,day)?.shifts||[]).filter(s=>s.personId===personId);
+ if(shifts.length===1&&Number.isInteger(shifts[0].startMinute)&&Number.isInteger(shifts[0].endMinute)){openDirectShift(day,undefined,{personId,startMinute:shifts[0].startMinute,endMinute:shifts[0].endMinute});return;}
+ startShiftTransfer(day,personId,null,opener);
+}
 function openDirectShift(day,start,original=null) {
- if(hasPendingChoices()){const message=app.querySelector('#message');message.textContent='Apply or cancel pending choices first.';message.focus();return;}
+ if(refuseLocked())return;
+ if(hasPendingChoices()){const message=app.querySelector('#message');message.textContent='Save or cancel the open day first.';message.focus();return;}
 
  closeShiftTransfer();closeDirectShift();const host=app.querySelector('#shift-sheet'),store=planner.context(selected,day).store;
  const background=[...content.children].filter(el=>el!==host).map(el=>[el,el.inert]),dock=document.querySelector('[data-scheduler-dock]'),dockInert=dock?.inert;
@@ -571,15 +594,20 @@ function openDirectShift(day,start,original=null) {
  // Only the Add shift button gets the store-hours default. A grid tap keeps its own start and an existing shift keeps its times.
  const preset=!original&&!Number.isInteger(start)&&typeof day==='string'?newShiftDefault(enteredMonth(day.slice(0,7),d=>planner.context(selected,d)).find(r=>r.day===day)):null;
  const choices=store.people.map(p=>`<option value="${esc(p.id)}" ${original?.personId===p.id?'selected':''}>${esc(p.name)}</option>`).join('');
- host.innerHTML=`<button type="button" id="direct-close" aria-label="Close shift editor">${icon('close')}</button><h2 tabindex="-1">${original?'Adjust shift':'Add shift'}</h2><p>${esc(dateLabel(day))}</p><form id="direct-form"><label>Person<select id="direct-person" required ${original?'disabled':''}><option value="">Choose person</option>${choices}</select></label><label>Start<input id="direct-start" type="time" required value="${Number.isInteger(start)?timeLabel(start):original?timeLabel(original.startMinute):preset?timeLabel(preset.startMinute):''}"></label><label>End<input id="direct-end" type="time" required value="${original?timeLabel(original.endMinute):preset?timeLabel(preset.endMinute):''}"></label><p id="direct-error" role="alert"></p><p id="direct-review" role="status"></p><div class="shift-actions"><button type="button" id="direct-cancel">Cancel</button>${original?'<button type="button" id="direct-transfer">Move / Copy</button>':''}<button type="submit" id="direct-review-button">Review</button><button type="button" id="direct-apply" hidden>Apply</button></div></form>`;
- const $=q=>host.querySelector(q);let review=null,disposed=false,dirty=original?Boolean((Number.isInteger(start)&&start!==(original._originalStart??original.startMinute))||original.endMinute!==(original._originalEnd??original.endMinute)):Number.isInteger(start);directDirty=dirty;
+ host.innerHTML=`<button type="button" id="direct-close" aria-label="Close shift editor">${icon('close')}</button><h2 tabindex="-1">${original?'Adjust shift':'Add shift'}</h2><p>${esc(dateLabel(day))}</p><form id="direct-form"><label>Person<select id="direct-person" required ${original?'disabled':''}><option value="">Choose person</option>${choices}</select></label><label>Start<input id="direct-start" type="time" required value="${Number.isInteger(start)?timeLabel(start):original?timeLabel(original.startMinute):preset?timeLabel(preset.startMinute):''}"></label><label>End<input id="direct-end" type="time" required value="${original?timeLabel(original.endMinute):preset?timeLabel(preset.endMinute):''}"></label><p id="direct-error" role="alert"></p><div class="shift-actions"><button type="button" id="direct-cancel">Cancel</button>${original?'<button type="button" id="direct-transfer">Move or copy</button>':''}<button type="submit" class="primary" id="direct-save">Save change</button></div></form>`;
+ const $=q=>host.querySelector(q);let disposed=false,dirty=original?Boolean((Number.isInteger(start)&&start!==(original._originalStart??original.startMinute))||original.endMinute!==(original._originalEnd??original.endMinute)):Number.isInteger(start);directDirty=dirty;
  const dispose=()=>{if(disposed)return;disposed=true;directDirty=false;backdrop.remove();for(const [el,inert] of background)el.inert=inert;if(dock)dock.inert=dockInert;host.hidden=true;host.replaceChildren();host.removeAttribute('role');host.removeAttribute('aria-modal');host.removeAttribute('aria-label');};
- const close=()=>{if(dirty&&!confirm('Discard unapplied shift changes?'))return;dispose();app.querySelector(original?`[data-agenda-day="${CSS.escape(day)}"][data-agenda-shift="${CSS.escape(original.personId)}"]`:'#direct-add')?.focus({preventScroll:true});};
+ const close=()=>{if(dirty&&!confirm('Discard this shift change?'))return;dispose();app.querySelector(original?`[data-agenda-day="${CSS.escape(day)}"][data-agenda-shift="${CSS.escape(original.personId)}"]`:'#direct-add')?.focus({preventScroll:true});};
  closeDirectShift=dispose;$('#direct-cancel').onclick=close;$('#direct-close').onclick=close;backdrop.onclick=close;
- if(original)$('#direct-transfer').onclick=()=>{if(dirty&&!confirm('Discard unapplied shift changes?'))return;dispose();startShiftTransfer(day,original.personId,null,app.querySelector(`[data-agenda-day="${CSS.escape(day)}"][data-agenda-shift="${CSS.escape(original.personId)}"]`));};
- for(const input of host.querySelectorAll('input,select')){const changed=()=>{dirty=true;directDirty=true;review=null;$('#direct-review').textContent='';$('#direct-apply').hidden=true;$('#direct-review-button').hidden=false;};input.addEventListener('input',changed);input.addEventListener('change',changed);}
- $('#direct-form').onsubmit=e=>{e.preventDefault();$('#direct-error').textContent='';try{if(hasPendingChoices())throw Error('Apply or cancel pending choices first.');review=planner.reviewDirectShift({index:selected,day,personId:$('#direct-person').value,startMinute:minute($('#direct-start').value),endMinute:minute($('#direct-end').value),original:sourceOriginal});$('#direct-review').textContent=`${review.personName} · ${displayTime(review.startMinute)} to ${displayTime(review.endMinute)}. No changes applied yet.`;$('#direct-apply').hidden=false;$('#direct-review-button').hidden=true;$('#direct-apply').focus();}catch(error){$('#direct-error').textContent=error.message;$('#direct-error').tabIndex=-1;$('#direct-error').focus();}};
- $('#direct-apply').onclick=()=>{try{if(hasPendingChoices())throw Error('Apply or cancel pending choices first.');const result=planner.applyDirectShift(review);if(!matchMedia('(prefers-reduced-motion: reduce)').matches)feedback('tick');dispose();selectedDay=result.day;month=result.day.slice(0,7);timelineScroll.left=null;render(undefined,`${result.personName} · ${displayTime(result.startMinute)} to ${displayTime(result.endMinute)} applied in this page.`);app.querySelector('#direct-add')?.focus({preventScroll:true});}catch(error){review=null;$('#direct-error').textContent=error.message;$('#direct-apply').hidden=true;$('#direct-review-button').hidden=false;$('#direct-error').focus();}};
+ if(original)$('#direct-transfer').onclick=()=>{if(dirty&&!confirm('Discard this shift change?'))return;dispose();startShiftTransfer(day,original.personId,null,app.querySelector(`[data-agenda-day="${CSS.escape(day)}"][data-agenda-shift="${CSS.escape(original.personId)}"]`));};
+ for(const input of host.querySelectorAll('input,select')){const changed=()=>{dirty=true;directDirty=true;$('#direct-error').textContent='';};input.addEventListener('input',changed);input.addEventListener('change',changed);}
+ // Save change checks the shift and saves it in one tap. A problem stays on this sheet, beside the times.
+ $('#direct-form').onsubmit=e=>{e.preventDefault();$('#direct-error').textContent='';
+  try{if(hasPendingChoices())throw Error('Save or cancel the open day first.');
+   const review=planner.reviewDirectShift({index:selected,day,personId:$('#direct-person').value,startMinute:minute($('#direct-start').value),endMinute:minute($('#direct-end').value),original:sourceOriginal});
+   const result=planner.applyDirectShift(review);if(!matchMedia('(prefers-reduced-motion: reduce)').matches)feedback('tick');dispose();selectedDay=result.day;month=result.day.slice(0,7);timelineScroll.left=null;
+   render(undefined,`${result.mode==='adjust'?'Changed':'Added'} ${result.personName}, ${displayTime(result.startMinute)} to ${displayTime(result.endMinute)}.`);app.querySelector('#direct-add')?.focus({preventScroll:true});
+  }catch(error){$('#direct-error').textContent=error.message;$('#direct-error').tabIndex=-1;$('#direct-error').focus();feedback('refused');}};
  host.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();close();return;}if(e.key==='Tab'){const items=[...host.querySelectorAll('button:not([disabled]):not([hidden]),input:not([disabled]),select:not([disabled])')].filter(el=>el.getClientRects().length);const i=items.indexOf(document.activeElement);if(items.length&&((e.shiftKey&&i<=0)||(!e.shiftKey&&i===items.length-1))){e.preventDefault();(e.shiftKey?items.at(-1):items[0]).focus();}}};
  $('h2').focus();
 }
@@ -595,9 +623,9 @@ function wireDirectGrid(){
 function wireWeek(){
  for(const select of app.querySelectorAll('[data-view-switch]'))select.onchange=()=>{monthExpanded=select.value==='month';render();if(!monthExpanded)content.scrollTop=0;app.querySelector(monthExpanded?'.calendar-pane [data-view-switch]':'#week-schedule [data-view-switch]')?.focus({preventScroll:true});};
  for(const button of app.querySelectorAll('[data-week-day]'))button.onclick=()=>{const day=button.dataset.weekDay;if(!validMonth(day.slice(0,7)))return;selectedDay=day;month=day.slice(0,7);timelineScroll.left=null;render();app.querySelector(`[data-week-day="${hostWindow.CSS.escape(day)}"]`)?.focus({preventScroll:true});};
- for(const button of app.querySelectorAll('[data-agenda-shift]'))button.onclick=()=>{if(editing&&button.dataset.start!==undefined)openDirectShift(button.dataset.agendaDay,undefined,{personId:button.dataset.agendaShift,startMinute:Number(button.dataset.start),endMinute:Number(button.dataset.end)});else startShiftTransfer(button.dataset.agendaDay,button.dataset.agendaShift,null,button);};
+ for(const button of app.querySelectorAll('[data-agenda-shift]'))button.onclick=()=>{if(button.dataset.start!==undefined)openDirectShift(button.dataset.agendaDay,undefined,{personId:button.dataset.agendaShift,startMinute:Number(button.dataset.start),endMinute:Number(button.dataset.end)});else openShift(button.dataset.agendaDay,button.dataset.agendaShift,button);};
  if(editing)wireDirectGrid();
- const edit=app.querySelector('#schedule-edit-day');if(edit)edit.onclick=()=>{editing=true;quickEdit=true;render();daySheet(selectedDay);};
+ const edit=app.querySelector('#schedule-edit-day');if(edit)edit.onclick=()=>{if(refuseLocked())return;editing=true;quickEdit=true;render();daySheet(selectedDay);};
  const review=app.querySelector('#timeline-review');if(review)review.onclick=()=>{const list=app.querySelector('.timeline-issues,.timeline-unverified');if(list){list.open=true;list.querySelector('summary')?.focus();}};
  const grid=app.querySelector('.timeline-scroll');if(grid){const week=grid.dataset.week;if(timelineScroll.week!==week)timelineScroll={top:null,left:null,week};const start=Number(grid.dataset.frameStart),end=Number(grid.dataset.frameEnd),available=Math.max(1,grid.clientHeight-(grid.querySelector('.timeline-day-head')?.offsetHeight||0)),unit=Math.min(56,Math.max(24,available/Math.max(1,(end-start)/60+.3)));grid.style.setProperty('--timeline-hour',`${unit}px`);const column=grid.querySelector(`[data-grid-day="${hostWindow.CSS.escape(selectedDay)}"]`);grid.scrollTop=timelineScroll.top??Math.max(0,start*unit/60-unit*.15);const axisWidth=grid.querySelector('.timeline-axis')?.offsetWidth||72;grid.scrollLeft=timelineScroll.left??Math.max(0,(column?.offsetLeft||0)-axisWidth-Math.max(0,(grid.clientWidth-axisWidth-(column?.offsetWidth||0))/2));grid.addEventListener('scroll',()=>{timelineScroll={top:grid.scrollTop,left:grid.scrollLeft,week};},{passive:true});}
  closeAgendaDrag=bindAgendaDrag({app,scrollRoot:content,planner,index:selected,hasPending:hasPendingChoices,onDrop:({from,person,to})=>startShiftTransfer(from,person,to),onTimeDrop:editing?({from,person,start,end,proposedStart,proposedEnd})=>openDirectShift(from,proposedStart,{personId:person,startMinute:start,endMinute:proposedEnd,_originalStart:start,_originalEnd:end}):null});
@@ -633,7 +661,7 @@ function closeMobileDay(restore = true) {
   const dialog=document.querySelector('#mobile-day-dialog'),sheet=document.querySelector('#sheet');
   restoringDayFocus=true;if(embeddedPlanner){dialog.hidden=true;for(const element of session.inert||[])element.inert=false;}else dialog?.close();releaseDayClass();
   if(sheet)document.querySelector('.schedule-layout')?.append(sheet);
-  if(editing){const pending=[...pendingAssignments.keys()].some(k=>k.startsWith(`${selected}:${month}`));let note=app.querySelector('.month-pending');if(pending&&!note){note=document.createElement('p');note.className='month-pending';note.setAttribute('role','status');app.querySelector('.schedule-layout').before(note);}if(note){note.textContent=pending?'Pending day choices kept in this page. Open a date to apply or cancel.':'';note.hidden=!pending;}}
+  if(editing){const pending=[...pendingAssignments.keys()].some(k=>k.startsWith(`${selected}:${month}`));let note=app.querySelector('.month-pending');if(pending&&!note){note=document.createElement('p');note.className='month-pending';note.setAttribute('role','status');app.querySelector('.schedule-layout').before(note);}if(note){note.textContent=pending?'A day has choices not saved yet. Open it to save or cancel them.':'';note.hidden=!pending;}}
   if(restore){document.getElementById(`day-${selectedDay}`)?.focus({preventScroll:true});window.scrollTo({top:session.scrollY,left:0,behavior:'instant'});}
   requestAnimationFrame(()=>{if(restore)window.scrollTo({top:session.scrollY,left:0,behavior:'instant'});restoringDayFocus=false;});
 }
@@ -674,7 +702,10 @@ function openSheet(html, openerId, isDay = false, focus = true, settingsId = "")
     const status = document.createElement("p"); status.id = "settings-status"; status.className = "pending-note"; status.setAttribute("role","status");
     form.append(status);
     if (saved) status.textContent = "Unapplied settings restored. Apply or cancel these settings.";
-    form.addEventListener("input", () => {
+    form.addEventListener("input", (event) => {
+      // Picking another Effective from date only opens that date's settings. It is not an unapplied change, and
+      // counting it left the earlier date's sheet waiting forever, which held every save behind it.
+      if (event.target?.name === "effective") return;
       const values = {};
       for (const input of form.elements) {
         if (!input.name || input.name === "effective" || (input.type === "checkbox" && !input.checked)) continue;
@@ -742,6 +773,8 @@ function editorCoverage(row,summary) {
   if(row.state!=='open'||(row.strictHours&&row.minimumCoverage===null))return dayContext(row,summary);
   return `<section class="editor-coverage" aria-label="Applied coverage"><p><strong>${row.minimumCoverage}/${row.required} minimum coverage</strong> · ${displayTime(row.rule.open*60)} to ${displayTime(row.rule.close*60)}</p><p>${summary.conflicting.length} conflicting · ${summary.unknown.length} unknown. Applied assignments only.</p>${row.coverage?.some(s=>s.count<row.required)?`<details><summary>Coverage gaps</summary><ul>${row.coverage.filter(s=>s.count<row.required).map(s=>`<li>${displayTime(s.start)} to ${displayTime(s.end)}: ${s.count}/${row.required}</li>`).join('')}</ul></details>`:''}</section>`;
 }
+const weekdayName=day=>new Date(day+'T12:00:00Z').toLocaleDateString('en-US',{weekday:'long',timeZone:'UTC'});
+const unavailableText=(name,day)=>`${name} is set as not available on ${weekdayName(day)}s in People. Change that in People to give them hours.`;
 function editorRoster(row,summary) {
   const store=draft().store,teams=teamsOnDay(store,row.record,row.day,"mixed"),seen=new Set();
   const mismatches=new Map(membershipMismatches(store,row.record,row.day).map(m=>[m.id,m]));
@@ -750,10 +783,11 @@ function editorRoster(row,summary) {
     const conflict=row.conflicts[p.id]||[];
     const recurring=Array.isArray(p.off)&&p.off.includes(new Date(row.day+'T12:00:00Z').getUTCDay());
     const recorded=(row.record?.off||[]).includes(p.id);
-    const cleared=absenceRecoveryNotice?.index===selected&&absenceRecoveryNotice.day===row.day&&absenceRecoveryNotice.revision===planner.revision&&absenceRecoveryNotice.ids.includes(p.id);
-    const recovery=[recurring?'Recurring unavailability applies on this weekday. Review Setup → People before assigning work. Clearing this date does not change recurring availability.':'',recorded?'To change this absence to work: choose Unknown and Apply day to clear it first. Then, if available, choose On and Apply day. Clearing an absence does not assign work.':cleared?'Absence cleared. This person is still Unknown. If available, choose On and Apply day to assign work.':''].filter(Boolean).join(' ');
+    // Off to On is one step now (fix 6). Only a weekday set as unavailable in People still has to change there.
+    const recovery=recurring?unavailableText(p.name,row.day):'';
+    const timed=shifts.filter(s=>Number.isInteger(s.startMinute)&&Number.isInteger(s.endMinute)),times=timed.map(s=>`${displayTime(s.startMinute)} to ${displayTime(s.endMinute)}`).join(', ');
     const recoveryId=`${scopeId}-absence-recovery-${p.id}`;
-    return `<div class="assignment-person" data-edit-person="${esc(p.id)}" data-has-shifts="${Boolean(shifts.length)}"><div class="person-identity"><strong>${esc(p.name)}</strong>${conflict.length?`<p class="person-conflict">${icon('warn')}${conflict.map(esc).join('; ')}</p>`:''}${absence?`<small>Applied: ${esc(absenceLabel(absence))}${source?` · ${esc(source.file||source.kind)}${source.line?`, line ${esc(source.line)}`:''}${source.transfer?` · ${source.transfer.mode==='copy'?'Copied':'Moved'} from ${esc(source.transfer.from)}`:''}`:''}</small>`:''}${shifts.length?`<small class="person-shifts">${shifts.map(s=>`${displayTime(s.startMinute)} to ${displayTime(s.endMinute)}`).join(', ')} · ${zoneLabel()}</small>`:''}${row.record?.unknownNotes?.[p.id]?`<small>${esc(typeof row.record.unknownNotes[p.id]==='string'?row.record.unknownNotes[p.id]:'Unknown assignment · '+(row.record.unknownNotes[p.id].source?.file||row.record.unknownNotes[p.id].source?.kind||'Unknown source'))}</small>`:''}</div><label class="person-status">Intended status<select data-status-person="${esc(p.id)}" aria-label="${esc(p.name)} intended status" ${recovery?`aria-describedby="${esc(recoveryId)}"`:""} required>${intendedStatus(row.record,p.id)===''?'<option value="">Resolve conflict</option>':''}${['On','Off','Unknown'].map(value=>`<option>${value}</option>`).join('')}</select></label>${recovery?`<p class="absence-recovery" id="${esc(recoveryId)}">${esc(recovery)}</p>`:""}<label class="absence-choice" hidden>Off reason<select data-absence="${esc(p.id)}" aria-label="${esc(p.name)} off reason">${['off','legacy-off','vacation','unavailable'].filter(kind=>kind!=='legacy-off'||absenceKind(row.record,p.id)==='legacy-off').map(kind=>`<option value="${kind}" ${kind===(absenceKind(row.record,p.id)||'off')?'selected':''}>${kind==='legacy-off'?'Unknown':absenceLabel(kind)}</option>`).join('')}</select></label>${['off','legacy-off'].includes(absenceKind(row.record,p.id))?`<button type="button" data-off-person="${esc(p.id)}" aria-label="Move or copy ${esc(p.name)} off-day">Move / copy off-day</button>`:''}<p class="team-exception" role="status"></p>${shifts.length?`<label class="check shift-removal" hidden><input type="checkbox" data-confirm-remove="${esc(p.id)}">Remove ${esc(p.name)}’s imported times when applying this day</label>`:''}${mismatch?`<p class="person-conflict">Assignment teams differ from current dated membership.</p><button type="button" data-review-membership="${esc(p.id)}">Review current teams for ${esc(p.name)}</button>`:''}</div>`;
+    return `<div class="assignment-person" data-edit-person="${esc(p.id)}" data-has-shifts="${Boolean(shifts.length)}"><div class="person-identity"><strong>${esc(p.name)}</strong>${conflict.length?`<p class="person-conflict">${icon('warn')}${conflict.map(esc).join('; ')}</p>`:''}${absence?`<small>Applied: ${esc(absenceLabel(absence))}${source?` · ${esc(source.file||source.kind)}${source.line?`, line ${esc(source.line)}`:''}${source.transfer?` · ${source.transfer.mode==='copy'?'Copied':'Moved'} from ${esc(source.transfer.from)}`:''}`:''}</small>`:''}${shifts.length?`<small class="person-shifts">${shifts.map(s=>`${displayTime(s.startMinute)} to ${displayTime(s.endMinute)}`).join(', ')} · ${zoneLabel()}</small>`:''}${row.record?.unknownNotes?.[p.id]?`<small>${esc(typeof row.record.unknownNotes[p.id]==='string'?row.record.unknownNotes[p.id]:'Unknown assignment · '+(row.record.unknownNotes[p.id].source?.file||row.record.unknownNotes[p.id].source?.kind||'Unknown source'))}</small>`:''}</div><div class="person-status" role="group" aria-label="${esc(p.name)} status" ${recovery?`aria-describedby="${esc(recoveryId)}"`:""}>${['On','Off','Unknown'].map(value=>`<button type="button" data-set-status="${value}" data-person="${esc(p.id)}" aria-pressed="false">${value}</button>`).join('')}<select data-status-person="${esc(p.id)}" aria-label="${esc(p.name)} intended status" hidden>${intendedStatus(row.record,p.id)===''?'<option value="">Resolve conflict</option>':''}${['On','Off','Unknown'].map(value=>`<option>${value}</option>`).join('')}</select></div>${shifts.length>1?`<p class="person-hours-note">${esc(p.name)} has ${shifts.length} shifts this day. Tap a shift on the day to change its hours.</p>`:`<div class="person-hours" hidden><label>Start<input type="time" data-start-person="${esc(p.id)}" aria-label="${esc(p.name)} start" value="${timed[0]?timeLabel(timed[0].startMinute):''}"></label><label>End<input type="time" data-end-person="${esc(p.id)}" aria-label="${esc(p.name)} end" value="${timed[0]?timeLabel(timed[0].endMinute):''}"></label></div>`}${recovery?`<p class="absence-recovery" id="${esc(recoveryId)}">${esc(recovery)}</p>`:""}<label class="absence-choice" hidden>Off reason<select data-absence="${esc(p.id)}" aria-label="${esc(p.name)} off reason">${['off','legacy-off','vacation','unavailable'].filter(kind=>kind!=='legacy-off'||absenceKind(row.record,p.id)==='legacy-off').map(kind=>`<option value="${kind}" ${kind===(absenceKind(row.record,p.id)||'off')?'selected':''}>${kind==='legacy-off'?'Unknown':absenceLabel(kind)}</option>`).join('')}</select></label>${['off','legacy-off'].includes(absenceKind(row.record,p.id))?`<button type="button" data-off-person="${esc(p.id)}" aria-label="Move or copy ${esc(p.name)} off-day">Move or copy off-day</button>`:''}<p class="team-exception" role="status"></p>${shifts.length?`<p class="shift-removal" hidden>Saving removes ${esc(p.name)}’s shift${times?`, ${esc(times)}`:''}.</p>`:''}${mismatch?`<p class="person-conflict">Assignment teams differ from current dated membership.</p><button type="button" data-review-membership="${esc(p.id)}">Review current teams for ${esc(p.name)}</button>`:''}</div>`;
   };
   const groups=teams.map((team,index)=>{const people=store.people.filter(p=>team.ids.includes(p.id)&&!seen.has(p.id));people.forEach(p=>seen.add(p.id));return {name:team.name,index,people,shared:team.ids.length-people.length};});
   const remaining=store.people.filter(p=>!seen.has(p.id));if(remaining.length)groups.push({name:'Additional people',people:remaining});
@@ -771,7 +805,7 @@ function importedShifts(row) {
 }
 function dayHeader(day, row) {
   const smallWarning=!editing&&verifiedLow(row,staffing(row));
-  return `<h2 id="selected-day-heading" class="day-heading" tabindex="-1">${dateLabel(day)}${smallWarning?` <span class="mobile-critical-warning">${icon("warn")}Below minimum: ${row.minimumCoverage}/${row.required}</span>`:""}</h2><nav class="day-actions" aria-label="Day actions"><button type="button" data-close aria-label="Back to month calendar"><span class="desktop-nav-label">Back to calendar</span><span class="mobile-nav-label">Back</span></button>${`<button type="button" id="day-previous" aria-label="Previous day" ${day===month+"-01" ? "disabled" : ""}>${icon("arrowleft")}</button><button type="button" id="day-next" aria-label="Next day" ${day===monthDays(month).at(-1) ? "disabled" : ""}>${icon("arrow")}</button>${!editing && row.state === "open" ? `<button type="button" id="edit-day" class="primary day-edit" aria-label="Edit day">${icon("calendar")}<span class="desktop-nav-label">Edit day</span><span class="mobile-nav-label">Edit</span></button>` : ""}`}</nav>`;
+  return `<h2 id="selected-day-heading" class="day-heading" tabindex="-1">${dateLabel(day)}${smallWarning?` <span class="mobile-critical-warning">${icon("warn")}Below minimum: ${row.minimumCoverage}/${row.required}</span>`:""}</h2><nav class="day-actions" aria-label="Day actions"><button type="button" data-close aria-label="Back to month calendar"><span class="desktop-nav-label">Back to calendar</span><span class="mobile-nav-label">Back</span></button>${`<button type="button" id="day-previous" aria-label="Previous day" ${day===month+"-01" ? "disabled" : ""}>${icon("arrowleft")}</button><button type="button" id="day-next" aria-label="Next day" ${day===monthDays(month).at(-1) ? "disabled" : ""}>${icon("arrow")}</button>${!editing && row.state === "open" ? `<button type="button" id="edit-day" class="primary day-edit"${needsDraft()} aria-label="Edit day">${icon("calendar")}<span class="desktop-nav-label">Edit day</span><span class="mobile-nav-label">Edit</span></button>` : ""}`}</nav>`;
 }
 function bindDayActions(sheet, day) {
   for (const [id,delta] of [["day-previous",-1],["day-next",1]]) {
@@ -779,12 +813,12 @@ function bindDayActions(sheet, day) {
     if(button)button.onclick=()=>{if(mobileDaySession&&!editing){dayHapticToken=captureHapticAction();dayMotion.navigate(delta,id,lastDayInput==='touch');return;}daySheet(addDays(day,delta)); const next=sheet.querySelector("#"+id); (next?.disabled ? sheet.querySelector(".day-heading") : next)?.focus();};
   }
   const edit=sheet.querySelector("#edit-day");
-  if(edit)edit.onclick=()=>{editorReturnScroll=mobileDaySession?.scrollY??null;quickEdit=true;editing=true;render();daySheet(day);};
+  if(edit)edit.onclick=()=>{if(refuseLocked())return;editorReturnScroll=mobileDaySession?.scrollY??null;quickEdit=true;editing=true;render();daySheet(day);};
   const cancel=sheet.querySelector("#cancel-day");
   if(cancel)cancel.onclick=()=>{pendingAssignments.delete(pendingKey(day));if(quickEdit){editorReturnScroll=mobileDaySession?.scrollY??null;quickEdit=false;editing=false;render();daySheet(day);document.querySelector("#edit-day")?.focus();}else{daySheet(day);sheet.querySelector('.day-heading')?.focus();}};
 }
 
-function dayViewMarkup(r,summary){const day=r.day;return `${dayHeader(day, r)}${mobileRosterMarkup(r,summary)}<div class="desktop-roster day-staffing">${staffingMarkup(summary, true)}</div><p class="recorded-day">${deliveredMarkup(recordedDay(draft().store, day, today()))}</p><details class="desktop-planning-detail"><summary>Coverage &amp; sources</summary><p>${statusMarkup(summary)}</p>${dayContext(r, summary)}${importedShifts(r)}${teamDayMarkup(draft().store,r.record,day,editing)}${r.issues.length ? `<ul class="issues">${r.issues.map(i=>`<li>${esc(i)}</li>`).join("")}</ul>` : ""}</details>${pendingAssignments.has(pendingKey(day)) ? '<p class="pending-note">Unapplied choices saved in this page. Open Edit day to continue.</p>' : ""}${historyDayMarkup(day)}`;}
+function dayViewMarkup(r,summary){const day=r.day;return `${dayHeader(day, r)}${mobileRosterMarkup(r,summary)}<div class="desktop-roster day-staffing">${staffingMarkup(summary, true)}</div><p class="recorded-day">${deliveredMarkup(recordedDay(draft().store, day, today()))}</p><details class="desktop-planning-detail"><summary>Coverage &amp; sources</summary><p>${statusMarkup(summary)}</p>${dayContext(r, summary)}${importedShifts(r)}${teamDayMarkup(draft().store,r.record,day,editing)}${r.issues.length ? `<ul class="issues">${r.issues.map(i=>`<li>${esc(i)}</li>`).join("")}</ul>` : ""}</details>${pendingAssignments.has(pendingKey(day)) ? '<p class="pending-note">Choices on this day are not saved yet. Open Edit day to finish.</p>' : ""}${historyDayMarkup(day)}`;}
 function daySheet(day, openerId = `day-${day}`, focus = true) {
   closeImport();
   motionRows = rows();
@@ -806,7 +840,7 @@ function daySheet(day, openerId = `day-${day}`, focus = true) {
   }
   const heading=`${dayHeader(day,r)}${editorCoverage(r,summary)}${r.issues.length?`<section class="editor-conflicts" aria-label="Resolve day issues"><h3>Resolve before review</h3><ul class="issues">${r.issues.map(i=>`<li>${esc(i)}</li>`).join('')}</ul></section>`:''}`;
   const sheet = openSheet(r.state==='open'
-    ? `<form class="assignment-form"><div class="day-editor-content">${heading}${editorRoster(r,summary)}<p class="editor-note">On keeps imported times. ${opts.strictHours===true?'New work needs explicit shift times.':'New On uses full store hours.'} Back keeps pending choices in this page; Cancel restores this date’s applied choices.</p>${editorDetails(r,summary)}</div><div class="day-commit"><p class="pending-note" id="pending-status" role="status"></p><p id="day-error" role="alert"></p><div class="actions"><button class="primary">Apply day</button><button type="button" id="cancel-day">Cancel</button></div></div></form>`
+    ? `<form class="assignment-form"><div class="day-editor-content">${heading}${editorRoster(r,summary)}<p class="editor-note">${opts.strictHours===true?'':'On with no times uses the store hours. '}Back keeps these choices for this day. Cancel puts the day back the way it was.</p>${editorDetails(r,summary)}</div><div class="day-commit"><p class="pending-note" id="pending-status" role="status"></p><p id="day-error" role="alert"></p><div class="actions"><button class="primary">Save day</button><button type="button" id="cancel-day">Cancel</button></div></div></form>`
     : `${heading}${dayDemandMarkup(r)}<p>${r.state==='closed'?'Store closed. Entered assignments remain visible and are excluded from coverage.':'Confirm store hours before planning coverage. Entered assignments retain their times; unknown duration remains unknown.'}</p>${importedShifts(r)}${teamDayMarkup(draft().store,r.record,day,editing)}<details class="applied-roster"><summary>Applied roster &amp; sales</summary><div class="day-staffing">${staffingMarkup(summary, true)}</div><p class="recorded-day">${deliveredMarkup(recordedDay(draft().store, day, today()))}</p></details>${historyDayMarkup(day)}`,
     openerId,true,focus,
   );
@@ -815,7 +849,7 @@ function daySheet(day, openerId = `day-${day}`, focus = true) {
   bindDayActions(sheet,day);
   for(const button of sheet.querySelectorAll('[data-off-person]'))button.onclick=()=>startOffDay(day,button.dataset.offPerson);
   for(const button of sheet.querySelectorAll('[data-review-membership]'))button.onclick=()=>{
-    if(pendingAssignments.has(pendingKey(day))){document.querySelector('#message').textContent='Apply or cancel day edits before reviewing membership.';return;}
+    if(pendingAssignments.has(pendingKey(day))){document.querySelector('#message').textContent='Save or cancel the open day first.';return;}
     const id=button.dataset.reviewMembership,record=planner.record(selected,day);
     planner.setAssignment(selected,day,{...record,teamSnapshot:{...record?.teamSnapshot,...teamSnapshot(draft().store,day,[id])}});
     render(undefined,'Assignment team membership explicitly reviewed. Hours and absences unchanged.');daySheet(day);
@@ -826,41 +860,74 @@ function daySheet(day, openerId = `day-${day}`, focus = true) {
     const initialStatus=id=>intendedStatus(r.record,id);
     for(const control of statusControls){const id=control.dataset.statusPerson;control.value=pending ? pending.on.includes(id)?'On':pending.off.includes(id)?'Off':'Unknown' : initialStatus(id);}
     if(pending?.absences)for(const select of form.querySelectorAll('[data-absence]'))select.value=pending.absences[select.dataset.absence]||'off';
-    const syncPerson=control=>{control.dataset.intent=control.value;const person=control.closest('.assignment-person'),off=control.value==='Off',removes=control.value!=='On'&&person.dataset.hasShifts==='true';person.querySelector('.absence-choice').hidden=!off;const removal=person.querySelector('.shift-removal');if(removal){removal.hidden=!removes;if(!removes)removal.querySelector('input').checked=false;}};
+    const hourInput=(id,edge)=>form.querySelector(`[data-${edge}-person="${id}"]`);
+    if(pending?.hours)for(const [id,h] of Object.entries(pending.hours)){const start=hourInput(id,'start'),end=hourInput(id,'end');if(start)start.value=h.start||'';if(end)end.value=h.end||'';}
+    const syncPerson=control=>{control.dataset.intent=control.value;const person=control.closest('.assignment-person'),on=control.value==='On',off=control.value==='Off',removes=!on&&person.dataset.hasShifts==='true';for(const button of person.querySelectorAll('[data-set-status]'))button.setAttribute('aria-pressed',String(button.dataset.setStatus===control.value));person.querySelector('.absence-choice').hidden=!off;const removal=person.querySelector('.shift-removal');if(removal)removal.hidden=!removes;const hours=person.querySelector('.person-hours');if(hours)hours.hidden=!on;};
     statusControls.forEach(syncPerson);
-    const saveChoices=()=>{closeImport();pendingAssignments.set(pendingKey(day),{on:statusControls.filter(c=>c.value==='On').map(c=>c.dataset.statusPerson),off:statusControls.filter(c=>c.value==='Off').map(c=>c.dataset.statusPerson),unresolved:statusControls.filter(c=>!c.value).map(c=>c.dataset.statusPerson),absences:Object.fromEntries([...form.querySelectorAll('[data-absence]')].map(c=>[c.dataset.absence,c.value]))});sheet.querySelector('#pending-status').textContent='Pending choices kept for this date in this page. Not applied.';};
-    if(pending){for(const id of pending.unresolved||[])form.querySelector(`[data-status-person="${id}"]`).value='';sheet.querySelector('#pending-status').textContent='Pending choices restored for this date.';}
+    const saveChoices=()=>{closeImport();pendingAssignments.set(pendingKey(day),{on:statusControls.filter(c=>c.value==='On').map(c=>c.dataset.statusPerson),off:statusControls.filter(c=>c.value==='Off').map(c=>c.dataset.statusPerson),unresolved:statusControls.filter(c=>!c.value).map(c=>c.dataset.statusPerson),absences:Object.fromEntries([...form.querySelectorAll('[data-absence]')].map(c=>[c.dataset.absence,c.value])),hours:Object.fromEntries([...form.querySelectorAll('[data-start-person]')].map(c=>[c.dataset.startPerson,{start:c.value,end:hourInput(c.dataset.startPerson,'end')?.value||''}]))});sheet.querySelector('#pending-status').textContent='Choices kept for this day. Not saved yet.';};
+    if(pending){for(const id of pending.unresolved||[])form.querySelector(`[data-status-person="${id}"]`).value='';sheet.querySelector('#pending-status').textContent='Your choices for this day are back. Not saved yet.';}
+    // Turning someone On asks for hours (fix 2): the same opening default as Add shift, with Start in focus to change it.
+    const setStatus=(control,value)=>{const id=control.dataset.statusPerson,was=control.value;control.value=value;syncPerson(control);if(value!=='On'||was==='On')return null;const start=hourInput(id,'start'),end=hourInput(id,'end');if(start&&end&&!start.value&&!end.value){const guess=newShiftDefault(r);if(guess){start.value=timeLabel(guess.startMinute);end.value=timeLabel(guess.endMinute);}}return start;};
     form.addEventListener('change',saveChoices);
     for(const control of statusControls)control.onchange=()=>{control.setCustomValidity('');syncPerson(control);};
+    for(const button of form.querySelectorAll('[data-set-status]'))button.onclick=()=>{
+      const control=form.querySelector(`[data-status-person="${button.dataset.person}"]`);if(!control||control.value===button.dataset.setStatus)return;
+      sheet.querySelector('#day-error').textContent='';const start=setStatus(control,button.dataset.setStatus);saveChoices();feedback('taken');start?.focus();
+    };
     for(const select of form.querySelectorAll('[data-team]'))select.onchange=()=>{
       const team=teamsOnDay(draft().store,r.record,day,"mixed")[Number(select.dataset.team)];
       for(const id of team.ids){const control=form.querySelector(`[data-status-person="${id}"]`);if(!control)continue;
         const note=control.closest('.assignment-person').querySelector('.team-exception');
         if(control.value==='Off'||['vacation','unavailable'].includes(dayAbsence(draft().store,r.record,day,id))){note.textContent='Team change kept this absence. Resolve it here before assigning work.';continue;}
         if(!control.value){note.textContent='Team change kept this conflict. Choose the intended status here.';continue;}
-        control.value=select.value;syncPerson(control);
+        setStatus(control,select.value);
       }
       select.value='';saveChoices();
     };
     form.onsubmit=e=>{
-      e.preventDefault();const choices=pendingAssignments.get(pendingKey(day))||{on:statusControls.filter(c=>c.value==='On').map(c=>c.dataset.statusPerson),off:statusControls.filter(c=>c.value==='Off').map(c=>c.dataset.statusPerson)};
-      const {on,off}=choices;
-      const outsideEmployment=on.map(id=>({id,person:draft().store.people.find(p=>p.id===id)})).find(({person})=>employmentProblem(person,day));
-      if(outsideEmployment){sheet.querySelector('#day-error').textContent=`${outsideEmployment.person?.name||outsideEmployment.id}: ${employmentProblem(outsideEmployment.person,day)}`;form.querySelector(`[data-status-person="${outsideEmployment.id}"]`)?.focus();feedback('refused');return;}
-      const protectedOn=on.find(id=>!r.ids.includes(id)&&((r.record?.off||[]).includes(id)||['vacation','unavailable'].includes(dayAbsence(draft().store,r.record,day,id))));
-      if(protectedOn){const input=form.querySelector(`[data-status-person="${protectedOn}"]`);input.setCustomValidity('Recorded absence: choose Unknown and apply to clear it explicitly before assigning work. Recurring unavailability must be resolved in People.');input.reportValidity();feedback('refused');return;}
-      const removal=[...form.querySelectorAll('.shift-removal')].find(el=>!el.hidden&&!el.querySelector('input').checked);
-      if(removal){sheet.querySelector('#day-error').textContent='Confirm removal of the displayed imported times, or choose On to keep them.';removal.querySelector('input').focus();feedback('refused');return;}
-      const statuses=Object.fromEntries(statusControls.map(c=>[c.dataset.statusPerson,c.value])),reasons=Object.fromEntries([...form.querySelectorAll('[data-absence]')].map(c=>[c.dataset.absence,c.value])),confirmed=[...form.querySelectorAll('[data-confirm-remove]:checked')].map(c=>c.dataset.confirmRemove);
-      let record;try{record=dayEditRecord(r.record,statuses,reasons,confirmed,draft().store.people.map(p=>p.id));planner.setAssignment(selected,day,record);}catch(error){sheet.querySelector('#day-error').textContent=error.message;feedback('refused');return;}
+      e.preventDefault();
+      const error=sheet.querySelector('#day-error'),people=draft().store.people,store=draft().store,nameOf=id=>people.find(p=>p.id===id)?.name||id;
+      const refuse=(message,target)=>{error.textContent=message;target?.focus();feedback('refused');};
+      error.textContent='';
+      const statuses=Object.fromEntries(statusControls.map(c=>[c.dataset.statusPerson,c.value])),on=Object.keys(statuses).filter(id=>statuses[id]==='On');
+      const onButton=id=>form.querySelector(`[data-person="${id}"][data-set-status="On"]`);
+      const outsideEmployment=on.map(id=>({id,person:people.find(p=>p.id===id)})).find(({person})=>employmentProblem(person,day));
+      if(outsideEmployment)return refuse(`${outsideEmployment.person?.name||outsideEmployment.id}: ${employmentProblem(outsideEmployment.person,day)}`,onButton(outsideEmployment.id));
+      const weekdayIndex=new Date(day+'T12:00:00Z').getUTCDay();
+      const unavailable=on.find(id=>!r.ids.includes(id)&&people.find(p=>p.id===id)?.off?.includes?.(weekdayIndex));
+      if(unavailable)return refuse(unavailableText(nameOf(unavailable),day),onButton(unavailable));
+      // Hours typed in Edit day. Blank stays allowed only for someone already On with no times, as before.
+      const hours={};
+      for(const id of on){
+        const start=hourInput(id,'start'),end=hourInput(id,'end');if(!start||!end)continue;
+        if(!start.value&&!end.value){const hadShift=(r.record?.shifts||[]).some(s=>s.personId===id);if(opts.strictHours===true&&(intendedStatus(r.record,id)!=='On'||hadShift))return refuse(`${nameOf(id)} needs a start and end time.`,start);continue;}
+        const a=minute(start.value),b=minute(end.value);
+        if(a===null||b===null)return refuse(`${nameOf(id)} needs a start and end time.`,a===null?start:end);
+        if(b<=a)return refuse(`${nameOf(id)}’s end time needs to be after the start.`,end);
+        hours[id]={startMinute:a,endMinute:b};
+      }
+      if(Object.keys(hours).length&&opts.strictHours===true&&!store.timezone)return refuse('Store timezone is unknown.');
+      const reasons=Object.fromEntries([...form.querySelectorAll('[data-absence]')].map(c=>[c.dataset.absence,c.value]));
+      // Off and Unknown take that day's shift away (fix 6); the saved message says whose.
+      const removed=Object.keys(statuses).filter(id=>statuses[id]!=='On'&&(r.record?.shifts||[]).some(s=>s.personId===id));
+      let record;try{record=dayEditRecord(r.record,statuses,reasons,Object.keys(statuses),people.map(p=>p.id));}catch(issue){return refuse(issue.message);}
+      const shifts=[...(record.shifts||[])];
+      for(const [id,h] of Object.entries(hours)){
+        const at=shifts.findIndex(s=>s.personId===id);
+        if(at>=0){const shift=shifts[at];if(shift.startMinute!==h.startMinute||shift.endMinute!==h.endMinute)shifts[at]={...shift,...h,source:{...structuredClone(shift.source||{}),adjustment:{kind:'manager day edit',originalStart:shift.startMinute,originalEnd:shift.endMinute,...(shift.source?.adjustment?{previous:structuredClone(shift.source.adjustment)}:{})}}};}
+        else{const priorUnknown=r.record?.unknownNotes?.[id];shifts.push({storeId:store.id,personId:id,date:day,endDate:day,timezone:opts.strictHours===true?store.timezone:zoneLabel(),...h,source:{kind:'manager day edit',...(priorUnknown!==undefined?{priorUnknown:structuredClone(priorUnknown)}:{})}});}
+      }
+      if(shifts.length||record.shifts)record.shifts=shifts;
+      for(const id of Object.keys(hours)){try{planner.reviewDayRecord(selected,day,record,[id]);}catch(issue){return refuse(issue.message,hourInput(id,'start'));}}
+      try{planner.setAssignment(selected,day,record);}catch(issue){return refuse(issue.message);}
       pendingAssignments.delete(pendingKey(day));
       markChanged();absenceRecoveryNotice={index:selected,day,revision:planner.revision,ids:(r.record?.off||[]).filter(id=>statuses[id]==='Unknown')};editorReturnScroll=mobileDaySession?.scrollY??null;
       if(quickEdit)editing=false;quickEdit=false;
-      render(undefined,`Saved ${dateLabel(day)} in this page.`);daySheet(day);feedback("taken");sheet.querySelector('.day-heading')?.focus();
+      render(undefined,`${dateLabel(day)} updated.${removed.length?' '+removed.map(id=>`Removed ${nameOf(id)}’s shift.`).join(' '):''}`);daySheet(day);feedback("taken");sheet.querySelector('.day-heading')?.focus();
     };
     const suggest=sheet.querySelector('#suggest');if(suggest)suggest.onclick=()=>{
       const suggestion=rows().find(row=>row.day===day).suggestions;
-      for(const control of statusControls)if(suggestion.includes(control.dataset.statusPerson)&&control.value==='Unknown'){control.value='On';syncPerson(control);}
+      for(const control of statusControls)if(suggestion.includes(control.dataset.statusPerson)&&control.value==='Unknown')setStatus(control,'On');
       saveChoices();
     };
   }
@@ -872,58 +939,110 @@ function weeklyAuditMarkup(day, personId) {
 }
 // The store's own zone; the preview's fictional stores are Eastern.
 function zoneLabel() { return draft().store.timezone || "America/New_York"; }
-function personSheet(id) {
-  const store = draft().store,
-    p = store.people.find((p) => p.id === id) || store.people[0];
-  if (!p) { const note = document.querySelector("#message"); if (note) note.textContent = "No people are on this store’s roster."; return; }
+// Times are picked from a list that reads like 9:00 AM. The value stays the hour, as the rules and people store it.
+function hourSelect(name, value, from, to, label = "") {
+  const hours = Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  return `<select name="${name}"${label ? ` aria-label="${esc(label)}"` : ""}><option value="" ${Number.isFinite(value) ? "" : "selected"}>Not set</option>${hours.map(h => `<option value="${h}" ${value === h ? "selected" : ""}>${displayTime(h * 60)}</option>`).join("")}</select>`;
+}
+// The month before changed its store hours, and a dated change cannot say yet whether it was for one day, like a
+// Dec 31 early close, or for good. The month asks which hours it uses before anything carries.
+const monthName = m => new Date(m + "-01T00:00:00Z").toLocaleString("en-US", { month: "long", timeZone: "UTC" });
+function hoursLabel(rule, other) {
+  const parts = [`${displayTime(rule.open * 60)} to ${displayTime(rule.close * 60)}`];
+  if (JSON.stringify(rule.closedDays || []) !== JSON.stringify(other.closedDays || [])) parts.push((rule.closedDays || []).length ? `closed ${(rule.closedDays || []).map(i => names[i]).join(", ")}` : "open every day");
+  if (rule.minimum !== other.minimum) parts.push(`${rule.minimum} ${rule.minimum === 1 ? "person" : "people"} minimum`);
+  return parts.join(", ");
+}
+function carryAskMarkup() {
+  const ask = carryAsks.get(selected + ":" + month);
+  if (!ask || editLocked() || !setupBlank(draft().store, month).rules) return "";
+  const since = new Date(ask.since + "T12:00:00Z").toLocaleString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
+  return `<section id="carry-ask" class="panel setup-start" aria-label="Store hours for ${esc(monthName(month))}"><h2>Store hours for ${esc(monthName(month))}</h2><p>The store hours changed on ${esc(since)}. Pick the hours ${esc(monthName(month))} starts with.</p><button type="button" data-carry-hours="earlier">${esc(hoursLabel(ask.earlier, ask.changed))}</button><button type="button" data-carry-hours="changed">${esc(hoursLabel(ask.changed, ask.earlier))}</button></section>`;
+}
+function answerCarryAsk(which) {
+  const key = selected + ":" + month, ask = carryAsks.get(key);
+  if (!ask || refuseLocked()) return;
+  const store = draft().store;
+  if (setupBlank(store, month).rules) {
+    store.rules = [structuredClone(ask[which === "changed" ? "changed" : "earlier"])];
+    planner.settingsChanged(selected, month);
+  }
+  carryAsks.delete(key);
+  render(undefined, `${monthName(month)} starts with ${hoursLabel(store.rules[0], ask[which === "changed" ? "earlier" : "changed"])}.`);
+}
+// A connected month with no store hours yet opens on a setup prompt. Store hours come first, then the people page.
+function firstTimeSetup() {
+  return opts.strictHours === true && !editLocked() && setupBlank(draft().store, month).rules;
+}
+// Fix 3: everyone on one page with a row each. A row left empty stays blank, so nobody's hours are guessed.
+function personSheet(focusId = null, { firstTime = false } = {}) {
+  const store = draft().store, people = store.people, day = selectedDay || month + "-01";
+  if (!people.length) { const note = document.querySelector("#message"); if (note) note.textContent = "No people are on this store’s roster."; return; }
+  const row = p => `<fieldset class="person-row" data-person-row="${esc(p.id)}"><legend>${esc(p.name)}</legend><div class="person-row-hours"><label>From${hourSelect("start-" + p.id, p.start, 0, 23)}</label><label>Until${hourSelect("end-" + p.id, p.end, 1, 24)}</label><label>Weekly limit<input name="max-${esc(p.id)}" type="number" min="0" max="168" inputmode="numeric" value="${Number.isFinite(p.maxHours) ? p.maxHours : ""}"></label></div><div class="person-row-off" role="group" aria-label="${esc(p.name)} is off every"><span>Off every</span>${names.map((n, i) => `<label class="day-chip"><input type="checkbox" name="off-${esc(p.id)}" value="${i}" ${(p.off || []).includes(i) ? "checked" : ""}><span>${n}</span></label>`).join("")}</div></fieldset>`;
   const sheet = openSheet(
-    `<h2>People</h2>${weeklyAuditMarkup(selectedDay||month+"-01",id)}${peopleTeamsMarkup(store,selectedDay||month+"-01",planner.record(selected,selectedDay||month+"-01"))}<p class="people-team-label">${esc(personTeamLabel(store,p.id,selectedDay||month+"-01"))}</p><p>Availability and Monday–Sunday weekly limit for this store and month only. Other monthly drafts retain their own settings. Unapplied settings stay in this page while browsing. Cancel settings discards them.</p><label>Person<select id="person">${store.people.map((p) => `<option value="${p.id}" ${p.id === id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label><form><div class="fields"><label>Available from (hour)<input name="start" type="number" min="0" max="23" required value="${p.start}"></label><label>Available until (hour)<input name="end" type="number" min="1" max="24" required value="${p.end}"></label><label>${PREVIEW?'Preview hard':'Hard'} weekly limit<input name="maxHours" type="number" min="0" max="168" required value="${p.maxHours}"></label></div><p>${p.maxHoursSource==='manager-confirmed'?'Manager-confirmed hard cap for this monthly draft.':(PREVIEW?'Unconfirmed preview setting, not established user policy. Existing preview cap enforcement remains active.':'Unconfirmed setting, not established policy. Existing cap enforcement remains active.')}</p><label class="check"><input type="checkbox" name="confirmCap" ${p.maxHoursSource==='manager-confirmed'?'checked':''}>Confirm this individual hard cap for this draft</label><fieldset><legend>Recurring unavailable weekdays</legend>${names.map((n, i) => `<label class="check"><input type="checkbox" name="off" value="${i}" ${(p.off||[]).includes(i) ? "checked" : ""}>${n}</label>`).join("")}</fieldset><p role="alert" id="error"></p><div class="actions"><button class="primary">Apply changes</button><button type="button" data-close>Cancel settings</button></div></form>`,
-    "people", false, true, id,
+    `<h2>People</h2>${firstTime ? "<p>Step 2 of 2.</p>" : ""}<p>Hours each person can work, their weekly limit and the days they are always off. Leave a row empty when you don’t know yet.</p><form><div class="people-rows">${people.map(row).join("")}</div><p role="alert" id="error"></p><div class="actions"><button class="primary">Save people</button><button type="button" data-close>${firstTime ? "Skip for now" : "Cancel"}</button></div></form><details class="people-teams"><summary>Teams</summary>${peopleTeamsMarkup(store, day, planner.record(selected, day))}</details>`,
+    "people", false, true, "all",
   );
-  for(const button of sheet.querySelectorAll("[data-person-open]"))button.onclick=()=>personSheet(button.dataset.personOpen);
-  sheet.querySelector("#person").onchange = (e) => personSheet(e.target.value);
+  const focusRow = id => sheet.querySelector(`[data-person-row="${CSS.escape(id)}"] select`)?.focus();
+  for (const button of sheet.querySelectorAll("[data-person-open]")) button.onclick = () => focusRow(button.dataset.personOpen);
+  if (focusId) focusRow(focusId);
   sheet.querySelector("form").onsubmit = (e) => {
     e.preventDefault();
-    const f = new FormData(e.target);
-    if (+f.get("start") >= +f.get("end")) {
-      sheet.querySelector("#error").textContent =
-        "Available until must be after available from.";feedback("refused");
-      return;
+    const f = new FormData(e.target), error = sheet.querySelector("#error"), next = new Map();
+    const refuse = (message, id) => { error.textContent = message; feedback("refused"); if (id) focusRow(id); };
+    for (const p of people) {
+      const start = f.get("start-" + p.id), end = f.get("end-" + p.id), max = String(f.get("max-" + p.id) ?? "").trim(), off = f.getAll("off-" + p.id).map(Number);
+      if ((start === "") !== (end === "")) return refuse(`${p.name} needs both a From and an Until time, or neither.`, p.id);
+      if (start !== "" && +start >= +end) return refuse(`${p.name}’s Until time needs to be after the From time.`, p.id);
+      if (max !== "" && !(Number.isInteger(+max) && +max >= 0 && +max <= 168)) return refuse(`${p.name}’s weekly limit needs to be a whole number of hours, 168 or less.`, p.id);
+      const empty = start === "" && max === "" && !off.length;
+      // A row with nothing in it stays unknown, including days off, so a blank row never reads as "never off".
+      next.set(p.id, {
+        start: start === "" ? null : +start, end: end === "" ? null : +end,
+        maxHours: max === "" ? null : +max,
+        off: empty && !Array.isArray(p.off) ? null : off,
+      });
     }
     pendingSettings.delete(sheet.dataset.pendingKey);
-    Object.assign(p, {
-      start: +f.get("start"),
-      end: +f.get("end"),
-      maxHours: +f.get("maxHours"),
-      maxHoursSource: f.has("confirmCap") ? "manager-confirmed" : "preview-setting",
-      off: f.getAll("off").map(Number),
-    });
-    markChanged();
-    render("people", `Person availability saved${PREVIEW?"":" in this page"} for this month.`);feedback("taken");returnToGeneration();
+    let changed = 0;
+    for (const p of people) {
+      const v = next.get(p.id), sameCap = v.maxHours === (Number.isFinite(p.maxHours) ? p.maxHours : null);
+      const before = JSON.stringify([p.start ?? null, p.end ?? null, p.maxHours ?? null, p.off ?? null]);
+      if (before === JSON.stringify([v.start, v.end, v.maxHours, v.off])) continue;
+      changed++;
+      Object.assign(p, v);
+      // A limit the manager typed here is theirs. One left as it was keeps where it came from.
+      if (v.maxHours === null) delete p.maxHoursSource;
+      else if (!sameCap) p.maxHoursSource = "manager-confirmed";
+    }
+    feedback("taken");
+    if (changed) markChanged();
+    render("people", changed ? `People saved for this month. Later months that have no hours yet start from these.` : "No changes to people.");
+    if (!firstTime) returnToGeneration();
   };
 }
-function storeSheet(effective = month + "-01") {
+function storeSheet(effective = month + "-01", { firstTime = false } = {}) {
   const store = draft().store,
     r = storeRuleDraft(store.rules, effective),
     holiday = effective,
     exceptions = effectiveExceptions(store.rules, month);
   const sheet = openSheet(
-    `<h2>Store sheet</h2><p>Entered rules, never inferred from historical staffing. Add a dated version; earlier dates keep their earlier rules. These edits apply only within this month’s draft, not other months. Saving the same effective date replaces that local draft version. Changing the effective date loads that date’s settings. Unapplied settings stay in this page while browsing. Cancel settings discards them.</p><form><div class="fields"><label>Effective from<input name="effective" type="date" min="${month}-01" max="${monthDays(month).at(-1)}" value="${effective}" required></label><label>Minimum people throughout open hours<input name="minimum" type="number" min="1" max="30" value="${r.minimum}" required></label><label>Store opens (hour)<input name="open" type="number" min="0" max="23" value="${r.open}" required></label><label>Store closes (hour)<input name="close" type="number" min="1" max="24" value="${r.close}" required></label><label>Delivered cars per person per full shift<input name="capacity" type="number" min="1" max="100" value="${r.capacity}" required></label></div><p><label class="check"><input type="checkbox" name="useCapacity" ${r.useCapacity ? "checked" : ""}>Use my capacity input alongside minimum coverage</label></p><fieldset><legend>Regular closed days</legend>${names.map((n, i) => `<label class="check"><input name="closedDays" type="checkbox" value="${i}" ${r.closedDays.includes(i) ? "checked" : ""}>${n}</label>`).join("")}</fieldset><h3>Holiday / special-day status</h3><p>Exceptions are exact dates within this monthly draft and update the rule governing that date, even when a later rule version exists. An explicit Open overrides a regular closed day.</p><p><label class="check"><input type="checkbox" name="editHoliday">Edit a special-day exception</label></p><p>Leave this unchecked to preserve existing exceptions when changing coverage.</p><div class="fields"><label>Date<input name="holiday" type="date" min="${effective}" max="${monthDays(month).at(-1)}" value="${holiday}" required disabled></label><label>Status<select name="holidayState" disabled>${["unknown", "closed", "open"].map((state) => `<option value="${state}" ${state === (exceptions[holiday] ?? "unknown") ? "selected" : ""}>${state[0].toUpperCase() + state.slice(1)}</option>`).join("")}</select></label></div><p>Existing entries: ${Object.entries(
+    firstTime?`<h2>Store hours</h2><p>Step 1 of 2. Each person’s hours come next.</p><form><input type="hidden" name="effective" value="${effective}"><div class="fields"><label>Store opens${hourSelect("open",r.open,0,23)}</label><label>Store closes${hourSelect("close",r.close,1,24)}</label><label>Minimum people while open<input name="minimum" type="number" min="1" max="30" inputmode="numeric" value="${r.minimum}" required></label><label>Delivered cars per person per full shift<input name="capacity" type="number" min="1" max="100" inputmode="numeric" value="${r.capacity}" required></label></div><fieldset><legend>Closed every week</legend>${names.map((n, i) => `<label class="check"><input name="closedDays" type="checkbox" value="${i}" ${r.closedDays.includes(i) ? "checked" : ""}>${n}</label>`).join("")}</fieldset><p role="alert" id="error"></p><div class="actions"><button class="primary">Next: people</button><button type="button" data-close>Cancel</button></div></form>`:`<h2>Store sheet</h2><p>Entered rules, never inferred from historical staffing. Add a dated version; earlier dates keep their earlier rules. These edits apply only within this month’s draft. Later months that have no store hours yet start from these. Saving the same effective date replaces that local draft version. Changing the effective date loads that date’s settings. Unapplied settings stay in this page while browsing. Cancel settings discards them.</p><form><div class="fields"><label>Effective from<input name="effective" type="date" min="${month}-01" max="${monthDays(month).at(-1)}" value="${effective}" required></label><label>Minimum people throughout open hours<input name="minimum" type="number" min="1" max="30" value="${r.minimum}" required></label><label>Store opens${hourSelect("open",r.open,0,23)}</label><label>Store closes${hourSelect("close",r.close,1,24)}</label><label>Delivered cars per person per full shift<input name="capacity" type="number" min="1" max="100" value="${r.capacity}" required></label></div><p><label class="check"><input type="checkbox" name="useCapacity" ${r.useCapacity ? "checked" : ""}>Use my capacity input alongside minimum coverage</label></p><fieldset><legend>Regular closed days</legend>${names.map((n, i) => `<label class="check"><input name="closedDays" type="checkbox" value="${i}" ${r.closedDays.includes(i) ? "checked" : ""}>${n}</label>`).join("")}</fieldset><h3>Holiday / special-day status</h3><p>Exceptions are exact dates within this monthly draft and update the rule governing that date, even when a later rule version exists. An explicit Open overrides a regular closed day.</p><p><label class="check"><input type="checkbox" name="editHoliday">Edit a special-day exception</label></p><p>Leave this unchecked to preserve existing exceptions when changing coverage.</p><div class="fields"><label>Date<input name="holiday" type="date" min="${effective}" max="${monthDays(month).at(-1)}" value="${holiday}" required disabled></label><label>Status<select name="holidayState" disabled>${["unknown", "closed", "open"].map((state) => `<option value="${state}" ${state === (exceptions[holiday] ?? "unknown") ? "selected" : ""}>${state[0].toUpperCase() + state.slice(1)}</option>`).join("")}</select></label></div><p>Existing entries: ${Object.entries(
       exceptions,
     )
       .filter(([day]) => day.startsWith(month + "-"))
       .map(([d, s]) => `${d}: ${s}`)
       .join(
         "; ",
-      )}</p><p role="alert" id="error"></p><div class="actions"><button class="primary">Apply dated local rule</button><button type="button" data-close>Cancel settings</button></div></form><details><summary>Rule versions</summary>${store.rules.map((r) => `<p>${r.effective}: ${r.open}:00 to ${r.close}:00, minimum ${r.minimum}</p>`).join("")}</details>`,
+      )}</p><p role="alert" id="error"></p><div class="actions"><button class="primary">Apply dated local rule</button><button type="button" data-close>Cancel settings</button></div></form><details><summary>Rule versions</summary>${store.rules.map((r) => `<p>${r.effective}: ${displayTime(r.open*60)} to ${displayTime(r.close*60)}, minimum ${r.minimum}</p>`).join("")}</details>`,
     "rules", false, true, effective,
   );
-  sheet.querySelector('[name="effective"]').onchange = (e) => {
+  if (!firstTime) sheet.querySelector('[name="effective"]').onchange = (e) => {
     if (!e.target.value || !e.target.validity.valid) return;
     storeSheet(e.target.value);
     document.querySelector('[name="effective"]').focus({ preventScroll: true });
   };
-  sheet.querySelector('[name="editHoliday"]').onchange = (e) => {
+  if (!firstTime) sheet.querySelector('[name="editHoliday"]').onchange = (e) => {
     if (!e.target.checked) {
       const day = sheet.querySelector('[name="holiday"]').value;
       sheet.querySelector('[name="holidayState"]').value =
@@ -933,13 +1052,18 @@ function storeSheet(effective = month + "-01") {
       sheet.querySelector(`[name="${name}"]`).disabled = !e.target.checked;
     }
   };
-  sheet.querySelector('[name="holiday"]').onchange = (e) => {
+  if (!firstTime) sheet.querySelector('[name="holiday"]').onchange = (e) => {
     sheet.querySelector('[name="holidayState"]').value =
       exceptions[e.target.value] ?? "unknown";
   };
   sheet.querySelector("form").onsubmit = (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
+    if (f.get("open") === "" || f.get("close") === "") {
+      sheet.querySelector("#error").textContent =
+        "Choose when the store opens and closes.";feedback("refused");
+      return;
+    }
     if (+f.get("open") >= +f.get("close")) {
       sheet.querySelector("#error").textContent =
         "Store closes must be after store opens.";feedback("refused");
@@ -962,6 +1086,7 @@ function storeSheet(effective = month + "-01") {
     pendingSettings.delete(sheet.dataset.pendingKey);
     store.rules = applyStoreRuleForm(store.rules, f);feedback("taken");
     markChanged();
+    if (firstTime) { render("rules", "Store hours saved."); personSheet(null, { firstTime: true }); return; }
     render("rules", `Store hours saved${PREVIEW?"":" in this page"} from ${f.get("effective")}.${f.has("editHoliday") ? ` Special day ${f.get("holiday")}: ${f.get("holidayState")}, applied to the rule governing that date.` : ""}`);
     returnToGeneration();
   };
@@ -1057,6 +1182,44 @@ listen(app,"touchend",event=>{
     get disposed() { return disposed; },
     // Whether anything has been changed in this page and not yet discarded, so a host can warn before it closes the editor.
     hasDraft() { return alive() && hasLocalDraft(); },
+    // The host says which months have a loaded draft. Null lifts the lock, for a page with no saved draft.
+    setDraftGate(months) {
+      if (!alive()) return;
+      draftGate = months == null ? null : new Set(months);
+      if (editing && editLocked()) { render(undefined, LOCKED_NOTE); return; }
+      syncDraftLock();
+    },
+    // Fix 3: a month with no store hours, or people with no hours, takes them from the nearest earlier month that has
+    // them. Call it once the month's draft has loaded, since it changes the month. Answers whether anything was carried,
+    // and whether the month is still blank so the host can open an earlier month first.
+    carrySetup(target, index = selected) {
+      if (!alive()) return { carried: false, blank: false };
+      try {
+        const store = planner.get(index, target).store;
+        if (!setupBlank(store, target).rules && !setupBlank(store, target).people.length) return { carried: false, blank: false };
+        const earlier = [...planner.drafts.keys()].filter(k => k.startsWith(index + ":")).map(k => k.slice(String(index).length + 1)).filter(m => m < target).sort().reverse();
+        for (const from of earlier) {
+          const take = carriedSetup(planner.get(index, from).store, from, store, target);
+          if (!take) continue;
+          if (take.rules) store.rules = take.rules;
+          if (take.ask) carryAsks.set(index + ":" + target, take.ask);
+          for (const p of store.people) if (take.people?.[p.id]) Object.assign(p, take.people[p.id]);
+          if (take.rules || take.people) {
+            planner.settingsChanged(index, target);
+            const d = planner.get(index, target); d.accepted = false; d.reviewFingerprint = null;
+          }
+          if (index === selected && target === month) render(undefined, take.ask ? `Store hours changed in ${monthName(from)}. Pick the hours ${monthName(target)} starts with.` : `Store hours and people’s hours carried over from ${monthName(from)}.`);
+          // An open question stops the search, so a month further back can't fill the hours in behind it.
+          return { carried: Boolean(take.rules || take.people), from, blank: take.ask ? false : setupBlank(store, target).rules, ...(take.ask ? { ask: true } : {}) };
+        }
+        return { carried: false, blank: setupBlank(store, target).rules };
+      } catch { return { carried: false, blank: false }; }
+    },
+    // How many days of this month have facts in the existing schedule that the draft has not brought in yet.
+    sourceReviewCount(month, index = selected) {
+      if (!alive()) return 0;
+      try { return planner.sourceReviewCount(index, month); } catch { return 0; }
+    },
     // The draft bridge. Each answers a refusal ({ ok: false, reason }) rather than throwing, and none changes anything it refuses.
     exportMonth(month, index = selected) {
       if (!alive()) return { ok: false, reason: "disposed" };

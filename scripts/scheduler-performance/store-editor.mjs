@@ -10,7 +10,9 @@ export function storeRuleDraft(rules, effective) {
     capacity: rule?.capacity ?? "",
     useCapacity: rule?.useCapacity ?? false,
     closedDays: [...(rule?.closedDays ?? [])],
-    holidays: { ...rule?.holidays },
+    // A special day before this date stays with the rule that governs it. Copying it forward made the new rule
+    // invalid (a special day before its own date), and the month could no longer save.
+    holidays: Object.fromEntries(Object.entries(rule?.holidays ?? {}).filter(([day]) => day >= effective)),
   };
 }
 

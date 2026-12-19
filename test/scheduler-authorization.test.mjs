@@ -65,6 +65,9 @@ test('verified identity reader uses getUser and exact current profile lookup, ig
  const reader=createSchedulerIdentityReader(db);assert.deepEqual(await reader.verifyToken('token'),{id:'manager-1'});await reader.profileOf('manager-1');
  assert.deepEqual(calls,[['getUser','token'],['from','profiles'],['select','id,role,stores,active,pending'],['eq','id','manager-1']]);
  db.auth.getUser=async()=>({error:{status:401}});assert.equal(await reader.verifyToken('expired'),null);
+ // What supabase-js returns once the session behind a still-unexpired token is signed out.
+ db.auth.getUser=async()=>({data:{user:null},error:{name:'AuthSessionMissingError',status:400}});assert.equal(await reader.verifyToken('signed-out'),null);
+ db.auth.getUser=async()=>({data:{user:null},error:{status:403,code:'session_not_found'}});assert.equal(await reader.verifyToken('signed-out'),null);
  db.auth.getUser=async()=>({error:{status:500}});await assert.rejects(reader.verifyToken('valid'),{code:'storage-unavailable'});
 });
 

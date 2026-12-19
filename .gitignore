@@ -5,3 +5,4 @@ dist-harness
 .env.local
 .DS_Store
 shots/
+manager-screen-evidence/

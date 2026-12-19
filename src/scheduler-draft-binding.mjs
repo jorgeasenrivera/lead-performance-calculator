@@ -190,6 +190,17 @@ export function createSchedulerDraftBinding({auth, transport, getEditor, storeId
       reconcile(e);
       return start(e, 'retry', () => e.controller.retry(), operation => finishSave(e, operation));
     },
+    // A confirmed publish moved the server draft on by one revision. Follow it
+    // only for a loaded month with nothing unsaved or in flight.
+    published(month, receipt) {
+      const e = get(month);
+      if (!e.accepted || e.submission || e.operation) return false;
+      const s = status();
+      if (s.pending || s.dirtyMonths.includes(month)) return false;
+      const ok = e.controller.acceptPublished(receipt);
+      emit();
+      return ok;
+    },
     // The React wrapper forwards onDraftChange here. Pending form changes have
     // no guaranteed event; every operation rechecks draftStatus independently.
     onDraftChange(event) {

@@ -115,6 +115,17 @@ export function createSchedulerDraftController({auth, transport} = {}) {
       if (!pending || state.status !== 'uncertain') throw draftError('nothing-to-retry');
       return run(pending.command, 'save', pending.version);
     },
+    // Publishing copies the reviewed draft forward one revision with the same
+    // schedule. Follow it only when nothing here moved since that review, so the
+    // next save is not refused as stale. Anything else keeps the old revision.
+    acceptPublished({reviewedRev, head} = {}) {
+      guard();
+      if (job || pending || state.dirty || !['ready', 'saved'].includes(state.status) || !revision(reviewedRev)
+          || state.draftRev !== reviewedRev || !revision(head?.draftRev) || !revision(head?.publishedRev)
+          || head.draftRev !== reviewedRev + 1) return false;
+      publish({draftRev: head.draftRev, publishedRev: Math.max(state.publishedRev ?? 0, head.publishedRev)});
+      return true;
+    },
     // Conflict resolution is an explicit close/reopen workflow owned by the
     // caller. No read, edit or retry silently rebases the preserved local model.
     dispose() { if (closed) return; closed = true; reset('disposed'); unsubscribe(); listeners.clear(); },

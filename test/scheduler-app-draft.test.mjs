@@ -13,7 +13,7 @@ test('pilot requires separate explicit flags and one exact store without widenin
     {mode:'scheduler-pilot-test',origin:'http://sage.example'}])assert.equal(pilotDraftSelected({...pilot,...patch}),false);
   assert.equal(createPilotDraftConnection({selection:{...pilot,pilotFlag:'0'}}),null);
 });
-test('pilot uses the existing scheduler envelope, preserves the prepared command and gets a fresh bearer on retry',async()=>{
+test('pilot sends load and save to the staged manual endpoint, preserves the prepared command and gets a fresh bearer on retry',async()=>{
   let token=0;const seen=[];
   const auth={getSnapshot:()=>({principalEpoch:3,disposed:false}),getAccessToken:async()=> 'token'+(++token)};
   const c=createPilotDraftConnection({selection:pilot,auth,requestId:()=> 'pilot_request-1',fetchImpl:async(url,init)=>{
@@ -23,9 +23,13 @@ test('pilot uses the existing scheduler envelope, preserves the prepared command
   const projection={storeId:'alpha',month:'2026-11',store:{timezone:'America/New_York',people:[{id:'a',name:'A',off:null,start:null,end:null,maxHours:null,hiredAt:'2010-02-01'}],rules:[],teams:[],memberships:[]},overrides:{}};
   const prepared=c.transport.prepareSave({storeId:'alpha',month:'2026-11'},0,projection);
   await c.transport.send(prepared,{expectedEpoch:3});await c.transport.send(prepared,{expectedEpoch:3});
-  assert.ok(seen.every(r=>r.url==='/api/scheduler'));
+  // /api/scheduler has no adapter, so a pilot request there can only fail.
+  assert.ok(seen.every(r=>r.url==='/api/scheduler-manual'));
   assert.equal(seen[0].body,seen[1].body);assert.notEqual(seen[0].bearer,seen[1].bearer);
-  assert.deepEqual(JSON.parse(seen[0].body),{op:'save',storeId:'alpha',month:'2026-11',requestId:'pilot_request-1',input:{baseRev:0,draft:projection}});
+  assert.deepEqual(JSON.parse(seen[0].body),{action:'save',storeId:'alpha',month:'2026-11',requestId:'pilot_request-1',draft:projection,baseRev:0});
+  seen.length=0;
+  await c.transport.send(c.transport.prepareRead({storeId:'alpha',month:'2026-11'}),{expectedEpoch:3}).catch(()=>{});
+  assert.deepEqual(seen.map(r=>[r.url,JSON.parse(r.body)]),[['/api/scheduler-manual',{action:'load',storeId:'alpha',month:'2026-11'}]]);
 });
 test('draft app connection requires explicit local mode, both flags and an exact loopback origin',()=>{
   assert.equal(localManualDraftSelected(selected),true);
@@ -58,8 +62,10 @@ test('loaded data is distinguished from a saved receipt and pending or newer edi
   assert.match(manualDraftView(snapshot('ready'),month).message,/loaded/);
   assert.doesNotMatch(manualDraftView(snapshot('ready'),month).message,/saved/);
   assert.match(manualDraftView(snapshot('saved'),month).message,/saved/);
-  assert.match(manualDraftView(snapshot('saved',{dirty:true}),month).message,/not saved/);
-  assert.match(manualDraftView(snapshot('saved',{pending:true}),month).message,/not saved/);
+  assert.match(manualDraftView(snapshot('saved',{dirty:true}),month).message,/^Saving your changes\.$/);
+  assert.match(manualDraftView(snapshot('saved',{pending:true}),month).message,/^Finish or cancel the open form to save it\.$/);
+  // Fix 1: the line reads Saved and the time once this window has seen the save.
+  assert.match(manualDraftView(snapshot('saved'),month,null,{savedAt:Date.UTC(2026,10,3,20,42)}).message,/^Saved \d{1,2}:42 [AP]M$/);
   assert.equal(manualDraftView(snapshot('saved',{pending:true}),month).canSave,false);
   assert.equal(manualDraftView(snapshot('ready'),month).canSave,false,'clean confirmed draft is not resubmitted');
   assert.equal(manualDraftView(snapshot('absent'),month).canSave,true,'confirmed absence may create its first draft');
@@ -69,11 +75,11 @@ test('loaded data is distinguished from a saved receipt and pending or newer edi
 });
 test('uncertain and conflict states cannot become a fresh save or an implicit reload',()=>{
   const uncertain=manualDraftView(snapshot('uncertain',{awaiting:true,dirty:true}),month);
-  assert.match(uncertain.message,/not confirmed/);assert.equal(uncertain.canRetry,true);assert.equal(uncertain.canSave,false);assert.equal(uncertain.canLoad,false);
+  assert.match(uncertain.message,/didn't go through, and your changes are still on screen/);assert.equal(uncertain.canRetry,true);assert.equal(uncertain.canSave,false);assert.equal(uncertain.canLoad,false);
   const running=manualDraftView(snapshot('saving',{operation:'retry',awaiting:true}),month);
   assert.equal(running.canRetry,false);assert.equal(running.canSave,false);
   const conflict=manualDraftView(snapshot('conflict',{dirty:true}),month);
-  assert.match(conflict.message,/still here/);assert.equal(conflict.canLoad,false);assert.equal(conflict.canSave,false);assert.equal(conflict.canRetry,false);
+  assert.match(conflict.message,/saved a newer .*close and reopen/);assert.equal(conflict.canLoad,false);assert.equal(conflict.canSave,false);assert.equal(conflict.canRetry,false);
 });
 test('status is scoped to its actual month and does not hide another retained save',()=>{
   const view=manualDraftView(snapshot('ready',{other:[{month:'2026-12',operation:null,awaitingAcknowledgement:true,controller:{status:'uncertain'}}]}),month);

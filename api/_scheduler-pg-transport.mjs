@@ -1,5 +1,6 @@
 import {Pool as PgPool} from 'pg';
 import {SchedulerError} from './_scheduler-store.mjs';
+import {SUPABASE_ROOT_CA} from './_supabase-root-ca.mjs';
 const unavailable=()=>new SchedulerError('storage-not-configured');
 const calls=Object.freeze({
  scheduler_snapshot:{keys:['p_authority','p_key'],text:'SELECT scheduler_gateway.scheduler_snapshot($1::jsonb,$2::text) AS data'},
@@ -9,22 +10,28 @@ const calls=Object.freeze({
 const publicationCalls=Object.freeze({
  publish_v2:{keys:['p_authority','p_context_id','p_plan','p_receipt'],textKeys:['p_context_id'],text:'SELECT scheduler_gateway.publish_v2($1::jsonb,$2::text,$3::jsonb,$4::jsonb) AS data'},
  own_published_v2:{keys:['p_actor_id','p_store_id','p_month'],textKeys:['p_actor_id','p_store_id','p_month'],text:'SELECT scheduler_gateway.own_published_v2($1::uuid,$2::text,$3::text) AS data'},
+ // p_key is null for a plain status read and a request key for one attempt's outcome.
+ publication_status_v2:{keys:['p_authority','p_key'],textKeys:['p_key'],nullable:['p_key'],text:'SELECT scheduler_gateway.publication_status_v2($1::jsonb,$2::text) AS data'},
 });
 const safeMessages=new Set(['scheduler:conflict','scheduler:idempotency-conflict','scheduler:forbidden']);
 const errorResult=e=>({data:null,error:e?.code==='P0001'&&safeMessages.has(e.message)?{code:'P0001',message:e.message}:{code:'SCHEDULER_STORAGE_UNAVAILABLE',message:'scheduler:storage-unavailable'}});
 // Parse fields separately so URI SSL options cannot replace verified TLS settings.
 // No environment connection or pool is created until this server factory is called.
-export function schedulerConnectionConfig(env={}){
+// The live project takes the runtime role only. The staging project, which holds
+// fictional data, also takes the capture role its staging composition needs.
+const TARGETS=Object.freeze({dydfevdnpppvxgdptiwv:['scheduler_runtime'],bffcpjdasswveqnekixv:['scheduler_runtime','scheduler_staging_capture']});
+export function schedulerConnectionConfig(env={},{ref='dydfevdnpppvxgdptiwv',role='scheduler_runtime',variable='SCHEDULER_DATABASE_URL'}={}){
  try{
-  if(typeof window!=='undefined'||[env,process.env].some(e=>Object.entries(e).some(([k,v])=>k.startsWith('PG')&&v))||typeof env.SCHEDULER_DATABASE_URL!=='string')throw unavailable();
-  const u=new URL(env.SCHEDULER_DATABASE_URL),host=u.hostname,user=decodeURIComponent(u.username),password=decodeURIComponent(u.password);
+  if(!Object.hasOwn(TARGETS,ref)||!TARGETS[ref].includes(role)||!['SCHEDULER_DATABASE_URL','SCHEDULER_CAPTURE_DATABASE_URL'].includes(variable))throw unavailable();
+  if(typeof window!=='undefined'||[env,process.env].some(e=>Object.entries(e).some(([k,v])=>k.startsWith('PG')&&v))||typeof env[variable]!=='string')throw unavailable();
+  const u=new URL(env[variable]),host=u.hostname,user=decodeURIComponent(u.username),password=decodeURIComponent(u.password);
   const pooled=host.endsWith('.pooler.supabase.com');
   if(!['postgres:','postgresql:'].includes(u.protocol)||u.hash||u.pathname!=='/postgres'||!password||
-   !(pooled||host==='db.dydfevdnpppvxgdptiwv.supabase.co')||
-   user!==(pooled?'scheduler_runtime.dydfevdnpppvxgdptiwv':'scheduler_runtime')||
+   !(pooled||host==='db.'+ref+'.supabase.co')||
+   user!==(pooled?role+'.'+ref:role)||
    !['5432','6543'].includes(u.port)||
    [...u.searchParams].some(([k,v])=>k!=='sslmode'||!['require','verify-full'].includes(v)))throw unavailable();
-  return {host,port:Number(u.port),database:'postgres',user,password,ssl:{rejectUnauthorized:true,servername:host},max:1,min:0,connectionTimeoutMillis:3000,idleTimeoutMillis:10000,maxLifetimeSeconds:60,query_timeout:6000,application_name:'sage-scheduler-draft',options:'',allowExitOnIdle:true};
+  return {host,port:Number(u.port),database:'postgres',user,password,ssl:{rejectUnauthorized:true,servername:host,ca:SUPABASE_ROOT_CA},max:1,min:0,connectionTimeoutMillis:3000,idleTimeoutMillis:10000,maxLifetimeSeconds:60,query_timeout:6000,application_name:'sage-scheduler-draft',options:'',allowExitOnIdle:true};
  }catch{throw unavailable();}
 }
 // Pool injection is a trusted server seam, never request-controlled. It permits
@@ -42,7 +49,7 @@ export function createSchedulerPgTransport({pool,publicationV2=false}={}){
     const v2=publicationV2===true&&Object.hasOwn(publicationCalls,name);
     const call=v2?publicationCalls[name]:Object.hasOwn(calls,name)?calls[name]:null;
     if(!call||!args||typeof args!=='object'||Object.keys(args).length!==call.keys.length||call.keys.some(k=>!Object.hasOwn(args,k)))return errorResult();
-    if(v2&&call.keys.some(k=>call.textKeys.includes(k)?typeof args[k]!=='string':(!args[k]||typeof args[k]!=='object'||Array.isArray(args[k]))))return errorResult();
+    if(v2&&call.keys.some(k=>call.nullable?.includes(k)&&args[k]===null?false:call.textKeys.includes(k)?typeof args[k]!=='string':(!args[k]||typeof args[k]!=='object'||Array.isArray(args[k]))))return errorResult();
     if(name==='draft_permission'&&call.keys.some(k=>typeof args[k]!=='string'))return errorResult();
     if(name==='scheduler_snapshot'&&args.p_key!==null&&typeof args.p_key!=='string')return errorResult();
     if(!v2&&name!=='draft_permission'&&call.keys.filter(k=>k!=='p_key').some(k=>!(k==='p_plan'&&args[k]===null)&&(!args[k]||typeof args[k]!=='object')))return errorResult();

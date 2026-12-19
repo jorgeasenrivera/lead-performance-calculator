@@ -199,6 +199,26 @@ export function createPlanner(stores, { assignmentForDay = () => null, explicitA
   };
   // Direct edits are reviewed against an immutable draft revision before any write.
   const directReviews=new WeakMap();
+  // One person's hours on one day, checked against the rest of the month: valid times, no overlap, no conflict,
+  // and the weekly limit. Edit day passes lenient, because there a person with no weekly limit yet, or another day
+  // with no hours yet, is a gap the week review already shows, and refusing the whole day for it would block the edit.
+  const checkPersonDay=(index,day,record,personId,{lenient=false}={})=>{
+    const changed=(record.shifts||[]).filter(shift=>shift.personId===personId);if(changed.some(shift=>shiftProblem(shift,context(index,day).store,day,{strictHours})))throw Error('Enter valid same-day start and end times.');
+    const ordered=changed.map(shift=>[shift.startMinute,shift.endMinute]).sort((a,b)=>a[0]-b[0]);if(ordered.some((v,i)=>i&&v[0]<ordered[i-1][1]))throw Error('This overlaps another shift for the same person.');
+    const simulated=d=>{const item=context(index,d);return {...item,record:d===day?record:item.record};};
+    const result=enteredMonth(day.slice(0,7),simulated,{conflictDay:day}).find(r=>r.day===day);
+    const gaps=['Availability or weekly limit unknown','weekly hours unknown because another entered shift has unknown hours'];
+    const conflicts=(result?.conflicts?.[personId]||[]).filter(reason=>!lenient||!gaps.includes(reason));
+    if(conflicts.length)throw Error('Shift conflicts: '+conflicts.join('; '));
+    const monday=addDays(day,-((weekday(day)+6)%7));let total=0,cap=Infinity;
+    for(let i=0;i<7;i++){const date=addDays(monday,i),item=simulated(date),p=item.store.people.find(x=>x.id===personId),rule=ruleFor(item.store.rules,date);if(!p||!Number.isFinite(p.maxHours)){if(lenient)return;throw Error('Weekly limit is unknown.');}cap=Math.min(cap,p.maxHours*60);const assigned=(item.record?.on||[]).includes(personId)||(item.record?.shifts||[]).some(shift=>shift.personId===personId);if(assigned){if(!rule||!Number.isFinite(rule.open)||!Number.isFinite(rule.close)||(strictHours && (!item.store.timezone || !(item.record?.shifts||[]).some(shift=>shift.personId===personId)))||(item.record?.shifts||[]).filter(shift=>shift.personId===personId).some(shift=>shiftProblem(shift,item.store,date,{strictHours}))){if(lenient)return;throw Error('Weekly hours are unknown.');}total+=unionMinutes(personIntervals(item.record,personId,rule,{strictHours}));}}
+    if(total>cap)throw Error('Weekly hours exceed the strictest applicable limit.');
+  };
+  const reviewDayRecord=(index,day,record,personIds)=>{
+    const people=context(index,day).store.people;
+    for(const personId of personIds){try{checkPersonDay(index,day,record,personId,{lenient:true});}catch(error){const name=people.find(p=>p.id===personId)?.name||personId;throw Error(`${name}: ${error.message}`);}}
+    return true;
+  };
   const reviewDirectShift=command=>{
     const {index,day,personId,startMinute,endMinute,original}=command;
     const c=context(index,day),person=c.store.people.find(p=>p.id===personId),prior=c.record;
@@ -209,7 +229,12 @@ export function createPlanner(stores, { assignmentForDay = () => null, explicitA
     if(!row||row.state!=='open')throw Error('Choose an open day with confirmed store hours.');
     if(row.conflicts?.[personId]?.length)throw Error('Resolve this person’s existing conflicts first.');
     const record=structuredClone(prior||{on:[],off:[]}),shifts=record.shifts||[];
-    if ((record.off||[]).includes(personId) || Object.hasOwn(record.absences||{},personId) || Object.hasOwn(record.unknownNotes||{},personId)) throw Error('Review the existing off or unknown choice first.');
+    // Saving any change to a day stamps a team snapshot on everyone still Unknown there, so the stamp alone is not a
+    // choice: a second Unknown on the same day can still be answered with a shift.
+    // A recorded day off or absence still has to be cleared on purpose. An Unknown only says the old schedule had no
+    // hours for this person, so adding a shift is how the manager answers it; the note travels with the new shift.
+    const priorUnknown=Object.hasOwn(record.unknownNotes||{},personId)?structuredClone(record.unknownNotes[personId]):undefined;
+    if ((record.off||[]).includes(personId) || Object.hasOwn(record.absences||{},personId) || (original && priorUnknown!==undefined)) throw Error('Review the existing off or unknown choice first.');
     if(original){
       if(!(record.on||[]).includes(personId))throw Error('Confirm this person is on before adjusting.');
       const matches=shifts.map((shift,i)=>({shift,i})).filter(x=>x.shift.personId===personId&&x.shift.startMinute===original.startMinute&&x.shift.endMinute===original.endMinute);
@@ -217,19 +242,13 @@ export function createPlanner(stores, { assignmentForDay = () => null, explicitA
       const {shift,i}=matches[0];if(shiftProblem(shift,c.store,day,{strictHours}))throw Error('Review the existing shift times first.');
       shifts[i]={...shift,startMinute,endMinute,source:{...structuredClone(shift.source||{}),adjustment:{kind:'manager preview',originalStart:shift.startMinute,originalEnd:shift.endMinute,...(shift.source?.adjustment?{previous:structuredClone(shift.source.adjustment)}:{})}}};
     }else{
-      if((record.on||[]).includes(personId)||shifts.some(shift=>shift.personId===personId)||(record.generationLocks||[]).includes(personId)||(record.generation?.unlocked||[]).includes(personId)||Object.hasOwn(record.teamSnapshot||{},personId))throw Error('This person already has a choice. Review it first.');
-      shifts.push({storeId:c.store.id,personId,date:day,endDate:day,timezone:strictHours?c.store.timezone:storeTimezone(c.store),startMinute,endMinute,source:{kind:'manager preview'}});
+      if((record.on||[]).includes(personId)||shifts.some(shift=>shift.personId===personId)||(record.generationLocks||[]).includes(personId)||(record.generation?.unlocked||[]).includes(personId)||(Object.hasOwn(record.teamSnapshot||{},personId)&&priorUnknown===undefined))throw Error('This person already has a choice. Review it first.');
+      shifts.push({storeId:c.store.id,personId,date:day,endDate:day,timezone:strictHours?c.store.timezone:storeTimezone(c.store),startMinute,endMinute,source:{kind:'manager preview',...(priorUnknown!==undefined?{priorUnknown}:{})}});
       record.on=[...new Set([...(record.on||[]),personId])];
+      if(priorUnknown!==undefined)delete record.unknownNotes[personId];
     }
     record.shifts=shifts;record.generationLocks=[...new Set([...(record.generationLocks||[]),personId])];
-    const changed=shifts.filter(shift=>shift.personId===personId);if(changed.some(shift=>shiftProblem(shift,c.store,day,{strictHours})))throw Error('Enter valid same-day start and end times.');
-    const ordered=changed.map(shift=>[shift.startMinute,shift.endMinute]).sort((a,b)=>a[0]-b[0]);if(ordered.some((v,i)=>i&&v[0]<ordered[i-1][1]))throw Error('This overlaps another shift for the same person.');
-    const simulated=d=>{const item=context(index,d);return {...item,record:d===day?record:item.record};};
-    const result=enteredMonth(day.slice(0,7),simulated,{conflictDay:day}).find(r=>r.day===day);
-    if(result?.conflicts?.[personId]?.length)throw Error('Shift conflicts: '+result.conflicts[personId].join('; '));
-    const monday=addDays(day,-((weekday(day)+6)%7));let total=0,cap=Infinity;
-    for(let i=0;i<7;i++){const date=addDays(monday,i),item=simulated(date),p=item.store.people.find(x=>x.id===personId),rule=ruleFor(item.store.rules,date);if(!p||!Number.isFinite(p.maxHours))throw Error('Weekly limit is unknown.');cap=Math.min(cap,p.maxHours*60);const assigned=(item.record?.on||[]).includes(personId)||(item.record?.shifts||[]).some(shift=>shift.personId===personId);if(assigned){if(!rule||!Number.isFinite(rule.open)||!Number.isFinite(rule.close)||(strictHours && (!item.store.timezone || !(item.record?.shifts||[]).some(shift=>shift.personId===personId)))||(item.record?.shifts||[]).filter(shift=>shift.personId===personId).some(shift=>shiftProblem(shift,item.store,date,{strictHours})))throw Error('Weekly hours are unknown.');total+=unionMinutes(personIntervals(item.record,personId,rule,{strictHours}));}}
-    if(total>cap)throw Error('Weekly hours exceed the strictest applicable limit.');
+    checkPersonDay(index,day,record,personId);
     const token=Object.freeze({day,personId,personName:person.name||personId,startMinute,endMinute,mode:original?'adjust':'add'});directReviews.set(token,{index,day,record,revision,stamp:shiftStamp({index,from:day,to:day})});return token;
   };
   const applyDirectShift=token=>{const item=directReviews.get(token);if(!item||item.revision!==revision||item.stamp!==shiftStamp({index:item.index,from:item.day,to:item.day}))throw Error('The draft changed. Review this shift again.');setAssignment(item.index,item.day,item.record);directReviews.delete(token);return {...token};};
@@ -292,6 +311,8 @@ export function createPlanner(stores, { assignmentForDay = () => null, explicitA
   const refuse = (reason) => Object.freeze({ ok: false, reason });
   const sourceVector=(index,month,overrides)=>monthDays(month).filter(day=>!Object.hasOwn(overrides,day)).map(day=>[day,explicitRecord(index,day)]);
   const missingSources=(vector,overrides)=>vector.filter(([day,value])=>value!==null&&!Object.hasOwn(overrides,day));
+  // Read only: never creates a month's draft, so asking does not seed one.
+  const sourceReviewCount=(index,month)=>{const overrides=drafts.get(key(index,month))?.overrides||{};return missingSources(sourceVector(index,month,overrides),overrides).length;};
   const materializations=new WeakMap();
   const reviewMaterialization=(index,month)=>{
     const d=get(index,month),k=key(index,month),startRevision=revision,canonical=canonOf(k),vector=sourceVector(index,month,d.overrides),encoded=stable(vector);
@@ -430,12 +451,12 @@ export function createPlanner(stores, { assignmentForDay = () => null, explicitA
   };
   const subscribe = (fn) => { if (typeof fn !== "function") return () => {}; listeners.add(fn); return () => listeners.delete(fn); };
   return {
-    get, rows, record, drafts, teamState, reviewOffDay, reviewShiftTransfer, reviewDirectShift, context,
+    get, rows, record, drafts, teamState, reviewOffDay, reviewShiftTransfer, reviewDirectShift, reviewDayRecord, context,
     setAssignment: mutating(setAssignment, "edit"), reset: mutating(reset, "edit"), settingsChanged: mutating(settingsChanged, "edit"),
     setMembership: mutating(setMembership, "teams"), addTeam: mutating(addTeam, "teams"),
     applyOffDay: mutating(applyOffDay, "off-day"), undoOffDay: mutating(undoOffDay, "off-day"),
     applyShiftTransfer: mutating(applyShiftTransfer, "shift-transfer"), applyDirectShift: mutating(applyDirectShift, "shift-edit"),
-    exportMonth, acknowledgeMonth, hydrateMonth, draftStatus, subscribe,reviewMaterialization,
+    exportMonth, acknowledgeMonth, hydrateMonth, draftStatus, subscribe,reviewMaterialization,sourceReviewCount,
     applyMaterialization:mutating(applyMaterialization,'source-materialization'),
     observe: () => touch("observe"), get unsaved() { return dirtyKeys().length > 0; }, get revision() { return revision; },
   };
@@ -461,6 +482,9 @@ export function enteredMonth(month, resolveDay, { conflictDay = null } = {}) {
     for (const person of r.store.people) {
       const employment=employmentProblem(person,r.day);
       if(employment==='Before employment start date.'||employment==='After employment end date.')continue;
+      // Nobody works a day the store is closed (Jorge, 12 Dec), so an Unknown left there by the old schedule needs
+      // no answer. Anyone assigned on a closed day is still reviewed, and flagged below as assigned on a closed date.
+      if (r.state === 'closed' && !r.ids.includes(person.id)) continue;
       const id = person.id, record = r.record;
       const shifted = (record?.shifts || []).some(s => s.personId === id);
       const statusKnown = Boolean(record && ((record.on || []).includes(id) || (record.off || []).includes(id) || shifted));

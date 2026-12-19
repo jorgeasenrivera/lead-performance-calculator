@@ -73,8 +73,10 @@ test('actual generated export keeps generation metadata, inclusive employment, v
   for(const id of ['a','b'])assert.deepEqual(personIntervals(record,id,s.rules[0],{strictHours:true}),[[540,1020]]);
   assert.equal(record.on.includes('future'),false);assert.equal(record.on.includes('departed'),false);
   assert.equal(employmentProblem(s.people[1],day),null);assert.equal(employmentProblem(s.people[2],day),null);
-  assert.ok(result.openIssues>0,'missing authoritative neighbor assignments and break facts cannot publish');
-  assert.ok(result.completenessIssues.some(x=>x.reason==='Break information unavailable'));
+  // Closed days need no answer and missing breaks no longer block (Jorge, 12 Dec). The weekly audit still
+  // reports the missing breaks, so its total keeps reading "at least".
+  assert.equal(result.completenessIssues.some(x=>x.reason==='Break information unavailable'),false);
+  assert.ok(result.weeklyAudits.some(a=>a.days.some(d=>d.reasons.includes('Break information unavailable'))));
   const changed=copy(input);changed.baseStore.history[0].source='different explicit source';
   assert.notEqual(review.reviewMonth(changed,{sha256:hash}).inputDigest,result.inputDigest);
   assert.notEqual(review.reviewMonth(changed,{sha256:hash}).digest,result.digest);
@@ -153,6 +155,9 @@ test('complete captured explicit schedule assembles and projects exact person/da
     const own=result.context.projection.find(p=>p.personId===id).days;
     assert.deepEqual(own.find(d=>d.date==='2026-12-07'),{date:'2026-12-07',status:'working',intervals:[[540,1020]],timezone:zone});
     assert.equal(own.length,31);
+    // Every other day is a store closure that the draft also marks off with an absence: it publishes as closed.
+    assert.deepEqual(own.find(d=>d.date==='2026-12-08'),{date:'2026-12-08',status:'closed',intervals:[],timezone:zone});
+    assert.ok(own.every(d=>d.date==='2026-12-07'||d.status==='closed'));
   }
   assert.ok(Object.isFrozen(result));
 });
@@ -168,8 +173,11 @@ test('generated or imported provenance alone does not prohibit a complete explic
 test('bare On, unknown breaks, invalid employment and missing boundary drafts refuse publication',()=>{
   const bare=completedCapture();reseal(bare,'2026-12',d=>{delete d.overrides['2026-12-07'].shifts;});
   assert.throws(()=>assembleManualSource(bare),{code:'MANUAL_EXPLICIT_TIMES_REQUIRED'});
+  // Unknown breaks no longer refuse publication (Jorge, 12 Dec); the weekly audit still says they are unknown.
   const breaks=completedCapture();reseal(breaks,'2026-12',d=>{d.overrides['2026-12-07'].breaksKnown=false;});
-  assert.throws(()=>assembleManualSource(breaks),{code:'SOURCE_REVIEW_ISSUES'});
+  const unknownBreaks=review.reviewMonth(assembleManualSource(breaks).snapshot.reviewInput,{sha256:hash});
+  assert.equal(unknownBreaks.openIssues,0);
+  assert.ok(unknownBreaks.weeklyAudits.some(a=>a.days.some(d=>d.date==='2026-12-07'&&d.reasons.includes('Break information unavailable'))));
   const employment=completedCapture();reseal(employment,'2026-12',d=>{d.store.people[0].hiredAt='2026-12-08';});
   assert.throws(()=>assembleManualSource(employment),{code:'MANUAL_EXPLICIT_TIMES_REQUIRED'});
   const missing=completedCapture();missing.versions=missing.versions.filter(v=>v.month!=='2027-01');
@@ -211,7 +219,8 @@ test('a contradictory or malformed source store stamp refuses both capture paths
 
 test('a departed boundary person absent from January roster is excluded only by consistent captured bounds',()=>{
   const raw=completedCapture();raw.scope.month='2027-01';
-  reseal(raw,'2027-01',d=>{for(const day of review.reviewSpan('2027-01').days.filter(day=>day.startsWith('2027-01-')))d.overrides[day]={on:[],off:['a'],shifts:[],absences:{a:{kind:'off'}}};});
+  // 1 January is opened here: a closed store day needs no answer from anyone, so only an open day tests the exclusion.
+  reseal(raw,'2027-01',d=>{d.store.rules[0].holidays['2027-01-01']='open';for(const day of review.reviewSpan('2027-01').days.filter(day=>day.startsWith('2027-01-')))d.overrides[day]={on:[],off:['a'],shifts:[],absences:{a:{kind:'off'}}};d.overrides['2027-01-01']={on:['a'],off:[],shifts:[shift('publication-complete','a','2027-01-01')]};});
   raw.supplement.baseStore.people=raw.supplement.baseStore.people.filter(p=>p.id==='a');
   raw.supplement.baseStore.memberships=raw.supplement.baseStore.memberships.filter(p=>p.personId==='a');
   raw.supplement.teamState.memberships=raw.supplement.teamState.memberships.filter(p=>p.personId==='a');
@@ -243,4 +252,16 @@ test('changed source, history or review digest cannot register a stale publicati
   let registers=0;
   const capture=createSourceCapture({enabled:true,assemble:assembleManualSource,port:{snapshot:async()=>{const latest=copy(raw);if(registers++>0)latest.epoch=2;return latest;},register:async()=>assert.fail('stale snapshot reached registration')}});
   await assert.rejects(()=>capture.capture({scope:raw.scope,actor:{id:'synthetic-manager'},now:'2026-11-12T12:00:00.000Z',requestId:'capture-only'}),{code:'SOURCE_CONFLICT'});
+});
+
+test('every person and day still missing hours is named, and the first code is unchanged',()=>{
+  const bare=completedCapture();reseal(bare,'2026-12',d=>{delete d.overrides['2026-12-07'].shifts;});
+  const first=(()=>{try{assembleManualSource(bare);}catch(e){return e;}})();
+  assert.equal(first.code,'MANUAL_EXPLICIT_TIMES_REQUIRED');
+  // Both people were On with no times: both are named, not only the first.
+  assert.deepEqual(first.missing,[{personId:'a',day:'2026-12-07'},{personId:'b',day:'2026-12-07'}]);
+  const gap=completedCapture();reseal(gap,'2026-12',d=>{delete d.overrides['2026-12-07'];});
+  const whole=(()=>{try{assembleManualSource(gap);}catch(e){return e;}})();
+  assert.equal(whole.code,'MANUAL_EXPLICIT_DAY_REQUIRED');
+  assert.ok(whole.missing.length>0&&whole.missing.every(m=>m.day==='2026-12-07'),JSON.stringify(whole.missing));
 });
