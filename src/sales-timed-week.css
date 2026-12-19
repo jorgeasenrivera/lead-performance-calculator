@@ -1,0 +1,34 @@
+.stw{color:#f1ecd9;max-inline-size:100%}
+.stw button{font:inherit;min-height:44px;border:1px solid #6b927b;border-radius:9px;color:#f1ecd9;background:#244637;cursor:pointer}
+.stw button[aria-pressed=true]{background:#d7ead3;color:#1e392b;border-color:#c8dec5;font-weight:750}
+.stw button:focus-visible{outline:2px solid #f5e4ad;outline-offset:2px}
+.stw button:disabled{opacity:.46}
+.stw-week-head,.stw-week-grid{display:grid;grid-template-columns:26px repeat(7,minmax(0,1fr))}
+.stw-week-head button{display:grid;gap:1px;place-content:center;border-radius:6px;border-color:transparent;padding:1px;min-width:0}
+.stw-week-head small{font-size:clamp(.62rem,2.4vw,.8rem);overflow:hidden;text-overflow:clip}.stw-week-head b{font-size:.9rem}
+.stw-week-scroll{--stw-hour:46px;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin;height:min(43dvh,365px);border:1px solid #567460;border-radius:6px;margin-top:4px;background:#15291f}
+.stw-week-grid{min-height:calc(var(--stw-hour) * var(--stw-hours))}
+.stw-hour-axis small{height:var(--stw-hour);display:block;font:600 clamp(.57rem,2.2vw,.75rem)/1.25 var(--font-mono,monospace);padding:2px 1px;color:#cfdecf}
+.stw-day-col{min-width:0;position:relative;border-left:1px solid #496656;background:repeating-linear-gradient(to bottom,transparent 0 calc(var(--stw-hour) - 1px),#496656 calc(var(--stw-hour) - 1px) var(--stw-hour))}
+.stw-day-col[data-active=true]{background:repeating-linear-gradient(to bottom,#365343 0 calc(var(--stw-hour) - 1px),#55755f calc(var(--stw-hour) - 1px) var(--stw-hour))}
+.stw-shift{position:absolute;left:1px;right:1px;border-radius:5px;color:#1a3429;box-sizing:border-box;display:grid;place-items:start center;font:700 clamp(.52rem,2vw,.7rem)/1.1 var(--font-ui,system-ui);padding:4px 0;overflow:hidden;white-space:nowrap}
+.stw-no-time{display:block;position:sticky;top:3px;margin-top:3px;text-align:center;color:#e5e9d4;font-size:clamp(.52rem,2vw,.7rem);overflow-wrap:anywhere}
+.stw-week-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:7px}
+.stw-week-foot p{font-size:.78rem;margin:0;color:#eaf3e5}
+.stw-zoom{display:flex;gap:4px}.stw-zoom button{min-width:44px;font-size:1.4rem}
+
+/* At large text sizes the compact graph keeps all seven days; exact times
+   and status remain in the selected day's full-sized text below. */
+.stw{container-type:inline-size}
+.stw-weekday-compact{display:none}
+@container(max-width:13rem){
+  .stw-weekday-full{display:none}
+  .stw-week-head small.stw-weekday-compact,.stw-weekday-compact{display:block;font-size:.53rem}
+  .stw-week-head b{font-size:.65rem}
+  .stw-shift span{display:none}
+}
+
+.stw-view-controls{display:flex;gap:3px;width:max-content;max-width:100%;padding:3px;border-radius:999px;background:#182a21;margin:0 auto 12px}
+.stw-view-controls button{font:inherit;color:#d9e9d9;background:none;border:0;border-radius:999px;padding:.35rem .85rem;min-height:44px}
+.stw-view-controls button[aria-pressed=true]{background:#b7ddab;color:#14291c}
+.stw-view-controls button:focus-visible{outline:2px solid #fff;outline-offset:1px}

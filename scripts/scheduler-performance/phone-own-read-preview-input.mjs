@@ -1,4 +1,5 @@
 import {createHash} from "node:crypto";
+import { salesTimedWeekPreviewInput } from "./sales-timed-week-preview-input.mjs";
 const sha=source=>createHash("sha256").update(source).digest("hex");
 
 // The historical Scheduler preview is a frozen build. The salesperson's published day off
@@ -17,6 +18,7 @@ const MAIN="828fbf14712d9b5de0fc0c06daa428bc3c47443d54bc47d1837aa9905ba480dc";
 const CALENDAR_ONLY="42b1c7878bd72dd6110ed65b2682fed0642cdaacde870967f5db0f373b96baf2";
 const RESTORE_CALENDAR_ONLY=[["goals, off, scheduleOff, days, offToday","goals, off, days, offToday",1],["  // Published shifts can change the calendar without changing report grades or pace.\n  const calendarOff = new Set(scheduleOff ?? offMine);\n","  const calendarOff = new Set(offMine);\n",1],["  const activityNow","  /* Home's calendar and its month popup take days off from the board's map by name, so my\n     entry carries the published days too. Without this the card said Day off today while\n     the popup still drew today as a working day. */\n  const offForMe = own ? { ...boardExtra.off, [norm(meFull)]: myOff, [norm(meLabel)]: myOff } : boardExtra.off;\n  const activityNow",1],["if (boardOff.includes(d.day)) continue;","if (myOff.includes(d.day)) continue;",1],["off={boardExtra.off} scheduleOff={myOff} days={days}","off={offForMe} days={days}",2]];
 export function phoneOwnReadCoreInput(source) {
+  source = salesTimedWeekPreviewInput(source);
   if (sha(source) === CALENDAR_ONLY) {
     for (const [from,to,count] of RESTORE_CALENDAR_ONLY) {
       if (source.split(from).length !== count+1) throw Error("Phone calendar-only preview anchor changed.");
