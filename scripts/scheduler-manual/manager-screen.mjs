@@ -553,6 +553,10 @@ try{
   const own=await call(sam0,{action:'own',storeId:STORE,month});assert.equal(own.body.revision,1);
  });
  await check('Check again finds it published, and the top bar shows the time',async()=>{
+  // Check again is the manager's own tap, not the browser resending the dropped check, so the
+  // resend window from that dropped reply must not catch it. On a quick runner the tap came
+  // within 250 ms of the drop and was dropped too, which left the bar on Draft.
+  lastDrop=null;
   await page.getByRole('button',{name:'Check again',exact:true}).click();
   await waitText(barLabel(),/^Published [A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M$/,'published label');
   await waitText(status(),new RegExp(`^The team has ${monthLabel} on their phones\\.$`),'published message');
