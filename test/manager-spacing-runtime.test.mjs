@@ -978,7 +978,7 @@ test('Scheduler publish spacing uses the exact product snapshot and existing fla
  assert.equal(policyForPullRequest(570),p);
  assert.equal(p.branch,'claude/project-thread-fo7ee8');
  assert.deepEqual(p.base,{commit:'7a4be969a08c7ce6a77ba66e5fb8010cb9c59b1e',tree:'2a15541d4a63d806f2a577482edb30614d418333'});
- assert.deepEqual(p.current,{commit:'eb22726597ba4b1fef17ff9254d26d730edc11b2',tree:'a6260268d4609e8df265a480a5c30f552f94b070',parents:['8173d058d60a7fb9fa6db044ea4a49d381801c12'],definitionChanges:['.github/workflows/manager-hero-spacing.yml', 'scripts/manager-spacing-runtime.mjs', 'test/manager-spacing-runtime.test.mjs', 'scripts/hero-freshness.mjs', 'scripts/manager-nav-current/color-phone.mjs', 'scripts/manager-nav-current/manager-spacing.mjs', 'scripts/manager-nav-current/manager-selector.mjs']});
+ assert.deepEqual(p.current,{commit:'5596ddc16b340ab5418862e1508c201eb27686df',tree:'9fc709defbc960c68e0094b0025b7876219c480b',parents:['480a0621b34441ab61ab7b72e982d1868dff60f3'],definitionChanges:['.github/workflows/manager-hero-spacing.yml', 'scripts/manager-spacing-runtime.mjs', 'test/manager-spacing-runtime.test.mjs', 'scripts/hero-freshness.mjs', 'scripts/manager-nav-current/color-phone.mjs', 'scripts/manager-nav-current/manager-spacing.mjs', 'scripts/manager-nav-current/manager-selector.mjs']});
  assert.equal(p.requireMerge,true);
  assert.equal(runtimeFor('historical',p),POLICY.historical);
  assert.equal(p.manifest,POLICY.manifest);
