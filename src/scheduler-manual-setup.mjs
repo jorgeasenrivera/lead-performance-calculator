@@ -35,7 +35,10 @@ export function createPilotDraftConnection({selection,auth,fetchImpl,requestId,t
 
 // Only status scalars leave the binding here. Drafts and submission tokens stay
 // in their existing private owners, including a command awaiting a retry.
-export function manualDraftView(snapshot,month,error=null){
+// savedAt is when this window last saw the month saved. Changes save by themselves (fix 1), so the line shows the
+// time of the last save in place of a Save button.
+const savedClock=at=>new Date(at).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+export function manualDraftView(snapshot,month,error=null,{savedAt=null}={}){
  const entry=snapshot?.months?.find(e=>e.month===month),s=entry?.controller;
  const pending=snapshot?.editor?.pending===true,dirty=snapshot?.editor?.dirtyMonths?.includes(month)===true;
  const busy=Boolean(entry?.operation),uncertain=s?.status==='uncertain',conflict=s?.status==='conflict';
@@ -51,10 +54,10 @@ export function manualDraftView(snapshot,month,error=null){
  else if(issue?.startsWith('source-'))message='The existing schedule facts need another review. No save was attempted.';
  else if(issue==='pending-editor-controls'||issue==='pending-choices')message='Finish or cancel the open form before saving.';
  else if(issue)message=entry?.loadAccepted?'Save not completed. Your changes are still here.':'Draft not loaded. Your changes are still here.';
- else if(pending)message='Changes in the open form are not saved.';
- else if(dirty)message='Save before you publish.';
+ else if(pending)message='Finish or cancel the open form to save it.';
+ else if(dirty)message='Saving your changes.';
  else if(s?.status==='absent')message=`Nothing saved for ${name} yet.`;
- else if(s?.status==='saved'&&!entry.awaitingAcknowledgement)message=`${name} saved.`;
+ else if(s?.status==='saved'&&!entry.awaitingAcknowledgement)message=savedAt?`Saved ${savedClock(savedAt)}`:`${name} saved.`;
  else if(s?.status==='ready')message='Draft loaded for this month.';
  const otherPending=snapshot?.months?.some(e=>e.month!==month&&(['save','retry'].includes(e.operation)||e.awaitingAcknowledgement||e.controller.status==='uncertain'))===true;
  if(otherPending)message+=' Another month has a save that needs review.';
