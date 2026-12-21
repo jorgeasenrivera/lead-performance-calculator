@@ -758,16 +758,19 @@ try{
    const pop=planner().locator('#month-day-popup[open] .month-pop-close');if(await pop.count())await pop.click();
    const cancel=planner().locator('#cancel-day');if(await cancel.isVisible().catch(()=>false))await cancel.click();
   };
-  const stateOf=async(day,id,name)=>{
-   await closeDay();await editing();await view('month');
+  // Reads the state from the day editor, already in editing and Month view.
+  const readState=async(day,id,name)=>{
    await planner().locator('#day-'+day).click({timeout:5000});
    const groups=planner().locator('#sheet .day-details .staffing-groups').first();await groups.waitFor({state:'attached',timeout:5000});
-   const text=await groups.evaluate((el,[id,name])=>{
+   return groups.evaluate((el,[id,name])=>{
     const own=el.querySelector(`.additional-person[data-person="${id}"] strong`);if(own)return own.textContent.trim();
     const member=[...el.querySelectorAll('.team-member')].find(x=>x.firstElementChild?.textContent.trim()===name);
     return member?member.querySelector('strong').textContent.trim():'not listed';
    },[id,name]);
-   await closeDay();return text;
+  };
+  const stateOf=async(day,id,name)=>{
+   await closeDay();await editing();await view('month');
+   const text=await readState(day,id,name);await closeDay();return text;
   };
   const samOn=()=>stateOf(edgeDay,SAM,samName);
   // A month the old schedule has facts for asks for them to be reviewed first; including them is what lets the setup
@@ -839,11 +842,19 @@ try{
    assert.deepEqual(saved.shifts.map(x=>[x.personId,x.startMinute,x.endMinute]),[[SAM,600,900]],'the edit survived the read');
    assert.equal(await page.locator('.sc-edge-note').count(),0,'no edge note once '+beside+' loaded');
   });
+  // As above, the held read is the Load button's, with the planner already in editing, so the one look at Sam fits
+  // inside the five seconds on WebKit too.
   await check(`while ${longName(beside)} is held, Sam on ${edgeDay} is unknown, not a conflict`,async()=>{
    await closePlanner();
+   faults.push({action:'load',month:beside,mode:'fail'});
+   await openPlanner();await waitState(['ready','absent'],'load '+here);
+   await waitText(page.locator('.sc-edge-note'),/didn't load/,'edge note before the held read');
+   await editing();await view('month');
    const f=hold(beside),before=loads(beside).length;
-   await openPlanner();await waitState(['ready','absent'],'load '+here);await arrived(f,'held read');
-   await notConflict('while '+beside+' is held');await shot('edge-held');
+   await page.getByRole('button',{name:'Load '+longName(beside),exact:true}).click();await arrived(f,'held read');
+   const state=await readState(edgeDay,SAM,samName);
+   assert.notEqual(state,'Conflict','while '+beside+' is held: unread hours are not a conflict');assert.equal(state,'Unknown','while '+beside+' is held');
+   await shot('edge-held');
    const late=Date.now()-f.at;assert.ok(late<4800,`${late} ms into the held read before release; the client calls a read failed at five seconds`);
    f.release();await loadedOk(beside,before,'released');await waitSam('On','after '+beside+' loads');
   });
