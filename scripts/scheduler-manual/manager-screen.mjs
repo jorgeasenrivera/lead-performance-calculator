@@ -750,15 +750,22 @@ try{
   const arrived=async(f,label)=>{const until=Date.now()+20000;while(!f.arrived){if(Date.now()>until)throw new Error(label+': the read never came');await page.waitForTimeout(100);}};
   const loadedOk=async(m,after,label)=>{const until=Date.now()+20000;while(!loads(m).slice(after).some(r=>r.status===200)){if(Date.now()>until)throw new Error(label+': '+m+' never loaded');await page.waitForTimeout(100);}};
   // Sam's state on the edge day, read from the day's own page in the manager view.
-  // Outside editing, a day in Month view opens the day popup over the calendar; the roster beside it carries each
-  // person's state. The popup is closed again so the next click reaches the calendar.
-  const closeDay=async()=>{const pop=planner().locator('#month-day-popup[open] .month-pop-close');if(await pop.count())await pop.click();};
+  // Sam's state on the edge day as the day editor's roster gives it (On, Unknown or Conflict). Outside editing a day
+  // opens a popup instead, so this reads it in editing and leaves the day as it was with Cancel.
+  const closeDay=async()=>{
+   const pop=planner().locator('#month-day-popup[open] .month-pop-close');if(await pop.count())await pop.click();
+   const cancel=planner().locator('#cancel-day');if(await cancel.isVisible().catch(()=>false))await cancel.click();
+  };
   const samOn=async()=>{
-   await closeDay();
-   const w=planner().locator('#workspace');if((await w.getAttribute('aria-label'))==='Return to manager view')await w.click();
-   await view('month');await planner().locator('#day-'+edgeDay).click({timeout:5000});
-   const cell=planner().locator(`#sheet .additional-person[data-person="${SAM}"] strong`);await cell.waitFor({state:'attached',timeout:10000});
-   const text=(await cell.textContent()).trim();await closeDay();return text;
+   await closeDay();await editing();await view('month');
+   await planner().locator('#day-'+edgeDay).click({timeout:5000});
+   const groups=planner().locator('#sheet .day-details .staffing-groups').first();await groups.waitFor({state:'attached',timeout:5000});
+   const text=await groups.evaluate((el,[id,name])=>{
+    const own=el.querySelector(`.additional-person[data-person="${id}"] strong`);if(own)return own.textContent.trim();
+    const member=[...el.querySelectorAll('.team-member')].find(x=>x.firstElementChild?.textContent.trim()===name);
+    return member?member.querySelector('strong').textContent.trim():'not listed';
+   },[SAM,samName]);
+   await closeDay();return text;
   };
   const waitSam=async(want,label)=>{const until=Date.now()+20000;let last='';while((last=await samOn().catch(e=>'error: '+e.message))!==want){if(Date.now()>until)throw new Error(`${label}: Sam on ${edgeDay} reads "${last}", not ${want}`);await page.waitForTimeout(300);}};
   const notConflict=async label=>{const state=await samOn();assert.notEqual(state,'Conflict',label+': unread hours are not a conflict');assert.equal(state,'Unknown',label);};
