@@ -237,7 +237,9 @@ try{
  browser=process.env.FEEL_BROWSER==='webkit'?await pw.webkit.launch():await pw.chromium.launch(process.env.FEEL_CHROME?{executablePath:process.env.FEEL_CHROME}:{});
  const context=await browser.newContext({viewport:{width:1280,height:900},serviceWorkers:'block'});
  const b64=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
- const session=()=>{const sid=randomBytes(16).toString('hex').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,'$1-$2-$3-$4-$5'),exp=Math.floor(Date.now()/1000)+3600;
+  // The last edge-week check moves the manager's browser clock ahead; the session's expiry follows it.
+ let managerTime=null;
+ const session=()=>{const sid=randomBytes(16).toString('hex').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,'$1-$2-$3-$4-$5'),exp=Math.floor((managerTime??Date.now())/1000)+3600;
   const token=`${b64({alg:'none',typ:'JWT'})}.${b64({sub:ids.manager,session_id:sid,exp})}.x`;sessions.set(token,ids.manager);
   return {access_token:token,token_type:'bearer',expires_in:3600,expires_at:exp,refresh_token:'synthetic-refresh',user:{id:ids.manager,email:'demo@sageonline.app',aud:'authenticated',role:'authenticated',app_metadata:{},user_metadata:{},created_at:'2026-01-01T00:00:00Z'}};};
  await context.route('**/*',async route=>{
@@ -756,17 +758,18 @@ try{
    const pop=planner().locator('#month-day-popup[open] .month-pop-close');if(await pop.count())await pop.click();
    const cancel=planner().locator('#cancel-day');if(await cancel.isVisible().catch(()=>false))await cancel.click();
   };
-  const samOn=async()=>{
+  const stateOf=async(day,id,name)=>{
    await closeDay();await editing();await view('month');
-   await planner().locator('#day-'+edgeDay).click({timeout:5000});
+   await planner().locator('#day-'+day).click({timeout:5000});
    const groups=planner().locator('#sheet .day-details .staffing-groups').first();await groups.waitFor({state:'attached',timeout:5000});
    const text=await groups.evaluate((el,[id,name])=>{
     const own=el.querySelector(`.additional-person[data-person="${id}"] strong`);if(own)return own.textContent.trim();
     const member=[...el.querySelectorAll('.team-member')].find(x=>x.firstElementChild?.textContent.trim()===name);
     return member?member.querySelector('strong').textContent.trim():'not listed';
-   },[SAM,samName]);
+   },[id,name]);
    await closeDay();return text;
   };
+  const samOn=()=>stateOf(edgeDay,SAM,samName);
   const waitSam=async(want,label)=>{const until=Date.now()+20000;let last='';while((last=await samOn().catch(e=>'error: '+e.message))!==want){if(Date.now()>until)throw new Error(`${label}: Sam on ${edgeDay} reads "${last}", not ${want}`);await page.waitForTimeout(300);}};
   const notConflict=async label=>{const state=await samOn();assert.notEqual(state,'Conflict',label+': unread hours are not a conflict');assert.equal(state,'Unknown',label);};
   // One shift on the edge day through Add shift, on the open planner.
@@ -839,21 +842,64 @@ try{
    await waitSam('On','after the retry');await shot('edge-retried');
    assert.equal(await shownMonth(),here,'the retry stayed on '+here);
   });
-  await check(`${longName(beside)} opened while ${longName(farther)}'s setup carry is reading it: it is set up when the read lands`,async()=>{
+  // Sage dot's case (21 Dec): the planner opens on a blank month, whose setup carry starts the read of the month
+  // before. That read is held, the earlier month is opened while it is out, then it is let go. The month that comes
+  // into view has to be set up from that one read, which means reading its own edge week from the month before it,
+  // a month this session has not read. The browser's clock moves to the blank month so the planner opens there.
+  const [fy,fm]=farther.split('-').map(Number),[by,bm]=beside.split('-').map(Number);
+  const carryReady=new Date(Date.UTC(fy,fm-1,1)).getUTCDay()===1&&new Date(Date.UTC(by,bm-1,1)).getUTCDay()!==1;
+  if(!carryReady)console.log(`NOTE setup-carry navigation check not run: ${farther} or ${beside} don't start on the days it needs this run`);
+  else await check(`opened on blank ${longName(farther)}, its setup carry reads ${longName(beside)}; opening ${longName(beside)} while that read is out uses it once, reads ${longName(here)} for its edge week, and shows its shifts`,async()=>{
    await closePlanner();
-   const f=hold(beside),before=loads(beside).length,statusBefore=requests.filter(r=>r.action==='status'&&r.month===beside).length;
-   await openPlanner();await waitState(['ready','absent'],'load '+here);await arrived(f,'held read');
-   // A blank month reaches back for its setup and joins the read already out for the month before it.
-   await goTo(farther);await waitState(['ready','absent'],'load '+farther);
-   await goTo(beside);
+   managerTime=at(farther+'-10').getTime();
+   await page.context().clock.install({time:managerTime});
+   await page.reload({waitUntil:'domcontentloaded'});
+   await page.locator('.sc-toggle:visible:enabled').first().waitFor({timeout:30000});
+   const f=hold(beside),before=loads(beside).length,hereBefore=loads(here).length,statusBefore=requests.filter(r=>r.action==='status'&&r.month===beside).length;
+   await openPlanner();
+   assert.equal(await shownMonth(),farther,'the planner opens on '+farther);
+   await arrived(f,'the setup carry read of '+beside);
+   assert.equal(await shownMonth(),farther,beside+' was read by the carry, with '+farther+' still on screen');
+   await view('month');await planner().locator('#previous').click();
+   for(let i=0;i<50&&await shownMonth()!==beside;i++)await page.waitForTimeout(100);
+   assert.equal(await shownMonth(),beside,beside+' on screen while its read is out');
    const late=Date.now()-f.at;assert.ok(late<4800,`${late} ms into the held read before release; the client calls a read failed at five seconds`);
    f.release();await loadedOk(beside,before,'released');
-   // On screen when its read landed, so it gets what an opened month gets: its status, its edge weeks, the carry.
+   await loadedOk(here,hereBefore,beside+"'s edge week from "+here);
    const until=Date.now()+20000;while(requests.filter(r=>r.action==='status'&&r.month===beside).length<=statusBefore){if(Date.now()>until)throw new Error(beside+' was not set up after its read');await page.waitForTimeout(100);}
-   const [by,bm]=beside.split('-').map(Number),edges=[new Date(Date.UTC(by,bm-1,1)).getUTCDay()!==1&&here,new Date(Date.UTC(by,bm,0)).getUTCDay()!==0&&farther].filter(Boolean);
-   for(const m of edges)await loadedOk(m,0,beside+"'s edge week");
+   await page.waitForTimeout(1500);
+   assert.equal(loads(beside).slice(before).length,1,'exactly one read of '+beside);
+   assert.equal(loads(here).slice(hereBefore).length,1,'one new read of '+here);
    await waitState(['ready','absent','saved'],'shown '+beside);await shot('edge-carry');
-   await goTo(here);await waitSam('On','back on '+here);
+   const partnerName=storeRow.roster.find(p=>p.id===partner)?.name||partner;
+   assert.equal(await stateOf(openDay,partner,partnerName),'On',partnerName+' on '+openDay+', read from '+beside+' as it landed');
+   assert.match(await stateOf(openDay,SAM,samName),/^(Off|Scheduled off)$/,'Sam on '+openDay);
+  });
+  // The other half of Sage dot's case: the carry's first read of the month before fails. Try again on that month
+  // loads it, and the blank month then takes its setup, which it used to miss.
+  const fourth=monthAfter(farther),probeDay=fourth+'-02';
+  if(carryReady)await check(`opened on blank ${longName(fourth)}, the setup carry's read of ${longName(farther)} fails; Try again on ${longName(farther)} loads it and ${longName(fourth)} takes its setup`,async()=>{
+   await closePlanner();
+   managerTime=at(fourth+'-10').getTime();
+   await page.context().clock.setSystemTime(managerTime);
+   await page.reload({waitUntil:'domcontentloaded'});
+   await page.locator('.sc-toggle:visible:enabled').first().waitFor({timeout:30000});
+   const before=loads(farther).length;faults.push({action:'load',month:farther,mode:'fail'});
+   await openPlanner();
+   assert.equal(await shownMonth(),fourth,'the planner opens on '+fourth);
+   const until=Date.now()+20000;while(!loads(farther).slice(before).some(r=>r.status===503)){if(Date.now()>until)throw new Error('the carry never read '+farther);await page.waitForTimeout(100);}
+   await view('month');
+   const blank=async()=>/(^|\s)unknown(\s|$)/.test(await planner().locator('#day-'+probeDay).getAttribute('class')||'');
+   assert.ok(await blank(),probeDay+' has no store hours while '+farther+' failed');
+   await planner().locator('#previous').click();
+   for(let i=0;i<50&&await shownMonth()!==farther;i++)await page.waitForTimeout(100);
+   assert.equal(await shownMonth(),farther,farther+' on screen');
+   await page.getByRole('button',{name:'Try again',exact:true}).click();
+   await loadedOk(farther,before,'Try again');
+   await goTo(fourth);
+   const done=Date.now()+20000;while(await blank()){if(Date.now()>done)throw new Error(fourth+' did not take its setup after '+farther+' loaded');await page.waitForTimeout(200);}
+   await shot('carry-retried');
+   assert.equal(loads(farther).slice(before).filter(r=>r.status===200).length,1,'one successful read of '+farther);
   });
  }
  assert.deepEqual(blocked,[],'every request stayed on this machine');

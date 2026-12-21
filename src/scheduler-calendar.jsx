@@ -173,6 +173,8 @@ function PlannerHost(){
     if(loaded(s,month)){
       s.errors.delete(month);s.thrown.delete(month);
       readStatus(s,month);
+      const waiting=s.carryWait.get(month);
+      if(waiting){s.carryWait.delete(month);for(const [target,back] of waiting)carry(s,target,back+1);}
       if(s.api.currentViewMonth()===month)visit(s,month);
     }else{
       const code=s.thrown.get(month)||s.binding.getSnapshot().months.find(e=>e.month===month)?.error||'load-failed';
@@ -203,10 +205,12 @@ function PlannerHost(){
     if(result?.carried||!result?.blank||back>2)return;
     const before=earlierMonth(month,back);if(!validMonth(before))return;
     if(loaded(s,before)){carry(s,month,back+1);return;}
+    // The blank month waits on the earlier one until a read of it succeeds, whichever read that is: this one, a
+    // retry, or opening it. settle() picks the wait up, and carry() checks again that the month is still blank.
+    const waiting=s.carryWait.get(before)||new Map();waiting.set(month,back);s.carryWait.set(before,waiting);
     // One automatic read for each month. A read that failed shows on that month, with its own Try again.
-    if(s.auto.has(before)&&!s.reads.has(before))return;
-    s.auto.add(before);
-    read(s,before).then(()=>{if(current(s)&&loaded(s,before))carry(s,month,back+1);});
+    if(s.reads.has(before)||s.auto.has(before))return;
+    s.auto.add(before);read(s,before);
   };
   // The months sharing this month's first and last weeks are read too, without being opened, so an edge day isn't
   // marked a conflict over hours this screen never read. Publish already reviews them, which is why the server
@@ -233,11 +237,11 @@ function PlannerHost(){
   const ready=api=>{
     if(!connection||!valid(props))return;
     let binding;try{binding=api.connectDraft(connection);}catch{setDraft({key:props.key,message:'Draft connection unavailable.',canLoad:false,canSave:false,canRetry:false,canReview:false});return;}
-    const s={api,binding,props,closed:false,errors:new Map(),reads:new Map(),auto:new Set(),visited:new Set(),deferred:new Set(),retries:new Map(),thrown:new Map(),
+    const s={api,binding,props,closed:false,errors:new Map(),reads:new Map(),auto:new Set(),visited:new Set(),carryWait:new Map(),deferred:new Set(),retries:new Map(),thrown:new Map(),
       review:null,publish:new Map(),statusRead:new Set(),savedAt:new Map(),autosave:null,changed:false};session.current=s;
     const off=binding.subscribe(refresh);refresh();
     show(s);
-    return()=>{if(s.closed)return;s.closed=true;clearTimeout(s.autosave);s.review=null;off();s.errors.clear();s.reads.clear();s.auto.clear();s.deferred.clear();if(session.current===s){session.current=null;setDraft(null);setSourceReview(null);}};
+    return()=>{if(s.closed)return;s.closed=true;clearTimeout(s.autosave);s.review=null;off();s.errors.clear();s.reads.clear();s.auto.clear();s.deferred.clear();s.carryWait.clear();if(session.current===s){session.current=null;setDraft(null);setSourceReview(null);}};
   };
   const summary=()=>{
     const s=session.current;if(!current(s))return;
