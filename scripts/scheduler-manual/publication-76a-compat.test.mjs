@@ -265,3 +265,11 @@ test('every person and day still missing hours is named, and the first code is u
   assert.equal(whole.code,'MANUAL_EXPLICIT_DAY_REQUIRED');
   assert.ok(whole.missing.length>0&&whole.missing.every(m=>m.day==='2026-12-07'),JSON.stringify(whole.missing));
 });
+
+test('a day short of the store minimum refuses publication and is named, with every hour entered',()=>{
+  const short=completedCapture();
+  reseal(short,'2026-12',d=>{d.overrides['2026-12-07']={on:[],off:['a','b'],shifts:[],absences:{a:{kind:'off',source:{kind:'explicit synthetic manager choice'}},b:{kind:'off',source:{kind:'explicit synthetic manager choice'}}}};});
+  assert.throws(()=>assembleManualSource(short),error=>/_REVIEW_ISSUES$/.test(error.code)&&JSON.stringify(error.short)==='["2026-12-07"]');
+  // A complete month carries no short days.
+  assert.equal(assembleManualSource(completedCapture()).short,undefined);
+});
