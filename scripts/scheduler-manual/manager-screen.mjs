@@ -442,6 +442,12 @@ try{
  });
  await check(`the manager sets store hours and people, adds Sam 9 to 5 and a coworker 9 to 5 on ${openDay}, and saves ${monthsToSave.join(', ')}`,async()=>{
   await openPlanner();
+  // A week at the month's edge runs into the month beside it, so that month is read too, without being opened.
+  // Without it an edge day's shifts read as a conflict on this screen while Publish, which reads both, accepts them.
+  const [ey,em]=month.split('-').map(Number),edges=[new Date(Date.UTC(ey,em-1,1)).getUTCDay()!==1&&new Date(Date.UTC(ey,em-2,1)).toISOString().slice(0,7),
+   new Date(Date.UTC(ey,em,0)).getUTCDay()!==0&&new Date(Date.UTC(ey,em,1)).toISOString().slice(0,7)].filter(Boolean);
+  for(const edge of edges){const until=Date.now()+15000;
+   while(!requests.some(r=>r.action==='load'&&r.month===edge&&r.status===200)){if(Date.now()>until)throw new Error('the edge month '+edge+' was never read');await new Promise(r=>setTimeout(r,100));}}
   for(const m of monthsToSave)await setUpMonth(m);
   const saved=await stored(month),record=saved.draft.overrides[openDay];
   assert.deepEqual(record.shifts.map(s=>[s.personId,s.startMinute,s.endMinute]),[[SAM,540,1020],[partner,540,1020]]);
