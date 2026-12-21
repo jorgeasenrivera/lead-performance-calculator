@@ -29,6 +29,8 @@ test('with January unread, Dec 30 is unknown, not a conflict, and no shortfall i
   assert.ok(!row.issues.some(i=>/more eligible people needed/.test(i)),'no shortfall stated while January is unread');
   const s=assignmentSummary(people,[],row.record,{...row,store});
   assert.deepEqual(s.conflicting,[]);assert.deepEqual(s.on,[]);assert.ok(s.unknown.includes('a')&&s.unknown.includes('b'));
+  assert.equal(row.minimumCoverage,2,'their shifts on Dec 30 are known, so they still cover the day');
+  assert.ok(!['Schedule conflict','Low staff'].includes(s.status),'the day reads '+s.status);
 });
 
 test('an unread month never hides a conflict the read days already show',()=>{

@@ -542,15 +542,18 @@ export function enteredMonth(month, resolveDay, { conflictDay = null } = {}) {
     if (r.state === 'open' && !r.record) issues.push('Needs schedule: no entered assignments.');
     const hoursUnknown = r.strictHours && (r.unknownPeople.length > 0 || !r.store.timezone || r.ids.some(id => unknownWeeks.has(r.week + ':' + id) || Object.hasOwn(conflicts, id)));
     if (hoursUnknown) issues.push('Assignment or shift hours unknown.');
-    const coverage = r.state === 'open' && !hoursUnknown ? coverageSegments(r.rule,r.record,eligibleIds,{strictHours:r.strictHours}) : [];
+    // A person waiting on the next month's read has a known shift on this day; only the week's total is open. They
+    // count toward the day's coverage, so an unread month makes no day look short.
+    const counted = [...eligibleIds, ...pending];
+    const coverage = r.state === 'open' && !hoursUnknown ? coverageSegments(r.rule,r.record,counted,{strictHours:r.strictHours}) : [];
     const minimumCoverage = hoursUnknown ? null : coverage.length ? Math.min(...coverage.map(s=>s.count)) : 0;
-    if (r.state === 'open' && r.record && minimumCoverage !== null && minimumCoverage < r.rule.minimum && !pending.length) issues.push(`${r.rule.minimum - minimumCoverage} more eligible people needed for entered minimum coverage.`);
+    if (r.state === 'open' && r.record && minimumCoverage !== null && minimumCoverage < r.rule.minimum) issues.push(`${r.rule.minimum - minimumCoverage} more eligible people needed for entered minimum coverage.`);
     if(r.state==='open'&&r.store.planningPolicy){
       const policy=r.store.planningPolicy;
       if(r.strictHours && !r.store.timezone) issues.push('Store timezone unknown.');
       else if(!stableLocalDate(r.day,storeTimezone(r.store)))issues.push('Generated planning does not support this DST-change date.');
       if(r.store.people.some(p=>!Array.isArray(p.off)||!Number.isFinite(p.start)||!Number.isFinite(p.end)||p.end<=p.start||!Number.isFinite(p.maxHours)||policy.people?.[p.id]?.eligible===undefined||!Array.isArray(policy.people?.[p.id]?.roles)||r.record?.unknownNotes?.[p.id]||r.record?.generationLocks?.includes(p.id)&&!r.ids.includes(p.id)&&!(r.record?.off||[]).includes(p.id)))issues.push('Planning inputs incomplete: review availability, eligibility and roles.');
-      for(const [role,minimum] of Object.entries(policy.requiredRoles||{}))if(!pending.length&&coverage.some(segment=>new Set(eligibleIds.filter(id=>personIntervals(r.record,id,r.rule,{strictHours:r.strictHours}).some(([a,b])=>a<=segment.start&&b>=segment.end&&((r.record?.shifts||[]).find(s=>s.personId===id&&s.startMinute===a&&s.endMinute===b)?.role||(policy.people[id]?.roles?.length===1?policy.people[id].roles[0]:null))===role))).size<minimum))issues.push(`Required ${role} coverage is incomplete.`);
+      for(const [role,minimum] of Object.entries(policy.requiredRoles||{}))if(coverage.some(segment=>new Set(counted.filter(id=>personIntervals(r.record,id,r.rule,{strictHours:r.strictHours}).some(([a,b])=>a<=segment.start&&b>=segment.end&&((r.record?.shifts||[]).find(s=>s.personId===id&&s.startMinute===a&&s.endMinute===b)?.role||(policy.people[id]?.roles?.length===1?policy.people[id].roles[0]:null))===role))).size<minimum))issues.push(`Required ${role} coverage is incomplete.`);
     }
     const estimate = r.state === 'open' ? forecast(r.store.history, r.day) : null;
     const target = r.state === 'open' ? Math.max(r.rule.minimum, r.rule.useCapacity && estimate && r.rule.capacity > 0 ? Math.ceil(estimate.high / r.rule.capacity) : 0) : null;
