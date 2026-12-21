@@ -770,6 +770,13 @@ try{
    await closeDay();return text;
   };
   const samOn=()=>stateOf(edgeDay,SAM,samName);
+  // After a reload on a new month the dashboard can open the round-up over itself; it is closed the way a manager
+  // would, by tapping outside it.
+  const afterReload=async()=>{
+   await page.locator('.sc-toggle:visible:enabled').first().waitFor({timeout:30000});
+   const ru=page.locator('.ru-scrim');
+   if(await ru.waitFor({state:'visible',timeout:4000}).then(()=>true,()=>false)){await ru.click({position:{x:4,y:4}});await ru.waitFor({state:'detached',timeout:10000});}
+  };
   const waitSam=async(want,label)=>{const until=Date.now()+20000;let last='';while((last=await samOn().catch(e=>'error: '+e.message))!==want){if(Date.now()>until)throw new Error(`${label}: Sam on ${edgeDay} reads "${last}", not ${want}`);await page.waitForTimeout(300);}};
   const notConflict=async label=>{const state=await samOn();assert.notEqual(state,'Conflict',label+': unread hours are not a conflict');assert.equal(state,'Unknown',label);};
   // One shift on the edge day through Add shift, on the open planner.
@@ -797,13 +804,18 @@ try{
    await waitText(status(),/^Saved \d{1,2}:\d{2} [AP]M$/,'edge day saved');
    await closePlanner();
   });
-  // The client gives a read five seconds before it calls it failed, so the edit made while January is held is one
-  // change on the day page, and the read is let go once that edit has saved, inside those five seconds.
+  // The client gives a read five seconds before it calls it failed. So that the edit fits inside a held read on any
+  // runner, the first read fails, the day page is opened, and the read held is the one the Load button starts; the
+  // change is typed and saved while it is out, and the read is let go once the edit has saved.
   await check(`${longName(beside)} held: Sam moves to 10 to 3 on ${edgeDay}, it saves while the read is out, survives it, and Sam is On once it lands`,async()=>{
-   const f=hold(beside),before=loads(beside).length,savedBefore=(await stored(here)).revision;
-   await openPlanner();await waitState(['ready','absent'],'load '+here);await arrived(f,'held read');
+   faults.push({action:'load',month:beside,mode:'fail'});
+   const savedBefore=(await stored(here)).revision;
+   await openPlanner();await waitState(['ready','absent'],'load '+here);
+   await waitText(page.locator('.sc-edge-note'),/didn't load/,'edge note before the held read');
    await editing();await planner().locator('#day-'+edgeDay).click();
-   const day=planner().locator('#sheet');
+   const day=planner().locator('#sheet');await day.locator(`[data-end-person="${SAM}"]`).waitFor();
+   const f=hold(beside),before=loads(beside).length;
+   await page.getByRole('button',{name:'Load '+longName(beside),exact:true}).click();await arrived(f,'held read');
    await day.locator(`[data-end-person="${SAM}"]`).fill('15:00');
    await day.locator('.day-commit button.primary').click();
    const problem=await day.locator('#day-error').innerText().catch(()=>'');assert.equal(problem,'','Edit day applies: '+problem);
@@ -853,8 +865,7 @@ try{
    await closePlanner();
    managerTime=at(farther+'-10').getTime();
    await page.context().clock.install({time:managerTime});
-   await page.reload({waitUntil:'domcontentloaded'});
-   await page.locator('.sc-toggle:visible:enabled').first().waitFor({timeout:30000});
+   await page.reload({waitUntil:'domcontentloaded'});await afterReload();
    const f=hold(beside),before=loads(beside).length,hereBefore=loads(here).length,statusBefore=requests.filter(r=>r.action==='status'&&r.month===beside).length;
    await openPlanner();
    assert.equal(await shownMonth(),farther,'the planner opens on '+farther);
@@ -882,8 +893,7 @@ try{
    await closePlanner();
    managerTime=at(fourth+'-10').getTime();
    await page.context().clock.setSystemTime(managerTime);
-   await page.reload({waitUntil:'domcontentloaded'});
-   await page.locator('.sc-toggle:visible:enabled').first().waitFor({timeout:30000});
+   await page.reload({waitUntil:'domcontentloaded'});await afterReload();
    const before=loads(farther).length;faults.push({action:'load',month:farther,mode:'fail'});
    await openPlanner();
    assert.equal(await shownMonth(),fourth,'the planner opens on '+fourth);
