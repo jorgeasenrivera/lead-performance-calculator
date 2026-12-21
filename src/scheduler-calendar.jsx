@@ -120,7 +120,7 @@ function PlannerHost(){
     refresh();
     Promise.resolve(action).catch(error=>{if(current(s))s.errors.set(month,error?.code||'unavailable');}).finally(()=>{if(!current(s))return;
       if(kind!=='load'&&!s.errors.has(month)){const after=manualDraftView(s.binding.getSnapshot(),month,null);if(after.phase==='saved'&&!after.issue&&!after.blocked)s.savedAt.set(month,Date.now());}
-      refresh();if(kind==='load'){readStatus(s,month);if(!s.errors.has(month))carry(s,month,1);}
+      refresh();if(kind==='load'){readStatus(s,month);if(!s.errors.has(month)){carry(s,month,1);neighbors(s,month);}}
       // A change made while this save was out is saved next.
       if(kind!=='load')autosaveSoon();});
   };
@@ -159,15 +159,30 @@ function PlannerHost(){
       if(!loaded(s,before)){s.requested.delete(before);if(s.api.currentViewMonth()===before)run('load',before);return;}
       readStatus(s,before);carry(s,month,back+1);});
   };
+  // A week at the month's edge runs into the month beside it, and a day's weekly hours count those days too. That
+  // month is read as well, so an edge day isn't marked a conflict over hours this screen never read. Publish already
+  // reviews both months, which is why the server accepted shifts the screen called a conflict.
+  const neighbors=(s,month)=>{
+    if(!current(s)||!loaded(s,month))return;
+    const [y,m]=month.split('-').map(Number),first=new Date(Date.UTC(y,m-1,1)).getUTCDay(),last=new Date(Date.UTC(y,m,0)).getUTCDay();
+    for(const other of [first!==1&&earlierMonth(month,1),last!==0&&earlierMonth(month,-1)]){
+      if(!other||!validMonth(other)||loaded(s,other)||s.requested.has(other))continue;
+      s.requested.add(other);s.edges.add(other);
+      let action;try{action=s.binding.load(other);}catch{s.requested.delete(other);s.edges.delete(other);continue;}
+      Promise.resolve(action).catch(()=>{}).finally(()=>{if(!current(s))return;
+        if(!loaded(s,other)){s.requested.delete(other);s.edges.delete(other);if(s.api.currentViewMonth()===other)run('load',other);return;}
+        readStatus(s,other);if(s.api.currentViewMonth()===other){s.edges.delete(other);carry(s,other,1);neighbors(s,other);}refresh();});
+    }
+  };
   const autosaveSoon=()=>{const s=session.current;if(!current(s))return;clearTimeout(s.autosave);s.autosave=setTimeout(autosave,AUTOSAVE_MS);};
   const edited=()=>{const s=session.current;if(!current(s))return;s.changed=true;autosaveSoon();};
   const ready=api=>{
     if(!connection||!valid(props))return;
     let binding;try{binding=api.connectDraft(connection);}catch{setDraft({key:props.key,message:'Draft connection unavailable.',canLoad:false,canSave:false,canRetry:false,canReview:false});return;}
-    const s={api,binding,props,closed:false,errors:new Map(),requested:new Set(),review:null,publish:new Map(),statusRead:new Set(),savedAt:new Map(),autosave:null,changed:false};session.current=s;
+    const s={api,binding,props,closed:false,errors:new Map(),requested:new Set(),edges:new Set(),review:null,publish:new Map(),statusRead:new Set(),savedAt:new Map(),autosave:null,changed:false};session.current=s;
     const off=binding.subscribe(refresh);refresh();
     const month=api.currentViewMonth();if(validMonth(month))run('load');
-    return()=>{if(s.closed)return;s.closed=true;clearTimeout(s.autosave);s.review=null;off();s.errors.clear();s.requested.clear();if(session.current===s){session.current=null;setDraft(null);setSourceReview(null);}};
+    return()=>{if(s.closed)return;s.closed=true;clearTimeout(s.autosave);s.review=null;off();s.errors.clear();s.requested.clear();s.edges.clear();if(session.current===s){session.current=null;setDraft(null);setSourceReview(null);}};
   };
   const summary=()=>{
     const s=session.current;if(!current(s))return;
@@ -175,6 +190,8 @@ function PlannerHost(){
     // The editor summary also emits today's month. Read its actual view, and
     // make at most one automatic read for each visible month in this lifetime.
     if(validMonth(month)&&!s.requested.has(month))run('load');
+    // A month first read beside another is set up like any opened month once it is the one on screen.
+    else if(s.edges.has(month)&&loaded(s,month)){s.edges.delete(month);carry(s,month,1);neighbors(s,month);}
   };
   const reviewSources=()=>{
     const s=session.current;if(!current(s))return;
