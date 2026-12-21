@@ -250,7 +250,7 @@ export const MOBILE_MANAGER_IMPORT_POLICY=Object.freeze({
 export const SCHEDULER_PUBLISH_SPACING_POLICY=Object.freeze({
  repository:POLICY.repository,pullRequest:570,branch:'claude/project-thread-fo7ee8',
  base:{commit:'7a4be969a08c7ce6a77ba66e5fb8010cb9c59b1e',tree:'2a15541d4a63d806f2a577482edb30614d418333'},
- current:{commit:'5596ddc16b340ab5418862e1508c201eb27686df',tree:'9fc709defbc960c68e0094b0025b7876219c480b',parents:['480a0621b34441ab61ab7b72e982d1868dff60f3'],definitionChanges:['.github/workflows/manager-hero-spacing.yml', 'scripts/manager-spacing-runtime.mjs', 'test/manager-spacing-runtime.test.mjs', 'scripts/hero-freshness.mjs', 'scripts/manager-nav-current/color-phone.mjs', 'scripts/manager-nav-current/manager-spacing.mjs', 'scripts/manager-nav-current/manager-selector.mjs']},
+ current:{commit:'cfb738155234b508293c4f0147668f1952bbf7ea',tree:'e5ff0a230934be7aea40d3655cd14b98db1dbcfb',parents:['9975000bbde4ab9ba2b5a3553b2b682a4d14db41'],definitionChanges:['.github/workflows/manager-hero-spacing.yml', 'scripts/manager-spacing-runtime.mjs', 'test/manager-spacing-runtime.test.mjs', 'scripts/hero-freshness.mjs', 'scripts/manager-nav-current/color-phone.mjs', 'scripts/manager-nav-current/manager-spacing.mjs', 'scripts/manager-nav-current/manager-selector.mjs']},
  historical:POLICY.historical,qualification:MOBILE_MANAGER_IMPORT_POLICY.qualification,
  manifest:POLICY.manifest,requireMerge:true,
 });
