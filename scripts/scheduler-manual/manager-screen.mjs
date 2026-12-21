@@ -770,6 +770,13 @@ try{
    await closeDay();return text;
   };
   const samOn=()=>stateOf(edgeDay,SAM,samName);
+  // A month the old schedule has facts for asks for them to be reviewed first; including them is what lets the setup
+  // carry run, as it does for a manager.
+  const includeFacts=async m=>{
+   await waitState(['absent','ready'],'load '+m);
+   const review=page.getByRole('button',{name:'Review existing schedule',exact:true});
+   if(await review.isVisible().catch(()=>false)){await review.click();await page.getByRole('button',{name:'Include reviewed facts',exact:true}).click();}
+  };
   // After a reload on a new month the dashboard can open the round-up over itself; it is closed the way a manager
   // would, by tapping outside it.
   const afterReload=async()=>{
@@ -869,6 +876,7 @@ try{
    const f=hold(beside),before=loads(beside).length,hereBefore=loads(here).length,statusBefore=requests.filter(r=>r.action==='status'&&r.month===beside).length;
    await openPlanner();
    assert.equal(await shownMonth(),farther,'the planner opens on '+farther);
+   await includeFacts(farther);
    await arrived(f,'the setup carry read of '+beside);
    assert.equal(await shownMonth(),farther,beside+' was read by the carry, with '+farther+' still on screen');
    await view('month');await planner().locator('#previous').click();
@@ -897,6 +905,7 @@ try{
    const before=loads(farther).length;faults.push({action:'load',month:farther,mode:'fail'});
    await openPlanner();
    assert.equal(await shownMonth(),fourth,'the planner opens on '+fourth);
+   await includeFacts(fourth);
    const until=Date.now()+20000;while(!loads(farther).slice(before).some(r=>r.status===503)){if(Date.now()>until)throw new Error('the carry never read '+farther);await page.waitForTimeout(100);}
    await view('month');
    const blank=async()=>/(^|\s)unknown(\s|$)/.test(await planner().locator('#day-'+probeDay).getAttribute('class')||'');
