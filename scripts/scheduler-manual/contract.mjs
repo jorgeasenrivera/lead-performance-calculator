@@ -58,7 +58,12 @@ export function assembleManualSource(raw){
  // Every open span day is explicitly stored; inherited attendance is not an input.
  assembled.snapshot.reviewInput.base=Object.fromEntries(span.days.map(day=>[day,null]));
  const checked=review.reviewMonth(assembled.snapshot.reviewInput,{sha256:x=>createHash('sha256').update(x).digest('hex')});
- if(checked.openIssues)fail('MANUAL_REVIEW_ISSUES');
+ if(checked.openIssues){
+  // Days where the store's minimum isn't on for every open hour are sent back,
+  // so the manager is told which day to cover, not to add hours already in.
+  const short=[...new Set(checked.rows.filter(r=>r.issues.some(i=>typeof i==='string'&&/ more eligible people needed for entered minimum coverage\.$|^Required .+ coverage is incomplete\.$/.test(i))).map(r=>r.day))].sort();
+  throw Object.assign(new Error('MANUAL_REVIEW_ISSUES'),{code:'MANUAL_REVIEW_ISSUES',...(short.length?{short}:{})});
+ }
  assembled.snapshot.reviewBinding.inputDigest=checked.inputDigest;
  assembled.review={definition:checked.definition,digest:checked.digest};
  assembled.raw=structuredClone(raw);return assembled;

@@ -252,9 +252,9 @@ try{
     await check('commit then lost response retries identical command and creates no duplicate version or audit',async()=>{
       await edit('Unknown');fault='drop';faultReached=null;
       await page.getByRole('button',{name:'Save draft',exact:true}).click();await waitFor(()=>faultReached,'lost committed response');
-      await page.getByRole('button',{name:'Retry same save',exact:true}).waitFor({state:'visible'});
+      await page.getByRole('button',{name:'Save again',exact:true}).waitFor({state:'visible'});
       const committed=await stored(month),body=faultReached.body;assert.equal(committed.revision,4);
-      await page.getByRole('button',{name:'Retry same save',exact:true}).click();await saved();
+      await page.getByRole('button',{name:'Save again',exact:true}).click();await saved();
       assert.equal(manualRequests.at(-1).serializedBody,body);assert.deepEqual(await stored(month),committed);
       assert.equal(db.checks.at(-1).replayed,true);
     });

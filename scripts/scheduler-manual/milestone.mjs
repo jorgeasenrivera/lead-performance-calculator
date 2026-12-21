@@ -27,7 +27,7 @@ import {createSchedulerPgTransport,createDraftPermissionFor} from '../../api/_sc
 import {createSchedulerCapturePort} from '../../api/_scheduler-capture-port.mjs';
 import {createManualSchedulerServer} from '../../api/_scheduler-manual-server.mjs';
 import {monthPeople} from '../../src/scheduler-editor-adapter.mjs';
-import {createSchedulerPublisher,missingHoursMessage} from '../../src/scheduler-publish.mjs';
+import {createSchedulerPublisher,missingHoursMessage,shortDaysMessage} from '../../src/scheduler-publish.mjs';
 import {readOwnMonth,offTodayFor,ownDaysOff} from '../../src/scheduler-own-day.mjs';
 import * as review from '../scheduler-delivery-local/provider/scripts/scheduler-performance/month-review-provenance.mjs';
 import {createPlanner} from '../scheduler-performance/month-model.mjs';
@@ -347,8 +347,11 @@ try{
   const r=await call(mgr,{action:'review',storeId:north,month,requestId:rid()});
   assert.equal(r.status,422,JSON.stringify(r.body));
   assert.equal(r.body.missing,undefined,'nobody is missing hours, so nobody is named: '+JSON.stringify(r.body));
+  // The day short of the minimum comes back instead, and the Publish button names it.
+  assert.deepEqual(r.body.short,['2026-12-08'],JSON.stringify(r.body));
   const result=await clientFor(mgr).publish({storeId:north,month,expectedRev:10,expectedEpoch:1});
-  assert.equal(result.ok,false);assert.equal(result.reason,'missing-hours');assert.deepEqual(result.missing,[]);
+  assert.equal(result.ok,false);assert.equal(result.reason,'short-days');assert.deepEqual(result.short,['2026-12-08']);
+  assert.equal(shortDaysMessage(result.short,month),"Dec 8 doesn't have enough people on for the whole day, so December can't publish yet.");
   signOut(avery);avery=signIn('avery');
   const own=await call(avery,{action:'own',storeId:north,month});
   assert.equal(own.body.revision,3);assert.deepEqual(own.body.days.find(d=>d.date==='2026-12-07').intervals,[[540,900]]);

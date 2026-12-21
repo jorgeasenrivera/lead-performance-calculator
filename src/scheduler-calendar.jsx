@@ -239,7 +239,7 @@ function PlannerHost(){
       refresh();readStatus(s,month,true);return;
     }
     if(result.reason==='unconfirmed'){s.publish.set(month,{...s.publish.get(month),status:'checking',attempt:result.attempt,epoch,published:prior});refresh();checkAttempt(s,month);return;}
-    s.publish.set(month,{...s.publish.get(month),status:result.reason==='missing-hours'?'missing-hours':'failed',missing:result.missing||[],published:prior});
+    s.publish.set(month,{...s.publish.get(month),status:['missing-hours','short-days'].includes(result.reason)?result.reason:'failed',missing:result.missing||[],short:result.short||[],published:prior});
     refresh();
   };
   const checkAgain=()=>{const s=session.current;if(!current(s))return;const month=s.api.currentViewMonth();if(validMonth(month))checkAttempt(s,month);};
@@ -307,7 +307,7 @@ function ScheduleDialog({hidden,closeRef,onClose,storeName,children,draft,onDraf
         <p role="status" aria-live="polite">{published.message||draft.message}</p>
         {/* The month loads by itself and changes save by themselves. Try again shows only when one of those failed. */}
         {draft.issue&&!draft.issue.startsWith('source-')&&(draft.canLoad||draft.canSave)&&<button type="button" onClick={()=>onDraftAction(draft.canLoad?'load':'save')}>Try again</button>}
-        {draft.canRetry&&<button type="button" onClick={()=>onDraftAction('retry')}>Retry same save</button>}
+        {draft.canRetry&&<button type="button" onClick={()=>onDraftAction('retry')}>Save again</button>}
         {draft.sourceFacts>0&&<button type="button" disabled={!draft.canReview} onClick={onReviewSources}>Review existing schedule</button>}
         {published.retry&&<button type="button" onClick={onConfirmPublish}>Try again</button>}
         {published.check?<button type="button" className="sc-publish" onClick={onCheckPublish}>Check again</button>
