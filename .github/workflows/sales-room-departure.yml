@@ -20,6 +20,8 @@ jobs:
       VITE_SUPABASE_URL: http://127.0.0.1:5433
       VITE_SUPABASE_ANON_KEY: mock-anon-key
       FEEL_BROWSER: ${{ matrix.engine }}
+      # The probes open December 18, so the mock seeds the same day.
+      SAGE_MOCK_SEED_AT: 2026-12-18T16:00:00Z
       PROBE_EVIDENCE_DIR: sales-room-departure-evidence
     steps:
       - uses: actions/checkout@v4

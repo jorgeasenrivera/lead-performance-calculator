@@ -14,7 +14,17 @@
 import http from "node:http";
 import { buildDemo, DEMO_STORE_ID, DEMO_STORE_NAME } from "./demo-seed.mjs";
 
-const demo = buildDemo();
+/* SAGE_MOCK_SEED_AT pins the day the demo rows are seeded for, so a probe that fixes the
+   page clock on a date sees rows for that same date. Unset, the seed follows the real day as
+   before. Only the seed moves: tokens and request stamps below keep the real clock. */
+const seedAt = (() => {
+  const raw = process.env.SAGE_MOCK_SEED_AT;
+  if (raw === undefined || raw === "") return undefined;
+  const at = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/.test(raw) ? new Date(raw) : null;
+  if (!at || !Number.isFinite(at.getTime())) throw new Error("SAGE_MOCK_SEED_AT must be a UTC time such as 2026-12-18T16:00:00Z");
+  return at;
+})();
+const demo = seedAt ? buildDemo(seedAt) : buildDemo();
 const TABLES = { app_data: [], profiles: [], floor_people: [], deal_events: [], queue_public: [], floor_public: [] };
 for (const { table, row } of demo.rows) TABLES[table].push(row);
 
