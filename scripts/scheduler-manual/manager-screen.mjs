@@ -780,7 +780,6 @@ try{
    await view('month');
   };
   await check(`${edgeDay} opens with Sam on 10 to 2, and with ${longName(beside)} read Sam is On`,async()=>{
-   const savedBefore=(await stored(here)).revision;
    await openPlanner();await waitState(['ready','absent'],'load '+here);
    await editing();await setup('#rules');
    await sheet().locator('[name=editHoliday]').check();await sheet().locator('[name=holiday]').fill(edgeDay);
@@ -788,8 +787,11 @@ try{
    await sheet().locator('button.primary').click();await sheet().locator('form').waitFor({state:'hidden'}).catch(()=>{});
    assert.equal(await sheet().locator('#error').innerText().catch(()=>''),'','edge day opens');
    await addEdgeShift(SAM);
-   const until=Date.now()+20000;while((await stored(here)).revision<=savedBefore){if(Date.now()>until)throw new Error('the edge day did not save');await page.waitForTimeout(200);}
+   // The open day and Sam's shift can go out in two saves; the check waits for the one that carries the shift.
+   const samSaved=async()=>((await stored(here)).draft?.overrides?.[edgeDay]?.shifts||[]).some(x=>x.personId===SAM&&x.startMinute===600&&x.endMinute===840);
+   const until=Date.now()+20000;while(!await samSaved()){if(Date.now()>until)throw new Error('Sam on the edge day did not save');await page.waitForTimeout(200);}
    await loadedOk(beside,0,'edge week');await waitSam('On','with both months read');
+   await waitText(status(),/^Saved \d{1,2}:\d{2} [AP]M$/,'edge day saved');
    await closePlanner();
   });
   // The client gives a read five seconds before it calls it failed, so the edit made while January is held is one
