@@ -267,7 +267,10 @@ try{
   if(await direct.count())await direct.click();
   else{
    // WebKit can report it open while the dates are still folded, so look for the day and toggle until it shows.
-   const toggle=page.locator('.sc-toggle[aria-expanded]:visible:enabled').first(),day=page.locator(`.sc-hero-day[data-calendar-day="${openDay}"]:visible`);
+   // The dashboard month is the store's current month. Late in a month the test week can fall in
+   // the next one, so open on today there; the caller then moves the planner to the test month.
+   const heroDay=openDay.slice(0,7)===easternDay(new Date()).slice(0,7)?openDay:easternDay(new Date());
+   const toggle=page.locator('.sc-toggle[aria-expanded]:visible:enabled').first(),day=page.locator(`.sc-hero-day[data-calendar-day="${heroDay}"]:visible`);
    for(let i=0;i<4&&!await day.count();i++){await toggle.click();await page.waitForTimeout(500);}
    await day.click();
   }
