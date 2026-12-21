@@ -47,7 +47,7 @@ export function manualDraftView(snapshot,month,error=null,{savedAt=null}={}){
  let message='Draft not loaded.';
  if(s?.status==='loading')message='Loading draft.';
  else if(busy)message='Saving this draft.';
- else if(uncertain)message='The save didn\'t go through, and your changes are still on screen.';
+ else if(uncertain)message='Sage couldn\'t confirm this save. Your changes are still on screen.';
  else if(entry?.awaitingAcknowledgement&&['saved','dirty'].includes(s?.status))message='Save confirmed for the submitted draft. Local changes still need review.';
  else if(conflict)message=`Someone saved a newer ${name}, so close and reopen to see it.`;
  else if(issue==='source-not-materialized')message='Review the existing schedule facts before saving.';

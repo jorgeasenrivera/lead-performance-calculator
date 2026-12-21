@@ -37,7 +37,9 @@ export function createManualSchedulerHandler({enabled=false,identity,draftHandle
    if(typeof code==='string'&&/^(MANUAL_|SOURCE_)/.test(code)){
     // Names who and which days still need hours, so the manager can fix them all.
     const missing=Array.isArray(error.missing)?error.missing.filter(m=>exact(m,['personId','day'])&&typeof m.personId==='string'&&m.personId.length<=80&&/^\d{4}-\d{2}-\d{2}$/.test(m.day)).slice(0,200):[];
-    return res.status(422).json(missing.length?{error:'review-incomplete',missing}:{error:'review-incomplete'});
+    // Or, with every hour in, which days are short of the store's minimum.
+    const short=Array.isArray(error.short)?[...new Set(error.short.filter(d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)))].slice(0,62):[];
+    return res.status(422).json(missing.length?{error:'review-incomplete',missing}:short.length?{error:'review-incomplete',short}:{error:'review-incomplete'});
    }
    // The code or error class only, never the message, which can carry a token
    // or a name. Without it a failed Publish left nothing in the runtime logs.

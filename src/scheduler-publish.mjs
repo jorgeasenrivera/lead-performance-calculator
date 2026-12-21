@@ -50,6 +50,8 @@ export function createSchedulerPublisher({auth, fetchImpl, requestId, timeoutMs 
       try {
         const review = await call({action: 'review', storeId, month, requestId: id()});
         if (review.status === 422) {
+          const short = Array.isArray(review.payload?.short) ? [...new Set(review.payload.short.filter(d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort() : [];
+          if (short.length && !review.payload?.missing) return failed('short-days', {short: Object.freeze(short)});
           const missing = Array.isArray(review.payload?.missing) ? review.payload.missing
             .filter(m => fields(m, ['personId', 'day']) && typeof m.personId === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(m.day)) : [];
           return failed('missing-hours', {missing: Object.freeze(missing.map(m => Object.freeze({...m})))});
@@ -121,6 +123,15 @@ export function missingHoursMessage(missing, people, month) {
   return `Add hours for ${list(more > 0 ? [...shown, `${more} more ${more === 1 ? 'person' : 'people'}`] : shown)} to publish.`;
 }
 
+// "Dec 8 doesn't have enough people on for the whole day, so December can't
+// publish yet." Every hour is in, so the day to cover is what the manager needs.
+export function shortDaysMessage(days, month) {
+  const label = day => new Date(day + 'T12:00:00Z').toLocaleDateString('en-US', {month: 'short', day: 'numeric', timeZone: 'UTC'});
+  const shown = (days || []).slice(0, 3).map(label);
+  const named = list(days.length > 3 ? [...shown.slice(0, 2), `${days.length - 2} more days`] : shown);
+  return `${named} ${days.length === 1 ? "doesn't" : "don't"} have enough people on for the whole day, so ${monthName(month)} can't publish yet.`;
+}
+
 export const monthName = month => new Date(month + '-01T12:00:00Z').toLocaleDateString('en-US', {month: 'long', timeZone: 'UTC'});
 const timeText = at => new Date(at).toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York'});
 const dateText = at => new Date(at).toLocaleDateString('en-US', {month: 'short', day: 'numeric', timeZone: 'America/New_York'});
@@ -143,6 +154,7 @@ export function publishView(draft, publish, people) {
   else if (publish?.status === 'checking') message = `Publish not confirmed while Sage checks whether the team has ${name}.`;
   else if (unconfirmed) message = `Publish not confirmed, so check again before you publish ${name}.`;
   else if (publish?.status === 'missing-hours') message = missingHoursMessage(publish.missing, people, month);
+  else if (publish?.status === 'short-days' && publish.short?.length) message = shortDaysMessage(publish.short, month);
   else if (publish?.status === 'failed') { message = `${name} didn't publish, so the team still has the last schedule.`; retry = settled; }
   else if (draft?.pending) message = 'Finish or cancel the open form to save it.';
   else if (draft?.dirty) message = 'Saving your changes.';

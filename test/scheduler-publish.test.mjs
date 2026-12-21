@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createSchedulerPublisher,missingHoursMessage,publishView} from '../src/scheduler-publish.mjs';
+import {createSchedulerPublisher,missingHoursMessage,shortDaysMessage,publishView} from '../src/scheduler-publish.mjs';
 
 const auth=(epoch=3)=>({getSnapshot:()=>({principalEpoch:epoch,disposed:false,sessionReady:true}),getAccessToken:async()=>'token-abc'});
 const reply=(status,body)=>({status,json:async()=>body});
@@ -30,6 +30,23 @@ test('missing hours come back as people and days, and nothing is published',asyn
   assert.deepEqual(result.missing,[{personId:'m',day:'2026-12-11'},{personId:'t',day:'2026-12-12'}]);
   assert.equal(calls.length,1);
   assert.equal(missingHoursMessage(result.missing,people,'2026-12'),'Add hours for Maya on Fri 11 and Theo on Sat 12 to publish.');
+});
+
+test('a day short of the store minimum comes back by date, and the message names it',async()=>{
+  const {calls,impl}=fetchWith([reply(422,{error:'review-incomplete',short:['2026-12-15','2026-12-08','2026-12-08','8 Dec']})]);
+  const result=await createSchedulerPublisher({auth:auth(),fetchImpl:impl,requestId:ids()}).publish({storeId:'north',month:'2026-12',expectedRev:2,expectedEpoch:3});
+  assert.equal(result.ok,false);assert.equal(result.reason,'short-days');
+  assert.deepEqual(result.short,['2026-12-08','2026-12-15']);
+  assert.equal(calls.length,1);
+  assert.equal(shortDaysMessage(['2026-12-08'],'2026-12'),"Dec 8 doesn't have enough people on for the whole day, so December can't publish yet.");
+  assert.equal(shortDaysMessage(result.short,'2026-12'),"Dec 8 and Dec 15 don't have enough people on for the whole day, so December can't publish yet.");
+  assert.equal(shortDaysMessage(['2026-12-01','2026-12-02','2026-12-03','2026-12-04'],'2026-12'),"Dec 1, Dec 2 and 2 more days don't have enough people on for the whole day, so December can't publish yet.");
+  const v=publishView({month:'2026-12',phase:'saved',revision:2,active:true,loaded:true},{status:'short-days',short:['2026-12-08'],published:null},people);
+  assert.equal(v.message,"Dec 8 doesn't have enough people on for the whole day, so December can't publish yet.");
+  // A refusal with no days still reads as the hours message it read before.
+  const none=fetchWith([reply(422,{error:'review-incomplete'})]);
+  const bare=await createSchedulerPublisher({auth:auth(),fetchImpl:none.impl,requestId:ids()}).publish({storeId:'north',month:'2026-12',expectedRev:2,expectedEpoch:3});
+  assert.equal(bare.reason,'missing-hours');assert.deepEqual(bare.missing,[]);
 });
 
 test('a review of another revision is not published, and a failed or lost publish never reads as published',async()=>{
@@ -141,4 +158,20 @@ test('while an unconfirmed publish is checked, nothing new can be published',()=
   assert.equal(v.message,'Publish not confirmed while Sage checks whether the team has December.');assert.equal(v.canPublish,false);assert.equal(v.check,false);
   v=publishView(saved,{status:'unconfirmed',published:null},people);
   assert.equal(v.message,'Publish not confirmed, so check again before you publish December.');assert.equal(v.canPublish,false);assert.equal(v.check,true);assert.equal(v.retry,false);
+});
+
+test('the review endpoint sends back the short days, checked, and never with a missing list',async()=>{
+  const {createManualSchedulerHandler}=await import('../api/scheduler-manual.mjs');
+  const answer=async thrown=>{
+    const h=createManualSchedulerHandler({enabled:true,identity:{verifyToken:async()=>({id:'mgr'}),profileOf:async()=>({id:'mgr',role:'manager',stores:['north'],active:true,pending:false})},
+      draftHandler:async()=>{},publication:{own:async()=>({}),publish:async()=>({}),status:async()=>({})},capture:{capture:async()=>{throw thrown;}},grantFor:async()=>true,now:()=>'2026-12-21T00:00:00Z'});
+    const out={};const res={setHeader(){},status(c){out.code=c;return res;},json(v){out.body=v;return res;}};
+    await h({method:'POST',query:{},headers:{authorization:'Bearer t'},body:{action:'review',storeId:'north',month:'2026-12',requestId:'r1'}},res);
+    return out;
+  };
+  const err=(extra)=>Object.assign(new Error('MANUAL_REVIEW_ISSUES'),{code:'MANUAL_REVIEW_ISSUES',...extra});
+  assert.deepEqual(await answer(err({short:['2026-12-08','2026-12-08','x']})),{code:422,body:{error:'review-incomplete',short:['2026-12-08']}});
+  assert.deepEqual(await answer(err({})),{code:422,body:{error:'review-incomplete'}});
+  assert.deepEqual(await answer(Object.assign(new Error('m'),{code:'MANUAL_EXPLICIT_DAY_REQUIRED',missing:[{personId:'a',day:'2026-12-08'}],short:['2026-12-09']})),
+    {code:422,body:{error:'review-incomplete',missing:[{personId:'a',day:'2026-12-08'}]}});
 });

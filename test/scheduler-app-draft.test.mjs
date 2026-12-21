@@ -75,7 +75,7 @@ test('loaded data is distinguished from a saved receipt and pending or newer edi
 });
 test('uncertain and conflict states cannot become a fresh save or an implicit reload',()=>{
   const uncertain=manualDraftView(snapshot('uncertain',{awaiting:true,dirty:true}),month);
-  assert.match(uncertain.message,/didn't go through, and your changes are still on screen/);assert.equal(uncertain.canRetry,true);assert.equal(uncertain.canSave,false);assert.equal(uncertain.canLoad,false);
+  assert.match(uncertain.message,/^Sage couldn't confirm this save\. Your changes are still on screen\.$/);assert.equal(uncertain.canRetry,true);assert.equal(uncertain.canSave,false);assert.equal(uncertain.canLoad,false);
   const running=manualDraftView(snapshot('saving',{operation:'retry',awaiting:true}),month);
   assert.equal(running.canRetry,false);assert.equal(running.canSave,false);
   const conflict=manualDraftView(snapshot('conflict',{dirty:true}),month);
