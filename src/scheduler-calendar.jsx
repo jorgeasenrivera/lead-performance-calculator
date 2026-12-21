@@ -102,36 +102,42 @@ function PlannerHost(){
     const month=s.api.currentViewMonth();if(!validMonth(month))return;
     // Review existing schedule shows only for a month with earlier facts still to bring in.
     let sourceFacts=0;try{sourceFacts=s.api.sourceReviewCount(month)||0;}catch{}
-    setDraft({...manualDraftView(s.binding.getSnapshot(),month,s.errors.get(month),{savedAt:s.savedAt.get(month)}),key:s.props.key,publish:s.publish.get(month)||null,sourceFacts});
+    // A month beside this one that couldn't be read, so the shared week's hours can't be checked yet.
+    const edgeFailed=edgeMonths(month).filter(o=>!loaded(s,o)&&!s.reads.has(o)&&!s.deferred.has(o)&&s.errors.has(o));
+    setDraft({...manualDraftView(s.binding.getSnapshot(),month,s.errors.get(month),{savedAt:s.savedAt.get(month)}),key:s.props.key,publish:s.publish.get(month)||null,sourceFacts,edgeFailed});
     setConfirming(previous=>previous&&previous!==month?null:previous);
     if(s.review&&s.review.month!==month)s.review=null;
     setSourceReview(previous=>previous&&previous.month!==month?null:previous);
+    resume(s);
   };
   const run=(kind,chosen=null)=>{
     const s=session.current;if(!current(s))return;
     const month=chosen||s.api.currentViewMonth();if(!validMonth(month))return;
     if(kind==='save')clearTimeout(s.autosave);
-    s.errors.delete(month);s.requested.add(month);if(!s.review||s.review.month===month){s.review=null;setSourceReview(null);}
+    s.errors.delete(month);s.auto.add(month);if(!s.review||s.review.month===month){s.review=null;setSourceReview(null);}
     // A new load or save clears the last publish message. What is known of the
     // month's publication stays, and an attempt still being checked is kept.
     const last=s.publish.get(month);
     if(last&&!['publishing','checking','unconfirmed'].includes(last.status))s.publish.set(month,{...last,status:'idle',missing:[]});
+    // A load goes through read(), so a month already being read is not read twice and every read ends one way.
+    if(kind==='load'){read(s,month);return;}
     let action;try{action=s.binding[kind](month);}catch(error){s.errors.set(month,error?.code||'unavailable');}
     refresh();
     Promise.resolve(action).catch(error=>{if(current(s))s.errors.set(month,error?.code||'unavailable');}).finally(()=>{if(!current(s))return;
-      if(kind!=='load'&&!s.errors.has(month)){const after=manualDraftView(s.binding.getSnapshot(),month,null);if(after.phase==='saved'&&!after.issue&&!after.blocked)s.savedAt.set(month,Date.now());}
-      refresh();if(kind==='load'){readStatus(s,month);if(!s.errors.has(month)){carry(s,month,1);neighbors(s,month);}}
+      if(!s.errors.has(month)){const after=manualDraftView(s.binding.getSnapshot(),month,null);if(after.phase==='saved'&&!after.issue&&!after.blocked)s.savedAt.set(month,Date.now());}
+      refresh();
       // A change made while this save was out is saved next.
-      if(kind!=='load')autosaveSoon();});
+      autosaveSoon();});
   };
   // Fix 1: every change saves to the draft by itself, a moment after the last edit, so a run of taps is one save.
-  // Only a loaded month with nothing open, nothing in flight and no unsettled save is sent. A save that fails waits
-  // for the next change or for Try again, so a refusal is never repeated on its own.
+  // Only a loaded month with nothing open and no save or retry in flight is sent. A month being read in the background
+  // doesn't hold the save back. A save that fails waits for the next change or for Try again, so a refusal is never
+  // repeated on its own.
   const AUTOSAVE_MS=800;
   const autosave=()=>{
     const s=session.current;if(!current(s))return;
     const snap=s.binding.getSnapshot();if(!snap.active)return;
-    if(snap.editor?.pending||snap.months.some(e=>e.operation)){autosaveSoon();return;}
+    if(snap.editor?.pending||snap.months.some(e=>e.operation&&e.operation!=='load')){autosaveSoon();return;}
     const changed=s.changed;s.changed=false;
     for(const month of snap.editor?.dirtyMonths||[])if((changed||!s.errors.has(month))&&manualDraftView(snap,month,null).canSave){
       // A month with earlier schedule facts still to review can't save yet. Say so, and leave the review open.
@@ -140,10 +146,55 @@ function PlannerHost(){
       run('save',month);
     }
   };
-  // Fix 3: a month with no store hours yet takes the setup from the nearest earlier month. When the month before has not
-  // been opened in this visit it is read first, up to two months back. Only what a manager entered is carried.
   const loaded=(s,month)=>Boolean(s.binding.getSnapshot().months.find(e=>e.month===month)?.loadAccepted);
   const earlierMonth=(month,back)=>{const [y,m]=month.split('-').map(Number),d=new Date(Date.UTC(y,m-1-back,1));return d.toISOString().slice(0,7);};
+  // A week at the month's edge runs into the month beside it, and a day's weekly hours count those days too.
+  const edgeMonths=month=>{
+    const [y,m]=month.split('-').map(Number),first=new Date(Date.UTC(y,m-1,1)).getUTCDay(),last=new Date(Date.UTC(y,m,0)).getUTCDay();
+    return [first!==1&&earlierMonth(month,1),last!==0&&earlierMonth(month,-1)].filter(o=>o&&validMonth(o));
+  };
+  // Every read of a month goes through here: the month on screen, the setup carry and the edge weeks. A month is read
+  // once at a time, and every read ends in settle(). A read refused only because the editor was mid-change is tried
+  // again once the editor is idle, at most three times. Any other failure waits for the manager's Try again.
+  const LOCAL_REFUSALS=new Set(['unsaved-editor-changes','editor-changed-during-load','pending-choices','operation-in-progress']);
+  const read=(s,month)=>{
+    if(!current(s)||!validMonth(month))return Promise.resolve();
+    const running=s.reads.get(month);if(running)return running;
+    if(loaded(s,month)){settle(s,month);return Promise.resolve();}
+    s.errors.delete(month);s.deferred.delete(month);
+    let action;try{action=s.binding.load(month);}catch(error){action=Promise.reject(error);}
+    const done=Promise.resolve(action).catch(error=>{if(current(s))s.thrown.set(month,error?.code||'unavailable');})
+      .finally(()=>{if(current(s)){s.reads.delete(month);settle(s,month);}});
+    s.reads.set(month,done);refresh();
+    return done;
+  };
+  const settle=(s,month)=>{
+    if(!current(s))return;
+    if(loaded(s,month)){
+      s.errors.delete(month);s.thrown.delete(month);
+      readStatus(s,month);
+      if(s.api.currentViewMonth()===month)visit(s,month);
+    }else{
+      const code=s.thrown.get(month)||s.binding.getSnapshot().months.find(e=>e.month===month)?.error||'load-failed';
+      s.thrown.delete(month);s.errors.set(month,code);
+      if(LOCAL_REFUSALS.has(code)&&(s.retries.get(month)||0)<3)s.deferred.add(month);
+    }
+    refresh();
+  };
+  // Reads refused while the editor was mid-change go again once nothing is open, unsaved or in flight.
+  const resume=s=>{
+    if(!current(s)||!s.deferred.size)return;
+    const snap=s.binding.getSnapshot();
+    if(!snap.active||snap.editor?.pending||snap.editor?.dirtyMonths?.length||snap.months.some(e=>e.operation))return;
+    for(const month of [...s.deferred]){s.deferred.delete(month);s.retries.set(month,(s.retries.get(month)||0)+1);read(s,month);}
+  };
+  // What a month on screen gets once it has loaded, whichever read loaded it: the setup carry and its edge weeks.
+  const visit=(s,month)=>{
+    if(!current(s)||!loaded(s,month)||s.visited.has(month))return;
+    s.visited.add(month);carry(s,month,1);neighbors(s,month);
+  };
+  // Fix 3: a month with no store hours yet takes the setup from the nearest earlier month. When the month before has not
+  // been opened in this visit it is read first, up to two months back. Only what a manager entered is carried.
   const carry=(s,month,back)=>{
     if(!current(s)||!loaded(s,month))return;
     // Earlier schedule facts are reviewed first: any change before that would unload the month. Include carries next.
@@ -152,46 +203,48 @@ function PlannerHost(){
     if(result?.carried||!result?.blank||back>2)return;
     const before=earlierMonth(month,back);if(!validMonth(before))return;
     if(loaded(s,before)){carry(s,month,back+1);return;}
-    if(s.requested.has(before))return;
-    s.requested.add(before);
-    let action;try{action=s.binding.load(before);}catch{s.requested.delete(before);return;}
-    Promise.resolve(action).catch(()=>{}).finally(()=>{if(!current(s))return;
-      if(!loaded(s,before)){s.requested.delete(before);if(s.api.currentViewMonth()===before)run('load',before);return;}
-      readStatus(s,before);carry(s,month,back+1);});
+    // One automatic read for each month. A read that failed shows on that month, with its own Try again.
+    if(s.auto.has(before)&&!s.reads.has(before))return;
+    s.auto.add(before);
+    read(s,before).then(()=>{if(current(s)&&loaded(s,before))carry(s,month,back+1);});
   };
-  // A week at the month's edge runs into the month beside it, and a day's weekly hours count those days too. That
-  // month is read as well, so an edge day isn't marked a conflict over hours this screen never read. Publish already
-  // reviews both months, which is why the server accepted shifts the screen called a conflict.
+  // The months sharing this month's first and last weeks are read too, without being opened, so an edge day isn't
+  // marked a conflict over hours this screen never read. Publish already reviews them, which is why the server
+  // accepted shifts the screen called a conflict.
   const neighbors=(s,month)=>{
     if(!current(s)||!loaded(s,month))return;
-    const [y,m]=month.split('-').map(Number),first=new Date(Date.UTC(y,m-1,1)).getUTCDay(),last=new Date(Date.UTC(y,m,0)).getUTCDay();
-    for(const other of [first!==1&&earlierMonth(month,1),last!==0&&earlierMonth(month,-1)]){
-      if(!other||!validMonth(other)||loaded(s,other)||s.requested.has(other))continue;
-      s.requested.add(other);s.edges.add(other);
-      let action;try{action=s.binding.load(other);}catch{s.requested.delete(other);s.edges.delete(other);continue;}
-      Promise.resolve(action).catch(()=>{}).finally(()=>{if(!current(s))return;
-        if(!loaded(s,other)){s.requested.delete(other);s.edges.delete(other);if(s.api.currentViewMonth()===other)run('load',other);return;}
-        readStatus(s,other);if(s.api.currentViewMonth()===other){s.edges.delete(other);carry(s,other,1);neighbors(s,other);}refresh();});
-    }
+    for(const other of edgeMonths(month)){if(loaded(s,other)||s.reads.has(other)||s.auto.has(other))continue;s.auto.add(other);read(s,other);}
+  };
+  // The manager's Load button for a month beside this one whose read failed.
+  const retryEdges=()=>{
+    const s=session.current;if(!current(s))return;
+    const month=s.api.currentViewMonth();if(!validMonth(month))return;
+    for(const other of edgeMonths(month))if(!loaded(s,other)&&!s.reads.has(other)&&s.errors.has(other))read(s,other);
+  };
+  // The month on screen: set up if it has loaded, left to its read if one is out, read once otherwise.
+  const show=s=>{
+    const month=s.api.currentViewMonth();if(!validMonth(month))return;
+    if(loaded(s,month)){visit(s,month);return;}
+    if(s.reads.has(month)||s.auto.has(month))return;
+    run('load',month);
   };
   const autosaveSoon=()=>{const s=session.current;if(!current(s))return;clearTimeout(s.autosave);s.autosave=setTimeout(autosave,AUTOSAVE_MS);};
   const edited=()=>{const s=session.current;if(!current(s))return;s.changed=true;autosaveSoon();};
   const ready=api=>{
     if(!connection||!valid(props))return;
     let binding;try{binding=api.connectDraft(connection);}catch{setDraft({key:props.key,message:'Draft connection unavailable.',canLoad:false,canSave:false,canRetry:false,canReview:false});return;}
-    const s={api,binding,props,closed:false,errors:new Map(),requested:new Set(),edges:new Set(),review:null,publish:new Map(),statusRead:new Set(),savedAt:new Map(),autosave:null,changed:false};session.current=s;
+    const s={api,binding,props,closed:false,errors:new Map(),reads:new Map(),auto:new Set(),visited:new Set(),deferred:new Set(),retries:new Map(),thrown:new Map(),
+      review:null,publish:new Map(),statusRead:new Set(),savedAt:new Map(),autosave:null,changed:false};session.current=s;
     const off=binding.subscribe(refresh);refresh();
-    const month=api.currentViewMonth();if(validMonth(month))run('load');
-    return()=>{if(s.closed)return;s.closed=true;clearTimeout(s.autosave);s.review=null;off();s.errors.clear();s.requested.clear();s.edges.clear();if(session.current===s){session.current=null;setDraft(null);setSourceReview(null);}};
+    show(s);
+    return()=>{if(s.closed)return;s.closed=true;clearTimeout(s.autosave);s.review=null;off();s.errors.clear();s.reads.clear();s.auto.clear();s.deferred.clear();if(session.current===s){session.current=null;setDraft(null);setSourceReview(null);}};
   };
   const summary=()=>{
     const s=session.current;if(!current(s))return;
-    const month=s.api.currentViewMonth();refresh();
+    refresh();
     // The editor summary also emits today's month. Read its actual view, and
-    // make at most one automatic read for each visible month in this lifetime.
-    if(validMonth(month)&&!s.requested.has(month))run('load');
-    // A month first read beside another is set up like any opened month once it is the one on screen.
-    else if(s.edges.has(month)&&loaded(s,month)){s.edges.delete(month);carry(s,month,1);neighbors(s,month);}
+    // make at most one automatic read for each month in this lifetime.
+    show(s);
   };
   const reviewSources=()=>{
     const s=session.current;if(!current(s))return;
@@ -275,7 +328,7 @@ function PlannerHost(){
   if(!view.open || !props || !valid(props))return null;
   const shown=connection&&draft?.key===props.key?draft:null;
   return <ScheduleDialog hidden={!view.visible} closeRef={close} onClose={requestClose} storeName={props.store.name}
-    draft={shown} onDraftAction={run} onReviewSources={reviewSources} confirming={shown&&confirming===shown.month} onPublish={()=>{if(shown?.month)setConfirming(shown.month);}}
+    draft={shown} onDraftAction={run} onRetryEdges={retryEdges} onReviewSources={reviewSources} confirming={shown&&confirming===shown.month} onPublish={()=>{if(shown?.month)setConfirming(shown.month);}}
     onConfirmPublish={publishMonth} onCheckPublish={checkAgain} onCancelPublish={()=>setConfirming(null)} sourceReview={sourceReview?.key===props.key?sourceReview:null}
     onIncludeSources={includeSources} onCancelSources={()=>{if(session.current)session.current.review=null;setSourceReview(null);}} people={props.data.roster}>
     <EditorBoundary key={props.key}>
@@ -288,6 +341,14 @@ function PlannerHost(){
   </ScheduleDialog>;
 }
 
+// "January didn't load, so the week it shares with this month can't be checked yet." Said once, with its own Load
+// button, while the manager stays on this month.
+const edgeNote=months=>{
+  const names=months.map(monthName).join(' and ');
+  return months.length>1?`${names} didn't load, so the weeks they share with this month can't be checked yet.`
+    :`${names} didn't load, so the week it shares with this month can't be checked yet.`;
+};
+
 // Names on the confirm sheet: the store's people, shortened past four.
 const teamNames=people=>{
   const names=(people||[]).map(p=>p?.name).filter(n=>typeof n==='string'&&n.trim());
@@ -296,7 +357,7 @@ const teamNames=people=>{
   return shown.length<3?shown.join(' and '):shown.slice(0,-1).join(', ')+' and '+shown.at(-1);
 };
 
-function ScheduleDialog({hidden,closeRef,onClose,storeName,children,draft,onDraftAction,onReviewSources,sourceReview,onIncludeSources,onCancelSources,people,confirming,onPublish,onConfirmPublish,onCheckPublish,onCancelPublish}){
+function ScheduleDialog({hidden,closeRef,onClose,storeName,children,draft,onDraftAction,onRetryEdges,onReviewSources,sourceReview,onIncludeSources,onCancelSources,people,confirming,onPublish,onConfirmPublish,onCheckPublish,onCancelPublish}){
   const box=useRef(null);
   const published=draft?publishView(draft,draft.publish,people):null;
   useLayoutEffect(()=>{
@@ -325,6 +386,8 @@ function ScheduleDialog({hidden,closeRef,onClose,storeName,children,draft,onDraf
         {/* The month loads by itself and changes save by themselves. Try again shows only when one of those failed. */}
         {draft.issue&&!draft.issue.startsWith('source-')&&(draft.canLoad||draft.canSave)&&<button type="button" onClick={()=>onDraftAction(draft.canLoad?'load':'save')}>Try again</button>}
         {draft.canRetry&&<button type="button" onClick={()=>onDraftAction('retry')}>Save again</button>}
+        {draft.edgeFailed?.length>0&&<p className="sc-edge-note">{edgeNote(draft.edgeFailed)}</p>}
+        {draft.edgeFailed?.length>0&&<button type="button" onClick={onRetryEdges}>Load {draft.edgeFailed.map(monthName).join(' and ')}</button>}
         {draft.sourceFacts>0&&<button type="button" disabled={!draft.canReview} onClick={onReviewSources}>Review existing schedule</button>}
         {published.retry&&<button type="button" onClick={onConfirmPublish}>Try again</button>}
         {published.check?<button type="button" className="sc-publish" onClick={onCheckPublish}>Check again</button>

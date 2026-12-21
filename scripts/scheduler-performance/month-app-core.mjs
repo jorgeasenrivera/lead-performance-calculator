@@ -162,7 +162,9 @@ export function mountMonthApp(opts) {
     for (const [k, v] of hadHapticData) { if (v === undefined) delete root.dataset[k]; else root.dataset[k] = v; }
   }
   try {
-const planner = createPlanner(stores, { assignmentForDay: opts.assignmentForDay, explicitAssignmentForDay: opts.explicitAssignmentForDay, strictHours: opts.strictHours === true, requireMaterializedSources:opts.requireMaterializedSources===true }),
+const planner = createPlanner(stores, { assignmentForDay: opts.assignmentForDay, explicitAssignmentForDay: opts.explicitAssignmentForDay, strictHours: opts.strictHours === true, requireMaterializedSources:opts.requireMaterializedSources===true,
+  // With a saved draft connected, a month whose draft hasn't loaded is unread: its days are unknown, not empty.
+  unreadMonth: (_index, m) => { try { return draftGate !== null && !draftGate.has(m); } catch { return false; } } }),
   app = root;
 content=hostDocument.createElement('div');const dock=hostDocument.createElement('div');content.className='scheduler-scroll';dock.dataset.schedulerDock='';app.replaceChildren(content,dock);
 // A month's draft takes its people when it is first made. Given `peopleForMonth`, each new draft gets that month's
@@ -1185,9 +1187,14 @@ listen(app,"touchend",event=>{
     // The host says which months have a loaded draft. Null lifts the lock, for a page with no saved draft.
     setDraftGate(months) {
       if (!alive()) return;
+      const before = draftGate;
       draftGate = months == null ? null : new Set(months);
       if (editing && editLocked()) { render(undefined, LOCKED_NOTE); return; }
       syncDraftLock();
+      // A month beside this one just loaded, so an edge week's hours can be checked. Show it, unless a form is open
+      // with changes in it, which a render would close; the next render picks it up.
+      const gained = draftGate && [...draftGate].some(m => !before?.has(m));
+      if (gained && !(directDirty || pendingAssignments.size || pendingSettings.size || generationAnswers.size)) { try { render(); } catch {} }
     },
     // Fix 3: a month with no store hours, or people with no hours, takes them from the nearest earlier month that has
     // them. Call it once the month's draft has loaded, since it changes the month. Answers whether anything was carried,

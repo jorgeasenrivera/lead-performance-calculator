@@ -179,10 +179,15 @@ try{
   // bytes back, so a dropped reply also drops that same request's resend for a
   // moment. Without this the resend is answered and the reply is never lost.
   const resent=lastDrop&&lastDrop.action===body?.action&&lastDrop.requestId===body?.requestId&&Date.now()-lastDrop.at<250;
-  const fault=resent?'drop':faults[0]?.action===body?.action?faults.shift().mode:null;
+  // A fault can name a month, so a read of one month is held or refused while every other request goes through.
+  const entry=!resent&&faults[0]?.action===body?.action&&(!faults[0].month||faults[0].month===body?.month)?faults.shift():null;
+  const fault=resent?'drop':entry?.mode||null;
   if(fault==='drop'&&!resent)lastDrop={action:body?.action,requestId:body?.requestId,at:Date.now()};
   let out;
-  if(fault==='outage'){await pgctl(['-w','-t','15','-m','fast','stop']);try{out=await callHandler(req,body);}finally{await restart();}}
+  if(entry){entry.arrived=true;entry.at=Date.now();}
+  if(fault==='hold')await entry.held;
+  if(fault==='fail')out={code:503,headers:{},value:{error:'storage-unavailable'}};
+  else if(fault==='outage'){await pgctl(['-w','-t','15','-m','fast','stop']);try{out=await callHandler(req,body);}finally{await restart();}}
   else out=await callHandler(req,body);
   requests.push({action:body?.action,month:body?.month,status:out.code,fault,error:out.value?.error||null,from:sessions.get((req.headers.authorization||'').slice(7))||'browser'});
   // The handler says only "review-incomplete" when no day is missing. The probe
@@ -724,6 +729,133 @@ try{
    {action:'outcome',storeId:STORE,month,requestId:'probe-other'},{action:'review',storeId:STORE,month,requestId:'probe-other-review'}])
    assert.equal((await call(other,body)).status,403,JSON.stringify(body));
  });
+
+ // The months beside an edge week (Jorge, 21 Dec). The planner opens on this month; its last week runs into the next
+ // month, which the screen reads in the background. Sam gets a short shift on this month's last day, so that day's
+ // week reaches the next month. Until the next month is read, Sam on that day is unknown, never a conflict.
+ if(await page.locator('.sc-planner-dialog').count())await closePlanner();
+ await openPlanner();
+ const here=await shownMonth();await closePlanner();
+ const monthAfter=m=>{const [y,n]=m.split('-').map(Number);return new Date(Date.UTC(y,n,1)).toISOString().slice(0,7);};
+ const longName=m=>new Date(m+'-01T12:00:00Z').toLocaleDateString('en-US',{month:'long',timeZone:'UTC'});
+ const hereLast=(()=>{const [y,n]=here.split('-').map(Number);return new Date(Date.UTC(y,n,0)).toISOString().slice(0,10);})();
+ const beside=monthAfter(here),farther=monthAfter(beside);
+ const edgeReady=new Date(hereLast+'T12:00:00Z').getUTCDay()!==0&&hereLast>easternDay(new Date())
+  &&monthsToSave.includes(here)&&monthsToSave.includes(beside)&&!monthsToSave.includes(farther);
+ if(!edgeReady)console.log(`NOTE edge-week checks not run: ${here} and ${beside} don't share a future edge week this run, or the months set up don't fit`);
+ else{
+  const edgeDay=hereLast;
+  const loads=m=>requests.filter(r=>r.action==='load'&&r.month===m);
+  const hold=m=>{const f={action:'load',month:m,mode:'hold'};f.held=new Promise(r=>{f.release=r;});faults.push(f);return f;};
+  const arrived=async(f,label)=>{const until=Date.now()+20000;while(!f.arrived){if(Date.now()>until)throw new Error(label+': the read never came');await page.waitForTimeout(100);}};
+  const loadedOk=async(m,after,label)=>{const until=Date.now()+20000;while(!loads(m).slice(after).some(r=>r.status===200)){if(Date.now()>until)throw new Error(label+': '+m+' never loaded');await page.waitForTimeout(100);}};
+  // Sam's state on the edge day, read from the day's own page in the manager view.
+  // Sam's state on the edge day as the day editor's roster gives it (On, Unknown or Conflict). Outside editing a day
+  // opens a popup instead, so this reads it in editing and leaves the day as it was with Cancel.
+  const closeDay=async()=>{
+   const pop=planner().locator('#month-day-popup[open] .month-pop-close');if(await pop.count())await pop.click();
+   const cancel=planner().locator('#cancel-day');if(await cancel.isVisible().catch(()=>false))await cancel.click();
+  };
+  const samOn=async()=>{
+   await closeDay();await editing();await view('month');
+   await planner().locator('#day-'+edgeDay).click({timeout:5000});
+   const groups=planner().locator('#sheet .day-details .staffing-groups').first();await groups.waitFor({state:'attached',timeout:5000});
+   const text=await groups.evaluate((el,[id,name])=>{
+    const own=el.querySelector(`.additional-person[data-person="${id}"] strong`);if(own)return own.textContent.trim();
+    const member=[...el.querySelectorAll('.team-member')].find(x=>x.firstElementChild?.textContent.trim()===name);
+    return member?member.querySelector('strong').textContent.trim():'not listed';
+   },[SAM,samName]);
+   await closeDay();return text;
+  };
+  const waitSam=async(want,label)=>{const until=Date.now()+20000;let last='';while((last=await samOn().catch(e=>'error: '+e.message))!==want){if(Date.now()>until)throw new Error(`${label}: Sam on ${edgeDay} reads "${last}", not ${want}`);await page.waitForTimeout(300);}};
+  const notConflict=async label=>{const state=await samOn();assert.notEqual(state,'Conflict',label+': unread hours are not a conflict');assert.equal(state,'Unknown',label);};
+  // One shift on the edge day through Add shift, on the open planner.
+  const addEdgeShift=async id=>{
+   await planner().locator('#day-'+edgeDay).click();await planner().locator('#direct-add').click();
+   await planner().locator('#direct-person').selectOption(id);
+   await planner().locator('#direct-start').fill('10:00');await planner().locator('#direct-end').fill('14:00');
+   await planner().locator('#direct-save').click();
+   await Promise.race([planner().locator('#direct-start').waitFor({state:'detached'}),planner().locator('#direct-error:not(:empty)').waitFor()]);
+   const refused=await planner().locator('#direct-error').count()?await planner().locator('#direct-error').innerText():'';assert.equal(refused,'','edge shift for '+id+': '+refused);
+   await view('month');
+  };
+  await check(`${edgeDay} opens with Sam on 10 to 2, and with ${longName(beside)} read Sam is On`,async()=>{
+   await openPlanner();await waitState(['ready','absent'],'load '+here);
+   await editing();await setup('#rules');
+   await sheet().locator('[name=editHoliday]').check();await sheet().locator('[name=holiday]').fill(edgeDay);
+   await sheet().locator('[name=holidayState]').selectOption('open');
+   await sheet().locator('button.primary').click();await sheet().locator('form').waitFor({state:'hidden'}).catch(()=>{});
+   assert.equal(await sheet().locator('#error').innerText().catch(()=>''),'','edge day opens');
+   await addEdgeShift(SAM);
+   // The open day and Sam's shift can go out in two saves; the check waits for the one that carries the shift.
+   const samSaved=async()=>((await stored(here)).draft?.overrides?.[edgeDay]?.shifts||[]).some(x=>x.personId===SAM&&x.startMinute===600&&x.endMinute===840);
+   const until=Date.now()+20000;while(!await samSaved()){if(Date.now()>until)throw new Error('Sam on the edge day did not save');await page.waitForTimeout(200);}
+   await loadedOk(beside,0,'edge week');await waitSam('On','with both months read');
+   await waitText(status(),/^Saved \d{1,2}:\d{2} [AP]M$/,'edge day saved');
+   await closePlanner();
+  });
+  // The client gives a read five seconds before it calls it failed, so the edit made while January is held is one
+  // change on the day page, and the read is let go once that edit has saved, inside those five seconds.
+  await check(`${longName(beside)} held: Sam moves to 10 to 3 on ${edgeDay}, it saves while the read is out, survives it, and Sam is On once it lands`,async()=>{
+   const f=hold(beside),before=loads(beside).length,savedBefore=(await stored(here)).revision;
+   await openPlanner();await waitState(['ready','absent'],'load '+here);await arrived(f,'held read');
+   await editing();await planner().locator('#day-'+edgeDay).click();
+   const day=planner().locator('#sheet');
+   await day.locator(`[data-end-person="${SAM}"]`).fill('15:00');
+   await day.locator('.day-commit button.primary').click();
+   const problem=await day.locator('#day-error').innerText().catch(()=>'');assert.equal(problem,'','Edit day applies: '+problem);
+   while((await stored(here)).revision<=savedBefore){
+    if(Date.now()>f.at+4500)throw new Error(`the edit had not saved ${Date.now()-f.at} ms into the held read; the save waits on ${beside}, or this runner is too slow for a five second hold`);
+    await page.waitForTimeout(100);
+   }
+   assert.equal(loads(beside).slice(before).filter(r=>r.status).length,0,beside+' was still held when the edit saved');
+   f.release();await loadedOk(beside,before,'released');
+   if(await planner().locator('#cancel-day').isVisible())await planner().locator('#cancel-day').click();
+   await view('month');
+   await waitSam('On','after '+beside+' loads');await shot('edge-released');
+   const saved=(await stored(here)).draft.overrides[edgeDay];
+   assert.deepEqual(saved.shifts.map(x=>[x.personId,x.startMinute,x.endMinute]),[[SAM,600,900]],'the edit survived the read');
+   assert.equal(await page.locator('.sc-edge-note').count(),0,'no edge note once '+beside+' loaded');
+  });
+  await check(`while ${longName(beside)} is held, Sam on ${edgeDay} is unknown, not a conflict`,async()=>{
+   await closePlanner();
+   const f=hold(beside),before=loads(beside).length;
+   await openPlanner();await waitState(['ready','absent'],'load '+here);await arrived(f,'held read');
+   await notConflict('while '+beside+' is held');await shot('edge-held');
+   const late=Date.now()-f.at;assert.ok(late<4800,`${late} ms into the held read before release; the client calls a read failed at five seconds`);
+   f.release();await loadedOk(beside,before,'released');await waitSam('On','after '+beside+' loads');
+  });
+  await check(`${longName(beside)} fails to load: the screen says so, Sam stays unknown, and Load ${longName(beside)} brings Sam back On`,async()=>{
+   await closePlanner();
+   const before=loads(beside).length;faults.push({action:'load',month:beside,mode:'fail'});
+   await openPlanner();await waitState(['ready','absent'],'load '+here);
+   const note=page.locator('.sc-edge-note');
+   await waitText(note,new RegExp(`^${longName(beside)} didn't load, so the week it shares with this month can't be checked yet\\.$`),'edge note');
+   await notConflict('after '+beside+' failed');await shot('edge-failed');
+   assert.equal(await shownMonth(),here,'still on '+here);
+   await page.getByRole('button',{name:'Load '+longName(beside),exact:true}).click();
+   await loadedOk(beside,before,'retried');
+   await note.waitFor({state:'detached',timeout:10000});
+   await waitSam('On','after the retry');await shot('edge-retried');
+   assert.equal(await shownMonth(),here,'the retry stayed on '+here);
+  });
+  await check(`${longName(beside)} opened while ${longName(farther)}'s setup carry is reading it: it is set up when the read lands`,async()=>{
+   await closePlanner();
+   const f=hold(beside),before=loads(beside).length,statusBefore=requests.filter(r=>r.action==='status'&&r.month===beside).length;
+   await openPlanner();await waitState(['ready','absent'],'load '+here);await arrived(f,'held read');
+   // A blank month reaches back for its setup and joins the read already out for the month before it.
+   await goTo(farther);await waitState(['ready','absent'],'load '+farther);
+   await goTo(beside);
+   const late=Date.now()-f.at;assert.ok(late<4800,`${late} ms into the held read before release; the client calls a read failed at five seconds`);
+   f.release();await loadedOk(beside,before,'released');
+   // On screen when its read landed, so it gets what an opened month gets: its status, its edge weeks, the carry.
+   const until=Date.now()+20000;while(requests.filter(r=>r.action==='status'&&r.month===beside).length<=statusBefore){if(Date.now()>until)throw new Error(beside+' was not set up after its read');await page.waitForTimeout(100);}
+   const [by,bm]=beside.split('-').map(Number),edges=[new Date(Date.UTC(by,bm-1,1)).getUTCDay()!==1&&here,new Date(Date.UTC(by,bm,0)).getUTCDay()!==0&&farther].filter(Boolean);
+   for(const m of edges)await loadedOk(m,0,beside+"'s edge week");
+   await waitState(['ready','absent','saved'],'shown '+beside);await shot('edge-carry');
+   await goTo(here);await waitSam('On','back on '+here);
+  });
+ }
  assert.deepEqual(blocked,[],'every request stayed on this machine');
  assert.deepEqual(errors,[],'no page errors');
 }catch(error){
