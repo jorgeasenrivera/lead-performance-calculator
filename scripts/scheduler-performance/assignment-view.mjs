@@ -17,12 +17,14 @@ export function assignmentSummary(people, teams, record, row) {
   const valid = new Set(people.map(p => p.id));
   const assigned = [...new Set(record?.on || [])].filter(id => valid.has(id));
   const on = assigned.filter(id => (row.eligibleIds || []).includes(id));
-  const conflicting = assigned.filter(id => !on.includes(id));
+  // Someone whose week reaches a month not read yet is unknown, not a conflict, until that month is read.
+  const pending = assigned.filter(id => !on.includes(id) && (row.pending || []).includes(id));
+  const conflicting = assigned.filter(id => !on.includes(id) && !pending.includes(id));
   const off = [...new Set(record?.off || [])].filter(id => valid.has(id) && !assigned.includes(id));
   const absenceStates=Object.fromEntries([...valid].map(id=>[id,dayAbsence(row.store||{people},record,row.day,id)]));
   const unavailable=[...valid].filter(id=>!assigned.includes(id)&&absenceStates[id]==='unavailable');
   const vacation=off.filter(id=>absenceStates[id]==='vacation');
-  const unknown = [...valid].filter(id => !assigned.includes(id) && !off.includes(id) && !unavailable.includes(id));
+  const unknown = [...pending, ...[...valid].filter(id => !assigned.includes(id) && !off.includes(id) && !unavailable.includes(id))];
   const teamRows = teams.map(t => ({ ...t, state: t.ids.some(id => conflicting.includes(id)) ? 'Conflict' : t.ids.length && t.ids.every(id => on.includes(id)) ? 'On' : t.ids.length && t.ids.every(id => off.includes(id)) ? 'Off' : t.ids.some(id => on.includes(id)) ? 'Partly on' : 'Unknown' }));
   const members = new Set(teams.flatMap(t => t.ids));
   const additional = { on: on.filter(id => !members.has(id)).length, off: off.filter(id => !members.has(id)&&absenceStates[id]==='off').length, unknown: unknown.filter(id => !members.has(id)).length, conflicts: conflicting.filter(id => !members.has(id)).length };

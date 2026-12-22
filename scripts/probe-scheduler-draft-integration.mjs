@@ -226,7 +226,7 @@ try{
       await control.selectOption(state);await planner().locator('.day-commit button.primary').click();
     };
     const stateText=()=>planner().locator('.additional-person[data-person="'+personId+'"] strong');
-    const saved=()=>page.waitForFunction(()=>document.querySelector('.sc-draft-controls')?.textContent.includes('Draft saved for this month.'));
+    const saved=()=>page.waitForFunction(()=>document.querySelector('.sc-draft-controls')?.textContent.includes(' saved.'));
     let first;
     await check('actual edit save remount reload matches the response projection and passes host hydration verification',async()=>{
       await edit('Off');await page.getByRole('button',{name:'Save draft',exact:true}).click();await saved();
@@ -245,16 +245,16 @@ try{
       await edit('Unknown');fault='hold';faultReached=null;
       await page.getByRole('button',{name:'Save draft',exact:true}).click();await waitFor(()=>faultReached,'held committed save');
       assert.equal(faultReached.observed.revision,2);await edit('Off');held();held=null;
-      await page.waitForFunction(()=>document.querySelector('.sc-draft-controls')?.textContent.includes('Local changes are not saved.'));
+      await page.waitForFunction(()=>document.querySelector('.sc-draft-controls')?.textContent.includes('Save before you publish.'));
       assert.equal(await stateText().innerText(),'Off');assert.equal((await stored(month)).revision,2);
       await page.getByRole('button',{name:'Save draft',exact:true}).click();await saved();assert.equal((await stored(month)).revision,3);
     });
     await check('commit then lost response retries identical command and creates no duplicate version or audit',async()=>{
       await edit('Unknown');fault='drop';faultReached=null;
       await page.getByRole('button',{name:'Save draft',exact:true}).click();await waitFor(()=>faultReached,'lost committed response');
-      await page.getByRole('button',{name:'Retry same save',exact:true}).waitFor({state:'visible'});
+      await page.getByRole('button',{name:'Save again',exact:true}).waitFor({state:'visible'});
       const committed=await stored(month),body=faultReached.body;assert.equal(committed.revision,4);
-      await page.getByRole('button',{name:'Retry same save',exact:true}).click();await saved();
+      await page.getByRole('button',{name:'Save again',exact:true}).click();await saved();
       assert.equal(manualRequests.at(-1).serializedBody,body);assert.deepEqual(await stored(month),committed);
       assert.equal(db.checks.at(-1).replayed,true);
     });
@@ -280,7 +280,7 @@ try{
       await page.locator('.sc-toggle:visible:enabled').first().waitFor();await page.locator('.sc-toggle:visible').first().click();
       await planner().locator('#app').waitFor();await page.waitForFunction(()=>document.querySelector('[data-draft-state]')?.dataset.draftState==='ready');
       await edit('Unknown');
-      await page.waitForFunction(()=>document.querySelector('.sc-draft-controls')?.textContent.includes('Local changes are not saved.'));
+      await page.waitForFunction(()=>document.querySelector('.sc-draft-controls')?.textContent.includes('Save before you publish.'));
       const before=await page.locator('.sc-draft-controls').innerText(),requestCount=manualRequests.length;
       const oldId=JSON.parse(faultReached.body).requestId;
       await waitFor(()=>httpOutcomes.has(oldId),'retired request browser settlement');

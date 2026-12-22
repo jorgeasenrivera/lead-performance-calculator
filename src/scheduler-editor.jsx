@@ -40,6 +40,7 @@ export default function SchedulerEditor({store,data,timezone,now,principalEpoch,
         reviewMaterialization:(...args)=>handle.reviewMaterialization(...args),applyMaterialization:(...args)=>handle.applyMaterialization(...args),
         exportMonth:(...args)=>handle.exportMonth(...args),acknowledgeMonth:(...args)=>handle.acknowledgeMonth(...args),
         hydrateMonth:(...args)=>handle.hydrateMonth(...args),draftStatus:(...args)=>handle.draftStatus(...args),
+        sourceReviewCount:month=>handle.sourceReviewCount(month),carrySetup:month=>handle.carrySetup(month),
         // Private host connection only. No client, token or network operation is
         // created until the caller supplies the existing scoped transport.
         connectDraft({auth,transport}={}){
@@ -53,7 +54,11 @@ export default function SchedulerEditor({store,data,timezone,now,principalEpoch,
           offBinding?.();binding?.dispose();bindingAttention=false;
           binding=createSchedulerDraftBinding({auth,transport,getEditor:()=>mounted.current?.api,
             storeId:built.stores[0].id,index:0,lifetime:identity});
-          offBinding=binding.subscribe(()=>{const s=binding.getSnapshot();bindingAttention=s.active&&s.months.some(e=>['save','retry'].includes(e.operation)||e.awaitingAcknowledgement||e.controller.status==='uncertain');});
+          // Editing a month opens once its draft has loaded, and stays open after: a later refusal keeps the
+          // manager's changes on screen rather than taking the month away from them.
+          const loadedMonths=new Set();handle.setDraftGate(loadedMonths);
+          offBinding=binding.subscribe(()=>{const s=binding.getSnapshot();bindingAttention=s.active&&s.months.some(e=>['save','retry'].includes(e.operation)||e.awaitingAcknowledgement||e.controller.status==='uncertain');
+            const before=loadedMonths.size;for(const e of s.months)if(e.loadAccepted)loadedMonths.add(e.month);if(loadedMonths.size!==before)handle.setDraftGate(loadedMonths);});
           bindingOwner={auth,transport};
           return binding;
         }};

@@ -4,7 +4,7 @@ import {schedulerConnectionConfig,createSchedulerPgTransport,createSchedulerPgTr
 import {createDraftOnlySchedulerServer} from '../api/_scheduler-draft-server.mjs';
 const uri='postgresql://scheduler_runtime.dydfevdnpppvxgdptiwv:synthetic%21@synthetic.pooler.supabase.com:6543/postgres';
 test('env config enforces exact runtime identity and verified TLS without URI override',()=>{
- const c=schedulerConnectionConfig({SCHEDULER_DATABASE_URL:uri+'?sslmode=require'});assert.equal(c.ssl.rejectUnauthorized,true);assert.equal(c.ssl.servername,'synthetic.pooler.supabase.com');assert.equal(c.password,'synthetic!');assert.equal(c.max,1);assert.equal(c.connectionTimeoutMillis,3000);assert.equal(c.connectionString,undefined);
+ const c=schedulerConnectionConfig({SCHEDULER_DATABASE_URL:uri+'?sslmode=require'});assert.equal(c.ssl.rejectUnauthorized,true);assert.equal(c.ssl.servername,'synthetic.pooler.supabase.com');assert.match(c.ssl.ca,/^-----BEGIN CERTIFICATE-----\n[\s\S]+\n-----END CERTIFICATE-----\n$/);assert.equal(c.password,'synthetic!');assert.equal(c.max,1);assert.equal(c.connectionTimeoutMillis,3000);assert.equal(c.connectionString,undefined);
  for(const s of ['',uri+'?sslmode=disable',uri+'?sslrootcert=secret',uri.replace('scheduler_runtime.','postgres.'),uri.replace('synthetic.pooler.supabase.com','evil.example'),uri.replace('/postgres','/other'),uri+'#secret'])assert.throws(()=>schedulerConnectionConfig({SCHEDULER_DATABASE_URL:s}),e=>e.code==='storage-not-configured'&&!e.message.includes('synthetic'));
 });
 function fake(fail){const seen=[],released=[];return {seen,released,on(){},async end(){},async connect(){return {async query(q){seen.push(q);if(fail)await fail(q);return {rows:[{data:true}]};},release(d){released.push(d);}};}};}

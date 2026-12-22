@@ -21,6 +21,8 @@ let _papa = null;
 const loadPapa = async () => (_papa || (_papa = import("papaparse").then((m) => m.default || m)));
 import { createClient } from "@supabase/supabase-js";
 import { SalesHomeWeek } from "./SalesHomeWeek.jsx";
+import { SalesCalendarWeek, watchMonthSpread } from "./SalesCalendarWeek.jsx";
+import { timedWeekDates } from "./sales-timed-week.mjs";
 import { monthCells, reportDay } from "./sales-home-week.mjs";
 import { createReportedAuthAdapter } from "./reported-auth.mjs";
 import { acceptLoad, adoptCached, beginLoad, inheritLoadedUnder, invalidateReportedSession, mayLeave, reportedAuthFor, retireSchedulerViews } from "./scheduler-load-context.mjs";
@@ -11328,7 +11330,7 @@ function CornerMilestone({ mile, goalMade, units, daysLeft, onClose }) {
 }
 
 function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, cfg,
-                    monthStats, boardThr, goals, off, days, offToday, offState, activityNow, onOffAnswer, onHelp, onYou = null,
+                    monthStats, boardThr, goals, off, scheduleOff, scheduleAccount, days, offToday, offState, activityNow, onOffAnswer, onHelp, onYou = null,
                     line, myPos, availableAhead, toFloor, joinable = false, upsToday = 0, roster = [], still = false, host = null }) {
   const [sheet, setSheet] = useState(null);   // "closing" | "board" | "sched" | null
   /* Whether this corner arrived on a slide, read ONCE, at birth. The slide's
@@ -11347,7 +11349,10 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   };
   const [pickDay, setPickDay] = useState(null);
   const [homeMode, setHomeMode] = useState("pace");
-  const openScheduleDay = (key) => { buzz(8); setPickDay(key); setSheet("sched"); };
+  const [scheduleView, setScheduleView] = useState("month");
+  const monthGrid = useRef(null);
+  const scheduleToken = useCallback(async () => (await getTokens())?.access_token, []);
+  const openScheduleDay = (key) => { buzz(8); setPickDay(key); setScheduleView("month"); setSheet("sched"); };
   const browseCalendarMonth = (delta) => {
     const d = new Date((pickDay || date).slice(0, 7) + "-01T12:00:00Z");
     d.setUTCMonth(d.getUTCMonth() + delta);
@@ -11468,9 +11473,17 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   const calendarFocus = pickDay || date;
   const calendarMonthLabel = new Date(calendarFocus + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
   const calendarMonthLabelForHome = new Date(date + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
-  const calendarOff = new Set(offMine);
+  // Published shifts can change the calendar without changing report grades or pace.
+  const calendarOff = new Set(scheduleOff ?? offMine);
 
   // The line, small: whoever is up, the dots behind them, you in green.
+  useEffect(() => {
+    if (sheet !== "sched" || scheduleView !== "month" || !scheduleAccount || !monthGrid.current) return;
+    return watchMonthSpread(monthGrid.current, key => {
+      if (!timedWeekDates(key).includes(calendarFocus)) setPickDay(key);
+      setScheduleView("week");
+    });
+  }, [sheet, scheduleView, scheduleAccount, calendarFocus]);
   const ahead = (line || []).slice(0, Math.max(0, myPos - 1));
   const headP = ahead[0] || null;
   const iAmUp = !!me && me.status === "waiting" && availableAhead === 0;
@@ -11864,16 +11877,24 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
             )}
             {sheet === "sched" && (
               <>
+                {scheduleAccount && <div className="stw-view-controls" role="group" aria-label="Schedule view">
+                  <button type="button" aria-pressed={scheduleView === "week"} onClick={() => setScheduleView("week")}>Week</button>
+                  <button type="button" aria-pressed={scheduleView !== "week"} onClick={() => setScheduleView("month")}>Month</button>
+                </div>}
+                {scheduleView === "week" && scheduleAccount
+                  ? <SalesCalendarWeek storeId={store} accountId={scheduleAccount} day={calendarFocus}
+                      selectDay={setPickDay} closeWeek={() => setScheduleView("month")} getToken={scheduleToken} />
+                  : <>
                 <div className="sh-month-nav">
                   <button type="button" aria-label="Previous month" onClick={() => browseCalendarMonth(-1)}>‹</button>
                   <b aria-live="polite">{calendarMonthLabel} {calendarFocus.slice(0, 4)}</b>
                   <button type="button" aria-label="Next month" onClick={() => browseCalendarMonth(1)}>›</button>
                 </div>
-                <div className="mc-sc sh-calendar">
+                <div className="mc-sc sh-calendar" ref={monthGrid}>
                   {"SMTWTFS".split("").map((c, i) => <b key={"w" + i}>{c}</b>)}
                   {monthCells(calendarFocus).map((key, i) => key === null
                     ? <span key={"p" + i} />
-                    : <button type="button" key={key} onClick={() => setPickDay(key)}
+                    : <button type="button" key={key} data-week-anchor={key} onClick={() => setPickDay(key)}
                         aria-current={key === date ? "date" : undefined} aria-pressed={key === calendarFocus}
                         aria-label={new Date(key + "T12:00:00Z").toLocaleDateString("en-US", { dateStyle: "full", timeZone: "UTC" })}>{Number(key.slice(-2))}</button>)}
                 </div>
@@ -11898,6 +11919,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                     );
                   })()}
                 </div>
+                  </>}
               </>
             )}
 
@@ -12040,6 +12062,42 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
       .catch(() => {});
     return () => { dead = true; };
   }, [store]);
+  /* My own published schedule for this store and month (SCHEDULER-PHONE-OWN-READ). Only a
+     build with the Scheduler on asks, and only for an account. It is read again whenever the
+     app comes back to the front, so a schedule republished in the same month shows up then.
+     The draft never comes this way, and anything the published month can't answer leaves the
+     board's days off above in charge. The helper loads only when it is needed. */
+  const [ownSnap, setOwnSnap] = useState(null);   // { at, lib, snap }; at is the store, account and month it answers
+  const [ownLate, setOwnLate] = useState(null);   // the store, account and month whose first read is taking too long
+  const ownMonth = date.slice(0, 7);
+  const ownAt = store + "|" + account + "|" + ownMonth;
+  const ownOn = import.meta.env.VITE_SCHEDULER_CALENDAR === "1" && !!account;
+  useEffect(() => {
+    if (!ownOn) return undefined;
+    let dead = false, lib = null;
+    /* A first read that takes longer than this stops holding the card back, so a stalled
+       request still shows the board's day off, and a published answer that comes later
+       replaces it. A quicker answer is used before the card ever shows. */
+    const late = setTimeout(() => { if (!dead) setOwnLate(ownAt); }, 1500);
+    const read = async () => {
+      let got = null;
+      try {
+        lib = lib || await import("./scheduler-own-day.mjs");
+        got = await lib.readOwnMonth({ storeId: store, accountId: account, month: ownMonth,
+          request: lib.ownMonthRequest({ getToken: async () => (await getTokens())?.access_token }) });
+      } catch (e) {}
+      if (dead) return;
+      setOwnSnap((cur) => {
+        const prev = cur && cur.at === ownAt ? cur : null;
+        if (!lib || !got) return prev || { at: ownAt, lib, snap: null };
+        return { at: ownAt, lib, snap: lib.keepOwnSnapshot(prev && prev.snap, got, lib.ownReadKey({ storeId: store, accountId: account, month: ownMonth })) };
+      });
+    };
+    read();
+    const onShow = () => { if (!document.hidden) read(); };
+    document.addEventListener("visibilitychange", onShow);
+    return () => { dead = true; clearTimeout(late); document.removeEventListener("visibilitychange", onShow); };
+  }, [ownOn, ownAt]);   // eslint-disable-line
   useEffect(() => { loadShared("lpc:config:v2", null).then(setCfg).catch(() => {}); }, []);
   const std = { ...DEFAULT_ACTIVITY_STANDARDS, ...(((cfg && cfg.stores) || []).find((s) => s.id === store)?.activityStandards || {}) };
 
@@ -12172,8 +12230,16 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
       else if (!localStorage.getItem(k)) localStorage.setItem(k, String(Math.floor(myUnits / 5) * 5));
     } catch (e) {}
   }, [myUnits, myGoal, meId]);   // eslint-disable-line
-  const myOff = (boardExtra.off[norm(meFull)] || boardExtra.off[norm(meLabel)] || []);
-  const offToday = myOff.includes(date);
+  /* The board's days off, with my published schedule over them where it has an answer. A store
+     closure counts as off here, but it only shows the day-off card where the board already did.
+     Until the first read answers, the card waits a moment, so a quick answer never shows it and
+     then takes it away. A read slower than that lets the board's card show meanwhile. */
+  const boardOff = (boardExtra.off[norm(meFull)] || boardExtra.off[norm(meLabel)] || []);
+  const own = ownSnap && ownSnap.at === ownAt && ownSnap.lib ? ownSnap : null;
+  const ownArgs = { snapshot: own && own.snap, storeId: store, accountId: account, legacyOff: boardOff };
+  const myOff = own ? own.lib.ownDaysOff({ ...ownArgs, month: ownMonth }) : boardOff;
+  const offToday = own ? own.lib.offTodayFor({ ...ownArgs, date })
+    : ownOn && !(ownSnap && ownSnap.at === ownAt) && ownLate !== ownAt ? false : boardOff.includes(date);
   const activityNow = !!(mine && ((mine.calls || 0) > 0 || (mine.video || 0) > 0 || (mine.units || 0) > 0));
   const answerOff = async (working) => {
     let nextState = working ? "in" : (offState === "no1" && activityNow ? "no2" : "no1");
@@ -12249,7 +12315,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     if (!days) return 0;
     let n = 0;
     const sorted = days.slice().sort((a2, b2) => (a2.day < b2.day ? 1 : -1));
-    for (const d of sorted) { if (d.day >= date) continue; if (!d.row) continue; if (myOff.includes(d.day)) continue;
+    for (const d of sorted) { if (d.day >= date) continue; if (!d.row) continue; if (boardOff.includes(d.day)) continue;
       const pd = pointsForDay(d.row, std); if (pd.noData) continue; if (pd.points === 0) n++; else break; }
     return n;
   })();
@@ -12789,7 +12855,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     corner = (
       <MyCorner still={tab !== "corner"} host={homeHost} store={store} date={date} me={null} meId={meId} meFull={meFull} meLabel={meLabel}
         mine={mine} mineAt={mineAt} std={std} cfg={cfg} monthStats={monthStats} boardThr={boardThr}
-        goals={boardExtra.goals} off={boardExtra.off} days={days}
+        goals={boardExtra.goals} off={boardExtra.off} scheduleOff={myOff} scheduleAccount={ownOn && import.meta.env.VITE_SALES_TIMED_WEEK === "1" ? account : null} days={days}
         offToday={offToday} offState={offState} activityNow={activityNow} onOffAnswer={answerOff}
         onHelp={() => { buzz(8); setHelpPanel(true); }} onYou={() => { buzz(8); setHelpOpen(true); }}
         line={line} myPos={0} availableAhead={0} joinable={open && !!accountPerson} toFloor={() => setTab("floor")}
@@ -12917,7 +12983,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     corner = (
       <MyCorner still={tab !== "corner"} host={homeHost} store={store} date={date} me={me} meId={meId} meFull={meFull} meLabel={meLabel}
         mine={mine} mineAt={mineAt} std={std} cfg={cfg} monthStats={monthStats} boardThr={boardThr}
-        goals={boardExtra.goals} off={boardExtra.off} days={days}
+        goals={boardExtra.goals} off={boardExtra.off} scheduleOff={myOff} scheduleAccount={ownOn && import.meta.env.VITE_SALES_TIMED_WEEK === "1" ? account : null} days={days}
         offToday={offToday} offState={offState} activityNow={activityNow} onOffAnswer={answerOff}
         onHelp={() => { buzz(8); setHelpPanel(true); }} onYou={() => { buzz(8); setHelpOpen(true); }}
         line={line} myPos={myPos} availableAhead={availableAhead} toFloor={() => setTab("floor")}

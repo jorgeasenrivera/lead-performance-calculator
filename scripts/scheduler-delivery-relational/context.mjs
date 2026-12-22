@@ -29,6 +29,9 @@ export async function preparePublication({ request, actor, now, snapshot, source
     if (intervals.some(([start,end]) => !Number.isFinite(start) || !Number.isFinite(end) || end <= start)) fail();
     let status;
     if (on) status = 'working';
+    // A store closure reads as closed for everyone, also for someone marked off that day (Jorge, 12 Dec), so the
+    // phone falls back to the board's own day off there and a closure never newly shows the day-off card.
+    else if (row.state === 'closed') status = 'closed';
     else if (off) { status = record?.absences?.[person.id]?.kind || 'off'; if (!['off','vacation','unavailable','unknown'].includes(status)) fail(); }
     else if (Object.hasOwn(record?.unknownNotes || {}, person.id)) status = 'unknown';
     else status = row.state === 'closed' ? 'closed' : row.state === 'unknown' ? 'unknown' : 'unentered';

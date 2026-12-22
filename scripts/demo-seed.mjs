@@ -253,8 +253,21 @@ function queueHistory(r, roster, days) {
   return out;
 }
 
+/* SAGE_MOCK_SEED_AT pins the day the mock seeds its demo rows for, so a probe that fixes the
+   page clock on a date sees rows for that same date. It applies only where buildDemo is called
+   without a date, which is the mock. Unset, the seed follows the real day as before. Tokens and
+   request stamps keep the real clock, because they are not made here. It lives here and not in
+   mock-supabase.mjs because the spacing harness pins that file's exact bytes. */
+function seedAt() {
+  const raw = process.env.SAGE_MOCK_SEED_AT;
+  if (raw === undefined || raw === "") return new Date();
+  const at = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/.test(raw) ? new Date(raw) : null;
+  if (!at || !Number.isFinite(at.getTime())) throw new Error("SAGE_MOCK_SEED_AT must be a UTC time such as 2026-12-18T16:00:00Z");
+  return at;
+}
+
 /* ---------------- Putting the store together ---------------- */
-export function buildDemo(now = new Date()) {
+export function buildDemo(now = seedAt()) {
   const r = rng(20260909), r0 = r;
   const nowIso = now.toISOString();
   const days = openDays(45, now);
