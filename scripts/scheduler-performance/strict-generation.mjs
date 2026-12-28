@@ -2,13 +2,31 @@ import {isDeepStrictEqual} from 'node:util';
 import {generateProposal} from './generation.mjs';
 import {monthDays} from './month-model.mjs';
 import {addDays, ruleFor, weekday} from '../scheduler-proposal/model.mjs';
-import {employmentProblem, shiftProblem, stableLocalDate, validDate} from './shift-intervals.mjs';
+import {coverageSegments, employmentProblem, shiftProblem, stableLocalDate, validDate} from './shift-intervals.mjs';
 import {dayDemand} from './demand-context.mjs';
 
 const week = day => addDays(day, -((weekday(day) + 6) % 7));
 const requireInput = (condition, message) => { if (!condition) throw Error(message); };
 const revision = value => Number.isSafeInteger(value) && value > 0;
 const range = (n, min, max) => Number.isFinite(n) && n >= min && n <= max;
+
+const plainObject = value => value != null && Object.getPrototypeOf(value) === Object.prototype;
+
+function exactCoverageGaps(rule, shifts, policy) {
+  const eligible = shifts.filter(shift => policy.people[shift.personId]?.eligible === true);
+  const gaps = [];
+  const count = (minimum, role, group) => {
+    const ids = [...new Set(group.map(shift => shift.personId))];
+    for (const {start, end, count} of coverageSegments(rule, {shifts: group}, ids, {strictHours: true})) {
+      if (count < minimum) gaps.push({start, end, role, missing: minimum - count});
+    }
+  };
+  count(rule.minimum, null, eligible);
+  for (const [role, minimum] of Object.entries(policy.requiredRoles)) {
+    count(minimum, role, eligible.filter(shift => shift.role === role));
+  }
+  return gaps;
+}
 
 // The caller supplies a trusted, authorized capture. Keeps proposals local to
 // this instance so an incoming request cannot substitute records or bindings.
@@ -66,6 +84,11 @@ export function createStrictGeneration() {
         requireInput([record.on, record.off, record.shifts].every(Array.isArray) &&
           [...record.on, ...record.off].every(id => people.has(id)) &&
           record.on.every(id => record.shifts.some(s => s.personId === id)), 'Unknown assignment time.');
+        if (Object.hasOwn(record, 'unknownNotes')) {
+          requireInput(plainObject(record.unknownNotes) && Object.entries(record.unknownNotes).every(([id, note]) =>
+            people.has(id) && plainObject(note) && !record.on.includes(id) && !record.off.includes(id) &&
+            !record.shifts.some(shift => shift.personId === id)), 'Invalid unknown note.');
+        }
         requireInput(record.shifts.length <= 5000, 'Too many retained shifts.');
         if (key !== month && state === 'open') {
           for (const person of months[month].store.people) {
@@ -110,11 +133,18 @@ export function createStrictGeneration() {
         const shifts = result.records[day].shifts.filter(s => !occupied.has(s.personId));
         if (shifts.length) additions[day] = shifts;
       }
-      const proposal = {month, storeId, status: result.status, days: result.days.map(day => ({
-        day: day.day, gaps: day.gaps, conflicts: day.conflicts, unknown: day.unknown,
-        demand: dayDemand(history, day.day), shifts: additions[day.day] ?? []
-      }))};
-      proposals.set(proposal, {source: structuredClone(source), additions: structuredClone(additions), status: result.status});
+      const proposalDays = result.days.map(day => {
+        const shifts = additions[day.day] ?? [];
+        const gaps = day.state === 'open'
+          ? exactCoverageGaps(ruleFor(stores[month].rules, day.day), [...records[day.day].shifts, ...shifts], policy)
+          : [];
+        return {day: day.day, gaps, conflicts: day.conflicts, unknown: day.unknown,
+          demand: dayDemand(history, day.day), shifts};
+      });
+      const status = result.status === 'covered' && proposalDays.every(day => !day.gaps.length)
+        ? 'covered' : 'incomplete';
+      const proposal = {month, storeId, status, days: proposalDays};
+      proposals.set(proposal, {source: structuredClone(source), additions: structuredClone(additions), status});
       return proposal;
     },
 

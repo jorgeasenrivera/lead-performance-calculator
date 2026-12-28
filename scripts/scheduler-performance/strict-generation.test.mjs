@@ -80,3 +80,40 @@ test('revision, epoch and editor edits invalidate Apply; incomplete proposals ca
   assert.equal(incomplete.status, 'incomplete');
   assert.throws(() => api.prepareApply(incomplete, source), /incomplete/);
 });
+
+test('a null unknown note cannot report filtered-out coverage as covered', () => {
+  const source = fixture();
+  source.months[month].overrides[day].unknownNotes = {free: null};
+  assert.throws(() => createStrictGeneration().generate(source), /unknown note/i);
+});
+
+test('a canonical unknown note preserves the slot and reports retained-plus-additive coverage gaps', () => {
+  const source = fixture(), api = createStrictGeneration();
+  source.months[month].overrides[day].unknownNotes = {free: {source: {kind: 'legacy'}}};
+  const proposal = api.generate(source);
+  const row = proposal.days.find(item => item.day === day);
+  assert.deepEqual(row.shifts, []);
+  assert.deepEqual(row.gaps, [
+    {start: 540, end: 1020, role: null, missing: 1},
+    {start: 540, end: 1020, role: 'sales', missing: 1},
+  ]);
+  assert.equal(proposal.status, 'incomplete');
+  assert.throws(() => api.prepareApply(proposal, source), /incomplete/);
+});
+
+test('lower January cap constrains a person with no saved January shift', () => {
+  const source = fixture(), api = createStrictGeneration();
+  source.months['2027-01'].store.people.find(p => p.id === 'free').maxHours = 4;
+  const proposal = api.generate(source);
+  assert.equal(proposal.status, 'incomplete');
+  assert.deepEqual(proposal.days.find(item => item.day === day).shifts, []);
+  assert.throws(() => api.prepareApply(proposal, source), /incomplete/);
+});
+
+test('Apply accepts only proposals created by the same adapter instance', () => {
+  const source = fixture(), api = createStrictGeneration();
+  const proposal = api.generate(source);
+  assert.throws(() => api.prepareApply(structuredClone(proposal), source), /source changed/);
+  assert.throws(() => createStrictGeneration().prepareApply(proposal, source), /source changed/);
+  assert.ok(api.prepareApply(proposal, source).changes[day]);
+});
