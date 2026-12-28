@@ -7,6 +7,47 @@ const clamp=(x,min,max)=>Math.min(max,Math.max(min,x));
 const display = new Intl.DateTimeFormat("en-US",{weekday:"short",month:"short",day:"numeric",timeZone:"UTC"});
 const fullDate = new Intl.DateTimeFormat("en-US",{dateStyle:"full",timeZone:"UTC"});
 const colors = ["#b7ddab","#afd8bd","#d6e0aa"];
+class WeekScroll extends React.Component {
+  componentDidMount() {
+    this.restore(null);
+  }
+
+  getSnapshotBeforeUpdate(previous) {
+    const {first,last,openingMinute,scroller,scroll}=this.props;
+    if(first===previous.first && last===previous.last && openingMinute===previous.openingMinute) return null;
+    // Read the old grid before React changes its height and the browser clamps
+    // the offset. The latest scroll can still be waiting for its scroll event.
+    const top=scroller.current.scrollTop;
+    return {first:previous.first,top,adjusted:scroll.current.adjusted || top!==scroll.current.top};
+  }
+
+  componentDidUpdate(_previousProps,_previousState,snapshot) {
+    if(snapshot) this.restore(snapshot);
+  }
+
+  restore(snapshot) {
+    const {first,openingMinute,scroller,scroll,scaleRef}=this.props;
+    const el=scroller.current;
+    const hourHeight=scaleRef.current;
+    el.style.setProperty("--stw-hour",hourHeight+"px");
+    const top=snapshot?.adjusted
+      ? snapshot.top+(snapshot.first-first)*hourHeight/60
+      : (openingMinute-first)*hourHeight/60;
+    el.scrollTop=clamp(top,0,Math.max(0,el.scrollHeight-el.clientHeight));
+    scroll.current={first,top:el.scrollTop,adjusted:snapshot?.adjusted ?? false};
+  }
+
+  render() {
+    const {children,scroller,scroll}=this.props;
+    return <div className="stw-week-scroll" role="region" tabIndex={0} ref={scroller} aria-label="Week time grid"
+      onScroll={event=>{
+        const top=event.currentTarget.scrollTop;
+        if(top!==scroll.current.top) scroll.current.adjusted=true;
+        scroll.current.top=top;
+      }}>{children}</div>;
+  }
+}
+
 export function SalesTimedWeek({ day, selectDay, publishedDays, closeWeek }) {
   const [scale,setScale]=useState(BASE);
   const closeRef=useRef(closeWeek);
@@ -29,19 +70,6 @@ export function SalesTimedWeek({ day, selectDay, publishedDays, closeWeek }) {
     scaleRef.current=next;
     setScale(next);
   }
-  useLayoutEffect(()=>{
-    const el=scroller.current;
-    if(!el)return;
-    el.style.setProperty("--stw-hour",scaleRef.current+"px");
-    const position=scroll.current;
-    const hourHeight=scaleRef.current;
-    // The grid may already have shrunk and clamped the live scroll offset.
-    const minute=position.adjusted ? position.first+position.top*60/hourHeight : openingMinute;
-    el.scrollTop=clamp((minute-first)*hourHeight/60,0,Math.max(0,el.scrollHeight-el.clientHeight));
-    position.first=first;
-    position.top=el.scrollTop;
-  },[first,last,openingMinute]);
-
   useLayoutEffect(()=>{
     const el=scroller.current;
     if(!el)return;
@@ -86,12 +114,8 @@ export function SalesTimedWeek({ day, selectDay, publishedDays, closeWeek }) {
           return <button type="button" key={key} aria-pressed={key===day} aria-label={`${weekday}, ${rest.join(", ")}`}
             onClick={()=>selectDay(key)}><small aria-hidden="true" className="stw-weekday-full">{weekday}</small><small aria-hidden="true" className="stw-weekday-compact">{weekday.slice(0,2)}</small><b>{Number(key.slice(-2))}</b></button>})}
       </div>
-      <div className="stw-week-scroll" role="region" tabIndex={0} ref={scroller} aria-label="Week time grid"
-        onScroll={event=>{
-          const top=event.currentTarget.scrollTop;
-          if(top!==scroll.current.top) scroll.current.adjusted=true;
-          scroll.current.top=top;
-        }}>
+      <WeekScroll first={first} last={last} openingMinute={openingMinute}
+        scroller={scroller} scroll={scroll} scaleRef={scaleRef}>
         <div className="stw-week-grid" style={{"--stw-hours":(last-first)/60}}>
           <div className="stw-hour-axis" aria-hidden="true">
             {Array.from({length:(last-first)/60},(_,i)=><small key={i}>{Math.floor(first/60+i)%12||12}{first+i*60<720?"a":"p"}</small>)}
@@ -107,7 +131,7 @@ export function SalesTimedWeek({ day, selectDay, publishedDays, closeWeek }) {
             </small>}
           </div>)}
         </div>
-      </div>
+      </WeekScroll>
       <div className="stw-week-foot">
         <p aria-live="polite"><b>{display.format(new Date(day+"T12:00:00Z"))}</b><br/>
         {shift.status==="working"?shift.times.map(([a,b])=>`${hour(a)} to ${hour(b)}`).join(" · "):status[shift.status]}</p>

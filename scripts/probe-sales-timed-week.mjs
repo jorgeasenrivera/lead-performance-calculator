@@ -12,14 +12,14 @@ try {
  for (const [width,textScale] of [[390,100],[320,100],[320,200]]) {
    const c=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1,
      reducedMotion:"reduce",serviceWorkers:"block",timezoneId:"America/New_York"});
-   let january=false, refused=false, outage=false, phase=0;
+   let january=false, refused=false, outage=false, phase=-1;
    const reads=[], errors=[];
    await c.route("**/api/scheduler-manual", async route=>{
      const body=route.request().postDataJSON();
      reads.push(body);
      if (outage) return route.fulfill({status:503,json:{}});
      if (refused && body.month==="2027-01") return route.fulfill({status:403,json:{}});
-     const visible=body.month==="2026-12" || january;
+     const visible=phase!==-1 && (body.month==="2026-12" || january);
      const date=body.month==="2026-12" ? "2026-12-29" : "2027-01-02";
      await route.fulfill({status:200,json:{version:"scheduler-own/2",revision:visible?1:0,
        days:visible?[{date,status:"working",intervals:phase===1 && january && body.month==="2027-01"
@@ -63,6 +63,11 @@ try {
    await pinch(p.locator('[data-week-anchor="2026-12-29"]'),40,96);
    const timed=p.getByRole("region",{name:"Week time grid"});
    const exact=p.getByRole("group",{name:"10:55 AM to 6:55 PM",exact:true});
+   await timed.waitFor();
+   assert.equal(await timed.locator(".stw-shift").count(),0);
+   assert(Math.abs(await timed.evaluate(el=>el.scrollTop)-92)<=1,"empty Week opens at 9 AM");
+   phase=0;
+   await p.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
    await exact.waitFor();
    assert.equal(await p.locator(".stw-week-head button[aria-pressed=true]").getAttribute("aria-label"),"Tue, Dec 29");
    assert.equal(await exact.count(),1);
@@ -88,18 +93,34 @@ try {
 
    await p.getByRole("button",{name:"Make hours smaller"}).press("Enter");
    await timed.evaluate(el=>{el.style.height="300px";});
-   phase=4;
-   await refresh();
    const decemberColumn=column("Tuesday, December 29, 2026");
-   await decemberColumn.getByRole("group",{name:"12:00 AM to 10:00 AM",exact:true}).waitFor();
-   await timed.evaluate(el=>{el.scrollTop=680;});
-   // Deliver the scroll event before the published bounds change.
-   await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-   assert.equal(await timed.evaluate(el=>el.scrollTop),680);
-   phase=5;
-   await refresh();
-   await decemberColumn.getByRole("group",{name:"5:00 AM to 10:00 AM",exact:true}).waitFor();
-   assert.equal(await timed.evaluate(el=>el.scrollTop),450,"shrinking bounds preserve the pre-clamp hour");
+   for(const delivered of [false,true]){
+     phase=4;
+     await refresh();
+     await decemberColumn.getByRole("group",{name:"12:00 AM to 10:00 AM",exact:true}).waitFor();
+     if(delivered){
+       await timed.evaluate(el=>{
+         el.scrollTop=680;
+         el.dispatchEvent(new Event("scroll"));
+       });
+     }else{
+       // Keep the live browser scroll, but withhold its event from React
+       // until after the smaller grid commits.
+       await timed.evaluate(el=>{
+         window.holdWeekScroll=event=>{if(event.target===el)event.stopImmediatePropagation();};
+         window.addEventListener("scroll",window.holdWeekScroll,true);
+         el.scrollTop=680;
+       });
+     }
+     assert.equal(await timed.evaluate(el=>el.scrollTop),680);
+     phase=5;
+     await refresh();
+     await decemberColumn.getByRole("group",{name:"5:00 AM to 10:00 AM",exact:true}).waitFor();
+     const top=await timed.evaluate(el=>el.scrollTop);
+     assert(Math.abs(top-450)<=1,`shrinking bounds must preserve 680 → 450 px (scroll event delivered: ${delivered}, actual: ${top})`);
+     console.log(engine.name(),width,textScale,`680 → ${top} px (${delivered ? "delivered" : "pending"} scroll event)`);
+     if(!delivered) await p.evaluate(()=>window.removeEventListener("scroll",window.holdWeekScroll,true));
+   }
    await timed.evaluate(el=>{el.style.removeProperty("height");});
 
    await p.evaluate(()=>{
