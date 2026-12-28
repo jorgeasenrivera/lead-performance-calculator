@@ -1,5 +1,5 @@
 import { localClock, roomsOf } from "../../api/_rooms.mjs";
-import { offerOf, seatsOf, stationModeOf, stationPlanOf, takeOffer, waitingFor } from "../../api/_stations.mjs";
+import { offerOf, seatsOf, stationOf, stationModeOf, stationPlanOf, takeOffer, waitingFor } from "../../api/_stations.mjs";
 
 const key = (value) => typeof value === "string" && /^[a-zA-Z0-9_-]{1,96}$/.test(value);
 const instant = (value) => typeof value === "string" &&
@@ -65,6 +65,7 @@ export async function acceptExactPhoneOffer({ session, command, read, compareAnd
     const offer = offerOf(row, desk);
     if (offer?.id !== actor.personId || offer.at !== offeredAt || offer.until !== until ||
         time < Date.parse(offeredAt) || time >= Date.parse(until)) return refused("offer-changed");
+    if (stationOf(row, actor.personId) != null) return refused("already-seated");
     const person = waitingFor(row).find((entry) => entry.id === actor.personId);
     if (!person) return refused("not-waiting");
     if (!gate || typeof gate.ok !== "boolean") return { state: "unavailable" };
