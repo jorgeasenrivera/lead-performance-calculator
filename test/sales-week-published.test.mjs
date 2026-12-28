@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readOwnMonth } from "../src/scheduler-own-day.mjs";
-import { keepWeekReply, weekPublishedRows } from "../src/sales-week-published.mjs";
+import { keepWeekReply, selectedScheduleAnswer, weekPublishedRows } from "../src/sales-week-published.mjs";
 
 const scope={storeId:"demo",accountId:"sam"};
 const months=["2026-12","2027-01"];
@@ -46,6 +46,34 @@ test("Previous accounts, stores and request cycles cannot repopulate Week",async
   const filled=apply(s,months[0],await read(months[0]));
   assert.deepEqual(weekPublishedRows(filled,{...scope,storeId:"other"},months),[]);
   assert.strictEqual(apply(filled,months[0],await read(months[0]),{batch:Symbol()}),filled);
+});
+
+test("Cross-month Week and Month share the selected published answer, independent of reports", async () => {
+  let state=apply(start(),months[0],await read(months[0]));
+  state=apply(state,months[1],await read(months[1]));
+  const day="2027-01-02";
+  const selected=(visible)=>selectedScheduleAnswer({day, publishedDays:weekPublishedRows(state,scope,visible), read:state, legacyOff:true, fallbackOff:true});
+  assert.deepEqual(selected(months),{status:"working",times:[[655,1135]],off:false});
+  assert.deepEqual(selected([months[1]]),selected(months));
+  // A new read for just January does not drop the last good snapshot on outage.
+  const next=Symbol();state={...state,batch:next,refused:false};
+  state=apply(state,months[1],await read(months[1],503),{batch:next,months:[months[1]]});
+  assert.deepEqual(selected([months[1]]),{status:"working",times:[[655,1135]],off:false});
+  state=apply(state,months[1],await read(months[1],403),{batch:next,months:[months[1]]});
+  assert.deepEqual(selected([months[1]]),{status:"missing",times:[],off:true});
+  assert.deepEqual(weekPublishedRows(state,scope,months),[]);
+  assert.strictEqual(apply(state,months[1],await read(months[1]),{batch:next}),state);
+});
+
+test("Month distinguishes published off and closed from missing or working without a report", () => {
+  const day="2027-01-02";
+  const answer=(status,intervals,legacyOff=false)=>selectedScheduleAnswer({day,
+    publishedDays:[{date:day,status,intervals}],read:null,legacyOff,fallbackOff:legacyOff});
+  assert.deepEqual(answer("off",[]),{status:"off",times:[],off:true});
+  assert.deepEqual(answer("closed",[]),{status:"closed",times:[],off:true});
+  assert.deepEqual(answer("working",[[655,1135]],true),{status:"working",times:[[655,1135]],off:false});
+  assert.deepEqual(answer("unknown",[],false),{status:"missing",times:[],off:false});
+  assert.deepEqual(selectedScheduleAnswer({day,publishedDays:[],read:{withdrawn:true},legacyOff:false,fallbackOff:true}),{status:"missing",times:[],off:false});
 });
 
 test("Historical Week inversion removes only the exact reviewed overlay", async () => {
