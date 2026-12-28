@@ -4,6 +4,7 @@ import {monthDays} from './month-model.mjs';
 import {addDays, ruleFor, weekday} from '../scheduler-proposal/model.mjs';
 import {coverageSegments, employmentProblem, shiftProblem, stableLocalDate, validDate} from './shift-intervals.mjs';
 import {dayDemand} from './demand-context.mjs';
+import {plainJsonProblem} from './persistence/validate.mjs';
 
 const week = day => addDays(day, -((weekday(day) + 6) % 7));
 const requireInput = (condition, message) => { if (!condition) throw Error(message); };
@@ -11,6 +12,7 @@ const revision = value => Number.isSafeInteger(value) && value > 0;
 const range = (n, min, max) => Number.isFinite(n) && n >= min && n <= max;
 
 const plainObject = value => value != null && Object.getPrototypeOf(value) === Object.prototype;
+const absenceKinds = new Set(['off', 'vacation', 'unavailable', 'unknown']);
 
 function exactCoverageGaps(rule, shifts, policy) {
   const eligible = shifts.filter(shift => policy.people[shift.personId]?.eligible === true);
@@ -39,7 +41,12 @@ export function createStrictGeneration() {
       requireInput(/^\d{4}-(0[1-9]|1[0-2])$/.test(month) && revision(epoch), 'Invalid source binding.');
       const dates = monthDays(month);
       const stores = {}, records = {}, caps = new Map(), minutes = new Map();
-      requireInput(policy?.confirmed === true && policy.people && policy.requiredRoles, 'Unconfirmed planning policy.');
+      requireInput(policy?.confirmed === true && policy.people, 'Unconfirmed planning policy.');
+      requireInput(plainObject(policy.requiredRoles) && !plainJsonProblem(policy.requiredRoles) &&
+        Object.keys(policy.requiredRoles).length <= 3 &&
+        Object.entries(policy.requiredRoles).every(([role, minimum]) =>
+          role.trim() && Number.isInteger(minimum) && range(minimum, 0, 100)),
+      'Invalid role minimums.');
       requireInput(typeof storeId === 'string' && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(storeId), 'Invalid store.');
       requireInput(Array.isArray(history) && history.length <= 10000 &&
         new Set(history.map(row => row.day)).size === history.length &&
@@ -84,6 +91,13 @@ export function createStrictGeneration() {
         requireInput([record.on, record.off, record.shifts].every(Array.isArray) &&
           [...record.on, ...record.off].every(id => people.has(id)) &&
           record.on.every(id => record.shifts.some(s => s.personId === id)), 'Unknown assignment time.');
+        if (Object.hasOwn(record, 'absences')) {
+          requireInput(plainObject(record.absences) && !plainJsonProblem(record.absences) &&
+            Object.entries(record.absences).every(([id, absence]) =>
+              people.has(id) && plainObject(absence) && absenceKinds.has(absence.kind) &&
+              record.off.includes(id) && !record.on.includes(id) &&
+              !record.shifts.some(shift => shift.personId === id)), 'Invalid absence record.');
+        }
         if (Object.hasOwn(record, 'unknownNotes')) {
           requireInput(plainObject(record.unknownNotes) && Object.entries(record.unknownNotes).every(([id, note]) =>
             people.has(id) && plainObject(note) && !record.on.includes(id) && !record.off.includes(id) &&

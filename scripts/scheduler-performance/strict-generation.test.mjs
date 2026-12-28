@@ -117,3 +117,42 @@ test('Apply accepts only proposals created by the same adapter instance', () => 
   assert.throws(() => createStrictGeneration().prepareApply(proposal, source), /source changed/);
   assert.ok(api.prepareApply(proposal, source).changes[day]);
 });
+
+test('malformed role minima cannot discard required coverage', () => {
+  for (const requiredRoles of [true, [], [2], {sales: 1.5}, {sales: -1}, {sales: 101},
+    {sales: '2'}, {' ': 1}, {a: 1, b: 1, c: 1, d: 1}]) {
+    const source = fixture();
+    source.policy.requiredRoles = requiredRoles;
+    assert.throws(() => createStrictGeneration().generate(source), /invalid role minimums/i);
+  }
+});
+
+test('inconsistent absence records cannot become generated work', () => {
+  for (const [absences, personOff] of [
+    [{free: {kind: 'vacation'}}, false],
+    [{free: {kind: 'unavailable'}}, false],
+    [{free: {kind: 'invalid'}}, true],
+    [{free: null}, true],
+    [{manual: {kind: 'vacation'}}, true],
+    [{stranger: {kind: 'vacation'}}, false],
+    [[], false],
+  ]) {
+    const source = fixture();
+    const record = source.months[month].overrides[day];
+    record.absences = absences;
+    if (personOff) record.off.push(Object.keys(absences)[0]);
+    const before = structuredClone(source);
+    assert.throws(() => createStrictGeneration().generate(source), /invalid absence record/i);
+    assert.deepEqual(source, before);
+  }
+});
+
+test('a consistent vacation remains intact in an additive patch', () => {
+  const source = fixture(), api = createStrictGeneration();
+  const record = source.months[month].overrides[day];
+  record.absences.away = {kind: 'vacation', source: {kind: 'manager edit'}};
+  const patch = api.prepareApply(api.generate(source), source);
+  assert.deepEqual(patch.changes[day].absences, record.absences);
+  assert.deepEqual(patch.changes[day].off, ['away']);
+  assert.deepEqual(patch.changes[day].shifts.map(s => s.personId), ['manual', 'free']);
+});
