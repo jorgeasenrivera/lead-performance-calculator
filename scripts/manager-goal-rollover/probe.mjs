@@ -40,6 +40,32 @@ for(const type of [chromium,webkit]){
    assert.equal(await input.inputValue(),'290');
    assert.equal(await page.evaluate(()=>window.saved),undefined);
   }
+  for(const surface of ['hero','compact']){
+   await open(surface+'&filled&nojan');
+   const opener=page.locator(surface==='hero'?'.s2-goaledit':'.bp-l2');
+   await opener.waitFor();
+   await page.clock.setFixedTime(after);
+   await opener.click();
+   const input=page.getByRole('spinbutton',{name:surface==='hero'?'Units to deliver this month':'Units goal for the month',exact:true});
+   if(baseline){
+    if(surface==='hero') assert.equal(await input.inputValue(),'282');
+    else {
+     assert.equal(await input.getAttribute('placeholder'),'85');
+     assert.equal(await page.evaluate(()=>window.saved),undefined);
+     continue;
+    }
+    await page.getByRole('button',{name:'Set',exact:true}).click();
+    assert.equal(await page.evaluate(()=>window.saved.draft.stores[0].goal.byMonth['2027-01']),282);
+   }else{
+    await page.getByRole('status').filter({hasText:'The month changed'}).waitFor();
+    assert.equal(await input.count(),0);
+    assert.equal(await page.evaluate(()=>window.saved),undefined);
+    await page.locator(surface==='hero'?'.s2-goalask':'.bp-l2').click();
+    assert.equal(await input.inputValue(),'');
+    assert.notEqual(await input.getAttribute('placeholder'),'282');
+    assert.equal(await page.evaluate(()=>window.saved),undefined);
+   }
+  }
   for(const filled of [false,true]){
     await open(filled?'filled':'');
     const grace=page.getByRole('spinbutton',{name:'Grace days',exact:true});
