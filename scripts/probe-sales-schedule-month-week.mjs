@@ -37,18 +37,37 @@ try {
   await p.getByRole("button",{name:"Sign in",exact:true}).click();
   await p.addLocatorHandler(p.getByRole("button",{name:"Close the round-up"}),async x=>x.click());
   await p.addLocatorHandler(p.getByRole("button",{name:"Back to work",exact:true}),async x=>x.click());
-  // The Home shell mounts before its report renders. Capture a nonempty
-  // performance baseline in both engines, without waiting for a particular
-  // post-action value that could conceal a real change.
+  // Capture the rendered report and actual chart data, not innerText:
+  // WebKit can omit SVG tick text from innerText before the next layout.
+  // Text content and paths compare all values even when layout is unsettled.
   const readPace=async()=>{
     await p.waitForFunction(()=>{
-      const text=document.querySelector(".sh-pace")?.innerText||"";
-      return /December Pace/.test(text) && /\d+(?:\.\d+)? sold/.test(text) && /Total \d/.test(text);
+      const card=document.querySelector(".sh-pace");
+      const title=card?.querySelector(".sh-pace-title")?.textContent||"";
+      const legend=card?.querySelector(".mc-legend")?.textContent||"";
+      const svg=card?.querySelector(".mc-trail svg");
+      return /December Pace/.test(title) && /\d+(?:\.\d+)? sold/.test(title) &&
+        /Total \d/.test(legend) && svg?.querySelectorAll(".grid .sh-axis").length===5 &&
+        svg.querySelector(".todaydot")!==null;
     });
-    return p.locator(".sh-pace").innerText();
+    return p.locator(".sh-pace").evaluate(card=>{
+      const svg=card.querySelector(".mc-trail svg");
+      const attrs=(node,keys)=>keys.map(key=>node.getAttribute(key));
+      return {
+        title:card.querySelector(".sh-pace-title").textContent,
+        legend:[...card.querySelectorAll(".mc-legend span")].map(node=>node.textContent),
+        chart:attrs(svg,["aria-label","viewBox"]),
+        ticks:[...svg.querySelectorAll(".sh-axis")].map(node=>[node.textContent,...attrs(node,["x","y"])]),
+        paths:[...svg.querySelectorAll("path")].map(node=>attrs(node,["class","d","fill"])),
+        today:attrs(svg.querySelector(".todaydot"),["cx","cy"]),
+        state:card.className,
+      };
+    });
   };
   const pace=await readPace();
-  assert.match(pace,/15 sold[\s\S]*Total 15/);
+  assert.match(pace.title,/15 sold/);
+  assert(pace.legend.includes("Total 15"));
+  assert.equal(pace.ticks.length,12);
   await p.getByRole("button",{name:"Open schedule for today"}).click();
   await p.locator('[data-week-anchor="2026-12-29"]').click();
   await p.getByRole("button",{name:"Week",exact:true}).click();
@@ -75,7 +94,7 @@ try {
   await selected.getByText("DAY OFF",{exact:true}).waitFor();
   assert.doesNotMatch(await selected.innerText(),/10:55 AM/);
   await p.getByRole("button",{name:"Close",exact:true}).click();
-  assert.equal(await readPace(),pace);
+  assert.deepEqual(await readPace(),pace);
   assert(requests.some(r=>r.month==="2027-01"));assert(requests.every(r=>r.action==="own" && r.storeId==="sage-demo"));
   assert.deepEqual(errors,[]);
   console.log(engine.name(),"PASS cross-month Week to Month, exact selected hours, off without shift, outage retention, refusal fallback, pace unchanged");
