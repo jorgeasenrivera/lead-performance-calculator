@@ -22,7 +22,7 @@ test("A1: the front circle is centred in the rounded end of both lines", () => {
 test("A2: somebody joining runs in on Home and on the Live Floor, and only a newcomer moves", () => {
   const hook = app.slice(app.indexOf("function useLineArrivals("), app.indexOf("function SfCord("));
   assert.match(hook, /if \(!el \|\| !prev \|\| !prev\.size\) return;/, "the first sight of a line places everybody");
-  assert.match(hook, /prefers-reduced-motion: reduce/, "and reduced motion places them too");
+  assert.match(hook, /systemOrSalesMotion\(salesMotion\?\.enabled\)/, "and app or OS reduced motion places them too");
   assert.match(hook, /if \(prev\.has\(id\)\) return;/);
   assert.match(hook, /\{ duration: 1400 \}/, "the cord's own timing");
   assert.match(app, /useLineArrivals\(ref, waiting\.map\(\(p2\) => p2\.id\), "\.mcf-pip, \.mcf-you"\);/, "the Live Floor");
