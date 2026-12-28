@@ -21,6 +21,12 @@ async function login(page) {
   await page.addInitScript(() => {
     localStorage.setItem("lpc:last-view", "sage-demo");
     localStorage.setItem("lpcf:pref:mile", "0");
+    localStorage.setItem("lpcf:pref:buzz", "1");
+    window.claimFeedback = [];
+    Object.defineProperty(navigator, "vibrate", { configurable: true, value: pattern => {
+      window.claimFeedback.push(pattern);
+      return true;
+    } });
   });
   await page.goto(url);
   await page.locator("input[type=email],input[autocomplete=username]").fill("demo@sageonline.app");
@@ -35,9 +41,9 @@ try {
   for (const width of [320, 390]) {
     const options = { viewport: { width, height: 844 }, isMobile: true, hasTouch: true,
       serviceWorkers: "block", reducedMotion: "reduce", timezoneId: "America/New_York" };
-    for (const outcome of ["saved", "refused", "contested"]) {
+    for (const outcome of ["saved", "refused", "contested", "scope-saved", "scope-cas-lost"]) {
       const context = await browser.newContext(options);
-      let row, writes = 0, releaseResponse;
+      let row, writes = 0, staleReads = 0, signedOut = false, releaseResponse;
       const responseGate = new Promise(resolve => { releaseResponse = resolve; });
       await context.route("**/rest/v1/floor_public?**", async route => {
         if (route.request().method() === "PATCH") {
@@ -49,10 +55,15 @@ try {
             return route.fulfill({ json: [] });
           }
           await responseGate;
+          if (outcome === "scope-cas-lost" && writes === 1) {
+            row = { ...row, updated_at: "2026-12-18T16:01:00Z" };
+            return route.fulfill({ json: [] });
+          }
           row = { ...row, ...route.request().postDataJSON() };
           return route.fulfill({ json: [{ id: row.id }] });
         }
         assert.equal(route.request().method(), "GET");
+        if (signedOut) staleReads++;
         if (!row) {
           const response = await route.fetch();
           const body = await response.json();
@@ -74,7 +85,7 @@ try {
       const take = page.getByRole("button", { name: "I've got it", exact: true });
       const dialog = page.getByRole("dialog", { name: "Take this guest?" });
       const cue = page.locator(".sales-guest-accepted");
-      await take.click();
+      await take.press("Enter");
       await dialog.waitFor();
       const box = await dialog.boundingBox();
       assert(box.x >= 0 && box.x + box.width <= width && Math.abs(box.y + box.height / 2 - 422) < 3);
@@ -83,11 +94,35 @@ try {
       await dialog.waitFor({ state: "hidden" });
       assert.equal(writes, 0);
       assert.equal(await cue.count(), 0);
-      await take.click();
+      await take.press("Enter");
       const write = page.waitForRequest(request => request.method() === "PATCH" && request.url().includes("/floor_public?"));
-      await dialog.getByRole("button", { name: "Take guest" }).click();
-      await write;
+      const confirm = dialog.getByRole("button", { name: "Take guest" });
       if (outcome === "saved") {
+        await confirm.evaluate(button => { button.click(); button.click(); });
+      } else {
+        await confirm.press("Enter");
+      }
+      await write;
+      if (outcome.startsWith("scope-")) {
+        // Sign out inside the same document while the versioned write is held.
+        await page.evaluate(async () => {
+          const { supabase } = await import("/src/LeadPerformanceCalculator.jsx");
+          await supabase.auth.signOut({ scope: "local" });
+        });
+        await page.getByRole("button", { name: "Sign in", exact: true }).waitFor();
+        signedOut = true;
+        await page.evaluate(() => { window.claimFeedback = []; });
+        const settled = page.waitForResponse(response =>
+          response.request().method() === "PATCH" && response.url().includes("/floor_public?"));
+        releaseResponse();
+        await settled;
+        await page.waitForTimeout(500);
+        assert.equal(await cue.count(), 0);
+        assert.equal(await page.getByText(/Couldn’t confirm the guest|The line changed/).count(), 0);
+        assert.deepEqual(await page.evaluate(() => window.claimFeedback), []);
+        assert.equal(staleReads, 0, "a retired scope cannot retry its CAS or refetch");
+        assert.equal(row.data.line[0].status, outcome === "scope-saved" ? "customer" : "waiting");
+      } else if (outcome === "saved") {
         assert.equal(await cue.count(), 0);
         releaseResponse();
         await cue.waitFor({ state: "attached" });
@@ -106,20 +141,39 @@ try {
     }
 
     const graphs = [];
-    for (const goal of [5, null]) {
+    for (const [scenario, goal] of [["crossing", 5], ["unknown", null], ["zero", 0], ["exact", 5]]) {
       const context = await browser.newContext(options);
+      await context.route("**/rest/v1/floor_public?**", async route => {
+        const response = await route.fetch(), body = await response.json().catch(() => null);
+        const withoutGuest = row => row?.data?.line ? { ...row, data: {
+          ...row.data, line: row.data.line.filter(person => person.id !== id),
+        } } : row;
+        return body ? route.fulfill({ response, json: Array.isArray(body) ? body.map(withoutGuest) : withoutGuest(body) }) : route.fulfill({ response });
+      });
       await context.route("**/rest/v1/app_data?**", async route => {
         const response = await route.fetch(), body = await response.json().catch(() => null);
-        const patch = row => row?.value?.thresholds && row.value.storeId === "sage-demo"
-          ? { ...row, value: { ...row.value, thresholds: { ...row.value.thresholds, internet: goal === null ? {} : { green: goal } } } }
-          : row;
+        const patch = row => {
+          if (row?.value?.thresholds && row.value.storeId === "sage-demo") {
+            return { ...row, value: { ...row.value, thresholds: { ...row.value.thresholds, internet: goal === null ? {} : { green: goal } } } };
+          }
+          const person = row?.value?.["dev okonjo"];
+          if ((scenario === "zero" || scenario === "exact") && row?.key?.includes(":act:") && person?.mtd) {
+            return { ...row, value: { ...row.value, "dev okonjo": { ...person, mtd: {
+              ...person.mtd, iu: scenario === "zero" ? 0 : 1, il: 20,
+            } } } };
+          }
+          return row;
+        };
         return body ? route.fulfill({ response, json: Array.isArray(body) ? body.map(patch) : patch(body) }) : route.fulfill({ response });
       });
       const page = await context.newPage();
       await login(page);
-      await page.getByRole("button", { name: "Closing detail" }).click();
+      const home = page.getByRole("tab", { name: "Home", exact: true });
+      await home.waitFor();
+      if (await home.getAttribute("aria-selected") !== "true") await home.press("Enter");
+      await page.getByRole("button", { name: "Closing detail" }).press("Enter");
       const closing = page.getByRole("dialog", { name: "Closing rates" });
-      await closing.getByRole("button", { name: /Internet/ }).click();
+      await closing.getByRole("button", { name: /Internet/ }).press("Enter");
       const chart = closing.locator(".mc-cline");
       await chart.waitFor();
       if (goal === null) {
@@ -130,20 +184,29 @@ try {
         const colors = await chart.locator("stop").evaluateAll(stops => stops.map(stop => stop.getAttribute("stop-color")));
         assert.deepEqual(colors, ["#205B43", "#205B43", "#A43D35", "#A43D35"]);
         assert.equal(await chart.locator("stop").nth(1).getAttribute("offset"), await chart.locator("stop").nth(2).getAttribute("offset"));
-        assert.equal(await chart.getByText(/the 5% goal/).count(), 1);
-        const crosses = await chart.evaluate(el => {
+        assert.equal(await chart.getByText(new RegExp(`the ${goal}% goal`)).count(), 1);
+        const geometry = await chart.evaluate(el => {
           const goalY = Number(el.querySelector(".mc-cline-thr").getAttribute("y1"));
           const points = [...el.querySelector(".mc-cline-p").getAttribute("d").matchAll(/[ML] [\d.]+ ([\d.]+)/g)]
             .map(point => Number(point[1]));
-          return points.some(y => y < goalY) && points.some(y => y > goalY);
+          const greenBoundary = Number(el.querySelectorAll("stop")[1].getAttribute("offset")) * 96;
+          return { goalY, greenBoundary, points };
         });
-        assert(crosses, "fixture must exercise both sides of the goal");
+        if (scenario === "crossing") {
+          assert(geometry.points.some(y => y < geometry.goalY) && geometry.points.some(y => y > geometry.goalY));
+        } else {
+          assert.equal(await chart.getByText(`At the ${goal}% goal.`, { exact: true }).count(), 1);
+          assert.equal(await chart.getByText(`${goal}%`, { exact: true }).count(), 1);
+          assert(geometry.points.every(y => Math.abs(y - geometry.goalY) < 0.05));
+          assert(geometry.greenBoundary > geometry.goalY);
+        }
       }
-      graphs.push(await chart.locator(".mc-cline-p").getAttribute("d"));
-      assert.match(graphs.at(-1), /^M .*L /);
-      if (evidence) await page.screenshot({ path: `${evidence}/trend-${engine.name()}-${width}-${goal ?? "unknown"}.png` });
+      const path = await chart.locator(".mc-cline-p").getAttribute("d");
+      assert.match(path, /^M .*L /);
+      if (scenario === "crossing" || scenario === "unknown") graphs.push(path);
+      if (evidence) await page.screenshot({ path: `${evidence}/trend-${engine.name()}-${width}-${scenario}.png` });
       await context.close();
-      console.log(engine.name(), width, "trend goal", goal, "passed");
+      console.log(engine.name(), width, "trend", scenario, "goal", goal, "passed");
     }
     assert.equal(graphs[0], graphs[1], "goal inputs must not change fictional series geometry when both fit the existing scale");
   }

@@ -7404,16 +7404,19 @@ function nextRowStamp(prev) {
   const p = prev ? Date.parse(prev) : NaN;
   return new Date(Number.isFinite(p) ? Math.max(Date.now(), p + 1) : Date.now()).toISOString();
 }
-async function mutateRowCAS(table, id, cols, fn, { onWrite, what } = {}) {
+async function mutateRowCAS(table, id, cols, fn, { onWrite, what, remainsCurrent } = {}) {
   if (!supabase) throw new Error("No database connection");
   for (let attempt = 0; attempt < ROW_TRIES; attempt++) {
+    if (remainsCurrent && !remainsCurrent()) return null;
     let read;
     try { read = await readRowStamped(table, id); }
     catch (e) {
       await new Promise((z) => setTimeout(z, 400));
+      if (remainsCurrent && !remainsCurrent()) return null;
       try { read = await readRowStamped(table, id); }
       catch (e2) { console.error("read " + table, e2); throw new Error(`The ${what} could not be read just now, so nothing was changed.`); }
     }
+    if (remainsCurrent && !remainsCurrent()) return null;
     const cur = read.row;
     const next = fn(cur ? JSON.parse(JSON.stringify(cur)) : null);
     if (!next) return cur;                       // a change that changes nothing
@@ -10727,11 +10730,11 @@ async function loadFloorRow(store, date) {
 }
 /* Serialised in this page for the same reason the queue rows are, and guarded
    against every other writer by mutateRowCAS (C89). */
-async function mutateFloorRow(store, date, fn) {
+async function mutateFloorRow(store, date, fn, remainsCurrent) {
   const key = `floor|${store}|${date}`;
   /* Whoever moved up gets a stamp, so a phone's "last move" means that. */
   const run = () => mutateRowCAS(FLOOR_TABLE, floorRowId(store, date), { store, fdate: date }, fn,
-    { what: "floor", onWrite: (cur, next) => stampLineMoves(cur, next, qNowIso()) });
+    { what: "floor", remainsCurrent, onWrite: (cur, next) => stampLineMoves(cur, next, qNowIso()) });
   const prev = qChains.get(key) || Promise.resolve();
   const p = prev.then(run, run);
   qChains.set(key, p.catch(() => {}));
@@ -11222,6 +11225,8 @@ function ChannelLine({ series, col, target = null, configuredGoal = null }) {
   const x = (i) => P + (i / (pts.length - 1)) * (W - P * 2);
   const y = (v) => H - P - (v / top) * (H - P * 2);
   const path = pts.map((p, i) => `${i ? "L" : "M"} ${x(i).toFixed(1)} ${y(p.rate).toFixed(1)}`).join(" ");
+  // Match the path rounding so an exactly-on-goal segment stays green.
+  const goalY = goal === null ? null : Number(y(goal).toFixed(1));
   const first = pts[0].rate, last = pts[pts.length - 1].rate;
   const move = Math.round((last - first) * 10) / 10;
   return (
@@ -11231,13 +11236,13 @@ function ChannelLine({ series, col, target = null, configuredGoal = null }) {
           <defs>
             <linearGradient id={gradient} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2={H}>
               <stop offset="0" stopColor="#205B43" />
-              <stop offset={y(goal) / H} stopColor="#205B43" />
-              <stop offset={y(goal) / H} stopColor="#A43D35" />
+              <stop offset={(goalY + 0.001) / H} stopColor="#205B43" />
+              <stop offset={(goalY + 0.001) / H} stopColor="#A43D35" />
               <stop offset="1" stopColor="#A43D35" />
             </linearGradient>
           </defs>
         </>}
-        {guide !== null && <line x1={P} x2={W - P} y1={y(guide)} y2={y(guide)} className="mc-cline-thr" />}
+        {guide !== null && <line x1={P} x2={W - P} y1={goalY ?? y(guide)} y2={goalY ?? y(guide)} className="mc-cline-thr" />}
         <path d={path} className="mc-cline-p" style={{ stroke: goal === null ? "#647469" : `url(#${gradient})` }} />
         {series.map((p, i) => {
           if (p.daily == null) return null;
@@ -12132,14 +12137,21 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
      says: a stamp with no row behind it is how a room sits on its curtain. */
   const haveRow = useRef(false);
   haveRow.current = row !== undefined;
-  const refetch = useCallback(async (force) => {
+  const refetch = useCallback(async (force, remainsCurrent = null) => {
     if (writes.current > 0) return;            // a tap is still landing; its answer is the next read
+    if (remainsCurrent) {
+      if (!remainsCurrent()) return;
+      // A claim reconciliation must not change shared row caches after sign-out.
+      const fresh = await loadFloorRow(store, date);
+      if (remainsCurrent() && fresh !== undefined) setRow(fresh);
+      return;
+    }
     if (force === true || !haveRow.current) rowStamps.delete(FLOOR_TABLE + "|" + floorRowId(store, date));
     const got = await loadRowIfChanged(FLOOR_TABLE, floorRowId(store, date));
     if (got === undefined || got === "same") return;
     setRow(got || null);
   }, [store, date]);
-  const mutateRow = useCallback((fn) => mutateFloorRow(store, date, fn), [store, date]);
+  const mutateRow = useCallback((fn, remainsCurrent) => mutateFloorRow(store, date, fn, remainsCurrent), [store, date]);
   const commit = useCommit(setRow, mutateRow, refetch, writes);
   const live = useLiveRow(FLOOR_TABLE, floorRowId(store, date), refetch);
   const opensAt = useScheduledOpen({ cfg, store, room: "floor", row, refetch });
@@ -12516,20 +12528,56 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   useEffect(() => { setFloorPause(null); }, [pauseKey]);
   const [guestReview, setGuestReview] = useState(null);
   const [guestBusy, setGuestBusy] = useState(false);
-  const [guestCue, setGuestCue] = useState(false);
+  const [guestCue, setGuestCue] = useState(null);
   const [guestNotice, setGuestNotice] = useState("");
-  const takingGuest = useRef(false);
+  const guestScope = useRef(null);
+  const guestTurn = useRef(null);
   const guestKey = JSON.stringify([pauseKey, me?.joinedAt, me?.statusAt]);
-  useEffect(() => { setGuestReview(null); setGuestNotice(""); setGuestCue(false); }, [store, date, meId]);
+  const guestScopeKey = JSON.stringify([account, store, date, meId, active, tab]);
+  const releaseGuestWrite = (scope, operation) => {
+    if (!operation || scope.pending !== operation) return;
+    scope.pending = null;
+    writes.current--;
+  };
+  useLayoutEffect(() => {
+    const scope = { key: guestScopeKey, pending: null, last: null };
+    guestScope.current = scope;
+    setGuestReview(null);
+    setGuestNotice("");
+    setGuestCue(null);
+    setGuestBusy(false);
+    return () => {
+      if (guestScope.current === scope) guestScope.current = null;
+      releaseGuestWrite(scope, scope.pending);
+    };
+  }, [guestScopeKey]);
+  useLayoutEffect(() => {
+    guestTurn.current = guestKey;
+    const scope = guestScope.current;
+    if (scope?.pending && scope.pending.turn !== guestKey) {
+      releaseGuestWrite(scope, scope.pending);
+      setGuestBusy(false);
+    }
+  }, [guestKey]);
   useEffect(() => {
     if (!guestCue) return;
-    const timer = setTimeout(() => setGuestCue(false), 700);
+    const timer = setTimeout(() => {
+      if (guestScope.current === guestCue.scope) {
+        setGuestCue(cue => cue === guestCue ? null : cue);
+      }
+    }, 700);
     return () => clearTimeout(timer);
   }, [guestCue]);
 
   async function confirmGuest() {
-    if (takingGuest.current || guestReview !== guestKey || !me || date !== today()) return;
-    takingGuest.current = true;
+    const scope = guestScope.current;
+    if (!scope || scope.key !== guestScopeKey || scope.pending || !active || tab !== "floor" ||
+        guestReview !== guestKey || guestTurn.current !== guestKey || !me || date !== today()) return;
+    const operation = { scope, turn: guestKey, auth: authEpoch };
+    scope.last = scope.pending = operation;
+    const sameTurn = () => guestScope.current === scope && scope.last === operation &&
+      guestTurn.current === operation.turn && authEpoch === operation.auth && date === today();
+    const pendingHere = () => sameTurn() && scope.pending === operation;
     setGuestReview(null);
     setGuestBusy(true);
     setGuestNotice("");
@@ -12538,6 +12586,9 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     writes.current++;
     try {
       const next = await mutateRow(cur => {
+        accepted = false;
+        // This callback can run after a queue wait or again after a CAS loss.
+        if (!pendingHere()) return null;
         const first = cur?.line?.find(person => person.status === "waiting");
         accepted = first?.id === entry.id && first.joinedAt === entry.joinedAt && first.statusAt === entry.statusAt;
         if (!accepted) return null;
@@ -12547,25 +12598,27 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
         cur.history ||= [];
         cur.history.push({ t: at, action: "customer", id: entry.id, who: first.label, by: "self" });
         return cur;
-      });
+      }, pendingHere);
+      if (!pendingHere()) return;
       if (next && writes.current === 1) setRow(next);
       if (!accepted) {
         setGuestNotice("The line changed. Check your place before taking a guest.");
       } else {
         setTookIt(true);
-        if (activeRef.current && tabRef.current === "floor") {
-          setGuestCue(true);
-          buzz("taken");
-        }
+        setGuestCue(operation);
+        buzz("taken");
       }
     } catch {
+      if (!pendingHere()) return;
       setGuestNotice("Couldn’t confirm the guest. Check the line and try again.");
       buzz("refused");
     } finally {
-      writes.current--;
-      takingGuest.current = false;
-      setGuestBusy(false);
-      refetch(true);
+      const canFinish = pendingHere();
+      releaseGuestWrite(scope, operation);
+      if (canFinish) {
+        setGuestBusy(false);
+        refetch(true, () => sameTurn() && writes.current === 0);
+      }
     }
   }
 
