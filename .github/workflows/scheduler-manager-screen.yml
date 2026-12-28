@@ -34,6 +34,11 @@ jobs:
       # outages, lost replies and minimum coverage, each against its own cluster.
       - name: Save, review and publish through the endpoint
         run: node scripts/scheduler-manual/milestone.mjs
+      # The production composition, signed in as the two live roles rather
+      # than the owner, so every grant and row level security policy applies.
+      - name: Production roles, publish, own read and cross-store refusal
+        if: success() || failure()
+        run: node scripts/scheduler-manual/live-roles.mjs
       - name: Save, reload and publish on the Manager screen
         run: node scripts/scheduler-manual/manager-screen.mjs
         env:

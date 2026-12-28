@@ -17,9 +17,11 @@ const safeMessages=new Set(['scheduler:conflict','scheduler:idempotency-conflict
 const errorResult=e=>({data:null,error:e?.code==='P0001'&&safeMessages.has(e.message)?{code:'P0001',message:e.message}:{code:'SCHEDULER_STORAGE_UNAVAILABLE',message:'scheduler:storage-unavailable'}});
 // Parse fields separately so URI SSL options cannot replace verified TLS settings.
 // No environment connection or pool is created until this server factory is called.
-// The live project takes the runtime role only. The staging project, which holds
-// fictional data, also takes the capture role its staging composition needs.
-const TARGETS=Object.freeze({dydfevdnpppvxgdptiwv:['scheduler_runtime'],bffcpjdasswveqnekixv:['scheduler_runtime','scheduler_staging_capture']});
+// Each project takes only its own roles. The live project takes the runtime
+// role and the function-only capture role (capture-role.sql). The staging
+// project, which holds fictional data, takes the capture role its staging
+// composition needs. Neither project's capture role is accepted by the other.
+const TARGETS=Object.freeze({dydfevdnpppvxgdptiwv:['scheduler_runtime','scheduler_capture'],bffcpjdasswveqnekixv:['scheduler_runtime','scheduler_staging_capture']});
 export function schedulerConnectionConfig(env={},{ref='dydfevdnpppvxgdptiwv',role='scheduler_runtime',variable='SCHEDULER_DATABASE_URL'}={}){
  try{
   if(!Object.hasOwn(TARGETS,ref)||!TARGETS[ref].includes(role)||!['SCHEDULER_DATABASE_URL','SCHEDULER_CAPTURE_DATABASE_URL'].includes(variable))throw unavailable();
