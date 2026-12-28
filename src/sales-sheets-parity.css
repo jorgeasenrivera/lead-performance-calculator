@@ -55,3 +55,15 @@
 .mc-sales-paper .mc-you .mc-sw { background:#e0e8da; border:1px solid #90a393; }
 .mc-sales-paper .mc-you .mc-sw.on { background:#2d5943; border-color:#2d5943; }
 .mc-sales-paper .mc-you .mc-sw::after { background:#fffaf0; }
+
+/* Account-local Sales motion. Keep animation completion events available. */
+:is(.lpc:has(> [data-sales-motion-root]), [data-sales-reduce-motion]),
+:is(.lpc:has(> [data-sales-motion-root]), [data-sales-reduce-motion]) *,
+:is(.lpc:has(> [data-sales-motion-root]), [data-sales-reduce-motion]) *::before,
+:is(.lpc:has(> [data-sales-motion-root]), [data-sales-reduce-motion]) *::after {
+  animation-duration: .01ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}

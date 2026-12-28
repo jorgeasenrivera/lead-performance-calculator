@@ -74,6 +74,111 @@ const ROOM_RATES_SLOTS = [
   [".sales-room-confirm-back{ background:none; color:inherit; border:0; margin-top:4px; border-radius:11px; }\n.sales-room-confirm button:focus-visible{ outline:2px solid #EFF4E2; outline-offset:2px; }\n.sales-guest-accepted{ position:fixed; inset:0; z-index:170; pointer-events:none; background:radial-gradient(ellipse at center, #edcd8944, transparent 75%); animation:salesGuestAccepted .7s ease-out both; }\n@keyframes salesGuestAccepted{ from{opacity:1} to{opacity:0} }\n@media(prefers-reduced-motion:reduce){ .sales-guest-accepted{ animation:none; } }\n.sales-room-scrim.sales-departure-scrim{ background:#030c0994; }\n.sales-room-confirm.sales-departure{ max-inline-size:min(340px,calc(100vw - 44px)); padding:22px 18px 12px; background:#f9f5e9; color:#173b2e; border-color:#b4c4ad; border-radius:22px; text-align:start; box-shadow:0 20px 56px #061a1599; }\n", ".sales-room-confirm-back{ background:none; color:inherit; border:0; margin-top:4px; border-radius:11px; }\n.sales-room-confirm button:focus-visible{ outline:2px solid #EFF4E2; outline-offset:2px; }\n.sales-room-scrim.sales-departure-scrim{ background:#030c0994; }\n.sales-room-confirm.sales-departure{ max-inline-size:min(340px,calc(100vw - 44px)); padding:22px 18px 12px; background:#f9f5e9; color:#173b2e; border-color:#b4c4ad; border-radius:22px; text-align:start; box-shadow:0 20px 56px #061a1599; }\n"],
 ];
 export function salesTimedWeekPreviewInput(source) {
+  if (sha(source) === "7f58869f24b538c50e86ffcfe925b535f149a6b501c40e25e40e4fa4ced276e3") {
+    const slots = [
+  [
+    "import { salesMotionKey, readSalesMotion, writeSalesMotion, reduceSalesMotion } from \"./sales-motion-preference.mjs\";\nimport \"./milestone-award.css\";\nimport \"./sales-sheets-parity.css\";\nimport { SalesLeaderboard } from \"./SalesLeaderboard.jsx\";\n",
+    "import \"./milestone-award.css\";\nimport \"./sales-sheets-parity.css\";\nimport { SalesLeaderboard } from \"./SalesLeaderboard.jsx\";\n"
+  ],
+  [
+    "      /* Their corner, through the account. The daily QR stays the second door\n         into the very same screen. No ground: the phone routes draw their own. */\n      return wrap(<Shell ground={false}>\n        <AssociateRooms key={session.id + \":\" + home.store + \":\" + doorDay} config={config} store={home.store}\n          date={doorDay} account={home.person_id} motionAccount={session.id} onSignOut={signOut} />\n        <Style />\n      </Shell>);\n    }\n",
+    "      /* Their corner, through the account. The daily QR stays the second door\n         into the very same screen. No ground: the phone routes draw their own. */\n      return wrap(<Shell ground={false}>\n        <AssociateRooms key={home.store + \":\" + doorDay} config={config} store={home.store}\n          date={doorDay} account={home.person_id} onSignOut={signOut} />\n        <Style />\n      </Shell>);\n    }\n"
+  ],
+  [
+    "\n   The fill mode is fixed below too, but this portal is the guard that holds: it\n   keeps working whatever transform, filter or containment an ancestor later grows. */\nconst SalesMotion = React.createContext(null);\nconst systemOrSalesMotion = preference => reduceSalesMotion(preference, query => window.matchMedia(query));\n\nfunction Overlay({ children }) {\n  const motion = React.useContext(SalesMotion);\n  if (typeof document === \"undefined\") return children;\n  return createPortal(motion?.effective && React.isValidElement(children) && typeof children.type === \"string\"\n    ? React.cloneElement(children, { \"data-sales-reduce-motion\": \"\" }) : children, document.body);\n}\n\n/* ---- Your account, and deleting it (C91) ----------------------------------\n",
+    "\n   The fill mode is fixed below too, but this portal is the guard that holds: it\n   keeps working whatever transform, filter or containment an ancestor later grows. */\nfunction Overlay({ children }) {\n  if (typeof document === \"undefined\") return children;\n  return createPortal(children, document.body);\n}\n\n/* ---- Your account, and deleting it (C91) ----------------------------------\n"
+  ],
+  [
+    "  }\n}\n\nfunction AssociateRooms({ config, store, date, account, motionAccount, onSignOut }) {\n  const motionKey = salesMotionKey(motionAccount);\n  const [motionOverride, setMotionOverride] = useState(null);\n  const motionEnabled = motionOverride?.key === motionKey ? motionOverride.enabled\n    : readSalesMotion(() => window.localStorage, motionKey);\n  const [osReduce, setOsReduce] = useState(() => systemOrSalesMotion(false));\n  useEffect(() => {\n    let media;\n    try { media = window.matchMedia(\"(prefers-reduced-motion: reduce)\"); } catch { return; }\n    const update = () => setOsReduce(media.matches);\n    media.addEventListener?.(\"change\", update);\n    update();\n    return () => media.removeEventListener?.(\"change\", update);\n  }, []);\n  const motion = { effective: motionEnabled || osReduce, enabled: motionEnabled, available: Boolean(motionKey), toggle() {\n    if (!motionKey) return;\n    const enabled = !motionEnabled;\n    writeSalesMotion(() => window.localStorage, motionKey, enabled);\n    setMotionOverride({ key: motionKey, enabled });\n  } };\n  const list = roomListOf(config, store);\n  const checkoutScope = useRef(null);\n  checkoutScope.current = list.includes(\"floor\") && list.includes(\"line\") && account ? { account, store, date } : null;\n",
+    "  }\n}\n\nfunction AssociateRooms({ config, store, date, account, onSignOut }) {\n  const list = roomListOf(config, store);\n  const checkoutScope = useRef(null);\n  checkoutScope.current = list.includes(\"floor\") && list.includes(\"line\") && account ? { account, store, date } : null;\n"
+  ],
+  [
+    "  const flight = useRef(null);\n  const markOf = (r) => document.querySelector(`.ar-room[data-room=\"${r}\"] ` + (r === \"line\" ? \".sfc-you\" : \".mcf-you\"));\n  const crossRooms = (from, to, dx) => {\n    const reduce = systemOrSalesMotion(motionEnabled);\n    if (reduce) return;\n    let src = null;\n    try {\n",
+    "  const flight = useRef(null);\n  const markOf = (r) => document.querySelector(`.ar-room[data-room=\"${r}\"] ` + (r === \"line\" ? \".sfc-you\" : \".mcf-you\"));\n  const crossRooms = (from, to, dx) => {\n    let reduce = false;\n    try { reduce = window.matchMedia && window.matchMedia(\"(prefers-reduced-motion: reduce)\").matches; } catch (e) {}\n    if (reduce) return;\n    let src = null;\n    try {\n"
+  ],
+  [
+    "       painter fighting it. It stands aside for that pair. */\n    const was = lastActive.current; lastActive.current = active;\n    if (roomOfTab(was) === \"floor\" && roomOfTab(active) === \"floor\" && slideRef.current != null) return undefined;\n    const reduce = systemOrSalesMotion(motionEnabled);\n    if (reduce || Math.abs(from - target) < 0.002) {\n      posRef.current = target; paintRef.current(target); return undefined;\n    }\n",
+    "       painter fighting it. It stands aside for that pair. */\n    const was = lastActive.current; lastActive.current = active;\n    if (roomOfTab(was) === \"floor\" && roomOfTab(active) === \"floor\" && slideRef.current != null) return undefined;\n    let reduce = false;\n    try { reduce = window.matchMedia && window.matchMedia(\"(prefers-reduced-motion: reduce)\").matches; } catch (e) {}\n    if (reduce || Math.abs(from - target) < 0.002) {\n      posRef.current = target; paintRef.current(target); return undefined;\n    }\n"
+  ],
+  [
+    "  useLayoutEffect(() => { const ind = indRef.current; if (ind && ind.style.transform !== pillX) ind.style.transform = pillX; }, [pillX, room]);\n\n  return (\n    <SalesMotion.Provider value={motion}>\n      {(net.offline || back) && (\n        <div className={\"ar-net\" + (back ? \" back\" : \"\")} role=\"status\">\n          <PixIcon glyph={back ? \"check\" : \"warn\"} size={13} />\n",
+    "  useLayoutEffect(() => { const ind = indRef.current; if (ind && ind.style.transform !== pillX) ind.style.transform = pillX; }, [pillX, room]);\n\n  return (\n    <>\n      {(net.offline || back) && (\n        <div className={\"ar-net\" + (back ? \" back\" : \"\")} role=\"status\">\n          <PixIcon glyph={back ? \"check\" : \"warn\"} size={13} />\n"
+  ],
+  [
+    "          for a screen the phone already had. Now it is the screen the phone\n          already had. The hidden one is inert, so nothing in it can be\n          tapped or focused, and it polls slowly until it is looked at. */}\n      <div data-sales-motion-root={motion.effective ? \"\" : undefined} className={\"ar-stack\" + (cross ? \" x\" : \"\") + (drag ? \" ar-dragging\" : \"\")}\n        ref={stackRef}\n        /* Every switch tiles, whether a thumb started it or a button did. A\n           swipe begins where the thumb left off; a tap begins at nothing, a\n",
+    "          for a screen the phone already had. Now it is the screen the phone\n          already had. The hidden one is inert, so nothing in it can be\n          tapped or focused, and it polls slowly until it is looked at. */}\n      <div className={\"ar-stack\" + (cross ? \" x\" : \"\") + (drag ? \" ar-dragging\" : \"\")}\n        ref={stackRef}\n        /* Every switch tiles, whether a thumb started it or a button did. A\n           swipe begins where the thumb left off; a tap begins at nothing, a\n"
+  ],
+  [
+    "          ))}\n        </div>\n      )}\n    </SalesMotion.Provider>\n  );\n}\n\n",
+    "          ))}\n        </div>\n      )}\n    </>\n  );\n}\n\n"
+  ],
+  [
+    "   Driven by a frame loop rather than a Web Animation: WebKit would not\n   repaint the cord's stroke while an animation moved it, so the light sat\n   still on a phone. Returns the cancel. */\nfunction lineLight(el, stops, apply, { fade = false, half = false, run = 14, reduce = systemOrSalesMotion(false) } = {}) {\n  if (!el || !stops.length) return undefined;\n  const HOLD = 520, TAIL = 700;   // run: ms for one percent of the way\n  const segs = [];\n",
+    "   Driven by a frame loop rather than a Web Animation: WebKit would not\n   repaint the cord's stroke while an animation moved it, so the light sat\n   still on a phone. Returns the cancel. */\nfunction lineLight(el, stops, apply, { fade = false, half = false, run = 14 } = {}) {\n  if (!el || !stops.length) return undefined;\n  const HOLD = 520, TAIL = 700;   // run: ms for one percent of the way\n  const segs = [];\n"
+  ],
+  [
+    "    from = st;\n  });\n  const total = t || 1;\n  if (reduce) { apply(stops[stops.length - 1], 1); return undefined; }\n  const start = performance.now() - (half ? total / 2 : 0);\n  const first = segs[0], last = segs[segs.length - 1];\n",
+    "    from = st;\n  });\n  const total = t || 1;\n  let reduce = false;\n  try { reduce = window.matchMedia(\"(prefers-reduced-motion: reduce)\").matches; } catch (e) {}\n  if (reduce) { apply(stops[stops.length - 1], 1); return undefined; }\n  const start = performance.now() - (half ? total / 2 : 0);\n  const first = segs[0], last = segs[segs.length - 1];\n"
+  ],
+  [
+    "   way, the second half a cycle behind the first. The stops are where the\n   pips stand, measured after layout. */\nfunction useTrackLight(ref, key, pipSel) {\n  const reduce = React.useContext(SalesMotion)?.effective;\n  useEffect(() => {\n    const el = ref.current;\n    if (!el) return undefined;\n",
+    "   way, the second half a cycle behind the first. The stops are where the\n   pips stand, measured after layout. */\nfunction useTrackLight(ref, key, pipSel) {\n  useEffect(() => {\n    const el = ref.current;\n    if (!el) return undefined;\n"
+  ],
+  [
+    "    const offs = dots.map((d, i) => lineLight(d, stops, (st, op) => {\n      d.style.transform = `translateX(${((st / 100) * r.width).toFixed(1)}px)`;\n      d.style.opacity = op.toFixed(2);\n    }, { fade: true, half: i % 2 === 1, run: 34, reduce }));\n    return () => offs.forEach((off) => off && off());\n  }, [key, reduce]);   // eslint-disable-line\n}\n/* Somebody joining a straight line runs in (C105, Jorge, 29 September, A2 a):\n   the Phone Line cord's arrival, on the line at the top of Home and the one on\n",
+    "    const offs = dots.map((d, i) => lineLight(d, stops, (st, op) => {\n      d.style.transform = `translateX(${((st / 100) * r.width).toFixed(1)}px)`;\n      d.style.opacity = op.toFixed(2);\n    }, { fade: true, half: i % 2 === 1, run: 34 }));\n    return () => offs.forEach((off) => off && off());\n  }, [key]);   // eslint-disable-line\n}\n/* Somebody joining a straight line runs in (C105, Jorge, 29 September, A2 a):\n   the Phone Line cord's arrival, on the line at the top of Home and the one on\n"
+  ],
+  [
+    "   run rides on top of the transform that places the pip and its glide. Only a\n   newcomer since the last render moves; the first render places everybody. */\nfunction useLineArrivals(ref, ids, sel) {\n  const salesMotion = React.useContext(SalesMotion);\n  const seen = useRef(null);\n  useLayoutEffect(() => {\n    const prev = seen.current;\n",
+    "   run rides on top of the transform that places the pip and its glide. Only a\n   newcomer since the last render moves; the first render places everybody. */\nfunction useLineArrivals(ref, ids, sel) {\n  const seen = useRef(null);\n  useLayoutEffect(() => {\n    const prev = seen.current;\n"
+  ],
+  [
+    "    /* An empty line before is a first sight too: the rail on Home is drawn\n       only once you are on the line, and everybody on it is not arriving. */\n    if (!el || !prev || !prev.size) return;\n    try { if (systemOrSalesMotion(salesMotion?.enabled)) return; } catch (e) {}\n    const w = el.getBoundingClientRect().width;\n    if (!w) return;\n    const step = w * 0.13;\n",
+    "    /* An empty line before is a first sight too: the rail on Home is drawn\n       only once you are on the line, and everybody on it is not arriving. */\n    if (!el || !prev || !prev.size) return;\n    try { if (window.matchMedia(\"(prefers-reduced-motion: reduce)\").matches) return; } catch (e) {}\n    const w = el.getBoundingClientRect().width;\n    if (!w) return;\n    const step = w * 0.13;\n"
+  ],
+  [
+    "  });\n}\nfunction SfCord({ ahead, behind, pos, landed, lit }) {\n  const reduce = React.useContext(SalesMotion)?.effective;\n  const youT = landed ? 0.975 : 0.8 - ahead.length * SF_CORD_STEP;\n  const tOf = {};\n  ahead.forEach((p, i) => { tOf[p.id] = youT + SF_CORD_STEP * (ahead.length - i); });\n",
+    "  });\n}\nfunction SfCord({ ahead, behind, pos, landed, lit }) {\n  const youT = landed ? 0.975 : 0.8 - ahead.length * SF_CORD_STEP;\n  const tOf = {};\n  ahead.forEach((p, i) => { tOf[p.id] = youT + SF_CORD_STEP * (ahead.length - i); });\n"
+  ],
+  [
+    "    const off = String(100 - st);\n    litRef.current.style.strokeDashoffset = off;\n    if (gloRef.current) gloRef.current.style.strokeDashoffset = off;\n  }, { reduce })), [stopsKey, landed, reduce]);   // eslint-disable-line\n\n  const oth = (p, extra) => (\n    <span key={p.id} ref={(el) => { pips.current[p.id] = el; }} className={\"sfc-oth\" + (extra || \"\")}\n",
+    "    const off = String(100 - st);\n    litRef.current.style.strokeDashoffset = off;\n    if (gloRef.current) gloRef.current.style.strokeDashoffset = off;\n  })), [stopsKey, landed]);   // eslint-disable-line\n\n  const oth = (p, extra) => (\n    <span key={p.id} ref={(el) => { pips.current[p.id] = el; }} className={\"sfc-oth\" + (extra || \"\")}\n"
+  ],
+  [
+    "\n/* These four timings and the visual beats follow the approved Sales walkthrough. */\nfunction SalesDepartureDone({ tone, forDay, badge, origin, onDone }) {\n  const salesMotion = React.useContext(SalesMotion);\n  const mark = useRef(null);\n  const phone = tone === \"phone\";\n  const duration = phone ? (forDay ? 1880 : 1460) : (forDay ? 2380 : 1770);\n  const reduce = systemOrSalesMotion(salesMotion?.enabled);\n  useEffect(() => {\n    const t = setTimeout(onDone, reduce ? 1300 : duration);\n    return () => clearTimeout(t);\n",
+    "\n/* These four timings and the visual beats follow the approved Sales walkthrough. */\nfunction SalesDepartureDone({ tone, forDay, badge, origin, onDone }) {\n  const mark = useRef(null);\n  const phone = tone === \"phone\";\n  const duration = phone ? (forDay ? 1880 : 1460) : (forDay ? 2380 : 1770);\n  const reduce = window.matchMedia(\"(prefers-reduced-motion: reduce)\").matches;\n  useEffect(() => {\n    const t = setTimeout(onDone, reduce ? 1300 : duration);\n    return () => clearTimeout(t);\n"
+  ],
+  [
+    "\n/* Visual treatment only: consumes the existing milestone, never a new sale. */\nfunction CornerMilestone({ mile, goalMade, units, daysLeft, onClose }) {\n  const salesMotion = React.useContext(SalesMotion);\n  const [closing, setClosing] = useState(false);\n  const exit = useRef(null);\n  const button = useRef(null);\n",
+    "\n/* Visual treatment only: consumes the existing milestone, never a new sale. */\nfunction CornerMilestone({ mile, goalMade, units, daysLeft, onClose }) {\n  const [closing, setClosing] = useState(false);\n  const exit = useRef(null);\n  const button = useRef(null);\n"
+  ],
+  [
+    "  const dismiss = () => {\n    if (exit.current !== null) return;\n    buzz(8);\n    if (systemOrSalesMotion(salesMotion?.enabled)) { onClose(); return; }\n    setClosing(true);\n    exit.current = setTimeout(onClose, 365);\n  };\n",
+    "  const dismiss = () => {\n    if (exit.current !== null) return;\n    buzz(8);\n    if (matchMedia(\"(prefers-reduced-motion: reduce)\").matches) { onClose(); return; }\n    setClosing(true);\n    exit.current = setTimeout(onClose, 365);\n  };\n"
+  ],
+  [
+    "   yet, and the floor tab is where they get on. */\nfunction FloorSignIn({ store, date, token, tag = null, test = false, account = null, onSignOut = null, active = true,\n  tab: tabFrom = null, onTab = null, onHold = null, onSlide = null, onReady = null, dualDeparture = null }) {\n  const salesMotion = React.useContext(SalesMotion);\n  const [row, setRow] = useState(undefined);\n  const [leaveChoice, setLeaveChoice] = useState(false);\n  const [leftFloor, setLeftFloor] = useState(null);\n",
+    "   yet, and the floor tab is where they get on. */\nfunction FloorSignIn({ store, date, token, tag = null, test = false, account = null, onSignOut = null, active = true,\n  tab: tabFrom = null, onTab = null, onHold = null, onSlide = null, onReady = null, dualDeparture = null }) {\n  const [row, setRow] = useState(undefined);\n  const [leaveChoice, setLeaveChoice] = useState(false);\n  const [leftFloor, setLeftFloor] = useState(null);\n"
+  ],
+  [
+    "    const want = at * w;\n    if (Math.abs(el.scrollLeft - want) < 2) { r.shown = true; return undefined; }\n    let reduce = false;\n    try { reduce = systemOrSalesMotion(salesMotion?.enabled); } catch (e) {}\n    /* Straight there, no travel: the first frame, a room just shown again\n       (hidden loses its scroll), or reduced motion. */\n    if (!r.shown || !active || reduce) { el.scrollLeft = want; r.shown = true; return undefined; }\n",
+    "    const want = at * w;\n    if (Math.abs(el.scrollLeft - want) < 2) { r.shown = true; return undefined; }\n    let reduce = false;\n    try { reduce = window.matchMedia && window.matchMedia(\"(prefers-reduced-motion: reduce)\").matches; } catch (e) {}\n    /* Straight there, no travel: the first frame, a room just shown again\n       (hidden loses its scroll), or reduced motion. */\n    if (!r.shown || !active || reduce) { el.scrollLeft = want; r.shown = true; return undefined; }\n"
+  ],
+  [
+    "                  <span className={\"mc-sw\" + (prefOn(k) ? \" on\" : \"\")} aria-hidden=\"true\" />\n                </button>\n              ))}\n              {salesMotion?.available && <button type=\"button\" className=\"mc-set-row\" role=\"switch\"\n                aria-checked={salesMotion.enabled} onClick={salesMotion.toggle}>\n                <span className=\"ic\"><PixIcon glyph=\"tap\" size={16} /></span>\n                <span>Reduce Motion</span>\n                <span className={\"mc-sw\" + (salesMotion.enabled ? \" on\" : \"\")} aria-hidden=\"true\" />\n              </button>}\n            </div>\n\n            <div className=\"mc-cap\">REACH</div>\n",
+    "                  <span className={\"mc-sw\" + (prefOn(k) ? \" on\" : \"\")} aria-hidden=\"true\" />\n                </button>\n              ))}\n            </div>\n\n            <div className=\"mc-cap\">REACH</div>\n"
+  ],
+  [
+    "  if (!el || el.disabled || el.getAttribute(\"aria-disabled\") === \"true\" || !el.animate) return;\n  if (el.closest('[draggable=\"true\"], [data-nopress]')) return;\n  if (pressed) pressUp();\n  const reduce = systemOrSalesMotion(Boolean(el.closest(\"[data-sales-reduce-motion], .lpc:has(> [data-sales-motion-root])\")));\n  const w = el.offsetWidth || 0;\n  const s = w < 60 ? \"0.9\" : w < 200 ? \"0.96\" : \"0.975\";\n  let anim = null;\n",
+    "  if (!el || el.disabled || el.getAttribute(\"aria-disabled\") === \"true\" || !el.animate) return;\n  if (el.closest('[draggable=\"true\"], [data-nopress]')) return;\n  if (pressed) pressUp();\n  let reduce = false;\n  try { reduce = window.matchMedia(\"(prefers-reduced-motion: reduce)\").matches; } catch (x) {}\n  const w = el.offsetWidth || 0;\n  const s = w < 60 ? \"0.9\" : w < 200 ? \"0.96\" : \"0.975\";\n  let anim = null;\n"
+  ]
+];
+    for (const [from, to] of slots) {
+      if (source.split(from).length !== 2) throw Error("Sales motion preview anchor changed.");
+      source = source.replace(from, () => to);
+    }
+    if (sha(source) !== "956071b9baf44ac78cfa8c68e15bef0a73428c0d731b6e8cba6f8ee4a86761a4") throw Error("Sales motion inverse did not restore the reviewed picker.");
+  }
   if (sha(source) === "956071b9baf44ac78cfa8c68e15bef0a73428c0d731b6e8cba6f8ee4a86761a4") {
     const slots = [
       ["              <button type=\"button\" className=\"fba-go\" data-spot-selected={where != null ? \"true\" : undefined}\n                onClick={send}>{open === \"to\" ? \"Request T.O.\" : \"Request Flyby\"}</button>", "              <button type=\"button\" className=\"fba-go\" onClick={send}>{open === \"to\" ? \"Send the T.O.\" : \"Send the FlyBy\"}</button>"],
