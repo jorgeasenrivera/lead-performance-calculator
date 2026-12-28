@@ -58,6 +58,8 @@ const bindingFixture=(planner,respond=()=>answer(200,{result:{kind:'draft',revis
     exportMonth:(month,index)=>{try{return{ok:true,...planner.exportMonth(index,month)};}catch(error){return{ok:false,reason:error.code||'scope'};}},
     reviewMaterialization:(month,index)=>{if(pending)return{ok:false,reason:'pending-choices'};try{return{ok:true,review:planner.reviewMaterialization(index,month)};}catch{return{ok:false,reason:'source-unavailable'};}},
     applyMaterialization:token=>{applies++;return planner.applyMaterialization(token);},
+    reviewRecovery:(projection,index,scope)=>planner.reviewRecovery(index,projection,schedulerDraftCodec.verify,scope),
+    confirmRecovery:review=>planner.confirmRecovery(review),
     hydrateMonth:(projection,index,scope)=>{hydrations++;return planner.hydrateMonth(index,projection,schedulerDraftCodec.verify,scope);},
     acknowledgeMonth:(month,token,index)=>{acks++;return planner.acknowledgeMonth(index,month,token);},
     draftStatus:index=>({ok:true,...planner.draftStatus(index),pending}),hasDraft:()=>planner.unsaved||pending,
@@ -495,4 +497,33 @@ test('sparse recovery reviews the saved projection and retains strict hydration'
   assert.equal(planner.confirmRecovery(current.review).reason,'source-review-changed');
   source['2026-11-04']={on:[],off:[]};
   assert.throws(()=>planner.exportMonth(0,month),{code:'source-not-materialized'});
+});
+
+test('recovery permission refusal is separate from stale sources and consumes the review',async()=>{
+  const month='2026-11',saved=savedWire(),extra='2026-11-03';
+  const source={[extra]:{on:[],off:[],unknownNotes:{a:{source:{kind:'legacy'}}}}};
+  const f=bindingFixture(wirePlanner(source),()=>answer(200,{result:{kind:'draft',revision:1,schedule:saved}}));
+  const entry=()=>f.binding.getSnapshot().months.find(e=>e.month===month);
+  await f.binding.load(month);
+  const denied=f.binding.reviewRecovery(month).review;
+  await f.binding.confirmRecovery(month,denied,async()=> 'source-status-forbidden');
+  assert.equal(entry().error,'source-status-forbidden');
+  assert.equal(entry().loadAccepted,false);
+  assert.throws(()=>f.binding.confirmRecovery(month,denied,async()=>true),{code:'source-review-changed'});
+  await f.binding.load(month);
+  const stale=f.binding.reviewRecovery(month).review;
+  await f.binding.confirmRecovery(month,stale,async()=>{
+    source[extra]={on:[],off:[],unknownNotes:{b:{source:{kind:'updated legacy'}}}};
+    return true;
+  });
+  assert.equal(entry().error,'source-review-changed');
+  assert.equal(entry().loadAccepted,false);
+  await f.binding.load(month);
+  assert.throws(()=>f.binding.confirmRecovery(month,stale,async()=>true),{code:'source-review-changed'});
+  const fresh=f.binding.reviewRecovery(month).review;
+  assert.deepEqual(Object.keys(fresh.records[extra].unknownNotes),['b']);
+  await f.binding.confirmRecovery(month,fresh,async()=>true);
+  assert.equal(entry().recoveryNeedsSave,true);
+  assert.ok(f.calls.every(({command})=>command.action==='load'));
+  f.dispose();
 });

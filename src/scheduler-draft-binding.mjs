@@ -195,9 +195,13 @@ export function createSchedulerDraftBinding({auth, transport, getEditor, storeId
         if (current()) head = await checkPublication(r.revision);
       }, operation => {
         const read = e.controller.getSnapshot(), local = status();
-        if (!operation.response || head !== true || operation.changed || local.pending || local.dirtyMonths.includes(month)
+        if (!operation.response || operation.changed || local.pending || local.dirtyMonths.includes(month)
             || read.status !== 'ready' || read.draftRev !== r.revision || !equal(read.draft,r.draft)) {
           e.error = 'source-review-stale';
+          return;
+        }
+        if (head !== true) {
+          e.error = ['source-status-forbidden','source-status-unavailable'].includes(head) ? head : 'source-review-stale';
           return;
         }
         const applied = editor.confirmRecovery(review);

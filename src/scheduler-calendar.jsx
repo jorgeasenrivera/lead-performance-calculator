@@ -272,8 +272,9 @@ function PlannerHost(){
       try{
         await s.binding.confirmRecovery(r.month,r.token,async revision=>{
           const result=await publisher.status({storeId:s.props.store.id,month:r.month,expectedEpoch:epochOf(s)});
-          return current(s)&&s.api.currentViewMonth()===r.month&&result.ok
-            &&result.status.draftRev===revision&&result.status.publishedRev===0;
+          if(!current(s)||s.api.currentViewMonth()!==r.month)return false;
+          if(!result.ok)return result.reason==='status-forbidden'?'source-status-forbidden':'source-status-unavailable';
+          return result.status.draftRev===revision&&result.status.publishedRev===0;
         });
         if(current(s))settle(s,r.month);
       }catch(error){if(current(s)){s.errors.set(r.month,error?.code||'source-review-stale');refresh();}}
@@ -405,7 +406,8 @@ function ScheduleDialog({hidden,closeRef,onClose,storeName,children,draft,onDraf
       {draft&&<div className="sc-draft-controls" data-draft-state={draft.phase}>
         <p role="status" aria-live="polite">{published.message||draft.message}</p>
         {/* The month loads by itself and changes save by themselves. Try again shows only when one of those failed. */}
-        {draft.issue&&(!draft.issue.startsWith('source-')||draft.issue==='source-review-stale')&&(draft.canLoad||draft.canSave)&&<button type="button" onClick={()=>onDraftAction(draft.canLoad?'load':'save')}>Try again</button>}
+        {draft.issue&&!draft.issue.startsWith('source-')&&(draft.canLoad||draft.canSave)&&<button type="button" onClick={()=>onDraftAction(draft.canLoad?'load':'save')}>Try again</button>}
+        {draft.canLoad&&['source-review-stale','source-review-changed','source-status-unavailable'].includes(draft.issue)&&<button type="button" onClick={()=>onDraftAction('load')}>Reload draft</button>}
         {draft.canRetry&&<button type="button" onClick={()=>onDraftAction('retry')}>Save again</button>}
         {draft.edgeFailed?.length>0&&<p className="sc-edge-note">{edgeNote(draft.edgeFailed)}</p>}
         {draft.edgeFailed?.length>0&&<button type="button" onClick={onRetryEdges}>Load {draft.edgeFailed.map(monthName).join(' and ')}</button>}

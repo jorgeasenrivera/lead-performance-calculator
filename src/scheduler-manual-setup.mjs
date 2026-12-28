@@ -52,6 +52,8 @@ export function manualDraftView(snapshot,month,error=null,{savedAt=null}={}){
  else if(conflict)message=`Someone saved a newer ${name}, so close and reopen to see it.`;
  else if(entry?.recoveryNeedsSave&&!issue)message='Reviewed draft ready to save.';
  else if(issue==='source-not-materialized')message='Review the existing schedule facts before saving.';
+ else if(issue==='source-status-forbidden')message='Recovering this draft requires permission to check whether it was published.';
+ else if(issue==='source-status-unavailable')message='Could not check whether this draft was published. Reload the draft to try again.';
  else if(issue?.startsWith('source-'))message='The existing schedule facts need another review. No save was attempted.';
  else if(issue==='pending-editor-controls'||issue==='pending-choices')message='Finish or cancel the open form before saving.';
  else if(issue)message=entry?.loadAccepted?'Save not completed. Your changes are still here.':'Draft not loaded. Your changes are still here.';
