@@ -47,18 +47,21 @@ export function createLinkedRoomProjection({ secret, coordinate }) {
           const env = liveEnvelope({ config: snapshot.config, store, date: day, meId: target.personId,
             floorRow: snapshot.floor, queueRow: snapshot.phone, now: at });
           const { updatedAt, ...merged } = env;
-          const state = channel === "merged" ? merged : channel === "floor" ? env.floor : env.phone;
+          const activeState = channel === "merged" ? merged : channel === "floor" ? env.floor : env.phone;
+          const absent = !activeState || activeState.status === "gone";
+          const state = absent ? { status: "gone" } : activeState;
           if (await port.pending(id)) {
             blocked = true;
             continue;
           }
           const ack = await port.acknowledged(id);
           if (ack && BigInt(ack.revision) >= current) continue;
-          // Linked status changes never sign a person out. An absent lane
-          // remains the legacy checkout path's responsibility.
-          if (!state || state.status === "gone") continue;
+          // An absent lane only terminates a previously acknowledged display.
+          // A merged envelope is absent exactly when neither room is present.
+          if (absent && !ack?.state) continue;
           if (ack && isDeepStrictEqual(ack.state, state)) continue;
-          const delivery = { id, revision: snapshot.revision, state, channel, target };
+          const delivery = { id, revision: snapshot.revision, state, channel, target,
+            kind: absent ? "end" : "update" };
           if (!await port.reserve(delivery)) {
             blocked = true;
             continue;
