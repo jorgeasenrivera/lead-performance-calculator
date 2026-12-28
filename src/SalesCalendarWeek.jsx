@@ -3,11 +3,12 @@ import { SalesTimedWeek } from "./SalesTimedWeek.jsx";
 import { timedWeekDates } from "./sales-timed-week.mjs";
 import { keepWeekReply, weekPublishedRows } from "./sales-week-published.mjs";
 
-export function SalesCalendarWeek({ storeId, accountId, day, selectDay, closeWeek, getToken }) {
+export function useSalesCalendarPublished({ storeId, accountId, day, view, enabled, getToken }) {
   const scope = useMemo(() => ({ storeId, accountId }), [storeId, accountId]);
-  const monthKey = [...new Set(timedWeekDates(day).map(key => key.slice(0, 7)))].join(",");
+  const monthKey = (view === "week" ? [...new Set(timedWeekDates(day).map(key => key.slice(0, 7)))] : [day.slice(0, 7)]).join(",");
   const [state, setState] = useState(null);
   useEffect(() => {
+    if (!enabled || !storeId || !accountId) { setState(null); return; }
     let dead = false;
     const months = monthKey.split(",").filter(Boolean);
     let active;
@@ -15,9 +16,8 @@ export function SalesCalendarWeek({ storeId, accountId, day, selectDay, closeWee
       const batch = Symbol();
       active = batch;
       setState(prev => ({
-        scope, batch, refused: false,
-        snapshots: prev?.scope === scope
-          ? Object.fromEntries(months.filter(m => prev.snapshots[m]).map(m => [m, prev.snapshots[m]])) : {},
+        scope, batch, refused: false, withdrawn: prev?.scope === scope && !!prev.withdrawn,
+        snapshots: prev?.scope === scope ? prev.snapshots : {},
       }));
       try {
         const lib = await import("./scheduler-own-day.mjs");
@@ -37,9 +37,13 @@ export function SalesCalendarWeek({ storeId, accountId, day, selectDay, closeWee
     const onShow = () => { if (!document.hidden) refresh(); };
     document.addEventListener("visibilitychange", onShow);
     return () => { dead = true; document.removeEventListener("visibilitychange", onShow); };
-  }, [scope, monthKey, getToken]);
-  return <SalesTimedWeek day={day} selectDay={selectDay} closeWeek={closeWeek}
-    publishedDays={weekPublishedRows(state, scope, monthKey.split(","))} />;
+  }, [scope, monthKey, enabled, getToken, storeId, accountId]);
+  return { publishedDays: enabled ? weekPublishedRows(state, scope, monthKey.split(",")) : [],
+    read: enabled && state?.scope === scope ? state : null };
+}
+
+export function SalesCalendarWeek({ day, selectDay, closeWeek, publishedDays }) {
+  return <SalesTimedWeek day={day} selectDay={selectDay} closeWeek={closeWeek} publishedDays={publishedDays} />;
 }
 
 export function watchMonthSpread(el, openWeek) {
