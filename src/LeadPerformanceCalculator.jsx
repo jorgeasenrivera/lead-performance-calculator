@@ -21,8 +21,9 @@ let _papa = null;
 const loadPapa = async () => (_papa || (_papa = import("papaparse").then((m) => m.default || m)));
 import { createClient } from "@supabase/supabase-js";
 import { SalesHomeWeek } from "./SalesHomeWeek.jsx";
-import { SalesCalendarWeek, watchMonthSpread } from "./SalesCalendarWeek.jsx";
-import { timedWeekDates } from "./sales-timed-week.mjs";
+import { SalesCalendarWeek, useSalesCalendarPublished, watchMonthSpread } from "./SalesCalendarWeek.jsx";
+import { shiftTime, timedWeekDates } from "./sales-timed-week.mjs";
+import { selectedScheduleAnswer } from "./sales-week-published.mjs";
 import { monthCells, reportDay } from "./sales-home-week.mjs";
 import { createReportedAuthAdapter } from "./reported-auth.mjs";
 import { acceptLoad, adoptCached, beginLoad, inheritLoadedUnder, invalidateReportedSession, mayLeave, reportedAuthFor, retireSchedulerViews } from "./scheduler-load-context.mjs";
@@ -11352,6 +11353,10 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   const [scheduleView, setScheduleView] = useState("month");
   const monthGrid = useRef(null);
   const scheduleToken = useCallback(async () => (await getTokens())?.access_token, []);
+  // One signed-in schedule read belongs to the sheet, not the Week child.
+  // Switching views keeps the selected date and its published answer.
+  const calendarPublished = useSalesCalendarPublished({ storeId: store, accountId: scheduleAccount,
+    day: pickDay || date, view: scheduleView, enabled: sheet === "sched" && !!scheduleAccount, getToken: scheduleToken });
   const openScheduleDay = (key) => { buzz(8); setPickDay(key); setScheduleView("month"); setSheet("sched"); };
   const browseCalendarMonth = (delta) => {
     const d = new Date((pickDay || date).slice(0, 7) + "-01T12:00:00Z");
@@ -11882,8 +11887,8 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                   <button type="button" aria-pressed={scheduleView !== "week"} onClick={() => setScheduleView("month")}>Month</button>
                 </div>}
                 {scheduleView === "week" && scheduleAccount
-                  ? <SalesCalendarWeek storeId={store} accountId={scheduleAccount} day={calendarFocus}
-                      selectDay={setPickDay} closeWeek={() => setScheduleView("month")} getToken={scheduleToken} />
+                  ? <SalesCalendarWeek day={calendarFocus} publishedDays={calendarPublished.publishedDays}
+                      selectDay={setPickDay} closeWeek={() => setScheduleView("month")} />
                   : <>
                 <div className="sh-month-nav">
                   <button type="button" aria-label="Previous month" onClick={() => browseCalendarMonth(-1)}>‹</button>
@@ -11902,13 +11907,20 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                   {(() => {
                     const r = byDay[calendarFocus];
                     const lbl = `${calendarMonthLabel} ${Number(calendarFocus.slice(-2))}`;
-                    const state = reportDay({ key: calendarFocus, today: date, row: r, off: calendarOff.has(calendarFocus) });
+                    const selectedShift = selectedScheduleAnswer({ day: calendarFocus, ...calendarPublished,
+                      legacyOff: offMine.includes(calendarFocus), fallbackOff: calendarOff.has(calendarFocus) });
+                    const { status } = selectedShift;
+                    const working = status === "working";
+                    const state = reportDay({ key: calendarFocus, today: date, row: r, off: selectedShift.off });
+                    const hours = working && <div className="mc-scr"><span>{lbl}</span><i /><span>{selectedShift.times.map(([a,b]) => `${shiftTime(a)} to ${shiftTime(b)}`).join(" · ")}</span></div>;
+                    if (status === "closed") return <div className="mc-scr"><span>{lbl}</span><i /><span>STORE CLOSED</span></div>;
                     if (state === "off") return <div className="mc-scr"><span>{lbl}</span><i /><span>DAY OFF</span></div>;
-                    if (state === "unknown") return <div className="mc-scr"><span>{lbl}</span><i /><span>NO SHIFT DATA</span></div>;
-                    if (state === "no-report") return <div className="mc-scr"><span>{lbl}</span><i /><span>NOT REPORTED</span></div>;
+                    if (state === "unknown") return hours || <div className="mc-scr"><span>{lbl}</span><i /><span>NO SHIFT DATA</span></div>;
+                    if (state === "no-report") return <>{hours}<div className="mc-scr"><span>{lbl}</span><i /><span>NOT REPORTED</span></div></>;
                     const pd = pointsForDay(r, std);
                     return (
                       <>
+                        {hours}
                         <div className="mc-scr"><span>{lbl}</span><i /><span>{pd.noData ? "\u00b7" : pd.points === 0 ? "CLEAN" : "+" + pd.points}</span></div>
                         <div className="mc-scr"><span>UNITS</span><i /><span>{r.units ?? "·"}</span></div>
                         <div className="mc-scr"><span>{"CALLS \u00b7 VIDEOS"}</span><i /><span>{`${r.calls || 0} \u00b7 ${r.video || 0}`}</span></div>
