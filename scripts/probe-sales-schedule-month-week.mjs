@@ -37,7 +37,18 @@ try {
   await p.getByRole("button",{name:"Sign in",exact:true}).click();
   await p.addLocatorHandler(p.getByRole("button",{name:"Close the round-up"}),async x=>x.click());
   await p.addLocatorHandler(p.getByRole("button",{name:"Back to work",exact:true}),async x=>x.click());
-  const pace=await p.locator(".sh-pace").innerText();
+  // The Home shell mounts before its report renders. Capture a nonempty
+  // performance baseline in both engines, without waiting for a particular
+  // post-action value that could conceal a real change.
+  const readPace=async()=>{
+    await p.waitForFunction(()=>{
+      const text=document.querySelector(".sh-pace")?.innerText||"";
+      return /December Pace/.test(text) && /\d+(?:\.\d+)? sold/.test(text) && /Total \d/.test(text);
+    });
+    return p.locator(".sh-pace").innerText();
+  };
+  const pace=await readPace();
+  assert.match(pace,/15 sold[\s\S]*Total 15/);
   await p.getByRole("button",{name:"Open schedule for today"}).click();
   await p.locator('[data-week-anchor="2026-12-29"]').click();
   await p.getByRole("button",{name:"Week",exact:true}).click();
@@ -64,7 +75,7 @@ try {
   await selected.getByText("DAY OFF",{exact:true}).waitFor();
   assert.doesNotMatch(await selected.innerText(),/10:55 AM/);
   await p.getByRole("button",{name:"Close",exact:true}).click();
-  assert.equal(await p.locator(".sh-pace").innerText(),pace);
+  assert.equal(await readPace(),pace);
   assert(requests.some(r=>r.month==="2027-01"));assert(requests.every(r=>r.action==="own" && r.storeId==="sage-demo"));
   assert.deepEqual(errors,[]);
   console.log(engine.name(),"PASS cross-month Week to Month, exact selected hours, off without shift, outage retention, refusal fallback, pace unchanged");
