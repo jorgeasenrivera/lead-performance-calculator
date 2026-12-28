@@ -58,6 +58,8 @@ const bindingFixture=(planner,respond=()=>answer(200,{result:{kind:'draft',revis
     exportMonth:(month,index)=>{try{return{ok:true,...planner.exportMonth(index,month)};}catch(error){return{ok:false,reason:error.code||'scope'};}},
     reviewMaterialization:(month,index)=>{if(pending)return{ok:false,reason:'pending-choices'};try{return{ok:true,review:planner.reviewMaterialization(index,month)};}catch{return{ok:false,reason:'source-unavailable'};}},
     applyMaterialization:token=>{applies++;return planner.applyMaterialization(token);},
+    reviewRecovery:(projection,index,scope)=>planner.reviewRecovery(index,projection,schedulerDraftCodec.verify,scope),
+    confirmRecovery:review=>planner.confirmRecovery(review),
     hydrateMonth:(projection,index,scope)=>{hydrations++;return planner.hydrateMonth(index,projection,schedulerDraftCodec.verify,scope);},
     acknowledgeMonth:(month,token,index)=>{acks++;return planner.acknowledgeMonth(index,month,token);},
     draftStatus:index=>({ok:true,...planner.draftStatus(index),pending}),hasDraft:()=>planner.unsaved||pending,
@@ -467,4 +469,61 @@ test("a membership for someone who is not on that month's roster is saved data, 
   assert.deepEqual(q.draftStatus(0).dirtyMonths, ["2026-11"]);
   assert.equal(q.hydrateMonth(0, clean.projection, allow).ok, true);
   assert.deepEqual(q.draftStatus(0).unresolved.map((u) => u.months), [["2026-10", "2026-11"]], "the boundary is still stated");
+});
+
+test('sparse recovery reviews the saved projection and retains strict hydration',()=>{
+  const month='2026-11',scope={storeId:'store-a',month};
+  const saved=savedWire();
+  const extra='2026-11-03', source={'2026-11-02':wireRecord(),[extra]:{on:[],off:[],unknownNotes:{a:{source:{kind:'legacy'}}}}};
+  const planner=wirePlanner(source);
+  const recover=()=>planner.reviewRecovery(0,saved,schedulerDraftCodec.verify,scope);
+  assert.equal(planner.hydrateMonth(0,saved,schedulerDraftCodec.verify,scope).reason,'source-not-materialized');
+  assert.throws(()=>planner.exportMonth(0,month),{code:'source-not-materialized'});
+  assert.equal(planner.reviewRecovery(0,{...saved,storeId:'foreign'},schedulerDraftCodec.verify,scope).reason,'scope');
+  assert.equal(planner.reviewRecovery(0,{...saved,store:null},schedulerDraftCodec.verify,scope).reason,'codec-refused');
+  const stale=recover();
+  assert.equal(stale.ok,true);
+  source[extra]={on:[],off:[],unknownNotes:{b:{source:{kind:'legacy changed'}}}};
+  assert.equal(planner.confirmRecovery(stale.review).reason,'source-review-changed');
+  const current=recover();
+  assert.deepEqual(current.review.dates,[extra]);
+  assert.ok(current.review.unavailableDates.includes('2026-11-04'));
+  assert.equal(planner.confirmRecovery(current.review).ok,true);
+  const projected=planner.exportMonth(0,month).projection;
+  assert.deepEqual(projected.store,saved.store);
+  assert.deepEqual(projected.overrides['2026-11-02'],saved.overrides['2026-11-02']);
+  assert.deepEqual(Object.keys(projected.overrides[extra].unknownNotes),['b']);
+  assert.equal(Object.hasOwn(projected.overrides,'2026-11-04'),false);
+  assert.equal(planner.confirmRecovery(current.review).reason,'source-review-changed');
+  source['2026-11-04']={on:[],off:[]};
+  assert.throws(()=>planner.exportMonth(0,month),{code:'source-not-materialized'});
+});
+
+test('recovery permission refusal is separate from stale sources and consumes the review',async()=>{
+  const month='2026-11',saved=savedWire(),extra='2026-11-03';
+  const source={[extra]:{on:[],off:[],unknownNotes:{a:{source:{kind:'legacy'}}}}};
+  const f=bindingFixture(wirePlanner(source),()=>answer(200,{result:{kind:'draft',revision:1,schedule:saved}}));
+  const entry=()=>f.binding.getSnapshot().months.find(e=>e.month===month);
+  await f.binding.load(month);
+  const denied=f.binding.reviewRecovery(month).review;
+  await f.binding.confirmRecovery(month,denied,async()=> 'source-status-forbidden');
+  assert.equal(entry().error,'source-status-forbidden');
+  assert.equal(entry().loadAccepted,false);
+  assert.throws(()=>f.binding.confirmRecovery(month,denied,async()=>true),{code:'source-review-changed'});
+  await f.binding.load(month);
+  const stale=f.binding.reviewRecovery(month).review;
+  await f.binding.confirmRecovery(month,stale,async()=>{
+    source[extra]={on:[],off:[],unknownNotes:{b:{source:{kind:'updated legacy'}}}};
+    return true;
+  });
+  assert.equal(entry().error,'source-review-changed');
+  assert.equal(entry().loadAccepted,false);
+  await f.binding.load(month);
+  assert.throws(()=>f.binding.confirmRecovery(month,stale,async()=>true),{code:'source-review-changed'});
+  const fresh=f.binding.reviewRecovery(month).review;
+  assert.deepEqual(Object.keys(fresh.records[extra].unknownNotes),['b']);
+  await f.binding.confirmRecovery(month,fresh,async()=>true);
+  assert.equal(entry().recoveryNeedsSave,true);
+  assert.ok(f.calls.every(({command})=>command.action==='load'));
+  f.dispose();
 });

@@ -6,7 +6,7 @@
 .stw-week-head,.stw-week-grid{display:grid;grid-template-columns:26px repeat(7,minmax(0,1fr))}
 .stw-week-head button{display:grid;gap:1px;place-content:center;border-radius:6px;border-color:transparent;padding:1px;min-width:0}
 .stw-week-head small{font-size:clamp(.62rem,2.4vw,.8rem);overflow:hidden;text-overflow:clip}.stw-week-head b{font-size:.9rem}
-.stw-week-scroll{--stw-hour:46px;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin;height:min(43dvh,365px);border:1px solid #567460;border-radius:6px;margin-top:4px;background:#15291f}
+.stw-week-scroll{--stw-hour:46px;overflow:auto;overflow-anchor:none;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin;height:min(43dvh,365px);border:1px solid #567460;border-radius:6px;margin-top:4px;background:#15291f}
 .stw-week-grid{min-height:calc(var(--stw-hour) * var(--stw-hours))}
 .stw-hour-axis small{height:var(--stw-hour);display:block;font:600 clamp(.57rem,2.2vw,.75rem)/1.25 var(--font-mono,monospace);padding:2px 1px;color:#cfdecf}
 .stw-day-col{min-width:0;position:relative;border-left:1px solid #496656;background:repeating-linear-gradient(to bottom,transparent 0 calc(var(--stw-hour) - 1px),#496656 calc(var(--stw-hour) - 1px) var(--stw-hour))}

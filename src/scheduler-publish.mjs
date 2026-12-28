@@ -93,6 +93,7 @@ export function createSchedulerPublisher({auth, fetchImpl, requestId, timeoutMs 
       const {call, end} = session(expectedEpoch);
       try {
         const answer = await call({action: 'status', storeId, month});
+        if (answer.status === 403) return failed('status-forbidden');
         const status = answer.status === 200 && answer.payload?.attempt === null ? statusOf(answer.payload) : null;
         return status ? Object.freeze({ok: true, status}) : failed('status-failed');
       } catch { return failed('status-failed'); } finally { end(); }
