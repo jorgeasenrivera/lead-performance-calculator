@@ -19,10 +19,16 @@ DECLARE keys text[];s text;BEGIN
  IF TG_OP='INSERT' THEN SELECT array_agg(key) INTO keys FROM new_rows;
  ELSIF TG_OP='DELETE' THEN SELECT array_agg(key) INTO keys FROM old_rows;
  ELSE SELECT array_agg(key) INTO keys FROM (SELECT key FROM old_rows UNION SELECT key FROM new_rows) q;END IF;
+ -- Only stores with Publish turned on are invalidated. Every other store's write
+ -- (the report import included) takes no lock and writes nothing here, so the
+ -- triggers cost those writes one key match and one primary-key lookup. A store
+ -- enters or leaves that set only through publication_scope_v2, whose own
+ -- triggers below invalidate it, so a capture taken while it was off never counts.
  FOR s IN SELECT DISTINCT id FROM (
  SELECT split_part(k,':',3) id FROM unnest(keys) k WHERE k ~ '^lpc:store:[a-z0-9][a-z0-9_-]{0,63}:'
- UNION SELECT store_id FROM scheduler_private.capture_generation_v1 WHERE EXISTS(SELECT 1 FROM unnest(keys) k WHERE k LIKE 'lpc:config%')
- ) q ORDER BY id LOOP PERFORM scheduler_private.invalidate_capture_v1(s);END LOOP;RETURN NULL;
+ UNION SELECT store_id FROM scheduler_policy.publication_scope_v2 WHERE EXISTS(SELECT 1 FROM unnest(keys) k WHERE k LIKE 'lpc:config%')
+ ) q WHERE EXISTS(SELECT 1 FROM scheduler_policy.publication_scope_v2 p WHERE p.store_id=q.id AND p.enabled)
+ ORDER BY id LOOP PERFORM scheduler_private.invalidate_capture_v1(s);END LOOP;RETURN NULL;
 END $$;
 CREATE TRIGGER capture_app_insert AFTER INSERT ON public.app_data REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION scheduler_private.capture_app_changed_v1();
 CREATE TRIGGER capture_app_update AFTER UPDATE ON public.app_data REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION scheduler_private.capture_app_changed_v1();
@@ -37,11 +43,16 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$ DECLARE stores text[]
 CREATE TRIGGER capture_supplement_insert AFTER INSERT ON scheduler_private.capture_inputs_v1 REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION scheduler_private.capture_supplement_changed_v1();
 CREATE TRIGGER capture_supplement_update AFTER UPDATE ON scheduler_private.capture_inputs_v1 REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION scheduler_private.capture_supplement_changed_v1();
 CREATE TRIGGER capture_supplement_delete AFTER DELETE ON scheduler_private.capture_inputs_v1 REFERENCING OLD TABLE AS old_rows FOR EACH STATEMENT EXECUTE FUNCTION scheduler_private.capture_supplement_changed_v1();
+-- Turning a store's Publish on or off starts its sources over, under the same lock.
+CREATE TRIGGER capture_scope_insert AFTER INSERT ON scheduler_policy.publication_scope_v2 REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION scheduler_private.capture_supplement_changed_v1();
+CREATE TRIGGER capture_scope_update AFTER UPDATE ON scheduler_policy.publication_scope_v2 REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION scheduler_private.capture_supplement_changed_v1();
+CREATE TRIGGER capture_scope_delete AFTER DELETE ON scheduler_policy.publication_scope_v2 REFERENCING OLD TABLE AS old_rows FOR EACH STATEMENT EXECUTE FUNCTION scheduler_private.capture_supplement_changed_v1();
 CREATE FUNCTION scheduler_private.capture_truncated_v1() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$ DECLARE s text;BEGIN
  FOR s IN SELECT store_id FROM scheduler_private.capture_generation_v1 ORDER BY store_id LOOP PERFORM scheduler_private.invalidate_capture_v1(s);END LOOP;RETURN NULL;END $$;
 CREATE TRIGGER capture_app_truncate AFTER TRUNCATE ON public.app_data FOR EACH STATEMENT EXECUTE FUNCTION scheduler_private.capture_truncated_v1();
 CREATE TRIGGER capture_supplement_truncate AFTER TRUNCATE ON scheduler_private.capture_inputs_v1 FOR EACH STATEMENT EXECUTE FUNCTION scheduler_private.capture_truncated_v1();
+CREATE TRIGGER capture_scope_truncate AFTER TRUNCATE ON scheduler_policy.publication_scope_v2 FOR EACH STATEMENT EXECUTE FUNCTION scheduler_private.capture_truncated_v1();
 
 -- Single source snapshot under the same store lock as draft/publication writes.
 CREATE FUNCTION scheduler_private.capture_snapshot_v1(s text,m text) RETURNS jsonb

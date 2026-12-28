@@ -69,34 +69,34 @@ Run in this order, each as one paste:
 2. `scripts/scheduler-source-capture/capture.sql`. Adds `capture_inputs_v1`, the
    epoch table and the capture functions. Nobody may call those yet. It also
    adds statement triggers on `public.app_data`, the table every Sage screen
-   writes. Each write to a store's `lpc:store:<id>:` keys bumps that store's
-   epoch and clears its reviewed source; a write to an `lpc:config` key does
-   that for every store that has been captured. Until a store is captured the
-   triggers find nothing to clear. The cost is one small statement per write;
-   it has not been measured on live.
-3. One login role for capture, with exactly what staging's
-   `scheduler_staging_capture` has and nothing more:
-
-```sql
--- Live capture role. Same grants as staging's scheduler_staging_capture.
--- Jorge sets the password in the dashboard; it never goes in chat or the repo.
-CREATE ROLE scheduler_capture LOGIN NOINHERIT;
-GRANT USAGE ON SCHEMA scheduler_policy, scheduler_private TO scheduler_capture;
-GRANT SELECT (id, role, stores, active, pending) ON public.profiles TO scheduler_capture;
-GRANT SELECT (actor_id, store_id, enabled) ON scheduler_policy.publication_grants_v2 TO scheduler_capture;
-GRANT SELECT (context_id, context_text) ON scheduler_private.publication_contexts_v2 TO scheduler_capture;
-GRANT EXECUTE ON FUNCTION scheduler_private.capture_snapshot_v1(text, text),
-  scheduler_private.register_capture_v1(jsonb, text) TO scheduler_capture;
-```
-
-4. Code, in its own small pull request: `api/_scheduler-manual-live.mjs`, a copy
-   of the staging composition that runs only when `VERCEL_ENV=production`,
-   `SCHEDULER_MANUAL_LIVE=1` and the URL is the live project, and adds
-   `scheduler_capture` to the live entry in `TARGETS`
+   and the emailed report import write. A write to a store's `lpc:store:<id>:`
+   keys bumps that store's epoch and clears its reviewed source, but only for a
+   store whose `publication_scope_v2` row is enabled; a write to an
+   `lpc:config` key does the same for those stores only. Every other store's
+   write takes no lock and writes no row: one key match and one primary-key
+   lookup. Turning a store's scope on or off bumps it too. On a throwaway
+   database a 4 MB store write took the same time with the triggers on as off
+   (about 21 ms either way). That says nothing about the live project's load:
+   the report import already hits statement timeouts there on its own.
+3. `scripts/scheduler-source-capture/capture-role.sql`. One login role,
+   `scheduler_capture`, with no privilege on any table. It may call five
+   `scheduler_private` functions: the snapshot and register functions from
+   step 2, and three readers (one profile, one publish grant, one reviewed
+   context). The readers run as the table owner, so row level security never
+   has to name this role. The earlier draft of this step granted column SELECT
+   on `profiles`, `publication_grants_v2` and `publication_contexts_v2`
+   instead; those tables' policies grant SELECT to `scheduler_executor` only,
+   so that role would have read no rows and every review would have been
+   refused. Staging only works because its capture role has three policies of
+   its own that no checked-in file creates. Jorge sets the password in the
+   dashboard after running it; it never goes in chat or the repo.
+4. Code: `api/_scheduler-manual-live.mjs` runs only when
+   `VERCEL_ENV=production`, `SCHEDULER_MANUAL_LIVE=1` and the URL is the live
+   project, and `scheduler_capture` is on the live entry in `TARGETS`
    (`api/_scheduler-pg-transport.mjs`). New Vercel variables for Production:
-   `SCHEDULER_MANUAL_LIVE`, `SCHEDULER_CAPTURE_DATABASE_URL`. Copying the
-   staging composition is the smallest change because staging is the one that
-   has been run end to end, on a phone.
+   `SCHEDULER_MANUAL_LIVE`, `SCHEDULER_CAPTURE_DATABASE_URL`.
+   `scripts/scheduler-manual/live-roles.mjs` runs that composition on a
+   throwaway database signed in as the two roles, not the owner.
 
 Check, read-only, before anything else: the four new tables are empty, the
 gateway functions are executable by `scheduler_runtime` only, the capture
@@ -113,6 +113,9 @@ DROP TRIGGER capture_app_update ON public.app_data;
 DROP TRIGGER capture_app_delete ON public.app_data;
 DROP TRIGGER capture_app_truncate ON public.app_data;
 ```
+
+With scope off for every store the triggers already do no Scheduler work, so
+dropping them is only needed if the key match itself turns out to matter.
 
 ## Stage 3: one store, one manager
 

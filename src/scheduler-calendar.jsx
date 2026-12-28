@@ -35,8 +35,8 @@ function closePlan(){
   if(container){container.style.visibility='hidden';container.setAttribute('inert','');}
   guard.current?.retire?.();guard.current=null;authOff?.();authOff=null;
   if(!state.open)return;
+  const entry=entries.get(state.props?.entryId)||[...entries.values()].at(-1);
   publish({open:false,visible:false,props:null});
-  const entry=[...entries.values()].at(-1);
   if(entry)queueMicrotask(()=>{if(!state.open)entry.focus();});
 }
 function requestClose(){
@@ -96,7 +96,7 @@ function PlannerHost(){
   }):null,[view.open,props?.key,auth]);
   const publisher=useMemo(()=>connection?createSchedulerPublisher({auth,fetchImpl:window.fetch.bind(window),requestId:()=>window.crypto.randomUUID()}):null,[connection,auth]);
   const [confirming,setConfirming]=useState(null);
-  const current=s=>Boolean(s&&session.current===s&&!s.closed&&valid(s.props));
+  const current=s=>Boolean(s&&session.current===s&&!s.closed&&state.open&&state.props===s.props&&valid(s.props));
   const refresh=()=>{
     const s=session.current;if(!current(s))return;
     const month=s.api.currentViewMonth();if(!validMonth(month))return;
@@ -135,7 +135,7 @@ function PlannerHost(){
   // repeated on its own.
   const AUTOSAVE_MS=800;
   const autosave=()=>{
-    const s=session.current;if(!current(s))return;
+    const s=session.current;if(!current(s)||s.completion)return;
     const snap=s.binding.getSnapshot();if(!snap.active)return;
     if(snap.editor?.pending||snap.months.some(e=>e.operation&&e.operation!=='load')){autosaveSoon();return;}
     const changed=s.changed;s.changed=false;
@@ -299,22 +299,28 @@ function PlannerHost(){
     const published=last.published&&known&&(last.published.rev??0)>known.rev?last.published:known;
     s.publish.set(month,{...last,reading:false,unknown:!result.ok&&!published,published:published||null});refresh();
   };
+  const completePublish=(s,month,result)=>{
+    if(!current(s)||s.completion)return;
+    s.completion={month};
+    clearTimeout(s.autosave);
+    s.binding.published(month,{reviewedRev:result.reviewedRev,head:result.head});
+    refresh();
+  };
   // Settles a publish whose answer never arrived, by asking the server about
   // that exact attempt. Nothing new is offered until it answers.
   const checkAttempt=async(s,month)=>{
-    const entry=s.publish.get(month);if(!current(s)||!publisher||!entry?.attempt)return;
+    const entry=s.publish.get(month);if(!current(s)||s.completion||!publisher||!entry?.attempt||entry.status!=='unconfirmed')return;
     s.publish.set(month,{...entry,status:'checking'});refresh();
     const result=await publisher.check({attempt:entry.attempt,expectedEpoch:entry.epoch});
-    if(!current(s))return;
+    if(!current(s)||s.publish.get(month)?.attempt!==entry.attempt)return;
     const last=s.publish.get(month)||entry;
     if(!result.ok){s.publish.set(month,{...last,status:'unconfirmed'});refresh();return;}
-    if(result.published)s.binding.published(month,{reviewedRev:result.reviewedRev,head:result.head});
     s.publish.set(month,{status:result.published?'published':'failed',missing:[],reading:false,unknown:false,
       published:result.status.published||last.published||null});
-    refresh();
+    if(result.published)completePublish(s,month,result);else refresh();
   };
   const publishMonth=async()=>{
-    const s=session.current;if(!current(s)||!publisher)return;
+    const s=session.current;if(!current(s)||s.completion||!publisher)return;
     const month=s.api.currentViewMonth();if(!validMonth(month))return;
     const shown=manualDraftView(s.binding.getSnapshot(),month,s.errors.get(month)),last=s.publish.get(month)||null;
     const state=publishView(shown,last,s.props.data.roster);setConfirming(null);
@@ -326,11 +332,10 @@ function PlannerHost(){
     // Published only on the server's word. A refusal keeps the draft and says
     // the team still has the last schedule; a lost answer is checked first.
     if(result.ok){
-      s.binding.published(month,{reviewedRev:result.reviewedRev,head:result.head});
-      s.publish.set(month,{status:'published',missing:[],reading:false,unknown:false,published:{rev:result.head.publishedRev,at:new Date().toISOString(),draftRev:result.head.draftRev}});
-      refresh();readStatus(s,month,true);return;
+      s.publish.set(month,{status:'published',missing:[],reading:false,unknown:false,published:prior});
+      completePublish(s,month,result);return;
     }
-    if(result.reason==='unconfirmed'){s.publish.set(month,{...s.publish.get(month),status:'checking',attempt:result.attempt,epoch,published:prior});refresh();checkAttempt(s,month);return;}
+    if(result.reason==='unconfirmed'){s.publish.set(month,{...s.publish.get(month),status:'unconfirmed',attempt:result.attempt,epoch,published:prior});refresh();checkAttempt(s,month);return;}
     s.publish.set(month,{...s.publish.get(month),status:['missing-hours','short-days'].includes(result.reason)?result.reason:'failed',missing:result.missing||[],short:result.short||[],published:prior});
     refresh();
   };
@@ -348,9 +353,10 @@ function PlannerHost(){
   },[view.open]);
   const lease=useMemo(()=>({isCurrent:()=>valid(props)}),[props]);
   if(!view.open || !props || !valid(props))return null;
-  const shown=connection&&draft?.key===props.key?draft:null;
+  const completion=session.current?.props===props?session.current.completion:null;
+  const shown=!completion&&connection&&draft?.key===props.key?draft:null;
   return <ScheduleDialog hidden={!view.visible} closeRef={close} onClose={requestClose} storeName={props.store.name}
-    draft={shown} onDraftAction={run} onRetryEdges={retryEdges} onReviewSources={reviewSources} confirming={shown&&confirming===shown.month} onPublish={()=>{if(shown?.month)setConfirming(shown.month);}}
+    completion={completion} draft={shown} onDraftAction={run} onRetryEdges={retryEdges} onReviewSources={reviewSources} confirming={shown&&confirming===shown.month} onPublish={()=>{if(shown?.month)setConfirming(shown.month);}}
     onConfirmPublish={publishMonth} onCheckPublish={checkAgain} onCancelPublish={()=>setConfirming(null)} sourceReview={sourceReview?.key===props.key?sourceReview:null}
     onIncludeSources={includeSources} onCancelSources={()=>{if(session.current)session.current.review=null;setSourceReview(null);}} people={props.data.roster}>
     <EditorBoundary key={props.key}>
@@ -379,7 +385,7 @@ const teamNames=people=>{
   return shown.length<3?shown.join(' and '):shown.slice(0,-1).join(', ')+' and '+shown.at(-1);
 };
 
-function ScheduleDialog({hidden,closeRef,onClose,storeName,children,draft,onDraftAction,onRetryEdges,onReviewSources,sourceReview,onIncludeSources,onCancelSources,people,confirming,onPublish,onConfirmPublish,onCheckPublish,onCancelPublish}){
+function ScheduleDialog({hidden,closeRef,onClose,storeName,children,completion,draft,onDraftAction,onRetryEdges,onReviewSources,sourceReview,onIncludeSources,onCancelSources,people,confirming,onPublish,onConfirmPublish,onCheckPublish,onCancelPublish}){
   const box=useRef(null);
   const published=draft?publishView(draft,draft.publish,people):null;
   useLayoutEffect(()=>{
@@ -391,18 +397,19 @@ function ScheduleDialog({hidden,closeRef,onClose,storeName,children,draft,onDraf
     observer.observe(document.body,{childList:true});
     const key=event=>{
       if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();onClose();}
-      if(event.key==='Tab' && document.activeElement===closeRef.current && event.shiftKey){
-        event.preventDefault();box.current?.querySelector('iframe')?.focus();
+      if(event.key==='Tab' && document.activeElement===closeRef.current && (event.shiftKey||box.current?.querySelector('[data-publish-completion]'))){
+        event.preventDefault();(box.current?.querySelector('[data-publish-completion]')?closeRef.current:box.current?.querySelector('iframe'))?.focus();
       }
     };
     window.addEventListener('keydown',key,true);closeRef.current?.focus();
     return()=>{observer.disconnect();window.removeEventListener('keydown',key,true);document.body.style.overflow=was;for(const node of old.keys())if(node.isConnected)node.removeAttribute('inert');};
   },[]);
   useLayoutEffect(()=>{if(!hidden && !box.current?.contains(document.activeElement))closeRef.current?.focus();},[hidden]);
+  useLayoutEffect(()=>{if(completion&&!hidden)closeRef.current?.focus();},[completion,hidden]);
   return createPortal(<div className="sc-scrim" style={hidden?{display:'none'}:undefined} onClick={event=>{if(event.target===event.currentTarget)onClose();}}>
     <style>{css}</style>
-    <section className="sc-planner-dialog" ref={box} role="dialog" aria-modal="true" aria-label={`${storeName}, schedule`}>
-      <header className="sc-dialog-bar"><h2>{storeName}</h2><span>{published?published.label:'Draft'}</span><button type="button" ref={closeRef} className="sc-close" onClick={onClose}>Close</button></header>
+    <section className="sc-planner-dialog" ref={box} role="dialog" aria-modal="true" aria-label={completion?`${storeName}, schedule published`:`${storeName}, schedule`}>
+      {!completion&&<header className="sc-dialog-bar"><h2>{storeName}</h2><span>{published?published.label:'Draft'}</span><button type="button" ref={closeRef} className="sc-close" onClick={onClose}>Close</button></header>}
       {draft&&<div className="sc-draft-controls" data-draft-state={draft.phase}>
         <p role="status" aria-live="polite">{published.message||draft.message}</p>
         {/* The month loads by itself and changes save by themselves. Try again shows only when one of those failed. */}
@@ -422,7 +429,7 @@ function ScheduleDialog({hidden,closeRef,onClose,storeName,children,draft,onDraf
         <p id="sc-publish-body">{teamNames(people)} see these shifts as soon as you publish.</p>
         <button type="button" onClick={onCancelPublish}>Not yet</button><button type="button" className="sc-publish" onClick={onConfirmPublish}>Publish</button>
       </section>}
-      {draft&&sourceReview&&<section className="sc-source-review" aria-label="Review existing schedule facts">
+      {!completion&&draft&&sourceReview&&<section className="sc-source-review" aria-label="Review existing schedule facts">
         <h3>Include these recorded facts in this draft?</h3><p>These are the source facts captured when you opened the store. No working hours are inferred. This does not save the draft.</p>
         <ul>{sourceReview.token.dates.map(date=>{const r=sourceReview.token.records[date],name=id=>people?.find(p=>p.id===id)?.name||id;
           return <li key={date}><strong>{date}</strong><div>Off: {(r.off||[]).map(name).join(', ')||'None recorded'}</div>
@@ -432,7 +439,19 @@ function ScheduleDialog({hidden,closeRef,onClose,storeName,children,draft,onDraf
         {sourceReview.recovery&&sourceReview.token.unavailableDates.length>0&&<p>Unknown dates: {sourceReview.token.unavailableDates.join(", ")}</p>}
         <button type="button" onClick={onIncludeSources}>Include reviewed facts</button><button type="button" onClick={onCancelSources}>Cancel</button>
       </section>}
-      <div className="sc-planner-body">{children}</div>
+      {completion&&<section className="sc-publish-completion" data-publish-completion>
+        <div className="sc-publish-confirm sc-publish-completion-card">
+          <span className="sc-publish-completion-icon" aria-hidden="true">
+            <svg viewBox="0 0 7 7" focusable="false" fill="currentColor">
+              {glyphs.check.flatMap((row,y)=>[...row].map((value,x)=>value==='1'?<circle key={x+':'+y} cx={x+.5} cy={y+.5} r=".43"/>:null))}
+            </svg>
+          </span>
+          <h3>{monthName(completion.month)} schedule published</h3>
+          <p>Your team can see the schedule.</p>
+          <button type="button" ref={closeRef} className="sc-publish" onClick={onClose}>Done</button>
+        </div>
+      </section>}
+      <div className="sc-planner-body" style={completion?{display:'none'}:undefined}>{children}</div>
     </section>
   </div>,container);
 }
