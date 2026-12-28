@@ -5,7 +5,7 @@ import {randomUUID} from 'node:crypto';
 import {promisify} from 'node:util';
 import pg from 'pg';
 import {originalC113 as c113} from '../../api/_scheduler-c113.mjs';
-import {createStrictGeneration} from '../scheduler-performance/strict-generation.mjs';
+import {createRegistration} from './registration.proof.mjs';
 
 const month = '2026-12', day = '2026-12-31', next = '2027-01-01';
 const timezone = 'America/New_York';
@@ -58,6 +58,7 @@ unix_socket_permissions=0700
   await install('../scheduler-source-capture/capture.sql');
   await install('../scheduler-source-capture/capture-role.sql');
   await install('./conditional-apply.sql');
+  await install('./registration.proof.sql');
   await q('ALTER ROLE scheduler_runtime LOGIN');
   const runtime=await connect('scheduler_runtime'), capture=await connect('scheduler_capture');
   const source=fixture(), storeId=source.storeId, actor={id:'00000000-0000-4000-8000-000000000001'};
@@ -95,19 +96,78 @@ unix_socket_permissions=0700
   const apply=(id,key)=>caller.query(call,[auth(month),id,key]).then(r=>r.rows[0].result);
   for(const c of [runtime,capture]) await assert.rejects(c.query(call,[auth(month),randomUUID(),'deny']),{code:'42501'});
   const before=structuredClone(source.months[month].overrides[day]);
-  async function register(){
-    source.epoch=Number((await q('SELECT epoch FROM scheduler_private.capture_generation_v1 WHERE store_id=$1',[storeId])).rows[0].epoch);
-    for(const [m,entry] of Object.entries(source.months))entry.rev=(await readHead(m)).draft_rev;
-    const g=createStrictGeneration();
-    const patch=g.prepareApply(g.generate(source),source);
-    const draft=asDraft(month,source.months[month]);
-    Object.assign(draft.overrides,patch.changes);
-    const built=build(month,draft,await readHead(month));
-    const id=randomUUID();
-    await q('INSERT INTO scheduler_private.generate_apply_proofs VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
-      [id,actor.id,storeId,month,patch.epoch,patch.revisions['2026-11'],patch.revisions[month],patch.revisions['2027-01'],built.expected,built.plan,built.result]);
-    return {id,draft};
+  // Seed an already published C113 envelope in this disposable store.
+  // This rehearsal proves preservation by Apply, not the Publish entry point.
+  const published=c113.serializeVersion({kind:'published',storeId,month,rev:1,draft:asDraft(month,source.months[month]),meta:{sourceDraftRev:2,supersedes:0,reviewDigest:'a'.repeat(64),adjacent:{prev:1,next:1}}});
+  assert.equal(published.ok,true,JSON.stringify(published.problems));
+  const seedContext = JSON.stringify({
+    version:'scheduler-publication-context/2',scope:{storeId,month},sourceEpoch:1,
+    inputText:'{}',inputDigest:'44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a',
+    review:{},binding:{},expected:{},plan:{},projection:{},
+  });
+  const context=(await q("insert into scheduler_private.publication_contexts_v2 select encode(sha256(convert_to($1,'UTF8')),'hex'),$1,$1::jsonb returning context_id",[seedContext])).rows[0].context_id;
+  await q("insert into scheduler_private.versions values($1,$2,'published',1,$3)",[storeId,month,published.text]);
+  const prePublish=await readHead(month);
+  const publishAudit=c113.buildAuditEntry({action:'publish',storeId,month,actor,at,fromRev:2,toRev:2,
+    subject:{kind:'published',rev:1,digest:JSON.parse(published.text).hash.value},prevHash:prePublish.last_audit_hash});
+  assert.equal(publishAudit.ok,true,JSON.stringify(publishAudit.problems));
+  await q('insert into scheduler_private.audit values($1,$2,$3,$4)',[storeId,month,prePublish.audit_revision+1,publishAudit.entry]);
+  await q("update scheduler_private.heads set published_rev=1,audit_revision=audit_revision+1,last_audit_hash=$3 where store_id=$1 and month=$2",[storeId,month,publishAudit.entry.hash]);
+  await q("insert into scheduler_private.publication_bindings_v2 values($1,$2,1,$3)",[storeId,month,context]);
+  const publishedState=async()=> (await q(`select jsonb_build_object(
+     'revision',(select published_rev from scheduler_private.heads where store_id=$1 and month=$2),
+     'versions',(select jsonb_agg(to_jsonb(v) order by rev) from scheduler_private.versions v where store_id=$1 and month=$2 and kind='published'),
+     'bindings',(select jsonb_agg(to_jsonb(b) order by rev) from scheduler_private.publication_bindings_v2 b where store_id=$1 and month=$2)
+   ) as value`,[storeId,month])).rows[0].value;
+  const originalPublication=await publishedState();
+  assert.equal(originalPublication.revision,1);
+  await q('insert into scheduler_private.capture_inputs_v1 values($1,$2)',
+    [storeId,{version:'fictional-generation-input/1',policy:source.policy,history:source.history}]);
+  await q(`CREATE ROLE proof_registrar LOGIN NOINHERIT NOBYPASSRLS;
+    GRANT USAGE ON SCHEMA scheduler_gateway TO proof_registrar;
+    GRANT EXECUTE ON FUNCTION scheduler_gateway.register_generate_proof(jsonb,uuid,jsonb,jsonb,jsonb) TO proof_registrar`);
+  const registrar=await connect('proof_registrar');
+  const registerSql='select scheduler_gateway.register_generate_proof($1,$2,$3,$4,$5)';
+  for(const denied of [runtime,capture,caller]) await assert.rejects(denied.query(registerSql,[auth(month),randomUUID(),{},{},{}]),{code:'42501'});
+  await assert.rejects(registrar.query('SELECT * FROM scheduler_private.generate_apply_proofs'),{code:'42501'});
+  const snapshotFor=async a=>(await capture.query('select scheduler_private.capture_snapshot_v1($1,$2) as value',[a.storeId,a.month])).rows[0].value;
+  let mutateRegistration;
+  const registerProposal=createRegistration({
+    auth:{getUser:async token=>token==='fictional-manager-session'?{data:{user:actor}}:{error:{status:401}}},
+    authorize:async a=>(await runtime.query("select scheduler_gateway.draft_permission($1,$2,'draft-save') as value",
+      [a.actorId,a.storeId])).rows[0].value,
+    capture:snapshotFor,now:()=>at,
+    register:async (...args)=>registrar.query(registerSql,mutateRegistration?await mutateRegistration(args):args),
+  });
+  const command={storeId,month};
+  await assert.rejects(registerProposal('invalid',command),/registration:unauthenticated/);
+  await assert.rejects(registerProposal('fictional-manager-session',{...command,plan:{}}),/registration:invalid/);
+  await q("UPDATE scheduler_policy.draft_grants SET enabled=false WHERE permission='draft-save'");
+  await assert.rejects(registerProposal('fictional-manager-session',command),/scheduler:forbidden/);
+  await q("UPDATE scheduler_policy.draft_grants SET enabled=true WHERE permission='draft-save'");
+  for (const [index,modify,error] of [
+    [2,value=>({...value,epoch:0}),/scheduler:conflict/],
+    [3,value=>({...value,auditRevision:-1}),/scheduler:invalid/],
+    [4,value=>({...value,kind:'publish'}),/scheduler:invalid/],
+  ]) {
+    mutateRegistration=args=>args.map((value,position)=>position===index?modify(value):value);
+    await assert.rejects(registerProposal('fictional-manager-session',command),error);
   }
+  mutateRegistration=async args=>{
+    await writer.query("update public.app_data set value=value where key='lpc:store:'||$1||':proof'",[storeId]);
+    return args;
+  };
+  await assert.rejects(registerProposal('fictional-manager-session',command),/scheduler:conflict/);
+  mutateRegistration=async args=>{
+    await q("update scheduler_policy.draft_grants set enabled=false where permission='draft-save'");
+    return args;
+  };
+  await assert.rejects(registerProposal('fictional-manager-session',command),/scheduler:forbidden/);
+  await q("update scheduler_policy.draft_grants set enabled=true where permission='draft-save'");
+  mutateRegistration=null;
+  assert.equal((await q('select count(*) from scheduler_private.generate_apply_proofs')).rows[0].count,'0');
+  console.log('PASS authenticated draft-save registration; raw capture equality, exact head and plan-kind refusals; denied roles');
+  const register=()=>registerProposal('fictional-manager-session',command);
   const counts=async()=> (await q(`SELECT
     (SELECT count(*) FROM scheduler_private.versions) AS versions,
     (SELECT count(*) FROM scheduler_private.audit) AS audit,
@@ -122,53 +182,81 @@ unix_socket_permissions=0700
     assert.fail('Apply did not wait on the other connection');
   }
   await assert.rejects(apply(randomUUID(),'unknown'),/scheduler:forbidden/);
-  for(const change of ['source','previous','next']){
-    const proposal=await register();
+  for(const change of ['source','previous','next','target']){
+    const proposal=await register(), beforeRace=await counts();
     await writer.query('BEGIN');
     if(change==='source') await writer.query("UPDATE public.app_data SET value=value WHERE key='lpc:store:'||$1||':proof'",[storeId]);
     else {
-      const m=change==='previous'?'2026-11':'2027-01';
+      const m=change==='previous'?'2026-11':change==='next'?'2027-01':month;
       await save(writer,m,asDraft(m,source.months[m]),'concurrent-'+change);
     }
+    const targetRevision=change==='target'?3:2;
     const pending=assert.rejects(apply(proposal.id,'stale-'+change),/scheduler:conflict/);
     await waitOnLock();
     await writer.query('COMMIT');
     await pending;
-    assert.equal((await readHead(month)).draft_rev,2);
+    const afterRace=await counts();
+    for(const key of ['versions','audit','receipts']) assert.equal(Number(afterRace[key]),Number(beforeRace[key])+(change==='source'?0:1));
+    assert.equal(afterRace.publications,beforeRace.publications);
+    assert.equal((await readHead(month)).draft_rev,targetRevision);
+    assert.deepEqual(await publishedState(),originalPublication);
     assert.equal((await q("SELECT count(*) FROM scheduler_private.receipts WHERE request_key LIKE '%stale-%'")).rows[0].count,'0');
     console.log('PASS independent '+change+' writer wins; no Apply receipt or target write');
   }
+  const expired=await register();
+  await q("update scheduler_private.generate_apply_proofs set expires_at=clock_timestamp()-interval '1 second' where proposal_id=$1",[expired.id]);
+  await assert.rejects(apply(expired.id,'expired'),/scheduler:forbidden/);
   const proposal=await register(), snapshot=await counts();
+  assert.equal((await q('select count(*) from scheduler_private.generate_apply_proofs where proposal_id=$1',[expired.id])).rows[0].count,'0');
   await q(`CREATE FUNCTION public.proof_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'proof writer failure'; END $$;
     CREATE TRIGGER proof_fail BEFORE INSERT ON scheduler_private.receipts FOR EACH ROW EXECUTE FUNCTION public.proof_fail()`);
   await assert.rejects(apply(proposal.id,'commit'),/proof writer failure/);
   assert.deepEqual(await counts(),snapshot);
-  assert.equal((await readHead(month)).draft_rev,2);
+  assert.equal((await readHead(month)).draft_rev,3);
   await q('DROP TRIGGER proof_fail ON scheduler_private.receipts');
   console.log('PASS writer failure rolls back version, head, audit and receipt');
   await caller.query('BEGIN');
-  assert.deepEqual(await apply(proposal.id,'commit'),{result:{head:{draftRev:3,publishedRev:0}},replayed:false});
+  assert.deepEqual(await apply(proposal.id,'commit'),{result:{head:{draftRev:4,publishedRev:1}},replayed:false});
   const afterApply=writer.query("UPDATE public.app_data SET value=value WHERE key='lpc:store:'||$1||':proof'",[storeId]);
   await waitOnLock(writer);
-  assert.equal((await observer.query("SELECT draft_rev::int FROM scheduler_private.heads WHERE store_id=$1 AND month=$2",[storeId,month])).rows[0].draft_rev,2);
+  assert.equal((await observer.query("SELECT draft_rev::int FROM scheduler_private.heads WHERE store_id=$1 AND month=$2",[storeId,month])).rows[0].draft_rev,3);
   await caller.query('COMMIT');
   await afterApply;
   console.log('PASS Apply wins store lock; later source writer waits for the draft commit');
-  const saved=(await q("SELECT version_text FROM scheduler_private.versions WHERE store_id=$1 AND month=$2 AND kind='draft' AND rev=3",[storeId,month])).rows[0];
+  const saved=(await q("SELECT version_text FROM scheduler_private.versions WHERE store_id=$1 AND month=$2 AND kind='draft' AND rev=4",[storeId,month])).rows[0];
   const payload=JSON.parse(saved.version_text).payload;
   assert.deepEqual(payload,proposal.draft);
   assert.deepEqual(payload.overrides[day].shifts[0],before.shifts[0]);
   assert.deepEqual(payload.overrides[day].absences,before.absences);
-  assert.equal((await counts()).publications,'0');
+  assert.equal((await counts()).publications,'1');
+  assert.deepEqual(await publishedState(),originalPublication);
   await q("UPDATE public.app_data SET value=value WHERE key='lpc:store:'||$1||':proof'",[storeId]);
   await q('DELETE FROM scheduler_private.generate_apply_proofs WHERE proposal_id=$1',[proposal.id]);
   const committed=await counts();
-  assert.deepEqual(await apply(proposal.id,'commit'),{result:{head:{draftRev:3,publishedRev:0}},replayed:true});
+  assert.deepEqual(await apply(proposal.id,'commit'),{result:{head:{draftRev:4,publishedRev:1}},replayed:true});
   assert.deepEqual(await counts(),committed);
   await assert.rejects(apply(randomUUID(),'commit'),/idempotency-conflict/);
   await q("UPDATE scheduler_policy.draft_grants SET enabled=false WHERE permission='draft-save'");
   await assert.rejects(apply(proposal.id,'commit'),/scheduler:forbidden/);
-  console.log('PASS canonical draft-only write, manual edits preserved, receipt replay before freshness, revocation before replay');
+  await q("UPDATE scheduler_policy.draft_grants SET enabled=true WHERE permission='draft-save'");
+  await q("update scheduler_private.generate_apply_replay_proof set replay_until=clock_timestamp()-interval '1 second'");
+  await assert.rejects(apply(proposal.id,'commit'),/scheduler:receipt-expired/);
+  await register();
+  assert.equal((await q('select count(*) from scheduler_private.generate_apply_replay_proof')).rows[0].count,'0');
+  await assert.rejects(apply(proposal.id,'commit'),/scheduler:receipt-expired/);
+  assert.deepEqual(await counts(),committed); // Canonical receipts remain immutable.
+  assert.deepEqual(await publishedState(),originalPublication);
+  const proposals=async()=>Number((await q('select count(*) from scheduler_private.generate_apply_proofs')).rows[0].count);
+  while(await proposals()<8) await register();
+  await assert.rejects(register(),/scheduler:capacity/);
+  assert.equal(await proposals(),8);
+  const capAttempt=await q("select proposal_id from scheduler_private.generate_apply_proofs order by expires_at desc limit 1");
+  await q(`insert into scheduler_private.generate_apply_replay_proof
+    select $1,$2,$3,lpad(i::text,64,'0'),clock_timestamp()+interval '1 hour' from generate_series(1,64) i`,[storeId,month,actor.id]);
+  await assert.rejects(apply(capAttempt.rows[0].proposal_id,'receipt-cap'),/scheduler:capacity/);
+  assert.deepEqual(await counts(),committed);
+  console.log('PASS published version and binding preserved; proposal expiry and cap, 24-hour replay and metadata cap, cleanup and revocation');
+
 } finally {
   await Promise.allSettled(clients.map(c=>c.end()));
   if(started)await pgctl(['-m','immediate','-w','stop']);

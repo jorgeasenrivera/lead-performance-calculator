@@ -25,7 +25,7 @@ CREATE FUNCTION scheduler_gateway.generate_apply_proof(a jsonb, proposal uuid, r
 RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path='' AS $$
 DECLARE
  s text:=a->>'storeId'; m text:=a->>'month'; actor text:=a->>'actorId';
- k text; kh text; fp text; expected_epoch bigint;
+ k text; kh text; fp text; expected_epoch bigint; committed jsonb;
  saved scheduler_private.generate_apply_proofs%ROWTYPE;
  prior scheduler_private.receipts%ROWTYPE;
  before_month text; after_month text;
@@ -51,10 +51,16 @@ BEGIN
    IF prior.request_key IS DISTINCT FROM k OR prior.fingerprint IS DISTINCT FROM fp THEN
      RAISE EXCEPTION 'scheduler:idempotency-conflict';
    END IF;
+   IF NOT EXISTS(SELECT 1 FROM scheduler_private.generate_apply_replay_proof x
+     WHERE x.store_id=s AND x.month=m AND x.actor_id=actor AND x.key_digest=kh
+       AND x.replay_until>clock_timestamp()) THEN
+     RAISE EXCEPTION 'scheduler:receipt-expired';
+   END IF;
    RETURN jsonb_build_object('result',prior.result,'replayed',true);
  END IF;
  SELECT * INTO saved FROM scheduler_private.generate_apply_proofs
- WHERE proposal_id=proposal AND actor_id=actor::uuid AND store_id=s AND month=m;
+ WHERE proposal_id=proposal AND actor_id=actor::uuid AND store_id=s AND month=m
+   AND expires_at>clock_timestamp();
  IF NOT FOUND THEN RAISE EXCEPTION 'scheduler:forbidden'; END IF;
  before_month:=to_char((m||'-01')::date-interval '1 month','YYYY-MM');
  after_month:=to_char((m||'-01')::date+interval '1 month','YYYY-MM');
@@ -73,8 +79,14 @@ BEGIN
  END IF;
  -- The existing writer checks the complete expected target head and only
  -- accepts a draft-save plan. It commits the draft, head, audit and receipt.
- RETURN scheduler_gateway.draft_inner_commit(a,saved.expected,saved.plan,
+ IF (SELECT count(*) FROM scheduler_private.generate_apply_replay_proof x
+     WHERE x.store_id=s AND x.replay_until>clock_timestamp())>=64
+ THEN RAISE EXCEPTION 'scheduler:capacity'; END IF;
+ committed:=scheduler_gateway.draft_inner_commit(a,saved.expected,saved.plan,
    jsonb_build_object('key',k,'fingerprint',fp,'result',saved.result));
+ INSERT INTO scheduler_private.generate_apply_replay_proof
+   VALUES(s,m,actor,kh,clock_timestamp()+interval '24 hours');
+ RETURN committed;
 END $$;
 REVOKE ALL ON FUNCTION scheduler_gateway.generate_apply_proof(jsonb,uuid,text)
  FROM PUBLIC,anon,authenticated,service_role,scheduler_runtime,scheduler_capture;
