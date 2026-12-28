@@ -323,19 +323,21 @@ const goalMonthState = (store, month) => {
    Returns false when nothing was written, so a caller can leave its field open
    on a cancel rather than close as if it had saved. */
 async function saveMonthGoal({ config, store, draft, onSaveConfig, confirm = askConfirm }) {
-  const n = Math.max(0, parseInt(draft, 10) || 0);
+  const { month, text } = draft;
+  if (month !== ym()) return false;
+  const n = Math.max(0, parseInt(text, 10) || 0);
   if (!n || !onSaveConfig) return false;
   const next = JSON.parse(JSON.stringify(config));
   const s = next.stores.find((x) => x.id === store.id);
   if (!s) return false;
-  const month = ym();
-  const { own } = goalMonthState(store, month);
+  const { own } = goalMonthState(s, month);
   const changing = own != null && own !== n;
   /* Only a real change asks. The first of the month stays one tap and Enter,
      and re-entering the figure already there is not a change to confirm. */
   if (changing && !(await confirm(
     `Change ${monthLabel(month)}'s goal from ${fmtNum(own)} to ${fmtNum(n)}?\nThe old figure is kept in the audit either way.`,
     { ok: "Change it" }))) return false;
+  if (month !== ym()) return false;
   const g = s.goal || {};
   /* Months only. The standing `units` is not written any more and nothing reads
      it: keeping one would be keeping the thing that made a new month open on the
@@ -362,11 +364,14 @@ async function saveMonthGoal({ config, store, draft, onSaveConfig, confirm = ask
 function GoalAskCard({ store, month, onSave }) {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
-  const name = new Date(month + "-02").toLocaleDateString("en-US", { month: "long" });
+  const [editedMonth, setEditedMonth] = useState(null);
+  const [stale, setStale] = useState(false);
+  const name = new Date((editedMonth || month) + "-02").toLocaleDateString("en-US", { month: "long" });
   const save = async () => {
     if (busy || !(parseInt(draft, 10) > 0)) return;
+    if (editedMonth !== ym()) { setStale(true); return; }
     setBusy(true);
-    try { await onSave(draft); } finally { setBusy(false); }
+    try { await onSave(draft, editedMonth); } finally { setBusy(false); }
   };
   return (
     <div className="gask">
@@ -377,12 +382,13 @@ function GoalAskCard({ store, month, onSave }) {
         <label className="gask-f">
           <input type="number" min="0" inputMode="numeric" value={draft} autoComplete="off"
             aria-label={`Units to deliver in ${name}`}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => { setEditedMonth(editedMonth || month); setDraft(e.target.value); }}
             onKeyDown={(e) => { if (e.key === "Enter") save(); }} />
           <span>units</span>
         </label>
         <button type="button" className="gask-set" onClick={save} disabled={busy || !(parseInt(draft, 10) > 0)}>Set it</button>
       </div>
+      {stale && <p role="status">The month changed. <button type="button" onClick={() => { setEditedMonth(ym()); setStale(false); }}>Review the new month</button></p>}
     </div>
   );
 }
@@ -13802,13 +13808,15 @@ function StoreWizard({ config, store, onCancel, onSave }) {
   /* The goal is kept per month and only per month. This field is THIS month's,
      and a month nobody has set opens empty rather than holding up the last one's
      figure for somebody to accept without deciding. */
+  const [goalMonth] = useState(ym);
+  const [goalUnitsEdited, setGoalUnitsEdited] = useState(false);
+  const [goalPctEdited, setGoalPctEdited] = useState(false);
   const [goal, setGoal] = useState(() => {
     const g = store?.goal || {};
-    const mk = ym();
+    const mk = goalMonth;
     return {
       units: (g.byMonth && g.byMonth[mk] != null) ? g.byMonth[mk] : 0,
       pct: g.pct ?? 100,
-      byMonth: g.byMonth || {},
     };
   });
   const [hours, setHours] = useState(store?.hours || { ...DEFAULT_HOURS });
@@ -13832,12 +13840,19 @@ function StoreWizard({ config, store, onCancel, onSave }) {
     if (!name.trim()) { setErr("Give the store a name."); return; }
     if (!id) { setErr("That name doesn't make a valid store ID. Try adding a letter or number."); return; }
     if (idTaken) { setErr("A store with that name already exists."); return; }
-    const mk = ym();
-    const byMonth = { ...goal.byMonth };
-    if (goal.units > 0) byMonth[mk] = goal.units; else delete byMonth[mk];
+    if (goalMonth !== ym()) {
+      setErr("The month changed. Reopen store settings for the new month before saving.");
+      return;
+    }
+    const latestGoal = config.stores.find((entry) => entry.id === id)?.goal;
+    const byMonth = { ...latestGoal?.byMonth };
+    if (goalUnitsEdited) {
+      if (goal.units > 0) byMonth[goalMonth] = goal.units;
+      else delete byMonth[goalMonth];
+    }
     onSave({ id, name: name.trim(), icon, brand, thresholds, activityStandards: act, graceDays, hours,
       reportCutoff: cutoff,
-      goal: { pct: goal.pct, byMonth } });
+      ...(!editing || goalUnitsEdited || goalPctEdited ? { goal: { pct: goalPctEdited ? goal.pct : latestGoal?.pct ?? 100, byMonth } } : {}) });
   };
 
   return (
@@ -13920,11 +13935,11 @@ function StoreWizard({ config, store, onCancel, onSave }) {
             <div className="wiz-nums">
               <label className="thr-label">Goal (units)
                 <input type="number" min="0" value={goal.units || ""}
-                  onChange={(e) => setGoal({ ...goal, units: Math.max(0, parseInt(e.target.value) || 0) })} />
+                  onChange={(e) => { setGoalUnitsEdited(true); setGoal({ ...goal, units: Math.max(0, parseInt(e.target.value) || 0) }); }} />
               </label>
               <label className="thr-label">Counts as hit at
                 <input type="number" min="1" max="200" value={goal.pct}
-                  onChange={(e) => setGoal({ ...goal, pct: Math.max(1, Math.min(200, parseInt(e.target.value) || 100)) })} />
+                  onChange={(e) => { setGoalPctEdited(true); setGoal({ ...goal, pct: Math.max(1, Math.min(200, parseInt(e.target.value) || 100)) }); }} />
               </label>
               <label className="thr-label wiz-goal-out">The number
                 <b>{goal.units > 0 ? fmtNum(Math.round(goal.units * (goal.pct / 100) * 10) / 10) : "\u2014"}</b>
@@ -17603,6 +17618,17 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
   const [drill, setDrill] = useState(null);   // { kind: "channel"|"below", id, label }
   const [pop, setPop] = useState(null);
   const [goalDraft, setGoalDraft] = useState("");
+  const [goalDraftMonth, setGoalDraftMonth] = useState(null);
+  const [goalDraftStale, setGoalDraftStale] = useState(false);
+  const openGoalDraft = (text) => {
+    setGoalDraft(text);
+    setGoalDraftMonth(ym());
+    setGoalDraftStale(false);
+  };
+  const editGoalDraft = (text) => {
+    if (!goalDraftMonth) setGoalDraftMonth(ym());
+    setGoalDraft(text);
+  };
   const close = useCallback(() => setPop(null), []);
   const limitCount = people.filter((p) => p.atLimit).length;
   const q = norm(query);
@@ -17616,12 +17642,15 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
   }, [people, roleFilter, limitOnly, drill, q]);
 
   const goalMonth = goalMonthState(store, ym());
-  const saveGoal = async (draft = goalDraft) => {
+  const saveGoal = async (text = goalDraft, month = goalDraftMonth) => {
+    const draft = { text, month };
+    if (month !== ym()) { setGoalDraftStale(true); return; }
     if (await saveMonthGoal({ config, store, draft, onSaveConfig })) close();
+    else if (month !== ym()) setGoalDraftStale(true);
   };
   useLayoutEffect(() => {
     if (!goalEntry || !canSetGoal) return;
-    setGoalDraft("");
+    openGoalDraft("");
     setPop({ k: "pace", focusReturn: goalEntry.trigger });
     onGoalEntry();
   }, [goalEntry, canSetGoal, onGoalEntry]);
@@ -17719,7 +17748,8 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
         </div>
         {canSetGoal && (
           <div className="fr-acts">
-            <input className="fr-ref" type="number" min="0" inputMode="numeric" aria-label="Units goal for the month" value={goalDraft} onChange={(e) => setGoalDraft(e.target.value)} placeholder={goalUnits ? String(goalUnits) : "85"} />
+            <input className="fr-ref" type="number" min="0" inputMode="numeric" aria-label="Units goal for the month" value={goalDraft} onChange={(e) => editGoalDraft(e.target.value)} placeholder={goalUnits ? String(goalUnits) : "85"} />
+            {goalDraftStale && <span role="status">The month changed. Reopen Pace to review its goal.</span>}
             <button type="button" className="fr-b pri" onClick={() => saveGoal()}>{goalUnits ? "Change the goal" : "Set the goal"}</button>
           </div>
         )}
@@ -17753,7 +17783,7 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
           <div><PixIcon glyph="calendar" size={12} style={{ color: "var(--p2)" }} /><span><b>{mcal.satsLeft}</b> {mcal.satsLeft === 1 ? "Saturday" : "Saturdays"} left</span></div>
           {lastImport && lastImport.t && <div><PixIcon glyph="doc" size={12} style={{ color: "#8B93A2" }} /><span>Last import: <b>{new Date(lastImport.t).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" })}</b></span></div>}
         </div>
-        <div className="fr-acts"><button type="button" className="fr-b pri" onClick={() => setPop({ k: "pace" })}>Sold by day</button></div>
+        <div className="fr-acts"><button type="button" className="fr-b pri" onClick={() => { openGoalDraft(""); setPop({ k: "pace" }); }}>Sold by day</button></div>
       </>);
     }
     if (pop.k === "onoff") {
@@ -17814,7 +17844,7 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
             </span>
             <span className="bp-left">{pace.daysLeft} selling {pace.daysLeft === 1 ? "day" : "days"} left</span>
           </button>
-          <button type="button" className="bp-l2" onClick={() => setPop({ k: "pace" })}>
+          <button type="button" className="bp-l2" onClick={() => { openGoalDraft(""); setPop({ k: "pace" }); }}>
             <span className="bp-strip">
               <span className="bp-dots">{Array.from({ length: dotN }, (_, i) => <i key={i} className={i < litDots ? "bp-d" : ""} />)}</span>
               {parX != null && <span className={"bp-mk bp-td" + paceCls} style={{ left: parX + "%" }} />}
@@ -17865,7 +17895,7 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
       </div>
 
       {canSetGoal && !goalMonth.set && (
-        <GoalAskCard store={store} month={ym()} onSave={(d) => saveGoal(d)} />
+        <GoalAskCard store={store} month={ym()} onSave={saveGoal} />
       )}
 
       <div className="bp-dashboard-actions" aria-label="Dashboard actions">
@@ -18363,12 +18393,26 @@ function StoreHero({ config, store, data, session, schedulerPrincipalEpoch = nul
      The number belongs where it is read, so the hero asks for it. It writes the
      month it is standing in and nothing else. */
   const [goalDraft, setGoalDraft] = useState("");
+  const [goalDraftMonth, setGoalDraftMonth] = useState(null);
+  const [goalDraftStale, setGoalDraftStale] = useState(false);
+  const openGoalDraft = (text) => {
+    setGoalDraft(text);
+    setGoalDraftMonth(ym());
+    setGoalDraftStale(false);
+  };
+  const editGoalDraft = (text) => {
+    if (!goalDraftMonth) setGoalDraftMonth(ym());
+    setGoalDraft(text);
+  };
   const [goalOpen, setGoalOpen] = useState(false);
   const goalMonth = goalMonthState(store, ym());
-  const saveGoal = async (draft = goalDraft) => {
+  const saveGoal = async (text = goalDraft, month = goalDraftMonth) => {
+    const draft = { text, month };
+    if (month !== ym()) { setGoalDraftStale(true); return; }
     /* Left open on a cancel or a bad figure. Closing the field on a "no" would
        read as if the change had gone through. */
     if (await saveMonthGoal({ config, store, draft, onSaveConfig })) setGoalOpen(false);
+    else if (month !== ym()) setGoalDraftStale(true);
   };
   const paceTone = storePace.tooEarly || !storePace.goal ? "dim" : storePace.tone;
   const paceCol = { g: "#8FE3B3", y: "#F2C57C", r: "#FFA294", dim: "rgba(255,255,255,.6)" }[paceTone];
@@ -18407,15 +18451,16 @@ function StoreHero({ config, store, data, session, schedulerPrincipalEpoch = nul
               {goalOpen && canSetGoal
                 ? <span className="s2-goalset">
                     <input type="number" min="0" autoFocus value={goalDraft} aria-label="Units to deliver this month"
-                      onChange={(e) => setGoalDraft(e.target.value)}
+                      onChange={(e) => editGoalDraft(e.target.value)}
                       onKeyDown={(e) => { if (e.key === "Enter") saveGoal(); if (e.key === "Escape") setGoalOpen(false); }} />
                     <button onClick={() => saveGoal()}>Set</button>
+                    {goalDraftStale && <span role="status">The month changed. Close and reopen this goal.</span>}
                   </span>
                 : storePace.goal
                   ? (canSetGoal
-                      ? <button className="s2-den s2-goaledit" title="Change this month's goal" onClick={() => { setGoalDraft(String(storePace.goal.units)); setGoalOpen(true); }}>/ {fmtNum(storePace.goal.bar)} goal</button>
+                      ? <button className="s2-den s2-goaledit" title="Change this month's goal" onClick={() => { openGoalDraft(String(storePace.goal.units)); setGoalOpen(true); }}>/ {fmtNum(storePace.goal.bar)} goal</button>
                       : <span className="s2-den">/ {fmtNum(storePace.goal.bar)} goal</span>)
-                  : canSetGoal && <button className="s2-den s2-goalask" onClick={() => { setGoalDraft(""); setGoalOpen(true); }}>/ set a goal</button>}
+                  : canSetGoal && <button className="s2-den s2-goalask" onClick={() => { openGoalDraft(""); setGoalOpen(true); }}>/ set a goal</button>}
             </div>
             {storePace.goal && (
               <div className="s2-pacewrap bloop-host" tabIndex={0}>
@@ -18738,7 +18783,7 @@ function StoreHero({ config, store, data, session, schedulerPrincipalEpoch = nul
       {/* Under the hero on purpose: the goal is read three inches above this, so
           the ask and the answer are on the same screen. */}
       {canSetGoal && !goalMonth.set && (
-        <GoalAskCard store={store} month={ym()} onSave={(d) => saveGoal(d)} />
+        <GoalAskCard store={store} month={ym()} onSave={saveGoal} />
       )}
     </div>
   );
