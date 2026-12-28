@@ -34,13 +34,13 @@ export function SalesTimedWeek({ day, selectDay, publishedDays, closeWeek }) {
     if(!el)return;
     el.style.setProperty("--stw-hour",scaleRef.current+"px");
     const position=scroll.current;
-    if(el.scrollTop!==position.top) position.adjusted=true;
     const hourHeight=scaleRef.current;
-    const minute=position.adjusted ? position.first+el.scrollTop*60/hourHeight : openingMinute;
-    el.scrollTop=(minute-first)*hourHeight/60;
+    // The grid may already have shrunk and clamped the live scroll offset.
+    const minute=position.adjusted ? position.first+position.top*60/hourHeight : openingMinute;
+    el.scrollTop=clamp((minute-first)*hourHeight/60,0,Math.max(0,el.scrollHeight-el.clientHeight));
     position.first=first;
     position.top=el.scrollTop;
-  },[first,openingMinute]);
+  },[first,last,openingMinute]);
 
   useLayoutEffect(()=>{
     const el=scroller.current;

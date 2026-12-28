@@ -23,7 +23,9 @@ try {
      const date=body.month==="2026-12" ? "2026-12-29" : "2027-01-02";
      await route.fulfill({status:200,json:{version:"scheduler-own/2",revision:visible?1:0,
        days:visible?[{date,status:"working",intervals:phase===1 && january && body.month==="2027-01"
-         ? [[360,540]] : phase===2 && body.month==="2026-12" ? [[300,480]] : [[655,1135]]}]:[]}});
+         ? [[360,540]] : phase===2 && body.month==="2026-12" ? [[300,480]]
+         : phase===4 && body.month==="2026-12" ? [[0,600]]
+         : phase===5 && body.month==="2026-12" ? [[300,600]] : [[655,1135]]}]:[]}});
    });
    const p=await c.newPage();p.setDefaultTimeout(22000);p.on("pageerror",e=>errors.push(e.message));
    await p.clock.setFixedTime(new Date("2026-12-18T16:00:00Z"));
@@ -83,6 +85,22 @@ try {
    await refresh();
    await column("Tuesday, December 29, 2026").getByRole("group",{name:"5:00 AM to 8:00 AM",exact:true}).waitFor();
    assert(Math.abs(await minuteAtTop(300)-manual)<2,"earlier bounds preserve the manually scrolled and zoomed hour");
+
+   await p.getByRole("button",{name:"Make hours smaller"}).press("Enter");
+   await timed.evaluate(el=>{el.style.height="300px";});
+   phase=4;
+   await refresh();
+   const decemberColumn=column("Tuesday, December 29, 2026");
+   await decemberColumn.getByRole("group",{name:"12:00 AM to 10:00 AM",exact:true}).waitFor();
+   await timed.evaluate(el=>{el.scrollTop=680;});
+   // Deliver the scroll event before the published bounds change.
+   await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   assert.equal(await timed.evaluate(el=>el.scrollTop),680);
+   phase=5;
+   await refresh();
+   await decemberColumn.getByRole("group",{name:"5:00 AM to 10:00 AM",exact:true}).waitFor();
+   assert.equal(await timed.evaluate(el=>el.scrollTop),450,"shrinking bounds preserve the pre-clamp hour");
+   await timed.evaluate(el=>{el.style.removeProperty("height");});
 
    await p.evaluate(()=>{
      window.weekTicks=[];
