@@ -116,11 +116,11 @@ export function createSchedulerDraftController({auth, transport} = {}) {
       return run(pending.command, 'save', pending.version);
     },
     // Publishing copies the reviewed draft forward one revision with the same
-    // schedule. Follow it only when nothing here moved since that review, so the
-    // next save is not refused as stale. Anything else keeps the old revision.
-    acceptPublished({reviewedRev, head} = {}) {
+    // schedule. A caller with an exact receipt may follow that copy while
+    // retaining local edits. An in-flight save or a different revision refuses.
+    acceptPublished({reviewedRev, head} = {}, {followLocalEdits = false} = {}) {
       guard();
-      if (job || pending || state.dirty || !['ready', 'saved'].includes(state.status) || !revision(reviewedRev)
+      if (job || pending || (!followLocalEdits && state.dirty) || !['ready', 'saved', ...(followLocalEdits ? ['dirty'] : [])].includes(state.status) || !revision(reviewedRev)
           || state.draftRev !== reviewedRev || !revision(head?.draftRev) || !revision(head?.publishedRev)
           || head.draftRev !== reviewedRev + 1) return false;
       publish({draftRev: head.draftRev, publishedRev: Math.max(state.publishedRev ?? 0, head.publishedRev)});
