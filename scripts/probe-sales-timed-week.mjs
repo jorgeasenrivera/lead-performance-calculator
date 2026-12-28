@@ -1,14 +1,18 @@
 import assert from "node:assert/strict";
-const {chromium}=await import(process.env.FEEL_PLAYWRIGHT || "playwright");
-const browser=await chromium.launch({
+import { mkdir } from "node:fs/promises";
+const {chromium,webkit}=await import(process.env.FEEL_PLAYWRIGHT || "playwright");
+const engine=process.env.FEEL_BROWSER==="webkit" ? webkit : chromium;
+const browser=await engine.launch(engine===webkit ? {} : {
   ...(process.env.FEEL_CHROME ? {executablePath:process.env.FEEL_CHROME} : {}),
   args:["--no-sandbox","--no-proxy-server"],
 });
+const evidence=process.env.PROBE_EVIDENCE_DIR;
+if(evidence) await mkdir(evidence,{recursive:true});
 try {
  for (const [width,textScale] of [[390,100],[320,100],[320,200]]) {
    const c=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1,
      reducedMotion:"reduce",serviceWorkers:"block",timezoneId:"America/New_York"});
-   let january=false, refused=false, outage=false;
+   let january=false, refused=false, outage=false, phase=0;
    const reads=[], errors=[];
    await c.route("**/api/scheduler-manual", async route=>{
      const body=route.request().postDataJSON();
@@ -18,7 +22,8 @@ try {
      const visible=body.month==="2026-12" || january;
      const date=body.month==="2026-12" ? "2026-12-29" : "2027-01-02";
      await route.fulfill({status:200,json:{version:"scheduler-own/2",revision:visible?1:0,
-       days:visible?[{date,status:"working",intervals:[[655,1135]]}]:[]}});
+       days:visible?[{date,status:"working",intervals:phase===1 && january && body.month==="2027-01"
+         ? [[360,540]] : phase===2 && body.month==="2026-12" ? [[300,480]] : [[655,1135]]}]:[]}});
    });
    const p=await c.newPage();p.setDefaultTimeout(22000);p.on("pageerror",e=>errors.push(e.message));
    await p.clock.setFixedTime(new Date("2026-12-18T16:00:00Z"));
@@ -30,18 +35,28 @@ try {
    await p.addLocatorHandler(p.getByRole("button",{name:"Close the round-up"}),async x=>x.click());
    await p.addLocatorHandler(p.getByRole("button",{name:"Back to work",exact:true}),async x=>x.click());
    if (textScale===200) await p.evaluate(()=>document.documentElement.style.fontSize="200%");
-   const pace=await p.locator(".sh-pace").innerText();
+   await p.locator(".sh-pace-title").filter({hasText:/sold/}).waitFor();
+   const pace=await p.locator(".sh-pace").textContent();
    await p.getByRole("button",{name:"Open schedule for today"}).click();
    const month=p.getByRole("button",{name:"Month",exact:true});
    await month.waitFor();
-   const cdp=await c.newCDPSession(p);
-   const pinch=async (locator,initial,end)=> {
+   const cdp=engine===chromium ? await c.newCDPSession(p) : null;
+   const pinch=async (locator,initial,end,{cancel=false,reverse=false}={}) => {
      await locator.scrollIntoViewIfNeeded();
      const b=await locator.boundingBox(), x=b.x+b.width/2, y=b.y+b.height/2;
      const points=d=>[{x:x-d/2,y,id:0},{x:x+d/2,y,id:1}];
-     await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:points(initial)});
-     for(let i=1;i<=6;i++) await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:points(initial+(end-initial)*i/6)});
-     await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+     const send=async(type,points)=>{
+       if(cdp) return cdp.send("Input.dispatchTouchEvent",{type,touchPoints:points});
+       return locator.evaluate((el,{type,points})=>{
+         const event=new Event(type.toLowerCase(),{bubbles:true,cancelable:true});
+         Object.defineProperty(event,"touches",{value:points.map(({x,y})=>({clientX:x,clientY:y}))});
+         el.dispatchEvent(event);
+       },{type,points});
+     };
+     await send("touchStart",points(initial));
+     for(let i=1;i<=6;i++) await send("touchMove",points(initial+(end-initial)*i/6));
+     if(reverse) await send("touchMove",points(initial));
+     await send(cancel?"touchCancel":"touchEnd",[]);
    };
    await pinch(p.locator('[data-week-anchor="2026-12-29"]'),40,96);
    const timed=p.getByRole("region",{name:"Week time grid"});
@@ -49,17 +64,56 @@ try {
    await exact.waitFor();
    assert.equal(await p.locator(".stw-week-head button[aria-pressed=true]").getAttribute("aria-label"),"Tue, Dec 29");
    assert.equal(await exact.count(),1);
-   await pinch(timed,130,38);
-   await p.locator('[data-week-anchor="2026-12-29"][aria-pressed=true]').waitFor();
-   assert.equal(await month.getAttribute("aria-pressed"),"true");
-   await p.getByRole("button",{name:"Week",exact:true}).click();
-   await exact.waitFor();
+   const refresh=()=>p.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+   const column=date=>timed.getByRole("group",{name:date,exact:true});
+   phase=1;
    january=true;
-   await p.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
-   await exact.nth(1).waitFor();
-   if (process.env.PROBE_EVIDENCE_DIR) {
-     await p.screenshot({path:`${process.env.PROBE_EVIDENCE_DIR}/timed-week-${width}-${textScale}.png`});
+   await refresh();
+   const early=column("Saturday, January 2, 2027").getByRole("group",{name:"6:00 AM to 9:00 AM",exact:true});
+   await early.waitFor();
+   const [shift,viewport]=await Promise.all([early.boundingBox(),timed.boundingBox()]);
+   assert(shift.y>=viewport.y-1 && shift.y+shift.height<=viewport.y+viewport.height+1);
+   if(evidence) await p.screenshot({path:`${evidence}/early-${engine.name()}-${width}-${textScale}.png`});
+
+   await timed.evaluate(el=>{el.scrollTop+=84;});
+   await p.getByRole("button",{name:"Make hours larger"}).press("Enter");
+   const minuteAtTop=first=>timed.evaluate((el,first)=>first+60*el.scrollTop/parseFloat(el.style.getPropertyValue("--stw-hour")),first);
+   const manual=await minuteAtTop(360);
+   phase=2;
+   await refresh();
+   await column("Tuesday, December 29, 2026").getByRole("group",{name:"5:00 AM to 8:00 AM",exact:true}).waitFor();
+   assert(Math.abs(await minuteAtTop(300)-manual)<2,"earlier bounds preserve the manually scrolled and zoomed hour");
+
+   await p.evaluate(()=>{
+     window.weekTicks=[];
+     window.ReactNativeWebView={postMessage(message){
+       const entry=JSON.parse(message);
+       if(entry.type==="buzz") window.weekTicks.push(entry.payload.name);
+     }};
+   });
+   const ticks=()=>p.evaluate(()=>window.weekTicks);
+   for(const preference of ["quiet","0","1"]){
+     await p.evaluate(pref=>{localStorage.setItem("lpcf:pref:buzz",pref);window.weekTicks=[];},preference);
+     if(preference==="quiet"){
+       await pinch(timed,130,38,{cancel:true});
+       assert.equal(await month.getAttribute("aria-pressed"),"false");
+       await pinch(timed,130,38,{reverse:true});
+       assert.equal(await month.getAttribute("aria-pressed"),"false");
+       assert.deepEqual(await ticks(),[]);
+     }
+     await pinch(timed,130,30);
+     await p.locator('[data-week-anchor="2026-12-29"][aria-pressed=true]').waitFor();
+     assert.equal(await month.getAttribute("aria-pressed"),"true");
+     assert.deepEqual(await ticks(),preference==="0" ? [] : ["tick"]);
+     await p.getByRole("button",{name:"Week",exact:true}).press("Enter");
+     await timed.waitFor();
    }
+   phase=3;
+   await refresh();
+   for(const date of ["Tuesday, December 29, 2026","Saturday, January 2, 2027"]){
+     await column(date).getByRole("group",{name:"10:55 AM to 6:55 PM",exact:true}).waitFor();
+   }
+   if(evidence) await p.screenshot({path:`${evidence}/timed-week-${engine.name()}-${width}-${textScale}.png`});
    outage=true;
    const failed=p.waitForResponse(r=>r.url().endsWith("/api/scheduler-manual") && r.status()===503);
    await p.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
@@ -72,11 +126,11 @@ try {
    assert.equal(await exact.count(),0);
    assert.equal(await p.evaluate(()=>visualViewport.scale),1);
    await p.getByRole("button",{name:"Close",exact:true}).click();
-   assert.equal(await p.locator(".sh-pace").innerText(),pace);
+   assert.equal(await p.locator(".sh-pace").textContent(),pace);
    assert.deepEqual([...new Set(reads.map(r=>r.month))].sort(),["2026-12","2027-01"]);
    assert(reads.every(r=>r.action==="own" && r.storeId==="sage-demo"));
    assert.deepEqual(errors,[]);
-   console.log(width,textScale,"PASS real touch Month ↔ Week, exact shifts, January publish, scope withdrawal, pace unchanged");
+   console.log(engine.name(),width,textScale,"PASS delayed shifts, scroll and zoom anchor, date groups, pinch preferences and cancellation, scope withdrawal, pace unchanged");
    await c.close();
  }
 } finally { await browser.close(); }
