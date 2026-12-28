@@ -403,7 +403,35 @@ export function createPlanner(stores, { assignmentForDay = () => null, explicitA
   };
   // Takes a saved month in. It never writes the month's draft by way of the map's own set, which the editor wraps to
   // seed a roster into each NEW draft: that is for months nobody has saved, and would replace the people saved here.
-  const hydrateMonth = (index, input, verify, expectedScope) => {
+  const recoveryReviews = new WeakMap();
+  const reviewRecovery = (index, input, verify, scope) => {
+    const startRevision = revision;
+    const checked = prepareHydration(index, input, verify, scope, true);
+    if (!checked.ok || !requireMaterializedSources) return refuse(checked.reason || 'source-unavailable');
+    const {candidate} = checked;
+    const vector = sourceVector(index, scope.month, candidate.overrides);
+    const missing = missingSources(vector, candidate.overrides);
+    if (!missing.length || revision !== startRevision) return refuse('source-review-changed');
+    const records = Object.fromEntries(missing);
+    const merged = {...candidate, overrides:{...candidate.overrides,...records}};
+    const validated = prepareHydration(index, merged, verify, scope, true);
+    if (!validated.ok || revision !== startRevision) return refuse(validated.reason || 'source-review-changed');
+    const review = Object.freeze({dates:missing.map(([day])=>day),records:structuredClone(records),
+      unavailableDates:vector.filter(([,record])=>record===null).map(([day])=>day)});
+    recoveryReviews.set(review,{index,scope,verify,candidate,merged,revision:startRevision,vector:stable(vector)});
+    return {ok:true,review};
+  };
+  const confirmRecovery = review => {
+    const saved = recoveryReviews.get(review);
+    recoveryReviews.delete(review);
+    if (!saved || saved.revision !== revision) return refuse('source-review-changed');
+    const {index,scope,verify,candidate,merged} = saved;
+    if (stable(sourceVector(index,scope.month,candidate.overrides)) !== saved.vector || saved.revision !== revision)
+      return refuse('source-review-changed');
+    return prepareHydration(index,merged,verify,scope);
+  };
+
+  const prepareHydration = (index, input, verify, expectedScope, preview = false) => {
     if (!stores[index]) return refuse("scope");
     if (typeof verify !== "function") return refuse("codec-missing");
     let candidate;
@@ -423,7 +451,7 @@ export function createPlanner(stores, { assignmentForDay = () => null, explicitA
     const bad = shapeProblem(candidate, index);
     if (bad) return refuse(bad);
     if (candidate.storeId !== scope.storeId || candidate.month !== scope.month) return refuse("scope");
-    if(requireMaterializedSources){try{if(missingSources(sourceVector(index,candidate.month,candidate.overrides),candidate.overrides).length)return refuse('source-not-materialized');}catch{return refuse('source-unavailable');}}
+    if(requireMaterializedSources&&!preview){try{if(missingSources(sourceVector(index,candidate.month,candidate.overrides),candidate.overrides).length)return refuse('source-not-materialized');}catch{return refuse('source-unavailable');}}
     try { stable(candidate); } catch { return refuse('shape'); }
     const k = key(index, candidate.month);
     if (drafts.has(k) && canonOf(k) !== baselineOf(k)) return refuse("unsaved-changes");
@@ -433,6 +461,7 @@ export function createPlanner(stores, { assignmentForDay = () => null, explicitA
     // loaded, depends on the ones in place now, so different ones are refused rather than rewritten under it.
     const dependent = others.filter((x) => canonOf(x) !== baselineOf(x) || acked.has(x));
     if (!sameTeams && dependent.length) return refuse("shared-teams");
+    if (preview) return {ok:true,candidate};
     // Everything is checked; from here on nothing can fail.
     if (!sameTeams) {
       teamState[index].teams.splice(0, teamState[index].teams.length, ...structuredClone(candidate.store.teams));
@@ -459,7 +488,8 @@ export function createPlanner(stores, { assignmentForDay = () => null, explicitA
     setMembership: mutating(setMembership, "teams"), addTeam: mutating(addTeam, "teams"),
     applyOffDay: mutating(applyOffDay, "off-day"), undoOffDay: mutating(undoOffDay, "off-day"),
     applyShiftTransfer: mutating(applyShiftTransfer, "shift-transfer"), applyDirectShift: mutating(applyDirectShift, "shift-edit"),
-    exportMonth, acknowledgeMonth, hydrateMonth, draftStatus, subscribe,reviewMaterialization,sourceReviewCount,
+    exportMonth, acknowledgeMonth, hydrateMonth:(...args)=>prepareHydration(...args.slice(0,4)),
+    reviewRecovery, confirmRecovery, draftStatus, subscribe,reviewMaterialization,sourceReviewCount,
     applyMaterialization:mutating(applyMaterialization,'source-materialization'),
     observe: () => touch("observe"), get unsaved() { return dirtyKeys().length > 0; }, get revision() { return revision; },
   };

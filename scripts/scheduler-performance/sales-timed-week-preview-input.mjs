@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 const sha = source => createHash("sha256").update(source).digest("hex");
 const CURRENT = "e41bee5192226676a844da7306f5386799216a44aa8a94bd11970e93e4698c06";
 const REVIEWED = "42b1c7878bd72dd6110ed65b2682fed0642cdaacde870967f5db0f373b96baf2";
+const FINAL_PARITY_CURRENT = "d3ff0d3497cbbfe0b2a12b8c52c3db2b823e31de0bfd7526a6ef906078c6b937";
 const MONTH_WEEK_CURRENT = "2c14fbd264c0adefdc7d480ee12492fd15ab25a54e14d400fdb889bf1561ce79";
 const MONTH_WEEK_SLOTS = [
   [
@@ -57,6 +58,13 @@ const SLOTS = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  if (sha(source) === FINAL_PARITY_CURRENT) {
+    const from = 'selectDay={setPickDay} closeWeek={() => { buzz("tick", true); setScheduleView("month"); }} />';
+    const to = 'selectDay={setPickDay} closeWeek={() => setScheduleView("month")} />';
+    if (source.split(from).length !== 2) throw Error("Sales Week pinch anchor changed.");
+    source = source.replace(from, () => to);
+    if (sha(source) !== MONTH_WEEK_CURRENT) throw Error("Sales Week parity did not restore Month/Week source.");
+  }
   if (sha(source) === MONTH_WEEK_CURRENT) {
     for (const [from, to] of MONTH_WEEK_SLOTS) {
       if (source.split(from).length !== 2) throw Error("Month/Week preview anchor changed.");

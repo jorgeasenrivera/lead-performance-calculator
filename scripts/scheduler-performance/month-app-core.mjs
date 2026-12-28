@@ -1248,6 +1248,21 @@ listen(app,"touchend",event=>{
       if (!alive()) return { ok: false, reason: "disposed" };
       try { return planner.acknowledgeMonth(index, month, token); } catch { return { ok: false, reason: "scope" }; }
     },
+    reviewRecovery(projection,index,scope) {
+      if (!alive() || directDirty || pendingAssignments.size || pendingSettings.size || generationAnswers.size)
+        return {ok:false,reason:'pending-choices'};
+      try { return planner.reviewRecovery(index,projection,opts.draftCodec?.verify,scope); }
+      catch { return {ok:false,reason:'source-unavailable'}; }
+    },
+    confirmRecovery(review) {
+      if (!alive() || directDirty || pendingAssignments.size || pendingSettings.size || generationAnswers.size)
+        return {ok:false,reason:'pending-choices'};
+      try {
+        const result=planner.confirmRecovery(review);
+        if(result.ok){try{render();}catch{}}
+        return result;
+      } catch { return {ok:false,reason:'source-review-changed'}; }
+    },
     hydrateMonth(projection, index = selected, expectedScope) {
       if (!alive()) return { ok: false, reason: "disposed" };
       if(directDirty||pendingAssignments.size||pendingSettings.size||generationAnswers.size)return {ok:false,reason:'pending-choices'};

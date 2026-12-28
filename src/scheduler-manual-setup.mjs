@@ -50,7 +50,10 @@ export function manualDraftView(snapshot,month,error=null,{savedAt=null}={}){
  else if(uncertain)message='Sage couldn\'t confirm this save. Your changes are still on screen.';
  else if(entry?.awaitingAcknowledgement&&['saved','dirty'].includes(s?.status))message='Save confirmed for the submitted draft. Local changes still need review.';
  else if(conflict)message=`Someone saved a newer ${name}, so close and reopen to see it.`;
+ else if(entry?.recoveryNeedsSave&&!issue)message='Reviewed draft ready to save.';
  else if(issue==='source-not-materialized')message='Review the existing schedule facts before saving.';
+ else if(issue==='source-status-forbidden')message='Recovering this draft requires permission to check whether it was published.';
+ else if(issue==='source-status-unavailable')message='Could not check whether this draft was published. Reload the draft to try again.';
  else if(issue?.startsWith('source-'))message='The existing schedule facts need another review. No save was attempted.';
  else if(issue==='pending-editor-controls'||issue==='pending-choices')message='Finish or cancel the open form before saving.';
  else if(issue)message=entry?.loadAccepted?'Save not completed. Your changes are still here.':'Draft not loaded. Your changes are still here.';
@@ -64,9 +67,10 @@ export function manualDraftView(snapshot,month,error=null,{savedAt=null}={}){
  const active=snapshot?.active===true,blocked=busy||pending||uncertain||conflict||Boolean(entry?.awaitingAcknowledgement);
  return Object.freeze({message,month,phase:s?.status||'idle',revision:s?.draftRev??null,
   canLoad:active&&!entry?.loadAccepted&&!blocked&&!dirty,
-  canSave:active&&entry?.loadAccepted===true&&!blocked&&(dirty||s?.status==='absent'),
+  canSave:active&&entry?.loadAccepted===true&&!blocked&&(dirty||entry?.recoveryNeedsSave||s?.status==='absent'),
   canRetry:active&&uncertain&&!busy&&entry?.awaitingAcknowledgement===true,
-  canReview:active&&entry?.loadAccepted===true&&!blocked,busy,pending,dirty,issue,
+  recoverable:entry?.recoverable===true,recoveryNeedsSave:entry?.recoveryNeedsSave===true,
+  canReview:active&&(entry?.loadAccepted===true||entry?.recoverable===true)&&!blocked,busy,pending,dirty,issue,
   active,loaded:entry?.loadAccepted===true,blocked});
 }
 
