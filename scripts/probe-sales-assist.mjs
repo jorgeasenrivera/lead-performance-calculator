@@ -4,7 +4,8 @@ const engines = await import(process.env.FEEL_PLAYWRIGHT || "playwright");
 const engine = engines[process.env.FEEL_BROWSER === "webkit" ? "webkit" : "chromium"];
 const url = process.env.FEEL_URL || "http://127.0.0.1:5617";
 const evidence = process.env.PROBE_EVIDENCE_DIR || "/tmp/sage-assist-proof";
-const mock = "http://127.0.0.1:5433";
+const mock = process.env.PROBE_MOCK_URL || "http://127.0.0.1:5433";
+assert.match(mock, /^http:\/\/127\.0\.0\.1:\d+$/);
 assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\/?$/);
 await mkdir(evidence,{recursive:true});
 const [{person_id:id}] = await (await fetch(mock + "/rest/v1/floor_people")).json();
@@ -38,8 +39,24 @@ async function waitForOwnRequest() {
 }
 const guest = (row) => ({...row,assists:[],line:[...row.line.filter(x=>x.id!==id),
   {id,label:"Dev Demo",name:"Dev Demo",joinedAt:day + "T14:00:00Z",status:"customer",table:3}]});
+function luminance(rgb) {
+  const linear = rgb.match(/\d+/g).map(Number).map((channel) => {
+    const value = channel / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+}
+async function expectColors(button, expected) {
+  const colors = await button.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return [style.color, style.backgroundColor];
+  });
+  assert.deepEqual(colors, expected);
+  const [dark, light] = colors.map(luminance).sort((a, b) => a - b);
+  assert.ok((light + 0.05) / (dark + 0.05) >= 4.5, "picker label contrast");
+}
 try {
-  for(const [width,kind] of [[320,"fly"],[390,"to"]]) {
+  for(const [width,kind] of [[320,"fly"],[320,"to"],[390,"fly"],[390,"to"]]) {
     await changeFloor(guest);
     const c=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,
       serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
@@ -57,15 +74,43 @@ try {
     const label=kind==="to"?"T.O.":"FlyBy";
     await p.locator(".fba-btn."+kind).click();
     const picker=p.locator(".fba-sheet.ask");
-    const send=picker.getByRole("button",{name:kind==="to"?"Send the T.O.":"Send the FlyBy",exact:true});
-    const colors=await send.evaluate(e=>[getComputedStyle(e).color,getComputedStyle(e).backgroundColor]);
-    assert.deepEqual(colors,kind==="to"?["rgb(72, 44, 36)","rgb(241, 199, 163)"]:["rgb(27, 56, 44)","rgb(192, 227, 187)"]);
+    const send=picker.getByRole("button",{name:kind==="to"?"Request T.O.":"Request Flyby",exact:true});
+    const unselected = kind === "to" ? ["rgb(72, 44, 36)", "rgb(241, 199, 163)"]
+      : ["rgb(27, 56, 44)", "rgb(192, 227, 187)"];
+    const selected = ["rgb(251, 239, 212)", kind === "to" ? "rgb(86, 55, 45)" : "rgb(33, 75, 63)"];
+    await expectColors(send, unselected);
+    const lot = picker.getByRole("button", { name: "Out on the lot", exact: true });
+    await lot.click();
+    await expectColors(send, selected);
+    await lot.click();
+    await expectColors(send, unselected);
+
+    // Preserve the existing no-location request at both supported widths.
+    if (kind === "fly") {
+      await send.click();
+      const unpinned = await waitForOwnRequest();
+      assert.equal(unpinned.table, null);
+      assert.equal(unpinned.spot, "floor");
+      await p.getByRole("button", {name:"Never mind", exact:true}).click();
+      await p.getByRole("button", {name:"Cancel request", exact:true}).click();
+      await p.locator(".fba-receipt").waitFor({state:"hidden"});
+      await p.waitForFunction(() => !document.querySelector(".fba-receipt"));
+      await p.locator(".fba-btn."+kind).click();
+    }
+    // The current guest table is 3. Select another pin and check the write.
+    const pin = picker.locator('.fbp-tbl[data-n="2"]');
+    await pin.click();
+    assert.ok(await pin.evaluate((element) => element.classList.contains("sel")));
+    await expectColors(send, selected);
+    await p.screenshot({path:`${evidence}/${kind}-${width}-selected.png`});
     await send.click();
     const receipt=p.locator('.fba-receipt[data-assist-kind="'+kind+'"]');
     await receipt.getByRole("status").filter({hasText:label+" requested"}).waitFor();
     assert.equal(await receipt.locator(".fba-cue-mark").evaluate(e=>getComputedStyle(e).animationName),"none");
     const mine=await waitForOwnRequest();
     assert.equal(mine.kind,kind);
+    assert.equal(String(mine.table),"2");
+    assert.equal(mine.spot,"floor");
     await picker.waitFor({state:"detached"});
     await p.screenshot({path:`${evidence}/${kind}-${width}-requested.png`});
     await receipt.getByRole("button",{name:"Never mind",exact:true}).click();

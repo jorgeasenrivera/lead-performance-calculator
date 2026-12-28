@@ -10990,7 +10990,8 @@ function AssistBlock({ meId, meName, fence, plan, row, commit, active = true }) 
               ))}
             </div>
             <div className="fba-send">
-              <button type="button" className="fba-go" onClick={send}>{open === "to" ? "Send the T.O." : "Send the FlyBy"}</button>
+              <button type="button" className="fba-go" data-spot-selected={where != null ? "true" : undefined}
+                onClick={send}>{open === "to" ? "Request T.O." : "Request Flyby"}</button>
               <button type="button" className="fba-back" onClick={() => setOpen(null)}>Back</button>
             </div>
           </div>
@@ -19458,6 +19459,7 @@ html.net-off .q-page.sf{ --glow:rgba(140,150,160,.35); --a1:#7A8794; --a2:#8C97A
 @keyframes fbaLockIn{0%{opacity:.65;transform:scale(.82)}60%{opacity:1;transform:scale(1.075)}to{transform:none}}
 @media (prefers-reduced-motion:reduce){.fba-cue-mark,.fba-cue-halo,.fba-cue-person{animation:none!important;}}
 .fba-sheet.ask[data-assist-kind] .fba-send > .fba-go{background:var(--fba-accent);color:var(--fba-ink);min-height:44px;}
+.fba-sheet.ask[data-assist-kind] .fba-send > .fba-go[data-spot-selected="true"]{background:var(--fba-fill);color:#fbefd4;box-shadow:inset 0 0 0 1px var(--fba-border);}
 /* ---- the pickers: where are you, and which table ----
    One sheet for both, in the floor's own dark: the screen it opens over is
    ink and sage, and a paper card dropped on it read as a different app. On a
