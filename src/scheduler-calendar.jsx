@@ -139,7 +139,8 @@ function PlannerHost(){
     const snap=s.binding.getSnapshot();if(!snap.active)return;
     if(snap.editor?.pending||snap.months.some(e=>e.operation&&e.operation!=='load')){autosaveSoon();return;}
     const changed=s.changed;s.changed=false;
-    for(const month of snap.editor?.dirtyMonths||[])if((changed||!s.errors.has(month))&&manualDraftView(snap,month,null).canSave){
+    for(const month of snap.editor?.dirtyMonths||[])if((changed||!s.errors.has(month))&&manualDraftView(snap,month,null).canSave
+      &&!manualDraftView(snap,month,null).recoveryNeedsSave){
       // A month with earlier schedule facts still to review can't save yet. Say so, and leave the review open.
       let facts=0;try{facts=s.api.sourceReviewCount(month)||0;}catch{}
       if(facts>0){if(s.errors.get(month)!=='source-not-materialized'){s.errors.set(month,'source-not-materialized');refresh();}continue;}
@@ -199,6 +200,7 @@ function PlannerHost(){
   // been opened in this visit it is read first, up to two months back. Only what a manager entered is carried.
   const carry=(s,month,back)=>{
     if(!current(s)||!loaded(s,month))return;
+    if(manualDraftView(s.binding.getSnapshot(),month,null).recoveryNeedsSave)return;
     // Earlier schedule facts are reviewed first: any change before that would unload the month. Include carries next.
     try{if((s.api.sourceReviewCount(month)||0)>0)return;}catch{return;}
     let result;try{result=s.api.carrySetup(month);}catch{return;}
@@ -254,15 +256,30 @@ function PlannerHost(){
     const s=session.current;if(!current(s))return;
     const month=s.api.currentViewMonth();if(!validMonth(month))return;
     if(!manualDraftView(s.binding.getSnapshot(),month,s.errors.get(month)).canReview)return;
-    const checked=s.api.reviewMaterialization(month);
+    const recovery=manualDraftView(s.binding.getSnapshot(),month,null).recoverable;
+    let checked;
+    try{checked=recovery?s.binding.reviewRecovery(month):s.api.reviewMaterialization(month);}
+    catch(error){checked={ok:false,reason:error?.code};}
     if(checked?.ok!==true){s.errors.set(month,checked?.reason||'source-review-unavailable');refresh();return;}
-    s.review={key:s.props.key,month,token:checked.review};setSourceReview(s.review);
+    s.review={key:s.props.key,month,recovery,token:checked.review};setSourceReview(s.review);
   };
-  const includeSources=()=>{
+  const includeSources=async()=>{
     const s=session.current,r=s?.review;if(!current(s)||!r||r.key!==s.props.key||r.month!==s.api.currentViewMonth())return;
     if(!manualDraftView(s.binding.getSnapshot(),r.month,s.errors.get(r.month)).canReview)return;
     s.review=null;
-    const result=s.api.applyMaterialization(r.token);setSourceReview(null);
+    setSourceReview(null);
+    if(r.recovery){
+      try{
+        await s.binding.confirmRecovery(r.month,r.token,async revision=>{
+          const result=await publisher.status({storeId:s.props.store.id,month:r.month,expectedEpoch:epochOf(s)});
+          return current(s)&&s.api.currentViewMonth()===r.month&&result.ok
+            &&result.status.draftRev===revision&&result.status.publishedRev===0;
+        });
+        if(current(s))settle(s,r.month);
+      }catch(error){if(current(s)){s.errors.set(r.month,error?.code||'source-review-stale');refresh();}}
+      return;
+    }
+    const result=s.api.applyMaterialization(r.token);
     if(result?.ok!==true)s.errors.set(r.month,result?.reason||'source-review-changed');else{s.errors.delete(r.month);carry(s,r.month,1);}
     refresh();
   };
@@ -388,11 +405,12 @@ function ScheduleDialog({hidden,closeRef,onClose,storeName,children,draft,onDraf
       {draft&&<div className="sc-draft-controls" data-draft-state={draft.phase}>
         <p role="status" aria-live="polite">{published.message||draft.message}</p>
         {/* The month loads by itself and changes save by themselves. Try again shows only when one of those failed. */}
-        {draft.issue&&!draft.issue.startsWith('source-')&&(draft.canLoad||draft.canSave)&&<button type="button" onClick={()=>onDraftAction(draft.canLoad?'load':'save')}>Try again</button>}
+        {draft.issue&&(!draft.issue.startsWith('source-')||draft.issue==='source-review-stale')&&(draft.canLoad||draft.canSave)&&<button type="button" onClick={()=>onDraftAction(draft.canLoad?'load':'save')}>Try again</button>}
         {draft.canRetry&&<button type="button" onClick={()=>onDraftAction('retry')}>Save again</button>}
         {draft.edgeFailed?.length>0&&<p className="sc-edge-note">{edgeNote(draft.edgeFailed)}</p>}
         {draft.edgeFailed?.length>0&&<button type="button" onClick={onRetryEdges}>Load {draft.edgeFailed.map(monthName).join(' and ')}</button>}
-        {draft.sourceFacts>0&&<button type="button" disabled={!draft.canReview} onClick={onReviewSources}>Review existing schedule</button>}
+        {draft.recoveryNeedsSave&&draft.canSave&&<button type="button" onClick={()=>onDraftAction('save')}>Save recovered draft</button>}
+        {(draft.sourceFacts>0||draft.recoverable)&&<button type="button" disabled={!draft.canReview} onClick={onReviewSources}>Review existing schedule</button>}
         {published.retry&&<button type="button" onClick={onConfirmPublish}>Try again</button>}
         {published.check?<button type="button" className="sc-publish" onClick={onCheckPublish}>Check again</button>
           :<button type="button" className="sc-publish" disabled={!published.canPublish} onClick={onPublish}>{published.buttonText}</button>}
@@ -409,6 +427,7 @@ function ScheduleDialog({hidden,closeRef,onClose,storeName,children,draft,onDraf
             <div>Unknown: {Object.keys(r.unknownNotes||{}).map(name).join(', ')||'None recorded'}</div>
             <div>Working intervals: {(r.shifts||[]).map(s=>name(s.personId)+' '+timeLabel(s.startMinute)+' to '+timeLabel(s.endMinute)).join(', ')||'None supplied'}</div></li>;
         })}</ul>
+        {sourceReview.recovery&&sourceReview.token.unavailableDates.length>0&&<p>Unknown dates: {sourceReview.token.unavailableDates.join(", ")}</p>}
         <button type="button" onClick={onIncludeSources}>Include reviewed facts</button><button type="button" onClick={onCancelSources}>Cancel</button>
       </section>}
       <div className="sc-planner-body">{children}</div>

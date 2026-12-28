@@ -76,7 +76,7 @@ export function createSchedulerDraftBinding({auth, transport, getEditor, storeId
       // Do not synthesize a global "saved" flag from one month's receipt.
       editor: status(), hasDraft: editor.hasDraft(), months: Object.freeze([...entries.values()].map(e => Object.freeze({
         month: e.month, loadAccepted: e.accepted, error: e.error,
-        operation: e.operation?.kind ?? null, awaitingAcknowledgement: e.submission !== null,
+        operation: e.operation?.kind ?? null, recoverable: Boolean(e.recovery), recoveryNeedsSave: Boolean(e.recoveryNeedsSave), awaitingAcknowledgement: e.submission !== null,
         controller: e.controller.getSnapshot(),
       })))});
   };
@@ -123,6 +123,7 @@ export function createSchedulerDraftBinding({auth, transport, getEditor, storeId
       return;
     }
     e.submission = null;
+    e.recoveryNeedsSave = false;
     e.error = null;
   };
   unsubscribe = auth.subscribe(() => { current(); });
@@ -149,6 +150,7 @@ export function createSchedulerDraftBinding({auth, transport, getEditor, storeId
           return {kind: 'source-review', value: review};
         }
       };
+      e.recovery = null;
       const before = baseline(), initial = status();
       if (initial.pending || initial.dirtyMonths.includes(month)) throw draftError('unsaved-editor-changes');
       return start(e, 'load', () => e.controller.load(), operation => {
@@ -160,11 +162,48 @@ export function createSchedulerDraftBinding({auth, transport, getEditor, storeId
         if (s.status === 'ready') {
           if (s.draft?.storeId !== expectedScope.storeId || s.draft?.month !== expectedScope.month) { e.error = 'scope'; return; }
           const hydrated = editor.hydrateMonth(s.draft, index, expectedScope);
-          if (hydrated?.ok !== true) { e.error = hydrated?.reason || 'hydration-refused'; return; }
+          if (hydrated?.ok !== true) {
+            e.error = hydrated?.reason || 'hydration-refused';
+            if (e.error === 'source-not-materialized' && s.draftRev > 0
+                && editor.reviewRecovery?.(s.draft,index,expectedScope)?.ok === true)
+              e.recovery = {draft:s.draft, revision:s.draftRev, scope:expectedScope, review:null};
+            return;
+          }
           // A verifier which transforms the projection must not silently leave
           // the editor and server baseline representing different models.
           if (!equal(exportMonth(month).projection, s.draft)) { e.error = 'hydration-changed-projection'; return; }
         }
+        e.accepted = true;
+      });
+    },
+    reviewRecovery(month) {
+      const e = get(month), r = e.recovery;
+      if (!r || e.operation || status().pending || status().dirtyMonths.includes(month))
+        throw draftError('source-review-changed');
+      const checked = editor.reviewRecovery(r.draft,index,r.scope);
+      if (checked.ok) r.review = checked.review;
+      return checked;
+    },
+    confirmRecovery(month, review, checkPublication) {
+      const e = get(month), r = e.recovery;
+      if (!r || r.review !== review || e.operation || status().pending || status().dirtyMonths.includes(month))
+        throw draftError('source-review-changed');
+      e.recovery = null;
+      let head;
+      return start(e,'load',async () => {
+        await e.controller.load();
+        if (current()) head = await checkPublication(r.revision);
+      }, operation => {
+        const read = e.controller.getSnapshot(), local = status();
+        if (!operation.response || head !== true || operation.changed || local.pending || local.dirtyMonths.includes(month)
+            || read.status !== 'ready' || read.draftRev !== r.revision || !equal(read.draft,r.draft)) {
+          e.error = 'source-review-stale';
+          return;
+        }
+        const applied = editor.confirmRecovery(review);
+        if (!applied.ok) { e.error = applied.reason; return; }
+        e.controller.edit(exportMonth(month).projection);
+        e.recoveryNeedsSave = true;
         e.accepted = true;
       });
     },
@@ -194,7 +233,7 @@ export function createSchedulerDraftBinding({auth, transport, getEditor, storeId
     // only for a loaded month with nothing unsaved or in flight.
     published(month, receipt) {
       const e = get(month);
-      if (!e.accepted || e.submission || e.operation) return false;
+      if (!e.accepted || e.submission || e.operation || e.recoveryNeedsSave) return false;
       const s = status();
       if (s.pending || s.dirtyMonths.includes(month)) return false;
       const ok = e.controller.acceptPublished(receipt);
@@ -206,6 +245,7 @@ export function createSchedulerDraftBinding({auth, transport, getEditor, storeId
     onDraftChange(event) {
       if (!current()) return;
       for (const e of entries.values()) {
+        if (e.recovery) e.recovery.review = null;
         if (event?.months && !event.months.some(m => m.index === index && m.month === e.month)) continue;
         if (e.operation?.kind === 'load') { e.operation.changed = true; continue; }
         try { reconcile(e); } catch (error) { e.accepted = false; e.error = error?.code || 'editor-sync-failed'; }

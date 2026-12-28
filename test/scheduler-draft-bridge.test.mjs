@@ -468,3 +468,31 @@ test("a membership for someone who is not on that month's roster is saved data, 
   assert.equal(q.hydrateMonth(0, clean.projection, allow).ok, true);
   assert.deepEqual(q.draftStatus(0).unresolved.map((u) => u.months), [["2026-10", "2026-11"]], "the boundary is still stated");
 });
+
+test('sparse recovery reviews the saved projection and retains strict hydration',()=>{
+  const month='2026-11',scope={storeId:'store-a',month};
+  const saved=savedWire();
+  const extra='2026-11-03', source={'2026-11-02':wireRecord(),[extra]:{on:[],off:[],unknownNotes:{a:{source:{kind:'legacy'}}}}};
+  const planner=wirePlanner(source);
+  const recover=()=>planner.reviewRecovery(0,saved,schedulerDraftCodec.verify,scope);
+  assert.equal(planner.hydrateMonth(0,saved,schedulerDraftCodec.verify,scope).reason,'source-not-materialized');
+  assert.throws(()=>planner.exportMonth(0,month),{code:'source-not-materialized'});
+  assert.equal(planner.reviewRecovery(0,{...saved,storeId:'foreign'},schedulerDraftCodec.verify,scope).reason,'scope');
+  assert.equal(planner.reviewRecovery(0,{...saved,store:null},schedulerDraftCodec.verify,scope).reason,'codec-refused');
+  const stale=recover();
+  assert.equal(stale.ok,true);
+  source[extra]={on:[],off:[],unknownNotes:{b:{source:{kind:'legacy changed'}}}};
+  assert.equal(planner.confirmRecovery(stale.review).reason,'source-review-changed');
+  const current=recover();
+  assert.deepEqual(current.review.dates,[extra]);
+  assert.ok(current.review.unavailableDates.includes('2026-11-04'));
+  assert.equal(planner.confirmRecovery(current.review).ok,true);
+  const projected=planner.exportMonth(0,month).projection;
+  assert.deepEqual(projected.store,saved.store);
+  assert.deepEqual(projected.overrides['2026-11-02'],saved.overrides['2026-11-02']);
+  assert.deepEqual(Object.keys(projected.overrides[extra].unknownNotes),['b']);
+  assert.equal(Object.hasOwn(projected.overrides,'2026-11-04'),false);
+  assert.equal(planner.confirmRecovery(current.review).reason,'source-review-changed');
+  source['2026-11-04']={on:[],off:[]};
+  assert.throws(()=>planner.exportMonth(0,month),{code:'source-not-materialized'});
+});

@@ -26,7 +26,7 @@ export default function SchedulerEditor({store,data,timezone,now,principalEpoch,
   useLayoutEffect(()=>{
     if(!built.ok || !loaded || loaded.identity!==identity || !loaded.frame.isConnected)return;
     const frame=loaded.frame, doc=frame.contentDocument;
-    let handle=null,unsubscribe=null,api=null,offKeyboard=null,binding=null,bindingOwner=null,offBinding=null,bindingAttention=false,offStatus=null;
+    let handle=null,unsubscribe=null,api=null,offKeyboard=null,binding=null,bindingOwner=null,offBinding=null,recoveryAttention=false,bindingAttention=false,offStatus=null;
     const requestClose=()=>{if(!handle || handle.disposed || mounted.current?.handle!==handle)return false;const message=bindingAttention?'A save request may already have completed. Close and clear its local recovery state?':'Discard the unsaved schedule changes?';if(api.hasDraft() && !(latest.current.confirm?latest.current.confirm(message):frame.contentWindow.confirm(message)))return false;latest.current.onClose?.();return true;};
     try {
       handle=mountMonthApp({...built,root:doc.getElementById('app'),preview:preview===true,localDraft:localDraft===true,isCurrent:()=>lease?.isCurrent?.()===true,embedded:true,keyTarget:doc,requireMaterializedSources:true,
@@ -35,10 +35,11 @@ export default function SchedulerEditor({store,data,timezone,now,principalEpoch,
         onError:error=>latest.current.onError?.(error),
         ...(latest.current.draftCodec?{draftCodec:{verify:p=>latest.current.draftCodec.verify(p)}}:{})});
       const viewMonth=()=>{const month=doc.getElementById('app')?.dataset.hapticMonth;return validMonth(month)?month:null;};
-      api={hasDraft:()=>!handle.disposed&&(handle.hasDraft()||bindingAttention),hasUnconfirmedSave:()=>!handle.disposed&&bindingAttention,
+      api={hasDraft:()=>!handle.disposed&&(handle.hasDraft()||bindingAttention||recoveryAttention),hasUnconfirmedSave:()=>!handle.disposed&&bindingAttention,
         currentViewMonth:viewMonth,requestClose,retire:()=>{if(mounted.current?.api===api)mounted.current.readyOff?.();offBinding?.();binding?.dispose();bindingAttention=false;handle.dispose();},
         reviewMaterialization:(...args)=>handle.reviewMaterialization(...args),applyMaterialization:(...args)=>handle.applyMaterialization(...args),
         exportMonth:(...args)=>handle.exportMonth(...args),acknowledgeMonth:(...args)=>handle.acknowledgeMonth(...args),
+        reviewRecovery:(...args)=>handle.reviewRecovery(...args),confirmRecovery:(...args)=>handle.confirmRecovery(...args),
         hydrateMonth:(...args)=>handle.hydrateMonth(...args),draftStatus:(...args)=>handle.draftStatus(...args),
         sourceReviewCount:month=>handle.sourceReviewCount(month),carrySetup:month=>handle.carrySetup(month),
         // Private host connection only. No client, token or network operation is
@@ -57,7 +58,7 @@ export default function SchedulerEditor({store,data,timezone,now,principalEpoch,
           // Editing a month opens once its draft has loaded, and stays open after: a later refusal keeps the
           // manager's changes on screen rather than taking the month away from them.
           const loadedMonths=new Set();handle.setDraftGate(loadedMonths);
-          offBinding=binding.subscribe(()=>{const s=binding.getSnapshot();bindingAttention=s.active&&s.months.some(e=>['save','retry'].includes(e.operation)||e.awaitingAcknowledgement||e.controller.status==='uncertain');
+          offBinding=binding.subscribe(()=>{const s=binding.getSnapshot();recoveryAttention=s.active&&s.months.some(e=>e.recoveryNeedsSave);bindingAttention=s.active&&s.months.some(e=>['save','retry'].includes(e.operation)||e.awaitingAcknowledgement||e.controller.status==='uncertain');
             const before=loadedMonths.size;for(const e of s.months)if(e.loadAccepted)loadedMonths.add(e.month);if(loadedMonths.size!==before)handle.setDraftGate(loadedMonths);});
           bindingOwner={auth,transport};
           return binding;
