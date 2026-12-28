@@ -108,6 +108,10 @@ test('after a confirmed publish the editor follows the draft forward only when n
   const edited=make();await edited.load();edited.edit({n:2});
   assert.equal(edited.acceptPublished({reviewedRev:2,head:{draftRev:3,publishedRev:1}}),false,'unsaved edits keep the old revision');
   assert.equal(edited.getSnapshot().draftRev,2);
+  assert.equal(edited.acceptPublished({reviewedRev:2,head:{draftRev:3,publishedRev:1}},{followLocalEdits:true}),true);
+  assert.equal(edited.getSnapshot().draftRev,3);
+  assert.equal(edited.getSnapshot().dirty,true);
+  assert.deepEqual(edited.getSnapshot().draft,{n:2});
 });
 
 const statusBody=(extra={})=>({version:'scheduler-publication-status/1',draftRev:3,publishedRev:1,publishedAt:'2026-12-12T20:40:00.000Z',publishedDraftRev:3,attempt:null,...extra});

@@ -35,8 +35,8 @@ function closePlan(){
   if(container){container.style.visibility='hidden';container.setAttribute('inert','');}
   guard.current?.retire?.();guard.current=null;authOff?.();authOff=null;
   if(!state.open)return;
+  const entry=entries.get(state.props?.entryId)||[...entries.values()].at(-1);
   publish({open:false,visible:false,props:null});
-  const entry=[...entries.values()].at(-1);
   if(entry)queueMicrotask(()=>{if(!state.open)entry.focus();});
 }
 function requestClose(){
@@ -96,23 +96,25 @@ function PlannerHost(){
   }):null,[view.open,props?.key,auth]);
   const publisher=useMemo(()=>connection?createSchedulerPublisher({auth,fetchImpl:window.fetch.bind(window),requestId:()=>window.crypto.randomUUID()}):null,[connection,auth]);
   const [confirming,setConfirming]=useState(null);
-  const current=s=>Boolean(s&&session.current===s&&!s.closed&&valid(s.props));
+  const current=s=>Boolean(s&&session.current===s&&!s.closed&&state.open&&state.props===s.props&&valid(s.props));
   const refresh=()=>{
     const s=session.current;if(!current(s))return;
     const month=s.api.currentViewMonth();if(!validMonth(month))return;
     // Review existing schedule shows only for a month with earlier facts still to bring in.
     let sourceFacts=0;try{sourceFacts=s.api.sourceReviewCount(month)||0;}catch{}
-    // A month beside this one that couldn't be read, so the shared week's hours can't be checked yet.
-    const edgeFailed=edgeMonths(month).filter(o=>!loaded(s,o)&&!s.reads.has(o)&&!s.deferred.has(o)&&s.errors.has(o));
-    setDraft({...manualDraftView(s.binding.getSnapshot(),month,s.errors.get(month),{savedAt:s.savedAt.get(month)}),key:s.props.key,publish:s.publish.get(month)||null,sourceFacts,edgeFailed});
+    const snap=s.binding.getSnapshot();
+    const edges=edgeStatus(s,month,snap);
+    setDraft({...manualDraftView(snap,month,s.errors.get(month),{savedAt:s.savedAt.get(month)}),key:s.props.key,publish:s.publish.get(month)||null,sourceFacts,edges});
     setConfirming(previous=>previous&&previous!==month?null:previous);
     if(s.review&&s.review.month!==month)s.review=null;
     setSourceReview(previous=>previous&&previous.month!==month?null:previous);
     resume(s);
   };
+  const publishPending=entry=>['publishing','checking','unconfirmed'].includes(entry?.status);
   const run=(kind,chosen=null)=>{
     const s=session.current;if(!current(s))return;
     const month=chosen||s.api.currentViewMonth();if(!validMonth(month))return;
+    if(kind==='save'&&publishPending(s.publish.get(month)))return;
     if(kind==='save')clearTimeout(s.autosave);
     s.errors.delete(month);s.auto.add(month);if(!s.review||s.review.month===month){s.review=null;setSourceReview(null);}
     // A new load or save clears the last publish message. What is known of the
@@ -135,12 +137,12 @@ function PlannerHost(){
   // repeated on its own.
   const AUTOSAVE_MS=800;
   const autosave=()=>{
-    const s=session.current;if(!current(s))return;
+    const s=session.current;if(!current(s)||s.completion)return;
     const snap=s.binding.getSnapshot();if(!snap.active)return;
     if(snap.editor?.pending||snap.months.some(e=>e.operation&&e.operation!=='load')){autosaveSoon();return;}
     const changed=s.changed;s.changed=false;
     for(const month of snap.editor?.dirtyMonths||[])if((changed||!s.errors.has(month))&&manualDraftView(snap,month,null).canSave
-      &&!manualDraftView(snap,month,null).recoveryNeedsSave){
+      &&!publishPending(s.publish.get(month))&&!manualDraftView(snap,month,null).recoveryNeedsSave){
       // A month with earlier schedule facts still to review can't save yet. Say so, and leave the review open.
       let facts=0;try{facts=s.api.sourceReviewCount(month)||0;}catch{}
       if(facts>0){if(s.errors.get(month)!=='source-not-materialized'){s.errors.set(month,'source-not-materialized');refresh();}continue;}
@@ -153,6 +155,16 @@ function PlannerHost(){
   const edgeMonths=month=>{
     const [y,m]=month.split('-').map(Number),first=new Date(Date.UTC(y,m-1,1)).getUTCDay(),last=new Date(Date.UTC(y,m,0)).getUTCDay();
     return [first!==1&&earlierMonth(month,1),last!==0&&earlierMonth(month,-1)].filter(o=>o&&validMonth(o));
+  };
+  const edgeStatus=(s,month,snap=s.binding.getSnapshot())=>{
+    const review=[],failed=[];
+    for(const other of edgeMonths(month)){
+      const entry=snap.months.find(e=>e.month===other);
+      if(entry?.loadAccepted||entry?.operation||s.reads.has(other)||s.deferred.has(other))continue;
+      if(entry?.recoverable)review.push(other);
+      else if(s.errors.has(other))failed.push(other);
+    }
+    return {review,failed};
   };
   // Every read of a month goes through here: the month on screen, the setup carry and the edge weeks. A month is read
   // once at a time, and every read ends in settle(). A read refused only because the editor was mid-change is tried
@@ -225,7 +237,14 @@ function PlannerHost(){
   const retryEdges=()=>{
     const s=session.current;if(!current(s))return;
     const month=s.api.currentViewMonth();if(!validMonth(month))return;
-    for(const other of edgeMonths(month))if(!loaded(s,other)&&!s.reads.has(other)&&s.errors.has(other))read(s,other);
+    for(const other of edgeStatus(s,month).failed)read(s,other);
+  };
+  const openEdgeReview=other=>{
+    const s=session.current;if(!current(s))return;
+    const month=s.api.currentViewMonth(),snap=s.binding.getSnapshot();
+    if(!validMonth(month)||!edgeStatus(s,month,snap).review.includes(other))return;
+    if(snap.editor.pending){setConfirming(null);return;}
+    if(s.api.openMonth(other))close.current?.focus({preventScroll:true});
   };
   // The month on screen: set up if it has loaded, left to its read if one is out, read once otherwise.
   const show=s=>{
@@ -299,40 +318,58 @@ function PlannerHost(){
     const published=last.published&&known&&(last.published.rev??0)>known.rev?last.published:known;
     s.publish.set(month,{...last,reading:false,unknown:!result.ok&&!published,published:published||null});refresh();
   };
+  const completePublish=(s,month,result)=>{
+    if(!current(s)||s.completion)return;
+    const receipt={reviewedRev:result.reviewedRev,head:result.head};
+    const followed=s.binding.published(month,receipt,{followLocalEdits:true});
+    const snap=s.binding.getSnapshot();
+    const busy=snap.editor.pending||snap.editor.dirtyMonths.length||s.api.hasDraft()||
+      snap.months.some(entry=>entry.awaitingAcknowledgement||(entry.operation&&entry.operation!=='load'))||
+      [...s.publish.values()].some(publishPending);
+    if(followed&&!busy&&s.api.currentViewMonth()===month){
+      s.completion={month};
+      clearTimeout(s.autosave);
+      refresh();
+      return;
+    }
+    const last=s.publish.get(month);
+    s.publish.set(month,{...last,status:'idle',earlierPublished:true,needsReconcile:!followed});
+    refresh();
+    if(followed)autosaveSoon();
+    readStatus(s,month,true);
+  };
   // Settles a publish whose answer never arrived, by asking the server about
   // that exact attempt. Nothing new is offered until it answers.
   const checkAttempt=async(s,month)=>{
-    const entry=s.publish.get(month);if(!current(s)||!publisher||!entry?.attempt)return;
+    const entry=s.publish.get(month);if(!current(s)||s.completion||!publisher||!entry?.attempt||entry.status!=='unconfirmed')return;
     s.publish.set(month,{...entry,status:'checking'});refresh();
     const result=await publisher.check({attempt:entry.attempt,expectedEpoch:entry.epoch});
-    if(!current(s))return;
+    if(!current(s)||s.publish.get(month)?.attempt!==entry.attempt)return;
     const last=s.publish.get(month)||entry;
     if(!result.ok){s.publish.set(month,{...last,status:'unconfirmed'});refresh();return;}
-    if(result.published)s.binding.published(month,{reviewedRev:result.reviewedRev,head:result.head});
     s.publish.set(month,{status:result.published?'published':'failed',missing:[],reading:false,unknown:false,
       published:result.status.published||last.published||null});
-    refresh();
+    if(result.published)completePublish(s,month,result);else{refresh();autosaveSoon();}
   };
   const publishMonth=async()=>{
-    const s=session.current;if(!current(s)||!publisher)return;
+    const s=session.current;if(!current(s)||s.completion||!publisher)return;
     const month=s.api.currentViewMonth();if(!validMonth(month))return;
     const shown=manualDraftView(s.binding.getSnapshot(),month,s.errors.get(month)),last=s.publish.get(month)||null;
     const state=publishView(shown,last,s.props.data.roster);setConfirming(null);
-    if(!state.canPublish&&!state.retry)return;
+    if(last?.needsReconcile||last?.reading&&last?.earlierPublished||!state.canPublish&&!state.retry)return;
     const prior=last?.published||null,epoch=epochOf(s);
-    s.publish.set(month,{...last,status:'publishing',published:prior});refresh();
+    s.publish.set(month,{...last,status:'publishing',published:prior,earlierPublished:false});refresh();
     const result=await publisher.publish({storeId:s.props.store.id,month,expectedRev:shown.revision,expectedEpoch:epoch});
     if(!current(s))return;
     // Published only on the server's word. A refusal keeps the draft and says
     // the team still has the last schedule; a lost answer is checked first.
     if(result.ok){
-      s.binding.published(month,{reviewedRev:result.reviewedRev,head:result.head});
-      s.publish.set(month,{status:'published',missing:[],reading:false,unknown:false,published:{rev:result.head.publishedRev,at:new Date().toISOString(),draftRev:result.head.draftRev}});
-      refresh();readStatus(s,month,true);return;
+      s.publish.set(month,{status:'published',missing:[],reading:false,unknown:false,published:prior});
+      completePublish(s,month,result);return;
     }
-    if(result.reason==='unconfirmed'){s.publish.set(month,{...s.publish.get(month),status:'checking',attempt:result.attempt,epoch,published:prior});refresh();checkAttempt(s,month);return;}
+    if(result.reason==='unconfirmed'){s.publish.set(month,{...s.publish.get(month),status:'unconfirmed',attempt:result.attempt,epoch,published:prior});refresh();checkAttempt(s,month);return;}
     s.publish.set(month,{...s.publish.get(month),status:['missing-hours','short-days'].includes(result.reason)?result.reason:'failed',missing:result.missing||[],short:result.short||[],published:prior});
-    refresh();
+    refresh();autosaveSoon();
   };
   const checkAgain=()=>{const s=session.current;if(!current(s))return;const month=s.api.currentViewMonth();if(validMonth(month))checkAttempt(s,month);};
   useLayoutEffect(()=>{
@@ -348,9 +385,10 @@ function PlannerHost(){
   },[view.open]);
   const lease=useMemo(()=>({isCurrent:()=>valid(props)}),[props]);
   if(!view.open || !props || !valid(props))return null;
-  const shown=connection&&draft?.key===props.key?draft:null;
+  const completion=session.current?.props===props?session.current.completion:null;
+  const shown=!completion&&connection&&draft?.key===props.key?draft:null;
   return <ScheduleDialog hidden={!view.visible} closeRef={close} onClose={requestClose} storeName={props.store.name}
-    draft={shown} onDraftAction={run} onRetryEdges={retryEdges} onReviewSources={reviewSources} confirming={shown&&confirming===shown.month} onPublish={()=>{if(shown?.month)setConfirming(shown.month);}}
+    completion={completion} draft={shown} onDraftAction={run} onRetryEdges={retryEdges} onOpenEdgeReview={openEdgeReview} onReviewSources={reviewSources} confirming={shown&&confirming===shown.month} onPublish={()=>{if(shown?.month)setConfirming(shown.month);}}
     onConfirmPublish={publishMonth} onCheckPublish={checkAgain} onCancelPublish={()=>setConfirming(null)} sourceReview={sourceReview?.key===props.key?sourceReview:null}
     onIncludeSources={includeSources} onCancelSources={()=>{if(session.current)session.current.review=null;setSourceReview(null);}} people={props.data.roster}>
     <EditorBoundary key={props.key}>
@@ -379,9 +417,16 @@ const teamNames=people=>{
   return shown.length<3?shown.join(' and '):shown.slice(0,-1).join(', ')+' and '+shown.at(-1);
 };
 
-function ScheduleDialog({hidden,closeRef,onClose,storeName,children,draft,onDraftAction,onRetryEdges,onReviewSources,sourceReview,onIncludeSources,onCancelSources,people,confirming,onPublish,onConfirmPublish,onCheckPublish,onCancelPublish}){
+function ScheduleDialog({hidden,closeRef,onClose,storeName,children,completion,draft,onDraftAction,onRetryEdges,onOpenEdgeReview,onReviewSources,sourceReview,onIncludeSources,onCancelSources,people,confirming,onPublish,onConfirmPublish,onCheckPublish,onCancelPublish}){
   const box=useRef(null);
   const published=draft?publishView(draft,draft.publish,people):null;
+  const publishedHead=draft?.publish?.published;
+  const confirmationNotice=draft?.publish?.earlierPublished
+    ? (draft.publish.needsReconcile?'The earlier draft was published. Review your current draft before publishing again.':'The earlier draft was published. Your draft is still open.')
+    : null;
+  const hasEdges=Boolean(draft?.edges?.review.length||draft?.edges?.failed.length);
+  const unchanged=publishedHead&&draft.loaded&&draft.revision===publishedHead.draftRev&&
+    !draft.dirty&&!draft.pending&&!draft.busy&&!draft.issue&&!draft.recoveryNeedsSave&&draft.publish.status==='idle'&&!draft.publish.reading;
   useLayoutEffect(()=>{
     const was=document.body.style.overflow;document.body.style.overflow='hidden';
     const old=new Map();
@@ -391,38 +436,46 @@ function ScheduleDialog({hidden,closeRef,onClose,storeName,children,draft,onDraf
     observer.observe(document.body,{childList:true});
     const key=event=>{
       if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();onClose();}
-      if(event.key==='Tab' && document.activeElement===closeRef.current && event.shiftKey){
-        event.preventDefault();box.current?.querySelector('iframe')?.focus();
+      if(event.key==='Tab' && document.activeElement===closeRef.current && (event.shiftKey||box.current?.querySelector('[data-publish-completion]'))){
+        event.preventDefault();(box.current?.querySelector('[data-publish-completion]')?closeRef.current:box.current?.querySelector('iframe'))?.focus();
       }
     };
     window.addEventListener('keydown',key,true);closeRef.current?.focus();
     return()=>{observer.disconnect();window.removeEventListener('keydown',key,true);document.body.style.overflow=was;for(const node of old.keys())if(node.isConnected)node.removeAttribute('inert');};
   },[]);
   useLayoutEffect(()=>{if(!hidden && !box.current?.contains(document.activeElement))closeRef.current?.focus();},[hidden]);
+  useLayoutEffect(()=>{if(completion&&!hidden)closeRef.current?.focus();},[completion,hidden]);
   return createPortal(<div className="sc-scrim" style={hidden?{display:'none'}:undefined} onClick={event=>{if(event.target===event.currentTarget)onClose();}}>
     <style>{css}</style>
-    <section className="sc-planner-dialog" ref={box} role="dialog" aria-modal="true" aria-label={`${storeName}, schedule`}>
-      <header className="sc-dialog-bar"><h2>{storeName}</h2><span>{published?published.label:'Draft'}</span><button type="button" ref={closeRef} className="sc-close" onClick={onClose}>Close</button></header>
+    <section className="sc-planner-dialog" ref={box} role="dialog" aria-modal="true" aria-label={completion?`${storeName}, schedule published`:`${storeName}, schedule`}>
+      {!completion&&<header className={hasEdges?"sc-dialog-bar sc-edge-header":"sc-dialog-bar"}><h2>{storeName}</h2><span>{published?published.label:'Draft'}</span><button type="button" ref={closeRef} className="sc-close" onClick={onClose}>Close</button></header>}
       {draft&&<div className="sc-draft-controls" data-draft-state={draft.phase}>
-        <p role="status" aria-live="polite">{published.message||draft.message}</p>
+        {(!unchanged||confirmationNotice)&&<p role="status" aria-live="polite">{confirmationNotice||published.message||draft.message}</p>}
         {/* The month loads by itself and changes save by themselves. Try again shows only when one of those failed. */}
         {draft.issue&&!draft.issue.startsWith('source-')&&(draft.canLoad||draft.canSave)&&<button type="button" onClick={()=>onDraftAction(draft.canLoad?'load':'save')}>Try again</button>}
         {draft.canLoad&&['source-review-stale','source-review-changed','source-status-unavailable'].includes(draft.issue)&&<button type="button" onClick={()=>onDraftAction('load')}>Reload draft</button>}
         {draft.canRetry&&<button type="button" onClick={()=>onDraftAction('retry')}>Save again</button>}
-        {draft.edgeFailed?.length>0&&<p className="sc-edge-note">{edgeNote(draft.edgeFailed)}</p>}
-        {draft.edgeFailed?.length>0&&<button type="button" onClick={onRetryEdges}>Load {draft.edgeFailed.map(monthName).join(' and ')}</button>}
         {draft.recoveryNeedsSave&&draft.canSave&&<button type="button" onClick={()=>onDraftAction('save')}>Save recovered draft</button>}
         {(draft.sourceFacts>0||draft.recoverable)&&<button type="button" disabled={!draft.canReview} onClick={onReviewSources}>Review existing schedule</button>}
         {published.retry&&<button type="button" onClick={onConfirmPublish}>Try again</button>}
         {published.check?<button type="button" className="sc-publish" onClick={onCheckPublish}>Check again</button>
-          :<button type="button" className="sc-publish" disabled={!published.canPublish} onClick={onPublish}>{published.buttonText}</button>}
+          :!unchanged&&<button type="button" className="sc-publish" disabled={!published.canPublish||draft.publish?.needsReconcile||Boolean(draft.publish?.reading&&confirmationNotice)} onClick={onPublish}>{published.buttonText}</button>}
       </div>}
+      {hasEdges&&<section className="sc-edge-actions" aria-label="Weeks shared with nearby months">
+        {draft.edges.review.length>0&&<div className="sc-edge-review-actions"><p>Review the saved schedule for shared weeks.</p>
+          {draft.edges.review.map(month=><button key={month} type="button" disabled={draft.pending}
+            onClick={()=>onOpenEdgeReview(month)}>Review {monthName(month)}</button>)}
+        </div>}
+        {draft.edges.failed.length>0&&<div><p>{edgeNote(draft.edges.failed)}</p>
+          <button type="button" onClick={onRetryEdges}>Retry {draft.edges.failed.map(monthName).join(' and ')}</button>
+        </div>}
+      </section>}
       {draft&&confirming&&published.canPublish&&<section className="sc-publish-confirm" role="alertdialog" aria-labelledby="sc-publish-title" aria-describedby="sc-publish-body">
         <h3 id="sc-publish-title">Publish {monthName(draft.month)} to the team?</h3>
         <p id="sc-publish-body">{teamNames(people)} see these shifts as soon as you publish.</p>
         <button type="button" onClick={onCancelPublish}>Not yet</button><button type="button" className="sc-publish" onClick={onConfirmPublish}>Publish</button>
       </section>}
-      {draft&&sourceReview&&<section className="sc-source-review" aria-label="Review existing schedule facts">
+      {!completion&&draft&&sourceReview&&<section className="sc-source-review" aria-label="Review existing schedule facts">
         <h3>Include these recorded facts in this draft?</h3><p>These are the source facts captured when you opened the store. No working hours are inferred. This does not save the draft.</p>
         <ul>{sourceReview.token.dates.map(date=>{const r=sourceReview.token.records[date],name=id=>people?.find(p=>p.id===id)?.name||id;
           return <li key={date}><strong>{date}</strong><div>Off: {(r.off||[]).map(name).join(', ')||'None recorded'}</div>
@@ -432,7 +485,19 @@ function ScheduleDialog({hidden,closeRef,onClose,storeName,children,draft,onDraf
         {sourceReview.recovery&&sourceReview.token.unavailableDates.length>0&&<p>Unknown dates: {sourceReview.token.unavailableDates.join(", ")}</p>}
         <button type="button" onClick={onIncludeSources}>Include reviewed facts</button><button type="button" onClick={onCancelSources}>Cancel</button>
       </section>}
-      <div className="sc-planner-body">{children}</div>
+      {completion&&<section className="sc-publish-completion" data-publish-completion>
+        <div className="sc-publish-confirm sc-publish-completion-card">
+          <span className="sc-publish-completion-icon" aria-hidden="true">
+            <svg viewBox="0 0 7 7" focusable="false" fill="currentColor">
+              {glyphs.check.flatMap((row,y)=>[...row].map((value,x)=>value==='1'?<circle key={x+':'+y} cx={x+.5} cy={y+.5} r=".43"/>:null))}
+            </svg>
+          </span>
+          <h3>{monthName(completion.month)} schedule published</h3>
+          <p>Your team can see the schedule.</p>
+          <button type="button" ref={closeRef} className="sc-publish" onClick={onClose}>Done</button>
+        </div>
+      </section>}
+      <div className="sc-planner-body" style={completion?{display:'none'}:undefined}>{children}</div>
     </section>
   </div>,container);
 }
