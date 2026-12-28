@@ -48,14 +48,20 @@ export function createManualSchedulerHandler({enabled=false,identity,draftHandle
   }
  };
 }
-// Off everywhere except a Vercel preview that opts in to the staging project;
-// production never loads the staging composition.
-let staging;
+// Off everywhere except a Vercel preview that opts in to the staging project,
+// or a production deployment that opts in to the live one with
+// SCHEDULER_MANUAL_LIVE. Neither composition loads in the other's environment.
+let staging,live;
 export default async function handler(req,res){
  if(process.env.VERCEL_ENV==='preview'&&process.env.SCHEDULER_MANUAL_STAGING==='1'){
   try{staging||=(await import('./_scheduler-manual-staging.mjs')).createStagingManualHandler();}
   catch{staging=null;res.setHeader('Cache-Control','no-store');return res.status(503).json({error:'storage-not-configured'});}
   return staging(req,res);
+ }
+ if(process.env.VERCEL_ENV==='production'&&process.env.SCHEDULER_MANUAL_LIVE==='1'){
+  try{live||=(await import('./_scheduler-manual-live.mjs')).createLiveManualHandler();}
+  catch{live=null;res.setHeader('Cache-Control','no-store');return res.status(503).json({error:'storage-not-configured'});}
+  return live(req,res);
  }
  res.setHeader('Cache-Control','no-store');return res.status(503).json({error:'storage-not-configured'});
 }
