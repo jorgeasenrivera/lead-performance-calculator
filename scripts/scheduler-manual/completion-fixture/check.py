@@ -4,6 +4,7 @@ Run with Python Playwright. FEEL_BROWSER selects chromium or webkit.
 FEEL_CHROME may point to a system Chromium binary.
 """
 import os
+from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -12,8 +13,10 @@ with sync_playwright() as playwright:
     chrome = os.environ.get("FEEL_CHROME")
     launch = {"executable_path": chrome} if engine == "chromium" and chrome else {}
     browser = getattr(playwright, engine).launch(**launch)
+    width, height = int(os.getenv("PROBE_WIDTH", "390")), int(os.getenv("PROBE_HEIGHT", "844"))
+    evidence = os.getenv("PROBE_EVIDENCE_DIR")
     for mode in ("direct", "lost", "failed", "refused", "stale", "missing", "short", "late", "scope"):
-        page = browser.new_page(viewport={"width": 390, "height": 844})
+        page = browser.new_page(viewport={"width": width, "height": height})
         errors = []
         page.on("pageerror", lambda error: errors.append(error))
         page.goto(f"http://127.0.0.1:4196/scripts/scheduler-manual/completion-fixture/?mode={mode}")
@@ -31,6 +34,11 @@ with sync_playwright() as playwright:
         if mode in ("direct", "lost"):
             expect(dialog.get_by_role("heading", name="January schedule published")).to_be_visible()
             expect(done).to_be_focused()
+            button = done.bounding_box()
+            assert button and button["height"] >= 44 and button["y"] + button["height"] <= height
+            if evidence and mode == "direct":
+                Path(evidence).mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=f"{evidence}/{engine}-{width}.png")
             page.keyboard.press("Tab")
             expect(done).to_be_focused()
             done.click()

@@ -439,10 +439,17 @@ function ScheduleDialog({hidden,closeRef,onClose,storeName,children,completion,d
         {sourceReview.recovery&&sourceReview.token.unavailableDates.length>0&&<p>Unknown dates: {sourceReview.token.unavailableDates.join(", ")}</p>}
         <button type="button" onClick={onIncludeSources}>Include reviewed facts</button><button type="button" onClick={onCancelSources}>Cancel</button>
       </section>}
-      {completion&&<section className="sc-publish-confirm" data-publish-completion>
-        <h3>{monthName(completion.month)} schedule published</h3>
-        <p>Your team can see the schedule.</p>
-        <button type="button" ref={closeRef} className="sc-publish" onClick={onClose}>Done</button>
+      {completion&&<section className="sc-publish-completion" data-publish-completion>
+        <div className="sc-publish-confirm sc-publish-completion-card">
+          <span className="sc-publish-completion-icon" aria-hidden="true">
+            <svg viewBox="0 0 7 7" focusable="false" fill="currentColor">
+              {glyphs.check.flatMap((row,y)=>[...row].map((value,x)=>value==='1'?<circle key={x+':'+y} cx={x+.5} cy={y+.5} r=".43"/>:null))}
+            </svg>
+          </span>
+          <h3>{monthName(completion.month)} schedule published</h3>
+          <p>Your team can see the schedule.</p>
+          <button type="button" ref={closeRef} className="sc-publish" onClick={onClose}>Done</button>
+        </div>
       </section>}
       <div className="sc-planner-body" style={completion?{display:'none'}:undefined}>{children}</div>
     </section>
