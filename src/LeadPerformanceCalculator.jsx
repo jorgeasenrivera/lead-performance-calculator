@@ -1,3 +1,4 @@
+import { salesMotionKey, readSalesMotion, writeSalesMotion, reduceSalesMotion } from "./sales-motion-preference.mjs";
 import "./milestone-award.css";
 import "./sales-sheets-parity.css";
 import { SalesLeaderboard } from "./SalesLeaderboard.jsx";
@@ -3648,8 +3649,8 @@ export default function LeadPerformanceCalculator() {
       /* Their corner, through the account. The daily QR stays the second door
          into the very same screen. No ground: the phone routes draw their own. */
       return wrap(<Shell ground={false}>
-        <AssociateRooms key={home.store + ":" + doorDay} config={config} store={home.store}
-          date={doorDay} account={home.person_id} onSignOut={signOut} />
+        <AssociateRooms key={session.id + ":" + home.store + ":" + doorDay} config={config} store={home.store}
+          date={doorDay} account={home.person_id} motionAccount={session.id} onSignOut={signOut} />
         <Style />
       </Shell>);
     }
@@ -4686,9 +4687,14 @@ function useBuildWatchdog() {
 
    The fill mode is fixed below too, but this portal is the guard that holds: it
    keeps working whatever transform, filter or containment an ancestor later grows. */
+const SalesMotion = React.createContext(null);
+const systemOrSalesMotion = preference => reduceSalesMotion(preference, query => window.matchMedia(query));
+
 function Overlay({ children }) {
+  const motion = React.useContext(SalesMotion);
   if (typeof document === "undefined") return children;
-  return createPortal(children, document.body);
+  return createPortal(motion?.effective && React.isValidElement(children) && typeof children.type === "string"
+    ? React.cloneElement(children, { "data-sales-reduce-motion": "" }) : children, document.body);
 }
 
 /* ---- Your account, and deleting it (C91) ----------------------------------
@@ -8273,7 +8279,26 @@ class RoomBoundary extends React.Component {
   }
 }
 
-function AssociateRooms({ config, store, date, account, onSignOut }) {
+function AssociateRooms({ config, store, date, account, motionAccount, onSignOut }) {
+  const motionKey = salesMotionKey(motionAccount);
+  const [motionOverride, setMotionOverride] = useState(null);
+  const motionEnabled = motionOverride?.key === motionKey ? motionOverride.enabled
+    : readSalesMotion(() => window.localStorage, motionKey);
+  const [osReduce, setOsReduce] = useState(() => systemOrSalesMotion(false));
+  useEffect(() => {
+    let media;
+    try { media = window.matchMedia("(prefers-reduced-motion: reduce)"); } catch { return; }
+    const update = () => setOsReduce(media.matches);
+    media.addEventListener?.("change", update);
+    update();
+    return () => media.removeEventListener?.("change", update);
+  }, []);
+  const motion = { effective: motionEnabled || osReduce, enabled: motionEnabled, available: Boolean(motionKey), toggle() {
+    if (!motionKey) return;
+    const enabled = !motionEnabled;
+    writeSalesMotion(() => window.localStorage, motionKey, enabled);
+    setMotionOverride({ key: motionKey, enabled });
+  } };
   const list = roomListOf(config, store);
   const checkoutScope = useRef(null);
   checkoutScope.current = list.includes("floor") && list.includes("line") && account ? { account, store, date } : null;
@@ -8405,8 +8430,7 @@ function AssociateRooms({ config, store, date, account, onSignOut }) {
   const flight = useRef(null);
   const markOf = (r) => document.querySelector(`.ar-room[data-room="${r}"] ` + (r === "line" ? ".sfc-you" : ".mcf-you"));
   const crossRooms = (from, to, dx) => {
-    let reduce = false;
-    try { reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) {}
+    const reduce = systemOrSalesMotion(motionEnabled);
     if (reduce) return;
     let src = null;
     try {
@@ -8959,8 +8983,7 @@ function AssociateRooms({ config, store, date, account, onSignOut }) {
        painter fighting it. It stands aside for that pair. */
     const was = lastActive.current; lastActive.current = active;
     if (roomOfTab(was) === "floor" && roomOfTab(active) === "floor" && slideRef.current != null) return undefined;
-    let reduce = false;
-    try { reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) {}
+    const reduce = systemOrSalesMotion(motionEnabled);
     if (reduce || Math.abs(from - target) < 0.002) {
       posRef.current = target; paintRef.current(target); return undefined;
     }
@@ -9047,7 +9070,7 @@ function AssociateRooms({ config, store, date, account, onSignOut }) {
   useLayoutEffect(() => { const ind = indRef.current; if (ind && ind.style.transform !== pillX) ind.style.transform = pillX; }, [pillX, room]);
 
   return (
-    <>
+    <SalesMotion.Provider value={motion}>
       {(net.offline || back) && (
         <div className={"ar-net" + (back ? " back" : "")} role="status">
           <PixIcon glyph={back ? "check" : "warn"} size={13} />
@@ -9064,7 +9087,7 @@ function AssociateRooms({ config, store, date, account, onSignOut }) {
           for a screen the phone already had. Now it is the screen the phone
           already had. The hidden one is inert, so nothing in it can be
           tapped or focused, and it polls slowly until it is looked at. */}
-      <div className={"ar-stack" + (cross ? " x" : "") + (drag ? " ar-dragging" : "")}
+      <div data-sales-motion-root={motion.effective ? "" : undefined} className={"ar-stack" + (cross ? " x" : "") + (drag ? " ar-dragging" : "")}
         ref={stackRef}
         /* Every switch tiles, whether a thumb started it or a button did. A
            swipe begins where the thumb left off; a tap begins at nothing, a
@@ -9122,7 +9145,7 @@ function AssociateRooms({ config, store, date, account, onSignOut }) {
           ))}
         </div>
       )}
-    </>
+    </SalesMotion.Provider>
   );
 }
 
@@ -9272,6 +9295,7 @@ function useTrackLight(ref, key, pipSel) {
    run rides on top of the transform that places the pip and its glide. Only a
    newcomer since the last render moves; the first render places everybody. */
 function useLineArrivals(ref, ids, sel) {
+  const salesMotion = React.useContext(SalesMotion);
   const seen = useRef(null);
   useLayoutEffect(() => {
     const prev = seen.current;
@@ -9280,7 +9304,7 @@ function useLineArrivals(ref, ids, sel) {
     /* An empty line before is a first sight too: the rail on Home is drawn
        only once you are on the line, and everybody on it is not arriving. */
     if (!el || !prev || !prev.size) return;
-    try { if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return; } catch (e) {}
+    try { if (systemOrSalesMotion(salesMotion?.enabled)) return; } catch (e) {}
     const w = el.getBoundingClientRect().width;
     if (!w) return;
     const step = w * 0.13;
@@ -9597,10 +9621,11 @@ function SalesDeparturePending() {
 
 /* These four timings and the visual beats follow the approved Sales walkthrough. */
 function SalesDepartureDone({ tone, forDay, badge, origin, onDone }) {
+  const salesMotion = React.useContext(SalesMotion);
   const mark = useRef(null);
   const phone = tone === "phone";
   const duration = phone ? (forDay ? 1880 : 1460) : (forDay ? 2380 : 1770);
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reduce = systemOrSalesMotion(salesMotion?.enabled);
   useEffect(() => {
     const t = setTimeout(onDone, reduce ? 1300 : duration);
     return () => clearTimeout(t);
@@ -11300,6 +11325,7 @@ const openToOf = (store) => {
 
 /* Visual treatment only: consumes the existing milestone, never a new sale. */
 function CornerMilestone({ mile, goalMade, units, daysLeft, onClose }) {
+  const salesMotion = React.useContext(SalesMotion);
   const [closing, setClosing] = useState(false);
   const exit = useRef(null);
   const button = useRef(null);
@@ -11310,7 +11336,7 @@ function CornerMilestone({ mile, goalMade, units, daysLeft, onClose }) {
   const dismiss = () => {
     if (exit.current !== null) return;
     buzz(8);
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { onClose(); return; }
+    if (systemOrSalesMotion(salesMotion?.enabled)) { onClose(); return; }
     setClosing(true);
     exit.current = setTimeout(onClose, 365);
   };
@@ -11969,6 +11995,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
    yet, and the floor tab is where they get on. */
 function FloorSignIn({ store, date, token, tag = null, test = false, account = null, onSignOut = null, active = true,
   tab: tabFrom = null, onTab = null, onHold = null, onSlide = null, onReady = null, dualDeparture = null }) {
+  const salesMotion = React.useContext(SalesMotion);
   const [row, setRow] = useState(undefined);
   const [leaveChoice, setLeaveChoice] = useState(false);
   const [leftFloor, setLeftFloor] = useState(null);
@@ -13184,7 +13211,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     const want = at * w;
     if (Math.abs(el.scrollLeft - want) < 2) { r.shown = true; return undefined; }
     let reduce = false;
-    try { reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) {}
+    try { reduce = systemOrSalesMotion(salesMotion?.enabled); } catch (e) {}
     /* Straight there, no travel: the first frame, a room just shown again
        (hidden loses its scroll), or reduced motion. */
     if (!r.shown || !active || reduce) { el.scrollLeft = want; r.shown = true; return undefined; }
@@ -13489,6 +13516,12 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
                   <span className={"mc-sw" + (prefOn(k) ? " on" : "")} aria-hidden="true" />
                 </button>
               ))}
+              {salesMotion?.available && <button type="button" className="mc-set-row" role="switch"
+                aria-checked={salesMotion.enabled} onClick={salesMotion.toggle}>
+                <span className="ic"><PixIcon glyph="tap" size={16} /></span>
+                <span>Reduce Motion</span>
+                <span className={"mc-sw" + (salesMotion.enabled ? " on" : "")} aria-hidden="true" />
+              </button>}
             </div>
 
             <div className="mc-cap">REACH</div>
@@ -13604,8 +13637,7 @@ function pressDown(e) {
   if (!el || el.disabled || el.getAttribute("aria-disabled") === "true" || !el.animate) return;
   if (el.closest('[draggable="true"], [data-nopress]')) return;
   if (pressed) pressUp();
-  let reduce = false;
-  try { reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (x) {}
+  const reduce = systemOrSalesMotion(Boolean(el.closest("[data-sales-reduce-motion], .lpc:has(> [data-sales-motion-root])")));
   const w = el.offsetWidth || 0;
   const s = w < 60 ? "0.9" : w < 200 ? "0.96" : "0.975";
   let anim = null;
