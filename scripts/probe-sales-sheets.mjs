@@ -57,13 +57,13 @@ try {
     await motionScope.waitFor({state:"detached"});
     await motion.click();
     assert.equal(await motion.getAttribute("aria-checked"),"true");
-    await motionScope.waitFor();
+    await motionScope.waitFor({state:"attached"});
     const motionBox = await motion.boundingBox();
     assert.ok(motionBox.height>=44 && motionBox.x>=0 && motionBox.x+motionBox.width<=width+1);
     await motion.click();
     await motionScope.waitFor({state:"detached"});
     await page.emulateMedia({reducedMotion:"reduce"});
-    await motionScope.waitFor();
+    await motionScope.waitFor({state:"attached"});
     assert.equal(await hap.getAttribute("aria-checked"),"true"); await hap.click();
     assert.equal(await hap.getAttribute("aria-checked"),"false");
     await settings.getByRole("radio",{name:"Normal",exact:true}).click();

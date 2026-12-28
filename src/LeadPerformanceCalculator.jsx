@@ -9227,7 +9227,7 @@ const sfPct = (t) => `${(Math.max(0, Math.min(1, t)) * 100).toFixed(2)}%`;
    Driven by a frame loop rather than a Web Animation: WebKit would not
    repaint the cord's stroke while an animation moved it, so the light sat
    still on a phone. Returns the cancel. */
-function lineLight(el, stops, apply, { fade = false, half = false, run = 14 } = {}) {
+function lineLight(el, stops, apply, { fade = false, half = false, run = 14, reduce = systemOrSalesMotion(false) } = {}) {
   if (!el || !stops.length) return undefined;
   const HOLD = 520, TAIL = 700;   // run: ms for one percent of the way
   const segs = [];
@@ -9238,8 +9238,6 @@ function lineLight(el, stops, apply, { fade = false, half = false, run = 14 } = 
     from = st;
   });
   const total = t || 1;
-  let reduce = false;
-  try { reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) {}
   if (reduce) { apply(stops[stops.length - 1], 1); return undefined; }
   const start = performance.now() - (half ? total / 2 : 0);
   const first = segs[0], last = segs[segs.length - 1];
@@ -9265,6 +9263,7 @@ function lineLight(el, stops, apply, { fade = false, half = false, run = 14 } = 
    way, the second half a cycle behind the first. The stops are where the
    pips stand, measured after layout. */
 function useTrackLight(ref, key, pipSel) {
+  const reduce = React.useContext(SalesMotion)?.effective;
   useEffect(() => {
     const el = ref.current;
     if (!el) return undefined;
@@ -9282,9 +9281,9 @@ function useTrackLight(ref, key, pipSel) {
     const offs = dots.map((d, i) => lineLight(d, stops, (st, op) => {
       d.style.transform = `translateX(${((st / 100) * r.width).toFixed(1)}px)`;
       d.style.opacity = op.toFixed(2);
-    }, { fade: true, half: i % 2 === 1, run: 34 }));
+    }, { fade: true, half: i % 2 === 1, run: 34, reduce }));
     return () => offs.forEach((off) => off && off());
-  }, [key]);   // eslint-disable-line
+  }, [key, reduce]);   // eslint-disable-line
 }
 /* Somebody joining a straight line runs in (C105, Jorge, 29 September, A2 a):
    the Phone Line cord's arrival, on the line at the top of Home and the one on
@@ -9328,6 +9327,7 @@ function useLineArrivals(ref, ids, sel) {
   });
 }
 function SfCord({ ahead, behind, pos, landed, lit }) {
+  const reduce = React.useContext(SalesMotion)?.effective;
   const youT = landed ? 0.975 : 0.8 - ahead.length * SF_CORD_STEP;
   const tOf = {};
   ahead.forEach((p, i) => { tOf[p.id] = youT + SF_CORD_STEP * (ahead.length - i); });
@@ -9395,7 +9395,7 @@ function SfCord({ ahead, behind, pos, landed, lit }) {
     const off = String(100 - st);
     litRef.current.style.strokeDashoffset = off;
     if (gloRef.current) gloRef.current.style.strokeDashoffset = off;
-  })), [stopsKey, landed]);   // eslint-disable-line
+  }, { reduce })), [stopsKey, landed, reduce]);   // eslint-disable-line
 
   const oth = (p, extra) => (
     <span key={p.id} ref={(el) => { pips.current[p.id] = el; }} className={"sfc-oth" + (extra || "")}

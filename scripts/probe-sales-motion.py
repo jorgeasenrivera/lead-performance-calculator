@@ -10,6 +10,41 @@ from playwright.sync_api import expect, sync_playwright
 with urlopen("http://127.0.0.1:5433/rest/v1/floor_public?store=eq.sage-demo") as response:
     business_day = json.load(response)[0]["id"].split(":")[1]
 
+def assert_light(page, selector, property_name, moving):
+    light = page.locator(selector).first
+    expect(light).to_be_visible()
+    page.wait_for_function(
+        "(args) => Boolean(document.querySelector(args[0])?.style[args[1]])",
+        arg=[selector, property_name],
+    )
+    values = light.evaluate("""async (el, name) => {
+        const samples = [];
+        for (let i = 0; i < 16; i++) {
+            samples.push(el.style[name]);
+            await new Promise(resolve => setTimeout(resolve, 80));
+        }
+        return samples;
+    }""", property_name)
+    assert (len(set(values)) > 1) == moving, (selector, moving, values)
+
+
+# A full fictional Phone Line exposes the cord; a seated account cannot.
+with urlopen("http://127.0.0.1:5433/rest/v1/queue_public?store=eq.sage-demo") as response:
+    queue = json.load(response)[0]
+with urlopen("http://127.0.0.1:5433/rest/v1/floor_people") as response:
+    linked_person = json.load(response)[0]["person_id"]
+queue_data = queue["data"]
+assert any(row["id"] == linked_person and row["status"] == "waiting" for row in queue_data["line"])
+queue_data["stations"] = {
+    str(n): {"id": f"fixture-desk-{n}", "label": f"Fixture {n}", "at": business_day + "T15:00:00Z"}
+    for n in range(1, 7)
+}
+queue_data["offers"] = {}
+with urlopen(Request("http://127.0.0.1:5433/rest/v1/queue_public?id=eq." + queue["id"],
+                     json.dumps({"data": queue_data, "updated_at": datetime.now().astimezone().isoformat()}).encode(),
+                     {"content-type": "application/json"}, method="PATCH")):
+    pass
+
 engine = os.getenv("FEEL_BROWSER", "chromium")
 evidence = Path(os.getenv("PROBE_EVIDENCE_DIR", "/tmp/sage-motion-proof"))
 evidence.mkdir(parents=True, exist_ok=True)
@@ -76,6 +111,26 @@ with sync_playwright() as pw:
         home = page.get_by_role("tab", name="Home")
         home.click()
         expect(home).to_have_attribute("aria-selected", "true")
+        if scale == 100:
+            assert_light(page, ".mc-rail > s.lt", "transform", False)
+            opener.click()
+            toggle.click()
+            settings.get_by_role("button", name="Close", exact=True).click()
+            assert_light(page, ".mc-rail > s.lt", "transform", True)
+            phone = page.get_by_role("tab", name="Phone Line")
+            phone.click()
+            assert_light(page, ".sfc-lit", "strokeDashoffset", True)
+            page.emulate_media(reduced_motion="reduce")
+            assert_light(page, ".sfc-lit", "strokeDashoffset", False)
+            page.emulate_media(reduced_motion="no-preference")
+            assert_light(page, ".sfc-lit", "strokeDashoffset", True)
+            home.click()
+            opener.click()
+            toggle.click()
+            settings.get_by_role("button", name="Close", exact=True).click()
+            phone.click()
+            assert_light(page, ".sfc-lit", "strokeDashoffset", False)
+            home.click()
         opener.click()
         expect(toggle).to_have_attribute("aria-checked", "true")
         assert page.evaluate("""() => Object.keys(localStorage).some(k =>

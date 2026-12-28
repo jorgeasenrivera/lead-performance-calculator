@@ -74,7 +74,7 @@ const ROOM_RATES_SLOTS = [
   [".sales-room-confirm-back{ background:none; color:inherit; border:0; margin-top:4px; border-radius:11px; }\n.sales-room-confirm button:focus-visible{ outline:2px solid #EFF4E2; outline-offset:2px; }\n.sales-guest-accepted{ position:fixed; inset:0; z-index:170; pointer-events:none; background:radial-gradient(ellipse at center, #edcd8944, transparent 75%); animation:salesGuestAccepted .7s ease-out both; }\n@keyframes salesGuestAccepted{ from{opacity:1} to{opacity:0} }\n@media(prefers-reduced-motion:reduce){ .sales-guest-accepted{ animation:none; } }\n.sales-room-scrim.sales-departure-scrim{ background:#030c0994; }\n.sales-room-confirm.sales-departure{ max-inline-size:min(340px,calc(100vw - 44px)); padding:22px 18px 12px; background:#f9f5e9; color:#173b2e; border-color:#b4c4ad; border-radius:22px; text-align:start; box-shadow:0 20px 56px #061a1599; }\n", ".sales-room-confirm-back{ background:none; color:inherit; border:0; margin-top:4px; border-radius:11px; }\n.sales-room-confirm button:focus-visible{ outline:2px solid #EFF4E2; outline-offset:2px; }\n.sales-room-scrim.sales-departure-scrim{ background:#030c0994; }\n.sales-room-confirm.sales-departure{ max-inline-size:min(340px,calc(100vw - 44px)); padding:22px 18px 12px; background:#f9f5e9; color:#173b2e; border-color:#b4c4ad; border-radius:22px; text-align:start; box-shadow:0 20px 56px #061a1599; }\n"],
 ];
 export function salesTimedWeekPreviewInput(source) {
-  if (sha(source) === "615f5302497c2254615878c9166d05c34b53208379de5321c5132ea48101c181") {
+  if (sha(source) === "7f58869f24b538c50e86ffcfe925b535f149a6b501c40e25e40e4fa4ced276e3") {
     const slots = [
   [
     "import { salesMotionKey, readSalesMotion, writeSalesMotion, reduceSalesMotion } from \"./sales-motion-preference.mjs\";\nimport \"./milestone-award.css\";\nimport \"./sales-sheets-parity.css\";\nimport { SalesLeaderboard } from \"./SalesLeaderboard.jsx\";\n",
@@ -113,12 +113,36 @@ export function salesTimedWeekPreviewInput(source) {
     "          ))}\n        </div>\n      )}\n    </>\n  );\n}\n\n"
   ],
   [
+    "   Driven by a frame loop rather than a Web Animation: WebKit would not\n   repaint the cord's stroke while an animation moved it, so the light sat\n   still on a phone. Returns the cancel. */\nfunction lineLight(el, stops, apply, { fade = false, half = false, run = 14, reduce = systemOrSalesMotion(false) } = {}) {\n  if (!el || !stops.length) return undefined;\n  const HOLD = 520, TAIL = 700;   // run: ms for one percent of the way\n  const segs = [];\n",
+    "   Driven by a frame loop rather than a Web Animation: WebKit would not\n   repaint the cord's stroke while an animation moved it, so the light sat\n   still on a phone. Returns the cancel. */\nfunction lineLight(el, stops, apply, { fade = false, half = false, run = 14 } = {}) {\n  if (!el || !stops.length) return undefined;\n  const HOLD = 520, TAIL = 700;   // run: ms for one percent of the way\n  const segs = [];\n"
+  ],
+  [
+    "    from = st;\n  });\n  const total = t || 1;\n  if (reduce) { apply(stops[stops.length - 1], 1); return undefined; }\n  const start = performance.now() - (half ? total / 2 : 0);\n  const first = segs[0], last = segs[segs.length - 1];\n",
+    "    from = st;\n  });\n  const total = t || 1;\n  let reduce = false;\n  try { reduce = window.matchMedia(\"(prefers-reduced-motion: reduce)\").matches; } catch (e) {}\n  if (reduce) { apply(stops[stops.length - 1], 1); return undefined; }\n  const start = performance.now() - (half ? total / 2 : 0);\n  const first = segs[0], last = segs[segs.length - 1];\n"
+  ],
+  [
+    "   way, the second half a cycle behind the first. The stops are where the\n   pips stand, measured after layout. */\nfunction useTrackLight(ref, key, pipSel) {\n  const reduce = React.useContext(SalesMotion)?.effective;\n  useEffect(() => {\n    const el = ref.current;\n    if (!el) return undefined;\n",
+    "   way, the second half a cycle behind the first. The stops are where the\n   pips stand, measured after layout. */\nfunction useTrackLight(ref, key, pipSel) {\n  useEffect(() => {\n    const el = ref.current;\n    if (!el) return undefined;\n"
+  ],
+  [
+    "    const offs = dots.map((d, i) => lineLight(d, stops, (st, op) => {\n      d.style.transform = `translateX(${((st / 100) * r.width).toFixed(1)}px)`;\n      d.style.opacity = op.toFixed(2);\n    }, { fade: true, half: i % 2 === 1, run: 34, reduce }));\n    return () => offs.forEach((off) => off && off());\n  }, [key, reduce]);   // eslint-disable-line\n}\n/* Somebody joining a straight line runs in (C105, Jorge, 29 September, A2 a):\n   the Phone Line cord's arrival, on the line at the top of Home and the one on\n",
+    "    const offs = dots.map((d, i) => lineLight(d, stops, (st, op) => {\n      d.style.transform = `translateX(${((st / 100) * r.width).toFixed(1)}px)`;\n      d.style.opacity = op.toFixed(2);\n    }, { fade: true, half: i % 2 === 1, run: 34 }));\n    return () => offs.forEach((off) => off && off());\n  }, [key]);   // eslint-disable-line\n}\n/* Somebody joining a straight line runs in (C105, Jorge, 29 September, A2 a):\n   the Phone Line cord's arrival, on the line at the top of Home and the one on\n"
+  ],
+  [
     "   run rides on top of the transform that places the pip and its glide. Only a\n   newcomer since the last render moves; the first render places everybody. */\nfunction useLineArrivals(ref, ids, sel) {\n  const salesMotion = React.useContext(SalesMotion);\n  const seen = useRef(null);\n  useLayoutEffect(() => {\n    const prev = seen.current;\n",
     "   run rides on top of the transform that places the pip and its glide. Only a\n   newcomer since the last render moves; the first render places everybody. */\nfunction useLineArrivals(ref, ids, sel) {\n  const seen = useRef(null);\n  useLayoutEffect(() => {\n    const prev = seen.current;\n"
   ],
   [
     "    /* An empty line before is a first sight too: the rail on Home is drawn\n       only once you are on the line, and everybody on it is not arriving. */\n    if (!el || !prev || !prev.size) return;\n    try { if (systemOrSalesMotion(salesMotion?.enabled)) return; } catch (e) {}\n    const w = el.getBoundingClientRect().width;\n    if (!w) return;\n    const step = w * 0.13;\n",
     "    /* An empty line before is a first sight too: the rail on Home is drawn\n       only once you are on the line, and everybody on it is not arriving. */\n    if (!el || !prev || !prev.size) return;\n    try { if (window.matchMedia(\"(prefers-reduced-motion: reduce)\").matches) return; } catch (e) {}\n    const w = el.getBoundingClientRect().width;\n    if (!w) return;\n    const step = w * 0.13;\n"
+  ],
+  [
+    "  });\n}\nfunction SfCord({ ahead, behind, pos, landed, lit }) {\n  const reduce = React.useContext(SalesMotion)?.effective;\n  const youT = landed ? 0.975 : 0.8 - ahead.length * SF_CORD_STEP;\n  const tOf = {};\n  ahead.forEach((p, i) => { tOf[p.id] = youT + SF_CORD_STEP * (ahead.length - i); });\n",
+    "  });\n}\nfunction SfCord({ ahead, behind, pos, landed, lit }) {\n  const youT = landed ? 0.975 : 0.8 - ahead.length * SF_CORD_STEP;\n  const tOf = {};\n  ahead.forEach((p, i) => { tOf[p.id] = youT + SF_CORD_STEP * (ahead.length - i); });\n"
+  ],
+  [
+    "    const off = String(100 - st);\n    litRef.current.style.strokeDashoffset = off;\n    if (gloRef.current) gloRef.current.style.strokeDashoffset = off;\n  }, { reduce })), [stopsKey, landed, reduce]);   // eslint-disable-line\n\n  const oth = (p, extra) => (\n    <span key={p.id} ref={(el) => { pips.current[p.id] = el; }} className={\"sfc-oth\" + (extra || \"\")}\n",
+    "    const off = String(100 - st);\n    litRef.current.style.strokeDashoffset = off;\n    if (gloRef.current) gloRef.current.style.strokeDashoffset = off;\n  })), [stopsKey, landed]);   // eslint-disable-line\n\n  const oth = (p, extra) => (\n    <span key={p.id} ref={(el) => { pips.current[p.id] = el; }} className={\"sfc-oth\" + (extra || \"\")}\n"
   ],
   [
     "\n/* These four timings and the visual beats follow the approved Sales walkthrough. */\nfunction SalesDepartureDone({ tone, forDay, badge, origin, onDone }) {\n  const salesMotion = React.useContext(SalesMotion);\n  const mark = useRef(null);\n  const phone = tone === \"phone\";\n  const duration = phone ? (forDay ? 1880 : 1460) : (forDay ? 2380 : 1770);\n  const reduce = systemOrSalesMotion(salesMotion?.enabled);\n  useEffect(() => {\n    const t = setTimeout(onDone, reduce ? 1300 : duration);\n    return () => clearTimeout(t);\n",
