@@ -11208,14 +11208,17 @@ function McSpine({ rows, land = false }) {
 /* The line itself. An inline SVG rather than a library: it is one path, two
    axes worth of nothing, and a phone that should not download a chart engine
    to draw thirty numbers. */
-function ChannelLine({ series, col, target = null }) {
+function ChannelLine({ series, col, target = null, configuredGoal = null }) {
+  const gradient = "closing-goal-" + React.useId().replace(/:/g, "");
+  const guide = Number.isFinite(target) && target >= 0 && target <= 100 ? target : null;
+  const goal = guide === configuredGoal ? guide : null;
   const pts = series.filter((p) => p.rate != null);
   if (pts.length < 2) {
     return <div className="mc-cline-none">Not enough of a run yet. This fills in as the days import.</div>;
   }
   const W = 280, H = 96, P = 4;
   const vals = pts.map((p) => p.rate).concat(series.map((p) => p.daily).filter((v) => v != null));
-  const top = Math.max(target || 0, ...vals) * 1.12 || 1;
+  const top = Math.max(guide ?? 0, ...vals) * 1.12 || 1;
   const x = (i) => P + (i / (pts.length - 1)) * (W - P * 2);
   const y = (v) => H - P - (v / top) * (H - P * 2);
   const path = pts.map((p, i) => `${i ? "L" : "M"} ${x(i).toFixed(1)} ${y(p.rate).toFixed(1)}`).join(" ");
@@ -11224,10 +11227,18 @@ function ChannelLine({ series, col, target = null }) {
   return (
     <div className="mc-cline">
       <svg viewBox={`0 0 ${W} ${H}`} className="mc-cline-svg" aria-hidden="true">
-        {target != null && (
-          <line x1={P} x2={W - P} y1={y(target)} y2={y(target)} className="mc-cline-thr" />
-        )}
-        <path d={path} className="mc-cline-p" style={{ stroke: col }} />
+        {goal !== null && <>
+          <defs>
+            <linearGradient id={gradient} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2={H}>
+              <stop offset="0" stopColor="#205B43" />
+              <stop offset={y(goal) / H} stopColor="#205B43" />
+              <stop offset={y(goal) / H} stopColor="#A43D35" />
+              <stop offset="1" stopColor="#A43D35" />
+            </linearGradient>
+          </defs>
+        </>}
+        {guide !== null && <line x1={P} x2={W - P} y1={y(guide)} y2={y(guide)} className="mc-cline-thr" />}
+        <path d={path} className="mc-cline-p" style={{ stroke: goal === null ? "#647469" : `url(#${gradient})` }} />
         {series.map((p, i) => {
           if (p.daily == null) return null;
           /* Where the day itself sits against the running rate. */
@@ -11239,6 +11250,8 @@ function ChannelLine({ series, col, target = null }) {
       </svg>
       <div className="mc-cline-foot">
         <b style={{ color: col }}>{Math.round(last * 10) / 10}%</b>
+        <span className="mc-video-sr">{goal === null ? "No goal configured." :
+          `${last < goal ? "Below" : last > goal ? "Above" : "At"} the ${goal}% goal.`}</span>
         <span>
           {move === 0 ? "level over " : (move > 0 ? "up " : "down ") + Math.abs(move) + " points over "}
           {pts.length} day{pts.length === 1 ? "" : "s"}
@@ -11875,7 +11888,8 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                         </>
                       );
                     })()}
-                    <ChannelLine series={channelSeries(days, openCh)} col={chColors[openCh]} target={stdOf(openCh).green} />
+                    <ChannelLine series={channelSeries(days, openCh)} col={chColors[openCh]} target={stdOf(openCh).green}
+                      configuredGoal={boardThr?.green !== undefined || boardThr?.yellow !== undefined ? boardThr?.green : boardThr?.[openCh]?.green} />
                   </div>
                 )}
               </>
@@ -12500,6 +12514,61 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   const pauseKey = [store, date, meId, me?.status].join("|");
   const confirmingPause = floorPause?.key === pauseKey ? floorPause.action : null;
   useEffect(() => { setFloorPause(null); }, [pauseKey]);
+  const [guestReview, setGuestReview] = useState(null);
+  const [guestBusy, setGuestBusy] = useState(false);
+  const [guestCue, setGuestCue] = useState(false);
+  const [guestNotice, setGuestNotice] = useState("");
+  const takingGuest = useRef(false);
+  const guestKey = JSON.stringify([pauseKey, me?.joinedAt, me?.statusAt]);
+  useEffect(() => { setGuestReview(null); setGuestNotice(""); setGuestCue(false); }, [store, date, meId]);
+  useEffect(() => {
+    if (!guestCue) return;
+    const timer = setTimeout(() => setGuestCue(false), 700);
+    return () => clearTimeout(timer);
+  }, [guestCue]);
+
+  async function confirmGuest() {
+    if (takingGuest.current || guestReview !== guestKey || !me || date !== today()) return;
+    takingGuest.current = true;
+    setGuestReview(null);
+    setGuestBusy(true);
+    setGuestNotice("");
+    const entry = me, at = qNowIso();
+    let accepted = false;
+    writes.current++;
+    try {
+      const next = await mutateRow(cur => {
+        const first = cur?.line?.find(person => person.status === "waiting");
+        accepted = first?.id === entry.id && first.joinedAt === entry.joinedAt && first.statusAt === entry.statusAt;
+        if (!accepted) return null;
+        first.status = "customer";
+        first.statusAt = at;
+        first.awayReason = "customer";
+        cur.history ||= [];
+        cur.history.push({ t: at, action: "customer", id: entry.id, who: first.label, by: "self" });
+        return cur;
+      });
+      if (next && writes.current === 1) setRow(next);
+      if (!accepted) {
+        setGuestNotice("The line changed. Check your place before taking a guest.");
+      } else {
+        setTookIt(true);
+        if (activeRef.current && tabRef.current === "floor") {
+          setGuestCue(true);
+          buzz("taken");
+        }
+      }
+    } catch {
+      setGuestNotice("Couldn’t confirm the guest. Check the line and try again.");
+      buzz("refused");
+    } finally {
+      writes.current--;
+      takingGuest.current = false;
+      setGuestBusy(false);
+      refetch(true);
+    }
+  }
+
   function setFlag(status) {
     if (!meId) return;
     // Back in line means the next turn should show the up-take overlay again.
@@ -12979,8 +13048,8 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
             </div>
             <h2>You're up</h2>
             <p>Head to the door. The next one is yours.</p>
-            <button className="sf-go" onClick={() => { buzz("taken"); setTookIt(true); setFlag("customer"); }}>I've got it</button>
-            <button type="button" className="sf-link sf-up-depart" onClick={askFloorExit}>
+            <button className="sf-go" disabled={guestBusy} onClick={() => setGuestReview(guestKey)}>I've got it</button>
+            <button type="button" className="sf-link sf-up-depart" disabled={guestBusy} onClick={askFloorExit}>
               <SfIcon name="door" size={14} /><span>Leave the floor</span>
             </button>
           </div>
@@ -13208,6 +13277,12 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
           </div>
         );
       })()}
+      {active && tab === "floor" && up && guestReview === guestKey && <SalesRoomConfirm glyph="door"
+        title="Take this guest?" action="Take guest" onClose={() => setGuestReview(null)} onConfirm={confirmGuest} />}
+      {active && tab === "floor" && guestCue && <Overlay>
+        <div className="sales-guest-accepted" role="status"><span className="mc-video-sr">Guest accepted.</span></div>
+      </Overlay>}
+      {active && tab === "floor" && guestNotice && <div className="sales-departure-notice" role="alert">{guestNotice}</div>}
       {eff === "done" && confirmingPause && <SalesRoomConfirm glyph="clock"
         title={confirmingPause === "lunch" ? "Going to lunch?" : "Stepping away?"}
         action={confirmingPause === "lunch" ? "Confirm lunch" : "Confirm away"}
@@ -18954,6 +19029,9 @@ html.net-off .q-page.sf{ --glow:rgba(140,150,160,.35); --a1:#7A8794; --a2:#8C97A
 .sales-room-confirm.phone .sales-room-confirm-go{ background:#AACDE8; color:#142b40; }
 .sales-room-confirm-back{ background:none; color:inherit; border:0; margin-top:4px; border-radius:11px; }
 .sales-room-confirm button:focus-visible{ outline:2px solid #EFF4E2; outline-offset:2px; }
+.sales-guest-accepted{ position:fixed; inset:0; z-index:170; pointer-events:none; background:radial-gradient(ellipse at center, #edcd8944, transparent 75%); animation:salesGuestAccepted .7s ease-out both; }
+@keyframes salesGuestAccepted{ from{opacity:1} to{opacity:0} }
+@media(prefers-reduced-motion:reduce){ .sales-guest-accepted{ animation:none; } }
 .sales-room-scrim.sales-departure-scrim{ background:#030c0994; }
 .sales-room-confirm.sales-departure{ max-inline-size:min(340px,calc(100vw - 44px)); padding:22px 18px 12px; background:#f9f5e9; color:#173b2e; border-color:#b4c4ad; border-radius:22px; text-align:start; box-shadow:0 20px 56px #061a1599; }
 .sales-departure h2{ margin:0; letter-spacing:-.035em; font-size:1.38rem; line-height:1.15; }

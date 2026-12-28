@@ -1,0 +1,152 @@
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+
+const { chromium, webkit } = await import(process.env.FEEL_PLAYWRIGHT || "playwright");
+const engine = process.env.FEEL_BROWSER === "webkit" ? webkit : chromium;
+const url = process.env.FEEL_URL || "http://127.0.0.1:5595/";
+assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\/?$/);
+const mock = "http://127.0.0.1:5433";
+const [{ person_id: id }] = await fetch(mock + "/rest/v1/floor_people").then(result => result.json());
+assert.ok(id);
+const evidence = process.env.PROBE_EVIDENCE_DIR;
+if (evidence) await mkdir(evidence, { recursive: true });
+const browser = await engine.launch(engine === webkit ? {} : {
+  executablePath: process.env.FEEL_CHROME || undefined,
+  args: ["--no-sandbox", "--no-proxy-server"],
+});
+
+async function login(page) {
+  page.setDefaultTimeout(14000);
+  await page.clock.setFixedTime(new Date("2026-12-18T16:00:00Z"));
+  await page.addInitScript(() => {
+    localStorage.setItem("lpc:last-view", "sage-demo");
+    localStorage.setItem("lpcf:pref:mile", "0");
+  });
+  await page.goto(url);
+  await page.locator("input[type=email],input[autocomplete=username]").fill("demo@sageonline.app");
+  await page.locator("input[type=password]").fill("x");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  for (const name of ["Close the round-up", "Back to work"]) {
+    await page.addLocatorHandler(page.getByRole("button", { name, exact: true }), button => button.click());
+  }
+}
+
+try {
+  for (const width of [320, 390]) {
+    const options = { viewport: { width, height: 844 }, isMobile: true, hasTouch: true,
+      serviceWorkers: "block", reducedMotion: "reduce", timezoneId: "America/New_York" };
+    for (const outcome of ["saved", "refused", "contested"]) {
+      const context = await browser.newContext(options);
+      let row, writes = 0, releaseResponse;
+      const responseGate = new Promise(resolve => { releaseResponse = resolve; });
+      await context.route("**/rest/v1/floor_public?**", async route => {
+        if (route.request().method() === "PATCH") {
+          writes++;
+          if (outcome === "refused") return route.fulfill({ status: 503, json: { message: "Fictional refusal" } });
+          if (outcome === "contested") {
+            const other = { id: "other", label: "Other associate", status: "waiting" };
+            row = { ...row, updated_at: "2026-12-18T16:01:00Z", data: { ...row.data, line: [other, ...row.data.line] } };
+            return route.fulfill({ json: [] });
+          }
+          await responseGate;
+          row = { ...row, ...route.request().postDataJSON() };
+          return route.fulfill({ json: [{ id: row.id }] });
+        }
+        assert.equal(route.request().method(), "GET");
+        if (!row) {
+          const response = await route.fetch();
+          const body = await response.json();
+          const seed = Array.isArray(body) ? body[0] : body;
+          if (!seed?.data) return route.fulfill({ response, json: body });
+          row = { ...seed, data: { ...seed.data, line: [{
+            id, label: "Dev Okonjo", name: "Dev Okonjo", status: "waiting",
+            joinedAt: "2026-12-18T14:01:00Z", statusAt: "2026-12-18T14:01:00Z",
+          }], assists: [] } };
+        }
+        const singular = route.request().headers().accept?.includes("vnd.pgrst.object");
+        return route.fulfill({ json: singular ? row : [row] });
+      });
+      const page = await context.newPage();
+      const errors = [];
+      page.on("pageerror", error => errors.push(error.message));
+      await login(page);
+      await page.getByRole("tab", { name: "Live Floor" }).press("Enter");
+      const take = page.getByRole("button", { name: "I've got it", exact: true });
+      const dialog = page.getByRole("dialog", { name: "Take this guest?" });
+      const cue = page.locator(".sales-guest-accepted");
+      await take.click();
+      await dialog.waitFor();
+      const box = await dialog.boundingBox();
+      assert(box.x >= 0 && box.x + box.width <= width && Math.abs(box.y + box.height / 2 - 422) < 3);
+      if (evidence && outcome === "saved") await page.screenshot({ path: `${evidence}/guest-${engine.name()}-${width}.png` });
+      await dialog.getByRole("button", { name: "Go back" }).press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+      assert.equal(writes, 0);
+      assert.equal(await cue.count(), 0);
+      await take.click();
+      const write = page.waitForRequest(request => request.method() === "PATCH" && request.url().includes("/floor_public?"));
+      await dialog.getByRole("button", { name: "Take guest" }).click();
+      await write;
+      if (outcome === "saved") {
+        assert.equal(await cue.count(), 0);
+        releaseResponse();
+        await cue.waitFor({ state: "attached" });
+        assert.equal(row.data.line[0].status, "customer");
+        assert.equal(await cue.getAttribute("role"), "status");
+        await page.getByRole("button", { name: "Guest left", exact: true }).waitFor();
+      } else {
+        await page.getByRole("alert").filter({ hasText: outcome === "contested" ? /line changed/ : /confirm the guest/ }).waitFor();
+        assert.equal(await cue.count(), 0);
+        assert(row.data.line.every(person => person.status === "waiting"));
+      }
+      assert.equal(writes, 1);
+      assert.deepEqual(errors, []);
+      await context.close();
+      console.log(engine.name(), width, "guest", outcome, "passed");
+    }
+
+    const graphs = [];
+    for (const goal of [5, null]) {
+      const context = await browser.newContext(options);
+      await context.route("**/rest/v1/app_data?**", async route => {
+        const response = await route.fetch(), body = await response.json().catch(() => null);
+        const patch = row => row?.value?.thresholds && row.value.storeId === "sage-demo"
+          ? { ...row, value: { ...row.value, thresholds: { ...row.value.thresholds, internet: goal === null ? {} : { green: goal } } } }
+          : row;
+        return body ? route.fulfill({ response, json: Array.isArray(body) ? body.map(patch) : patch(body) }) : route.fulfill({ response });
+      });
+      const page = await context.newPage();
+      await login(page);
+      await page.getByRole("button", { name: "Closing detail" }).click();
+      const closing = page.getByRole("dialog", { name: "Closing rates" });
+      await closing.getByRole("button", { name: /Internet/ }).click();
+      const chart = closing.locator(".mc-cline");
+      await chart.waitFor();
+      if (goal === null) {
+        assert.equal(await chart.locator("linearGradient").count(), 0);
+        assert.equal(await chart.getByText("No goal configured.", { exact: true }).count(), 1);
+        assert.equal(await chart.locator(".mc-cline-p").evaluate(el => getComputedStyle(el).stroke), "rgb(100, 116, 105)");
+      } else {
+        const colors = await chart.locator("stop").evaluateAll(stops => stops.map(stop => stop.getAttribute("stop-color")));
+        assert.deepEqual(colors, ["#205B43", "#205B43", "#A43D35", "#A43D35"]);
+        assert.equal(await chart.locator("stop").nth(1).getAttribute("offset"), await chart.locator("stop").nth(2).getAttribute("offset"));
+        assert.equal(await chart.getByText(/the 5% goal/).count(), 1);
+        const crosses = await chart.evaluate(el => {
+          const goalY = Number(el.querySelector(".mc-cline-thr").getAttribute("y1"));
+          const points = [...el.querySelector(".mc-cline-p").getAttribute("d").matchAll(/[ML] [\d.]+ ([\d.]+)/g)]
+            .map(point => Number(point[1]));
+          return points.some(y => y < goalY) && points.some(y => y > goalY);
+        });
+        assert(crosses, "fixture must exercise both sides of the goal");
+      }
+      graphs.push(await chart.locator(".mc-cline-p").getAttribute("d"));
+      assert.match(graphs.at(-1), /^M .*L /);
+      if (evidence) await page.screenshot({ path: `${evidence}/trend-${engine.name()}-${width}-${goal ?? "unknown"}.png` });
+      await context.close();
+      console.log(engine.name(), width, "trend goal", goal, "passed");
+    }
+    assert.equal(graphs[0], graphs[1], "goal inputs must not change fictional series geometry when both fit the existing scale");
+  }
+} finally {
+  await browser.close();
+}
