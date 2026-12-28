@@ -132,6 +132,7 @@ test('inconsistent absence records cannot become generated work', () => {
     [{free: {kind: 'vacation'}}, false],
     [{free: {kind: 'unavailable'}}, false],
     [{free: {kind: 'invalid'}}, true],
+    [{free: {kind: 'unknown'}}, true],
     [{free: null}, true],
     [{manual: {kind: 'vacation'}}, true],
     [{stranger: {kind: 'vacation'}}, false],
@@ -147,12 +148,14 @@ test('inconsistent absence records cannot become generated work', () => {
   }
 });
 
-test('a consistent vacation remains intact in an additive patch', () => {
-  const source = fixture(), api = createStrictGeneration();
-  const record = source.months[month].overrides[day];
-  record.absences.away = {kind: 'vacation', source: {kind: 'manager edit'}};
-  const patch = api.prepareApply(api.generate(source), source);
-  assert.deepEqual(patch.changes[day].absences, record.absences);
-  assert.deepEqual(patch.changes[day].off, ['away']);
-  assert.deepEqual(patch.changes[day].shifts.map(s => s.personId), ['manual', 'free']);
+test('canonical absences remain intact in an additive patch', () => {
+  for (const kind of ['off', 'legacy-off', 'vacation', 'unavailable']) {
+    const source = fixture(), api = createStrictGeneration();
+    const record = source.months[month].overrides[day];
+    record.absences.away = {kind, source: {kind: 'fixture', file: 'fictional.csv'}};
+    const patch = api.prepareApply(api.generate(source), source);
+    assert.deepEqual(patch.changes[day].absences, record.absences, kind);
+    assert.deepEqual(patch.changes[day].off, ['away'], kind);
+    assert.deepEqual(patch.changes[day].shifts.map(s => s.personId), ['manual', 'free'], kind);
+  }
 });

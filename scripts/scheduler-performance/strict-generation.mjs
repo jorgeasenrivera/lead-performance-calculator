@@ -12,7 +12,8 @@ const revision = value => Number.isSafeInteger(value) && value > 0;
 const range = (n, min, max) => Number.isFinite(n) && n >= min && n <= max;
 
 const plainObject = value => value != null && Object.getPrototypeOf(value) === Object.prototype;
-const absenceKinds = new Set(['off', 'vacation', 'unavailable', 'unknown']);
+// Match the absence kinds accepted by month-model's week validation.
+const absenceKinds = new Set(['off', 'legacy-off', 'vacation', 'unavailable']);
 
 function exactCoverageGaps(rule, shifts, policy) {
   const eligible = shifts.filter(shift => policy.people[shift.personId]?.eligible === true);
