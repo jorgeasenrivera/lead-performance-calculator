@@ -686,7 +686,7 @@ async function run(b) {
   await setMine("customer", 3); await p.waitForSelector(".fba-btn.fly", { timeout: 15000 });
   const beforeTO = new Set((await myAssists()).map((a) => a.id));
   await p.locator(".fba-btn.to").click();
-  await p.getByRole("button", { name: "Send the T.O.", exact: true }).click();
+  await p.getByRole("button", { name: "Request T.O.", exact: true }).click();
   const toReceipt = p.locator('.fba-receipt[data-assist-kind="to"][data-assist-state="sent"]');
   await toReceipt.getByRole("status").filter({ hasText: "T.O. requested" }).waitFor();
   const toSurface = await toReceipt.evaluate(el => getComputedStyle(el).backgroundColor);
@@ -702,7 +702,7 @@ async function run(b) {
   /* a FlyBy sent is a chip at once, and taken back at once */
   await p.locator(".fba-btn.fly").click(); await p.waitForSelector(".fba-sheet.ask");
   const before = new Set((await myAssists()).map((a) => a.id));
-  await p.locator('.fba-go:has-text("Send the FlyBy")').click(); t = Date.now(); await p.waitForSelector(".fba-chip", { timeout: 5000 }); row("FlyBy sent to chip", ms(t), BAR.chip);
+  await p.locator('.fba-go:has-text("Request Flyby")').click(); t = Date.now(); await p.waitForSelector(".fba-chip", { timeout: 5000 }); row("FlyBy sent to chip", ms(t), BAR.chip);
   const flyReceipt = p.locator('.fba-receipt[data-assist-kind="fly"][data-assist-state="sent"]');
   await flyReceipt.getByRole("status").filter({ hasText: "FlyBy requested" }).waitFor();
   const flySurface = await flyReceipt.evaluate(el => getComputedStyle(el).backgroundColor);

@@ -74,6 +74,17 @@ const ROOM_RATES_SLOTS = [
   [".sales-room-confirm-back{ background:none; color:inherit; border:0; margin-top:4px; border-radius:11px; }\n.sales-room-confirm button:focus-visible{ outline:2px solid #EFF4E2; outline-offset:2px; }\n.sales-guest-accepted{ position:fixed; inset:0; z-index:170; pointer-events:none; background:radial-gradient(ellipse at center, #edcd8944, transparent 75%); animation:salesGuestAccepted .7s ease-out both; }\n@keyframes salesGuestAccepted{ from{opacity:1} to{opacity:0} }\n@media(prefers-reduced-motion:reduce){ .sales-guest-accepted{ animation:none; } }\n.sales-room-scrim.sales-departure-scrim{ background:#030c0994; }\n.sales-room-confirm.sales-departure{ max-inline-size:min(340px,calc(100vw - 44px)); padding:22px 18px 12px; background:#f9f5e9; color:#173b2e; border-color:#b4c4ad; border-radius:22px; text-align:start; box-shadow:0 20px 56px #061a1599; }\n", ".sales-room-confirm-back{ background:none; color:inherit; border:0; margin-top:4px; border-radius:11px; }\n.sales-room-confirm button:focus-visible{ outline:2px solid #EFF4E2; outline-offset:2px; }\n.sales-room-scrim.sales-departure-scrim{ background:#030c0994; }\n.sales-room-confirm.sales-departure{ max-inline-size:min(340px,calc(100vw - 44px)); padding:22px 18px 12px; background:#f9f5e9; color:#173b2e; border-color:#b4c4ad; border-radius:22px; text-align:start; box-shadow:0 20px 56px #061a1599; }\n"],
 ];
 export function salesTimedWeekPreviewInput(source) {
+  if (sha(source) === "956071b9baf44ac78cfa8c68e15bef0a73428c0d731b6e8cba6f8ee4a86761a4") {
+    const slots = [
+      ["              <button type=\"button\" className=\"fba-go\" data-spot-selected={where != null ? \"true\" : undefined}\n                onClick={send}>{open === \"to\" ? \"Request T.O.\" : \"Request Flyby\"}</button>", "              <button type=\"button\" className=\"fba-go\" onClick={send}>{open === \"to\" ? \"Send the T.O.\" : \"Send the FlyBy\"}</button>"],
+      [".fba-sheet.ask[data-assist-kind] .fba-send > .fba-go{background:var(--fba-accent);color:var(--fba-ink);min-height:44px;}\n.fba-sheet.ask[data-assist-kind] .fba-send > .fba-go[data-spot-selected=\"true\"]{background:var(--fba-fill);color:#fbefd4;box-shadow:inset 0 0 0 1px var(--fba-border);}", ".fba-sheet.ask[data-assist-kind] .fba-send > .fba-go{background:var(--fba-accent);color:var(--fba-ink);min-height:44px;}"],
+    ];
+    for (const [from, to] of slots) {
+      if (source.split(from).length !== 2) throw Error("Sales assist picker preview anchor changed.");
+      source = source.replace(from, () => to);
+    }
+    if (sha(source) !== ROOM_RATES_CURRENT) throw Error("Sales assist picker did not restore room and rates source.");
+  }
   if (sha(source) === ROOM_RATES_CURRENT) {
     for (const [from, to] of ROOM_RATES_SLOTS) {
       if (source.split(from).length !== 2) throw Error("Sales room and rates preview anchor changed.");
