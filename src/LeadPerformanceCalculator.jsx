@@ -11888,7 +11888,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                 </div>}
                 {scheduleView === "week" && scheduleAccount
                   ? <SalesCalendarWeek day={calendarFocus} publishedDays={calendarPublished.publishedDays}
-                      selectDay={setPickDay} closeWeek={() => setScheduleView("month")} />
+                      selectDay={setPickDay} closeWeek={() => { buzz("tick", true); setScheduleView("month"); }} />
                   : <>
                 <div className="sh-month-nav">
                   <button type="button" aria-label="Previous month" onClick={() => browseCalendarMonth(-1)}>‹</button>
