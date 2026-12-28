@@ -234,13 +234,14 @@ export function createSchedulerDraftBinding({auth, transport, getEditor, storeId
       return start(e, 'retry', () => e.controller.retry(), operation => finishSave(e, operation));
     },
     // A confirmed publish moved the server draft on by one revision. Follow it
-    // only for a loaded month with nothing unsaved or in flight.
-    published(month, receipt) {
+    // only for a loaded month with no write in flight. The caller may retain
+    // local edits because the server copies the same saved draft forward.
+    published(month, receipt, {followLocalEdits = false} = {}) {
       const e = get(month);
       if (!e.accepted || e.submission || e.operation || e.recoveryNeedsSave) return false;
       const s = status();
-      if (s.pending || s.dirtyMonths.includes(month)) return false;
-      const ok = e.controller.acceptPublished(receipt);
+      if (!followLocalEdits && (s.pending || s.dirtyMonths.includes(month))) return false;
+      const ok = e.controller.acceptPublished(receipt,{followLocalEdits});
       emit();
       return ok;
     },

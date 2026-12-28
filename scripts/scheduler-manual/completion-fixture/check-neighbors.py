@@ -47,6 +47,7 @@ with sync_playwright() as playwright:
                 expect(retry).to_be_visible()
                 assert page.evaluate("window.calls.filter(c => c.action === 'load' && c.month === '2027-01').length") == 1
             january.click()
+            expect(dialog.get_by_role("button", name="Close", exact=True)).to_be_focused()
             review = dialog.get_by_role("button", name="Review existing schedule", exact=True)
             expect(review).to_be_enabled()
             expect(dialog.get_by_role("button", name="Include reviewed facts")).to_have_count(0)
