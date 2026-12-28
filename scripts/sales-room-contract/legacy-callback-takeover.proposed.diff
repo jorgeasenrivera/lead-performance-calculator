@@ -1,0 +1,41 @@
+--- a/api/queue-changed.mjs
++++ b/api/queue-changed.mjs
+@@ -41,7 +41,8 @@
+   return { store, date, kind };
+ }
+ 
+-export default async function handler(req, res) {
++export function createQueueChangedHandler({ protectedRoom } = {}) {
++ return async function handler(req, res) {
+   if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
+   /* One 401 with one message covered three different mistakes: the variable
+      never set on the server, the header never sent by the webhook, and the two
+@@ -85,6 +86,20 @@
+   }
+ 
+   const { store, date, kind } = partsOf(after.id, body.table);
++  // Optional server-only takeover. Enable only after every writer in the
++  // protected domain advances its revision and records a durable outbox event.
++  if (protectedRoom && await protectedRoom.includes({store, day: date})) {
++    try {
++      const result = await protectedRoom.project({serviceSecret: got, body});
++      // This port may send unrelated alerts, but must never send live state.
++      await protectedRoom.legacyAlertsOnly({store, day: date, kind, before, after});
++      const settled = ['processed', 'stale', 'ignored'].includes(result.state);
++      return res.status(settled ? 200 : 503).json({state:result.state});
++    } catch {
++      // Never fall through to unordered live-state delivery in this domain.
++      return res.status(503).json({state:'unavailable'});
++    }
++  }
+   const plan = decide(before && before.data, after.data);
+   /* FlyBy asks ride in the floor row beside the line. A new ask goes to the
+      managers the board stamped onto the row, a claim goes back to the person
+@@ -274,4 +289,7 @@
+     .map((r) => [r.status, r.reason].filter(Boolean).join(" ").trim() || "unknown"))].slice(0, 5);
+   return res.status(200).json({ ok: true, planned: plan.length, sent, failed: results.length - sent,
+                                 retired: retire.length, ...(why.length ? { why } : {}) });
++ };
+ }
++
++export default createQueueChangedHandler();
