@@ -108,6 +108,7 @@ async function checkMonthSpread(page, reduced, heading) {
     if (!commit) {
       await page.locator(".sc-rest .sc-days").waitFor();
       assert.equal(await page.locator(".sc-days [aria-pressed=true]").getAttribute("data-week-anchor"),"2026-12-18");
+      assert.equal(await thumb(),rest,"cancel returns thumb to Month before another spread");
       assert.deepEqual(await page.evaluate(()=>window.spreadTicks),[]);
     }
   }

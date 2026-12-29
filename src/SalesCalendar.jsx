@@ -175,10 +175,14 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
     }
     const animations = arrival.getAnimations();
     const gesture = spread.current;
-    if (gesture) {
+    const segments = el.querySelector(".sc-segments");
+    if (gesture && segments) {
+      // A reversed CSS transition can still be returning to Month when
+      // another spread starts. Each gesture needs its own forward timeline.
+      segments.classList.add("sc-spreading");
       gesture.animations = [
         ...body.getAnimations(), ...body.querySelector(".sc-base").getAnimations(), ...animations,
-        ...el.querySelector(".sc-segments").getAnimations({subtree:true}),
+        ...segments.getAnimations({subtree:true}),
       ];
       seekSpread(gesture);
     }
@@ -188,7 +192,11 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
       if (gesture?.returning) setPreview(null);
       else setBase(target);
     });
-    return () => { live=false; body.classList.remove("sc-moving"); };
+    return () => {
+      live=false;
+      body.classList.remove("sc-moving");
+      segments?.classList.remove("sc-spreading");
+    };
   }, [base,target]);
   const move = delta => week ? select(offsetDay(day,delta*7)) : browseMonth(delta);
   const title = week ? short(days[0])+" – "+short(days[6]) : format(day,{month:"long",year:"numeric"});
@@ -221,8 +229,8 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
     <main className="sc-main" data-spread={canWeek && !week || undefined}>
       <button type="button" className="sc-home" aria-label="Home" onClick={close}><span aria-hidden="true">‹</span> Home</button>
       {canWeek && <div className="sc-segments" role="group" aria-label="Schedule view">
-        <i style={{transform:target==="week"?"translateX(0)":"translateX(100%)"}}/>
-        {["week","month"].map(key=><button type="button" key={key} data-active={target===key} aria-pressed={mode===key}
+        <i style={{transform:week?"translateX(0)":"translateX(100%)"}}/>
+        {["week","month"].map(key=><button type="button" key={key} aria-pressed={mode===key}
           onClick={()=>setView(key)}>{key==="week"?"Week":"Month"}</button>)}
       </div>}
       <header className="sc-tools"><h1 aria-live="polite">{title}</h1>
