@@ -141,6 +141,15 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  // Undo only the qualified Week-first entry before the reviewed Home inverse.
+  if (sha(source) === "440a8b4940f77b45919e30f538e4bb277d7c2bd29bc5ff0b2809b1217fdaafb7") {
+    const previous = source.replace(
+      'setPickDay(key); setScheduleView(scheduleAccount ? "week" : "month"); setSheet("sched");',
+      'setPickDay(key); setScheduleView("month"); setSheet("sched");'
+    );
+    if (sha(previous) !== "473132cbd8edb86f1633a9f0131162fb8eddca4021f0c19ffbadc439e14cc6fc") return source;
+    source = previous;
+  }
   if (sha(source) === "473132cbd8edb86f1633a9f0131162fb8eddca4021f0c19ffbadc439e14cc6fc") {
     // Undo only the reviewed Home integration before the frozen Calendar inverse.
     const homeSlots = [

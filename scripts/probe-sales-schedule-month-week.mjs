@@ -69,6 +69,9 @@ try {
   assert(pace.legend.includes("Total 15"));
   assert.equal(pace.ticks.length,12);
   await p.getByRole("button",{name:"Open schedule for today"}).click();
+  await p.locator(".sc-rest .stw-week-scroll").waitFor();
+  assert.equal(await p.getByRole("button",{name:"Week",exact:true}).getAttribute("aria-pressed"),"true");
+  await p.getByRole("button",{name:"Month",exact:true}).click();
   await p.locator('[data-week-anchor="2026-12-29"]').click();
   await p.getByRole("button",{name:"Close day"}).click();
   await p.getByRole("button",{name:"Week",exact:true}).click();
