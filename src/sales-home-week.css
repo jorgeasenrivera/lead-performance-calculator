@@ -42,6 +42,8 @@
 .mc .sh-today .mc-row:nth-of-type(3) { background: #c1dcd6; color: #254f47; }
 .mc .sh-today .mc-row:nth-of-type(4) { background: #b8d6e8; color: #1c4358; }
 .mc .sh-today .mc-row.met { background: #b8dac5; color: #255240; }
+.mc .sh-today .mc-row[data-activity-goal="below"] { background: #f0c4b6; color: #642e2b; }
+.mc .sh-today .mc-row[data-activity-goal="unknown"] { background: #eee6d3; color: #3d4940; }
 .mc .sh-today .mc-num { width: auto; }
 .mc .sh-today .mc-tx b { color: inherit; font-size: .84rem; }
 .sh-today-count { font: 750 .71rem/1.1 var(--sfmono); white-space: nowrap; }
