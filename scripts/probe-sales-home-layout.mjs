@@ -36,6 +36,22 @@ try {
       ]}}:x;
       await route.fulfill({response,json:Array.isArray(payload)?payload.map(seeded):seeded(payload)});
     });
+    if (width === 393) await c.route("**/rest/v1/app_data?**", async route => {
+      if (route.request().method() !== "GET") return route.continue();
+      const response = await route.fetch();
+      const data = await response.json().catch(()=>null);
+      if (!response.ok() || !Array.isArray(data)) return route.fulfill({response});
+      const rows = data.map(row => {
+        if (row.key === "lpc:config:v2" && row.value?.stores) return {...row,value:{...row.value,
+          stores:row.value.stores.map(store=>store.id==="sage-demo"?{...store,activityStandards:{
+            ...store.activityStandards,minCalls:16,minVideos:2,
+          }}:store)}};
+        if (row.key === "lpc:board:sage-demo:act:2026-12-18" && row.value) return {...row,value:{...row.value,
+          "dev okonjo":{calls:12,video:2,tasks:8,tasksPosted:10,uploadedAt:"2026-12-18T15:30:00Z"}}};
+        return row;
+      });
+      return route.fulfill({response,json:rows});
+    });
     const p=await c.newPage();
     await p.addInitScript(()=>document.addEventListener("DOMContentLoaded",()=>document.documentElement.style.setProperty("--satx","51px")));
     await p.clock.setFixedTime(new Date("2026-12-18T16:00:00Z"));
@@ -78,6 +94,11 @@ try {
       await p.getByRole("button",{name:"Coaching"}).click();
       const coaching=p.getByRole("dialog",{name:"Coaching"});
       await coaching.getByRole("heading",{name:"Today’s standards"}).waitFor();
+      if (width === 393) {
+        for (const value of ["12 / 16","2 / 2","Not yet","Manager confirms"])
+          await coaching.getByText(value,{exact:true}).waitFor();
+      }
+
       assert.ok(await coaching.getByText("Coaching points are separate from leaderboard units.").isVisible());
       await coaching.getByText("Points and seven-day history").click();
       await coaching.getByText("this month so far").waitFor();
@@ -92,6 +113,31 @@ try {
         const wash = p.locator(".sales-room-phone-wash");
         await p.waitForFunction(()=>getComputedStyle(document.querySelector(".sales-room-phone-wash")).opacity==="0");
         await p.screenshot({path:file+"-floor.png",animations:"disabled"});
+        const drag = (type, x) => p.locator(".ar-stack").evaluate((stack,{type,x})=>{
+          const event=new Event(type,{bubbles:true});
+          Object.defineProperties(event,{
+            touches:{value:type==="touchcancel"?[]:[{clientX:x,clientY:170}]},
+            changedTouches:{value:[{clientX:x,clientY:170}]},
+          });
+          stack.dispatchEvent(event);
+        },{type,x});
+        const start = Math.round(width * .8);
+        await drag("touchstart",start);
+        for(const fraction of [.25,.5]) {
+          const distance=Math.round(width*fraction);
+          await drag("touchmove",start-distance);
+          await p.waitForFunction(value=>Math.abs(Number(getComputedStyle(document.querySelector(".sales-room-phone-wash")).opacity)-value)<.02,distance/width);
+          const layers=await p.locator(".sales-room-ground").evaluate(el=>({
+            forest:getComputedStyle(el).backgroundImage,
+            phone:getComputedStyle(el.firstElementChild).backgroundImage,
+            visible:el.getBoundingClientRect().width>=innerWidth-1,
+          }));
+          assert.ok(layers.visible && layers.forest.includes("forest-grain.webp") && layers.phone.includes("forest-grain.webp"));
+          assert.equal(await p.getByRole("tab",{name:"Live Floor"}).getAttribute("aria-selected"),"true");
+        }
+        await drag("touchcancel",start);
+        await p.waitForFunction(()=>getComputedStyle(document.querySelector(".sales-room-phone-wash")).opacity==="0");
+
         await p.getByRole("tab",{name:"Phone Line"}).click();
         await p.waitForFunction(()=>getComputedStyle(document.querySelector(".sales-room-phone-wash")).opacity==="1");
         assert.ok(Math.abs((await dock.boundingBox()).width-candidate[".ar-bar"].width)<1);
@@ -109,6 +155,43 @@ try {
       await p.locator(".mc-railw").waitFor();
     }
     await c.close();
+  }
+  // Home belongs to the Floor room; the existing room switches have no Home-only value.
+  for(const [name,rooms] of [
+    ["floor-only",{floor:true,line:false}],
+    ["phone-only",{floor:false,line:true}],
+    ["no-room",{floor:false,line:false}],
+  ]) {
+    const context=await browser.newContext({viewport:{width:393,height:852},isMobile:true,hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block"});
+    await context.route("**/rest/v1/app_data?**",async route=>{
+      if(route.request().method()!=="GET" || !decodeURIComponent(route.request().url()).includes("lpc:config:v2")) return route.continue();
+      const response=await route.fetch();
+      const payload=await response.json();
+      const configure=row=>row?.value?.stores?{...row,value:{...row.value,stores:row.value.stores.map(store=>store.id==="sage-demo"?{...store,rooms}:store)}}:row;
+      await route.fulfill({response,json:Array.isArray(payload)?payload.map(configure):configure(payload)});
+    });
+    const page=await context.newPage();
+    await page.clock.setFixedTime(new Date("2026-12-18T16:00:00Z"));
+    await page.addInitScript(()=>localStorage.setItem("lpc:last-view","sage-demo"));
+    await page.goto(process.env.FEEL_URL || "http://127.0.0.1:5590");
+    await page.locator('input[type=email],input[autocomplete=username]').fill("demo@sageonline.app");
+    await page.locator('input[type=password]').fill("x");
+    await page.getByRole("button",{name:"Sign in",exact:true}).click();
+    for(const overlay of ["Close the round-up","Back to work"]) await page.addLocatorHandler(page.getByRole("button",{name:overlay,exact:true}),button=>button.press("Enter"));
+    if(rooms.floor) {
+      await page.getByRole("button",{name:/Up line.*Open Live Floor/}).waitFor();
+      assert.equal(await page.locator(".sales-room-dock [role=tab]").count(),2);
+      const dock=await page.locator(".sales-room-dock").boundingBox();
+      assert.ok(Math.abs(dock.width-365)<2);
+      await page.getByRole("button",{name:/Up line.*Open Live Floor/}).click();
+      await page.getByRole("tab",{name:"Live Floor",selected:true}).waitFor();
+    } else {
+      if (rooms.line) await page.locator(".sales-room-phone-wash").waitFor({state:"attached"});
+      else await page.getByText(/has not turned on the floor or the phone line/).waitFor();
+      assert.equal(await page.locator(".sh-home-v108,.mc-railw,.sales-room-dock").count(),0);
+    }
+    console.log(engine.name(),name,"room gate PASS");
+    await context.close();
   }
 } finally {
   await writeFile(base+"/captures-"+engine.name()+".json",JSON.stringify(measurements,null,2));

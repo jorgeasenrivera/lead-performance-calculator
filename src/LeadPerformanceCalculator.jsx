@@ -8820,7 +8820,7 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
         + (drag ? (drag.room === "floor" ? " ar-nxt" : " ar-cur") : "")} data-room="floor"
         hidden={room === "line" && !(cross && cross.from === "floor") && !(drag && drag.room === "floor")}
         inert={room === "line" ? "" : undefined}>
-        {seen.current.floor && (<RoomBoundary name="floor">
+        {list.includes("floor") && seen.current.floor && (<RoomBoundary name="floor">
           <FloorSignIn key={"floor:" + store + ":" + date} store={store} date={date} token={null}
             account={account} onSignOut={onSignOut} tab={tab} onTab={chooseTab} onHold={onHold} onSlide={onSlide} active={room !== "line"} onReady={onReady} dualDeparture={dualDeparture} /></RoomBoundary>)}
       </div>
@@ -11089,7 +11089,7 @@ function CornerMilestone({ mile, goalMade, units, daysLeft, onClose }) {
 
 function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, cfg,
                     monthStats, boardThr, goals, off, scheduleOff, scheduleAccount, days, offToday, offState, activityNow, onOffAnswer, onHelp, onYou = null,
-                    line, availableAhead, toFloor, roster = [], still = false }) {
+                    line, toFloor, upsToday = 0, roster = [], still = false }) {
   const [sheet, setSheet] = useState(null);
   const coachingTrigger = useRef(null);
   const closeCoaching = () => {
@@ -11252,21 +11252,24 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
       setScheduleView("week");
     });
   }, [sheet, scheduleView, scheduleAccount, calendarFocus]);
-  const iAmUp = me?.status === "waiting" && availableAhead === 0;
-  const homeLine = (line || []).filter(person => me || person.id !== meId);
+  const canOpenFloor = roomListOf(cfg, store).includes("floor");
+  const homeLine = (line || []).filter(person =>
+    person.status === "waiting" && (person.id !== meId || me?.status === "waiting"));
   const shownLine = homeLine.slice(0, 8);
-  const waitingFirst = homeLine.find(person => person.status === "waiting");
+  const queuePosition = homeLine.findIndex(person => person.id === meId);
+  const iAmUp = me?.status === "waiting" && queuePosition === 0;
   const railName = person => person?.label || roster.find(r => r.id === person?.id)?.label ||
     roster.find(r => r.id === person?.id)?.name || "";
-  const nextName = railName(waitingFirst).trim().split(/\s+/)[0];
-  const lineStatus = !me ? "Off the floor" : me.status === "waiting"
-    ? iAmUp ? "You're up" : `${availableAhead} ahead`
-    : "On the floor";
-  const nextStatus = nextName && !iAmUp ? ` ${nextName} is up next.` : "";
-  const upLineLabel = `Up line, ${lineStatus.charAt(0).toLowerCase()}${lineStatus.slice(1)}.${nextStatus} Open Live Floor`;
+  const nextName = railName(homeLine[0]).trim().split(/\s+/)[0];
+  const lineStatus = !me ? "off the floor" : me.status === "customer" ? "with a guest"
+    : me.status === "lunch" ? "at lunch" : me.status === "away" ? "away"
+    : iAmUp ? "you're up" : queuePosition > 0 ? `${queuePosition} ahead` : "on the floor";
+  const nextStatus = iAmUp ? "" : nextName ? ` ${nextName} is up next.`
+    : homeLine.length ? "" : " No one is waiting.";
+  const upLineLabel = `Up line, ${lineStatus}.${nextStatus} Open Live Floor`;
   const railRef = useRef(null);
   const homeMotion = React.useContext(SalesMotion);
-  useSalesHomeRail(railRef, !!homeMotion?.effective, !still, shownLine[0]?.id);
+  useSalesHomeRail(railRef, !!homeMotion?.effective, canOpenFloor && !still, shownLine[0]?.id);
   useLineArrivals(railRef, shownLine.map(p => p.id), ".mc-pip");
 
   /* ---- where the month stands against its pace ----
@@ -11382,7 +11385,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
         </div>
       )}
       <div className="sh-home-header">
-        <button type="button" className="mc-railw" onClick={() => { buzz(8); toFloor(); }} aria-label={upLineLabel}>
+        {canOpenFloor && <button type="button" className="mc-railw" onClick={() => { buzz(8); toFloor(); }} aria-label={upLineLabel}>
           <span className={"mc-rail" + (iAmUp ? " up" : "")} ref={railRef}>
             <s className="sh-rail-light" aria-hidden="true" /><s className="sh-rail-light" aria-hidden="true" />
             {shownLine.map((p, i) => {
@@ -11397,7 +11400,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                         : `hsl(${hueFromName(lbl)} 62% 46%)`) }}>{mine2 ? <SalesOwnBadge initials={initialsOf(lbl)} /> : initialsOf(lbl)}</i>;
             })}
           </span>
-        </button>
+        </button>}
         {onYou && <button type="button" className="mc-me" onClick={onYou} aria-label="You and help">
           <SalesOwnBadge initials={initialsOf(meFull || meLabel || "")} />
         </button>}
@@ -11502,16 +11505,18 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
             </div>
             <h3>Today’s standards</h3>
             <div className="mc-list">
-              {[
-                { label: "Calls", value: a.calls, goal: needCalls },
-                { label: "Videos", value: a.video, goal: needVideos },
-                { label: "Tasks clear", value: a.tasks, goal: needTasks || 1 },
-                { label: "RockEd", value: typeof a.rocked === "boolean" ? Number(a.rocked) : null, goal: 1 },
-              ].map(({label, value, goal}) => (
+              {rows.slice(0, 2).map(({ label, got, need }) => (
                 <div className="mc-li" key={label}>
-                  <span>{label}</span><span>{value == null ? "Not reported" : value >= goal ? "Complete" : "Below standard"}</span>
+                  <span>{label}</span>
+                  <span>{got == null ? "Not reported" : need > 0 ? `${got} / ${need}` : got}</span>
                 </div>
               ))}
+              <div className="mc-li"><span>Tasks clear</span>
+                <span>{a.tasks == null ? "Not reported" : a.tasks >= (needTasks || 1) ? "Clear" : "Not yet"}</span>
+              </div>
+              <div className="mc-li"><span>RockEd</span>
+                <span>{a.rocked === true ? "Confirmed" : a.rocked === false ? "Not yet" : "Manager confirms"}</span>
+              </div>
             </div>
             <p>Coaching points are separate from leaderboard units.</p>
             <details>
@@ -11538,6 +11543,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                   <li key={day.k}>{day.k}: {day.missed.join(", ")}</li>
                 )}
               </ul>}
+              {upsToday > 0 && <p>{upsToday} {upsToday === 1 ? "up" : "ups"} today</p>}
               {mineAt && <p>Activity report as of {mcClock(mineAt)}</p>}
             </details>
           </div>
