@@ -27,7 +27,7 @@ test("A2: somebody joining runs in on Home and on the Live Floor, and only a new
   assert.match(hook, /if \(prev\.has\(id\)\) return;/);
   assert.match(hook, /\{ duration: 1400 \}/, "the cord's own timing");
   assert.match(app, /useLineArrivals\(ref, waiting\.map\(\(p2\) => p2\.id\), "\.mcf-pip, \.mcf-you"\);/, "the Live Floor");
-  assert.match(app, /useLineArrivals\(railRef, me \? \(line \|\| \[\]\)\.slice\(0, 8\)\.map\(\(p\) => p\.id\) : \[\], "\.mc-pip"\);/, "Home");
+  assert.match(app, /useLineArrivals\(railRef, shownLine\.map\(p => p\.id\), "\.mc-pip"\);/, "Home animates arrivals among its displayed queue identities");
   assert.match(app, /<i key=\{p\.id \|\| i\} data-id=\{p\.id\} className=\{"mc-pip"/);
 });
 

@@ -18,6 +18,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 
 const core = fs.readFileSync(new URL("../src/LeadPerformanceCalculator.jsx", import.meta.url), "utf8");
+const badgePicker = fs.readFileSync(new URL("../src/SalesBadgePicker.jsx", import.meta.url), "utf8");
 const mgr = fs.readFileSync(new URL("../src/Manager.jsx", import.meta.url), "utf8");
 const tv = fs.readFileSync(new URL("../src/leaderboard-template.mjs", import.meta.url), "utf8");
 const stn = fs.readFileSync(new URL("../api/_stations.mjs", import.meta.url), "utf8");
@@ -84,7 +85,7 @@ test("every control gives under the finger, and the tick is at touch-down", () =
 });
 
 test("the bar at the foot rises once the first room is there, and the boot is under the curtain", () => {
-  assert.ok(/className=\{"ar-bar" \+ \(ready \? " up" : ""\) \+ \(drag \? " ar-thumb" : ""\)\}/.test(core), "the bar waits for ready");
+  assert.ok(/className=\{"ar-bar sales-room-dock" \+ \(ready \? " up" : ""\) \+ \(drag \? " ar-thumb" : ""\)\}/.test(core), "the bar waits for ready");
   assert.equal(core.split("onReady={onReady}").length - 1, 2, "both rooms report when their curtain lets go");
   assert.ok(/\.ar-bar\.up\{ transform:translateX\(-50%\); \}/.test(core) && /\.ar-bar\{[^}]*transition:transform var\(--t-settle\) var\(--spring\)/.test(core), "it rises on the settle token");
   assert.ok(/bootHeld \|\| \(phoneBoot && bootRooms\) \? <LoadingScreen \/>/.test(core), "a phone that lives in the rooms boots under the curtain");
@@ -312,12 +313,12 @@ test("C29 and C74: Home and Live Floor are two pages of the floor page's own scr
     "the ground is painted once a frame and the pill moved at once from the report, without a render, and the pill has no easing while the panes move");
   assert.ok(/if \(onSlide\) \{ onSlide\(idx\); onSlide\(null\); \}\n\s*const next = idx === 0/.test(core), "and gets it back when the scroller settles, on the settled page, for the next tap of a tab");
   assert.ok(/drag && drag\.dx\n\s*\? tabs\.indexOf\(active\) \+ Math\.max\(-1, Math\.min\(1, -drag\.dx/.test(core), "the pill follows a live drag toward the line before the scroller's report (C76: it stood still on that drag since C74)");
-  assert.ok(/\.sf-pane > \.mc-aurora, \.sf-pane > \.mc-spine, \.sf-pane > \.mc-me\{ position:absolute; \}/.test(core) && /<McSpine rows=\{rows\} land=\{!arrived\} \/>[^]*?className="mc-me"[^]*?<\/>\n\s*\);/.test(core),
-    "the profile mark rides in the pane with the spine and the lights (C76: fixed to the screen, the pane left it behind)");
-  assert.ok(/if \(roomOfTab\(was\) === "floor" && roomOfTab\(active\) === "floor" && slideRef\.current != null\) return undefined;/.test(core),
+  assert.match(fn(core, "MyCorner"), /<div className="sh-home-header">[^]*?\{onYou && <SalesProfileButton initials=\{initialsOf\(meFull \|\| meLabel \|\| ""\)\} onClick=\{onYou\} \/>\}\s*<\/div>/,
+    "the profile travels in the Home header and receives its You and help handler");
+  assert.ok(/if \(roomOfTab\(was\) === "floor" && roomOfTab\(active\) === "floor" && slideRef\.current != null &&\s*from <= tabs\.indexOf\("floor"\)\) return undefined;/.test(core),
     "the ground's tap ramp stands aside between Home and Live Floor, where the scroller drives");
   /* S2, S4 as before; A2 and A3 from the third recording. */
-  assert.ok((core.match(/<MyCorner still=\{tab !== "corner"\} host=\{homeHost\}/g) || []).length === 2 && /const \[arrived\] = useState\(!!still\);/.test(core),
+  assert.ok((core.match(/<MyCorner still=\{tab !== "corner"\} store=\{store\}/g) || []).length === 2 && /const \[arrived\] = useState\(!!still\);/.test(core),
     "the corner reads at birth whether it was born in the frame");
   assert.ok(/const holdWhy = up \? "up" : corner \? null : "one";/.test(core) && /\+ \(up \? " sf-held" : ""\)/.test(core) && /if \(next === "corner" && holdRef\.current === "up"\) return;/.test(core),
     "You're up locks the scroller and refuses Home from the bar until it is taken");
@@ -491,8 +492,8 @@ test("consistency pass, items 2, 3, 5, 6 and 8: one primary, one status control,
      carried two rows that opened the same help panel, so the question mark was a
      second door to a room you were already in. One door now, and it says so. */
   assert.ok(/onHelp=\{\(\) => \{ buzz\(8\); setHelpPanel\(true\); \}\} onYou=\{\(\) => \{ buzz\(8\); setHelpOpen\(true\); \}\}/.test(core)
-    && /className="mc-me" onClick=\{onYou\} aria-label="You and help"/.test(core),
-    "the initials are the one way in, and the label says both of the things behind them");
+    && /<button type="button" className="mc-me owned-badge" onClick=\{onClick\}\s*aria-label="You and help"/.test(fn(badgePicker, "SalesProfileButton")),
+    "the profile button forwards the click and keeps the You and help accessible name");
 });
 
 test("consistency pass, items 10 and 11: the app asks in its own voice, and a seat is one tap", () => {
@@ -1056,13 +1057,13 @@ test("the Board's wall does not go white on a deploy", () => {
 });
 
 test("the ground arrives at the room's own ground, with no step at the end of a travel", () => {
-  /* Jorge, 18 September: the background is a colour for a moment, then it
-     switches. His recording of 19 September, read to the frame: the blend
-     climbs for 300 ms, holds, drops in one frame. The leaving light stayed at
-     full under the arriving one; it goes as the other comes now. */
-  assert.ok(/const kk = k \* k \* \(3 - 2 \* k\);\n\s*drawBlob\(ctx, gA, gA\.c \|\| A\[g\.k\], w, h, dx, Math\.sqrt\(1 - kk\)\);\n\s*drawBlob\(ctx, gB, gB\.c \|\| B\[g\.k\], w, h, dx, Math\.sqrt\(kk\)\);/.test(core),
-    "the leaving light fades out as the arriving one fades in, on the same curve, in square roots so the pair never thins");
-  assert.ok(!/drawBlob\(ctx, gA, gA\.c \|\| A\[g\.k\], w, h, dx, 1\);/.test(core), "and the leaving light is no longer held at full");
+  const homeCss = fs.readFileSync(new URL("../src/sales-home-week.css", import.meta.url), "utf8");
+  assert.match(core, /phone < 0 \? 0 : Math\.max\(0, 1 - Math\.abs\(pos - phone\)\)/,
+    "the shared wash follows actual tab position and returns to forest outside Phone");
+  assert.match(core, /gndRef\.current\?\.style\.setProperty\("--sales-phone-wash", String\(wash\)\)/);
+  assert.match(homeCss, /\.sales-room-phone-wash \{[^}]*opacity: var\(--sales-phone-wash,0\)/);
+  assert.match(homeCss, /linear-gradient\(155deg,#235065,#183844 58%,#0e2633\)/);
+  assert.doesNotMatch(core, /<canvas className="ar-gnd"/, "the shared forest is not covered by the retired dotted canvas");
   assert.ok(/groundStep: 24,/.test(feel) && /row\("ground: biggest change between two frames of the blend", stepMax, BAR\.groundStep\);/.test(feel),
     "the feel harness reads the ground on every frame of a tap and holds the biggest change between two frames to a blend's size");
 });

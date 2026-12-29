@@ -112,11 +112,11 @@ with sync_playwright() as pw:
         home.click()
         expect(home).to_have_attribute("aria-selected", "true")
         if scale == 100:
-            assert_light(page, ".mc-rail > s.lt", "transform", False)
+            assert_light(page, ".mc-rail > .sh-rail-light", "transform", False)
             opener.click()
             toggle.click()
             settings.get_by_role("button", name="Close", exact=True).click()
-            assert_light(page, ".mc-rail > s.lt", "transform", True)
+            assert_light(page, ".mc-rail > .sh-rail-light", "transform", True)
             phone = page.get_by_role("tab", name="Phone Line")
             phone.click()
             assert_light(page, ".sfc-lit", "strokeDashoffset", True)
