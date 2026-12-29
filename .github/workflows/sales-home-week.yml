@@ -13,6 +13,7 @@ on:
       - 'scripts/probe-sales-schedule-month-week.mjs'
       - 'scripts/probe-sales-home-week.mjs'
       - 'scripts/probe-sales-home-activity.mjs'
+      - 'scripts/sales-browser/vite.config.js'
       - '.github/workflows/sales-home-week.yml'
 permissions:
   contents: read
@@ -41,7 +42,7 @@ jobs:
         run: |
           SALESPERSON=1 node scripts/mock-supabase.mjs &
           mock=$!
-          node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5590 --strictPort &
+          node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5590 --strictPort --config scripts/sales-browser/vite.config.js &
           app=$!
           trap 'kill "$mock" "$app" 2>/dev/null || true' EXIT
           for i in $(seq 1 60); do
@@ -58,7 +59,7 @@ jobs:
         run: |
           SALESPERSON=1 node scripts/mock-supabase.mjs &
           mock=$!
-          node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5590 --strictPort &
+          node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5590 --strictPort --config scripts/sales-browser/vite.config.js &
           app=$!
           trap 'kill "$mock" "$app" 2>/dev/null || true' EXIT
           for i in $(seq 1 60); do
