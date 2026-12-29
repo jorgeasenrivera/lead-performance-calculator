@@ -9,6 +9,20 @@ await mkdir(base,{recursive:true});
 const mockPort=process.env.PROPOSAL_MOCK_PORT || "5433";
 const identity=await fetch("http://127.0.0.1:"+mockPort+"/rest/v1/floor_people").then(r=>r.json()).then(r=>r[0].person_id);
 const measurements=[];
+async function pageLightCheck(page, light, moving) {
+  await page.waitForFunction(() => !!document.querySelector(".sh-rail-light")?.style.transform);
+  const initial = await light.evaluate(el=>el.style.transform);
+  if (moving) {
+    await page.waitForFunction(value => document.querySelector(".sh-rail-light").style.transform !== value, initial);
+  } else {
+    const unchanged = await light.evaluate(async el=>{
+      const first = el.style.transform;
+      await new Promise(resolve => setTimeout(resolve, 160));
+      return el.style.transform === first;
+    });
+    assert.ok(unchanged, "Reduced motion leaves the Home queue lights at the cap");
+  }
+}
 try {
   for(const [width,height] of [[393,852],[320,844]]) {
     const c=await browser.newContext({viewport:{width,height},isMobile:true,hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block",timezoneId:"America/New_York"});
@@ -48,6 +62,10 @@ try {
       await p.emulateMedia({reducedMotion:text==="Large" ? "no-preference" : "reduce"});
       const rail=p.getByRole("button",{name:/Up line, off the floor\. Morgan is up next\. Open Live Floor/i});
       await rail.waitFor();
+      const light = rail.locator(".sh-rail-light").first();
+      await light.waitFor();
+      await pageLightCheck(p, light, text === "Large");
+
       assert.equal(await rail.locator(`[data-id="${identity}"]`).count(),0);
       for(const selector of [".mc-spine",".mc-aurora",".mc-pts"]) assert.equal(await p.locator(`.sh-home-v108 ${selector}`).count(),0);
       const candidate=await get();

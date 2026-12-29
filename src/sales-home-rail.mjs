@@ -9,7 +9,7 @@ export function railLightPosition(elapsedMs, headPx, { half = false, reducedMoti
   return (distance + offset) % headPx;
 }
 
-export function useSalesHomeRail(ref, reducedMotion, active) {
+export function useSalesHomeRail(ref, reducedMotion, active, firstId) {
   useEffect(() => {
     const rail = ref.current;
     if (!rail || !active) return;
@@ -39,5 +39,5 @@ export function useSalesHomeRail(ref, reducedMotion, active) {
       observer.disconnect();
       if (frame !== undefined) cancelAnimationFrame(frame);
     };
-  }, [ref, reducedMotion, active]);
+  }, [ref, reducedMotion, active, firstId]);
 }

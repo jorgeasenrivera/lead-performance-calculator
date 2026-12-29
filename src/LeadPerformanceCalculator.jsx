@@ -11566,7 +11566,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   const upLineLabel = `Up line, ${lineStatus.charAt(0).toLowerCase()}${lineStatus.slice(1)}.${nextStatus} Open Live Floor`;
   const railRef = useRef(null);
   const homeMotion = React.useContext(SalesMotion);
-  useSalesHomeRail(railRef, !!homeMotion?.effective, !still);
+  useSalesHomeRail(railRef, !!homeMotion?.effective, !still, shownLine[0]?.id);
   useLineArrivals(railRef, shownLine.map(p => p.id), ".mc-pip");
 
   /* ---- where the month stands against its pace ----
