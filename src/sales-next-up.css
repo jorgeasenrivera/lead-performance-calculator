@@ -118,7 +118,8 @@
 }
 button.grab-next {
   z-index: 10;
-  inset: auto 16px calc(max(26px, var(--sab, 0px)) + 76px);
+  /* Reserve the dock’s 59px height at the active Sales text scale. */
+  inset: auto 16px calc(max(26px, var(--sab, 0px)) + 17px + 59px * var(--sftxt, 1));
   text-align: left;
   border: 1px solid var(--badge-rim, #fff0bb);
   min-height: 70px;
@@ -134,7 +135,7 @@ button.grab-next {
   position: absolute;
 }
 button.grab-next[hidden] { display: none; }
-.grab-next strong { letter-spacing: -.046em; font: 800 clamp(19px,5.6vw,26px)/1.05 "Plus Jakarta Sans", system-ui, sans-serif; }
+.grab-next strong { letter-spacing: -.046em; font: 800 calc(clamp(19px,5.6vw,26px) * var(--sftxt, 1))/1.05 "Plus Jakarta Sans", system-ui, sans-serif; }
 .grab-next-stamp, .grab-next-arrow { place-items: center; display: grid; }
 .grab-next-stamp {
   background: color-mix(in srgb, currentColor 12%, transparent);

@@ -14,10 +14,18 @@ const executablePath = engine === webkit ? process.env.FEEL_WEBKIT : process.env
 const browser = await engine.launch({ executablePath });
  try {
   for (const [pane,mode] of [["Home","flight"],["Live Floor","flight"],["Home","nav"],["Live Floor","reduce"]]) {
-   const page=await browser.newPage({viewport:{width:393,height:852},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:mode==="reduce"?"reduce":"no-preference"});
+   const viewport = mode === "reduce" ? { width: 320, height: 568 } : { width: 393, height: 852 };
+   const page=await browser.newPage({viewport,isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:mode==="reduce"?"reduce":"no-preference"});
    const errors=[];
    page.on("pageerror",e=>errors.push(e.message));
-   await page.addInitScript(()=>localStorage.setItem("lpcf:pref:mile","0"));
+   await page.addInitScript(largest => {
+     localStorage.setItem("lpcf:pref:mile", "0");
+     if (!largest) return;
+     localStorage.setItem("lpcf:pref:text", "1.3");
+     function setInset() { document.documentElement.style.setProperty("--shell-inset-bottom", "34px"); }
+     if (document.documentElement) setInset();
+     else document.addEventListener("DOMContentLoaded", setInset, { once: true });
+   }, mode === "reduce");
    let advance=false,writes=0;
    await page.route("**/*",async route=>{
     const req=route.request(),url=new URL(req.url());
@@ -117,6 +125,20 @@ const browser = await engine.launch({ executablePath });
     }
    } else assert.equal(await overlay.count(),0);
    assert.equal(await page.locator('[data-iris-lifted="true"]').count(),0);
+   if (mode === "reduce") {
+     const clearance = await grab.evaluate(button => {
+       const dock = document.querySelector(".sales-room-dock").getBoundingClientRect();
+       const bounds = button.getBoundingClientRect();
+       const text = button.querySelector("strong");
+       const range = document.createRange();
+       range.selectNodeContents(text);
+       const label = range.getBoundingClientRect();
+       return { gap: dock.top - bounds.bottom, labelFits: label.left >= bounds.left &&
+         label.right <= bounds.right && label.top >= bounds.top && label.bottom <= bounds.bottom,
+         fontSize: Number.parseFloat(getComputedStyle(text).fontSize) };
+     });
+     assert(clearance.gap >= 3 && clearance.labelFits && clearance.fontSize >= 24, JSON.stringify(clearance));
+   }
    await grab.click();
    await page.getByRole("dialog",{name:"Take this guest?"}).waitFor();
    await page.keyboard.press("Escape");
