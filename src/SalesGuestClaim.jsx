@@ -101,7 +101,7 @@ export function SalesGuestVisual({ badge, cue, reduced }) {
         y: (rect.top + rect.height / 2 - frame.top) / scale, size: Math.min(rect.width, rect.height) / scale });
       const points = roomStatusFlight(point(origin), point(box), frame.width / scale);
       const [a, b, c, d] = points;
-      line.setAttribute("d", `M${a.x} ${a.y} Q${b.x} ${a.y} ${b.x} ${b.y} Q${c.x} ${b.y} ${c.x} ${c.y} Q${c.x} ${d.y} ${d.x} ${d.y}`);
+      line.setAttribute("d", `M${a.x} ${a.y} Q${b.x} ${a.y} ${b.x} ${b.y} Q${c.x} ${c.y} ${d.x} ${d.y}`);
       line.ownerSVGElement.setAttribute("viewBox", `0 0 ${frame.width / scale} ${frame.height / scale}`);
       end.style.visibility = "hidden";
       layer.hidden = false;
