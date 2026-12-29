@@ -41,13 +41,13 @@
 .seat-3 .sales-rank-avatar { background:#a7cbe6; color:#244665; }
 .seat-1 .sales-rank-avatar { width:42px; height:42px; }
 .seat-1 .sales-rank-avatar,.mine .sales-rank-avatar { background:var(--board-sand); color:#3b2d14; }
-.sales-podium-card > strong { font-size:.79rem; padding-inline:3px; }
+.sales-podium-card > strong { font-size:12px; padding-inline:3px; }
 .sales-rank-units { display:grid; place-items:center; min-height:26px; max-width:100%; }
 .sales-rank-units .dm { justify-content:center; max-width:100%; }
 .sales-podium-card:not(.seat-1) .sales-rank-units .dm { zoom:.8; }
-.sales-rank-place { box-sizing:border-box; display:flex; gap:3px; justify-content:center; align-items:center; flex-wrap:wrap; width:100%; min-height:25px; padding:2px 3px; background:#030c083d; border-radius:0 0 9px 9px; border-top:1px solid #ffffff30; font-size:.65rem; font-weight:750; }
+.sales-rank-place { box-sizing:border-box; display:flex; gap:3px; justify-content:center; align-items:center; flex-wrap:wrap; width:100%; min-height:26px; padding:2px 3px; background:#030c083d; border-radius:0 0 9px 9px; border-top:1px solid #ffffff30; font-size:9px; font-weight:770; }
 .sales-rank-place svg { color:color-mix(in srgb,currentColor 65%,transparent); }
-.sales-rank-place small { color:#254833; background:#d3eacb; border-radius:8px; padding:1px 4px; font-size:.53rem; }
+.sales-rank-place small { color:#254833; background:#d3eacb; border-radius:8px; padding:2px 4px; font-size:7px; }
 .sales-podium-detail { grid-column:1/-1; margin:0; padding:7px 9px; border-radius:8px; background:#20372c; font-size:.72rem; }
 .sales-rank-chase { margin:13px 0 15px; padding:10px 11px; background:repeating-linear-gradient(0deg,#ffffff07 0 1px,transparent 1px 4px),#173c2e; border:1px solid #72988075; border-radius:14px; }
 .sales-rank-chase > div { display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; font-size:.8rem; }
