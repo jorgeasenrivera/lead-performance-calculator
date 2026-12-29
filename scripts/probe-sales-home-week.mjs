@@ -35,6 +35,9 @@ try {
   assert.match(await p.locator(".sh-pace-title").innerText(), /of 20 goal/);
   assert.match(await p.locator('.sh-pace path.pace').getAttribute('d'), /^M[^L]+L[^L]+$/);
   await p.getByRole('button',{name:'Open schedule for today'}).click();
+  assert.equal(await p.getByRole('button',{name:'Week',exact:true}).getAttribute('aria-pressed'),'true');
+  await p.getByRole('button',{name:'Month',exact:true}).click();
+  await p.locator('.sc-rest .sc-days').waitFor();
   await p.getByRole('button',{name:'Next month'}).waitFor();
   assert.match(await p.locator('.sc-days button[aria-pressed=true]').getAttribute('aria-label'),/December 18/);
   await p.getByRole('button',{name:'Next month'}).click();
@@ -44,6 +47,9 @@ try {
   await strip.evaluate(el=>el.scrollLeft+=el.clientWidth);await p.waitForTimeout(200);
   const future=await visible();assert.equal(future.length,7); assert.match(future[0],/December 20/);
   await p.getByRole('button',{name:future[2],exact:true}).click();
+  assert.equal(await p.getByRole('button',{name:'Week',exact:true}).getAttribute('aria-pressed'),'true');
+  await p.getByRole('button',{name:'Month',exact:true}).click();
+  await p.locator('.sc-rest .sc-days').waitFor();
   assert.match(await p.locator('.sc-days button[aria-pressed=true]').getAttribute('aria-label'),/December 22/);
   await p.screenshot({path:`${dir}/calendar-${engine.name()}-${width}.png`});
   await p.getByRole('button',{name:'Home',exact:true}).click();

@@ -269,6 +269,8 @@ try {
       }
       await p.getByRole("tab",{name:"Home"}).click();
       await p.getByRole("button",{name:"Open schedule for today"}).click();
+      assert.equal(await p.getByRole("button",{name:"Week",exact:true}).getAttribute("aria-pressed"),"true");
+      await p.getByRole("button",{name:"Month",exact:true}).click();
       await p.getByRole("button",{name:"Next month"}).waitFor();
       measurements.push({width,height,text,scale,candidate});
       console.log(engine.name(),width,text,"Home, off-floor rail, Coaching, Floor routing, Schedule PASS");

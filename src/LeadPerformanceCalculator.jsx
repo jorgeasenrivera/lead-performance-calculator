@@ -11157,7 +11157,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   // Switching views keeps the selected date and its published answer.
   const calendarPublished = useSalesCalendarPublished({ storeId: store, accountId: scheduleAccount,
     day: pickDay || date, view: scheduleView, enabled: sheet === "sched" && !!scheduleAccount, getToken: scheduleToken });
-  const openScheduleDay = (key) => { buzz(8); setPickDay(key); setScheduleView(scheduleAccount ? "week" : "month"); setSheet("sched"); };
+  const openScheduleDay = (key) => { buzz(8); setPickDay(key); setScheduleView("week"); setSheet("sched"); };
   const browseCalendarMonth = (delta) => {
     const d = new Date((pickDay || date).slice(0, 7) + "-01T12:00:00Z");
     d.setUTCMonth(d.getUTCMonth() + delta);
@@ -11292,12 +11292,12 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
 
   // The line, small: whoever is up, the dots behind them, you in green.
   useEffect(() => {
-    if (sheet !== "sched" || scheduleView !== "month" || !scheduleAccount || !monthGrid.current) return;
+    if (sheet !== "sched" || scheduleView !== "month" || !monthGrid.current) return;
     return watchMonthSpread(monthGrid.current, key => {
       if (!timedWeekDates(key).includes(calendarFocus)) setPickDay(key);
       setScheduleView("week");
     });
-  }, [sheet, scheduleView, scheduleAccount, calendarFocus]);
+  }, [sheet, scheduleView, calendarFocus]);
   const canOpenFloor = roomListOf(cfg, store).includes("floor");
   const homeLine = (line || []).filter(person =>
     person.status === "waiting" && (person.id !== meId || me?.status === "waiting"));
@@ -11623,7 +11623,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
         <Overlay><div>
           <SalesCalendar day={calendarFocus} today={date} select={setPickDay} view={scheduleView}
             setView={setScheduleView} close={() => setSheet(null)} published={calendarPublished}
-            canWeek={!!scheduleAccount} monthGrid={monthGrid} browseMonth={browseCalendarMonth}
+            canWeek monthGrid={monthGrid} browseMonth={browseCalendarMonth}
             legacy={offMine} fallback={calendarOff} byDay={byDay} zone={STORE_TZ}
             dealership={cfg?.stores?.find(s => s.id === store)}
             grade={row => pointsForDay(row, std)} Icon={PixIcon} Digits={LedNumber} buzz={buzz} />

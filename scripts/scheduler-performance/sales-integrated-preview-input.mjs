@@ -2,6 +2,41 @@ import { createHash } from "node:crypto";
 
 // Restore Week, then Rooms, before the existing Home inverse.
 const stages = [
+  // Undo view independence before restoring the reviewed Week-first overlay.
+  [
+    "1560041dbba91eee3ceebe8340ccaec20fabe942a2bcdd6c61941b3c5334917c",
+    "39892a3752435839b1ad560f3ecf018d4cd7e220035897a285ee6cf95ddc97b8",
+    [
+      [
+        11159,
+        11160,
+        [
+          "  const openScheduleDay = (key) => { buzz(8); setPickDay(key); setScheduleView(scheduleAccount ? \"week\" : \"month\"); setSheet(\"sched\"); };\n"
+        ]
+      ],
+      [
+        11294,
+        11295,
+        [
+          "    if (sheet !== \"sched\" || scheduleView !== \"month\" || !scheduleAccount || !monthGrid.current) return;\n"
+        ]
+      ],
+      [
+        11299,
+        11300,
+        [
+          "  }, [sheet, scheduleView, scheduleAccount, calendarFocus]);\n"
+        ]
+      ],
+      [
+        11625,
+        11626,
+        [
+          "            canWeek={!!scheduleAccount} monthGrid={monthGrid} browseMonth={browseCalendarMonth}\n"
+        ]
+      ]
+    ]
+  ],
   [
     "39892a3752435839b1ad560f3ecf018d4cd7e220035897a285ee6cf95ddc97b8",
     "55803810dff006be5048805f601eeb39a46d19606bdf84a512ae19d6a966f2d8",

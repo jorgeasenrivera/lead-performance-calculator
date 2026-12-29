@@ -4,17 +4,23 @@ import assert from "node:assert/strict";
 import { checkCalendarMotion } from "./sales-calendar-motion-check.mjs";
 const { chromium, webkit } = await import(process.env.FEEL_PLAYWRIGHT || "playwright");
 const engine = process.env.FEEL_BROWSER === "webkit" ? webkit : chromium;
+const disabled = process.env.CHECK_DISABLED_SCHEDULE === "1";
 const browser = await engine.launch(engine === webkit ? {} : {
   ...(process.env.FEEL_CHROME ? { executablePath:process.env.FEEL_CHROME } : {}),
   args:["--no-sandbox","--no-proxy-server"],
 });
 try {
-  for (const width of [390,320]) {
+  for (const width of disabled ? [390] : [390,320]) {
     const page = await browser.newPage({ viewport:{width,height:844}, isMobile:true, hasTouch:true,
       reducedMotion:"no-preference", serviceWorkers:"block", timezoneId:"America/New_York" });
     const errors = [];
     page.on("pageerror",e=>errors.push(e.message));
-    await page.route("**/api/scheduler-manual",route=>route.fulfill({json:{ version:"scheduler-own/2",revision:1,days:[] }}));
+    let reads=0;
+    await page.route("**/api/scheduler-manual",route=>{
+      reads++;
+      return width===320 ? route.fulfill({status:503,json:{}})
+        : route.fulfill({json:{version:"scheduler-own/2",revision:0,days:[]}});
+    });
     await page.clock.setFixedTime(new Date("2026-12-18T16:00:00Z"));
     await page.addInitScript(()=>localStorage.setItem("lpc:last-view","sage-demo"));
     await page.goto("http://127.0.0.1:5590/");
@@ -26,7 +32,7 @@ try {
       await page.addLocatorHandler(button(name),item=>item.click());
     await page.locator(".sh-pace-title").filter({hasText:/sold/}).waitFor();
     let defaultTitleSize;
-    for (const mode of ["default","os","app"]) {
+    for (const mode of disabled ? ["default"] : ["default","os","app"]) {
       const reduced = mode!=="default";
       const stack = page.locator(".lpc > [data-sales-motion-root]");
       await page.emulateMedia({reducedMotion:mode==="os"?"reduce":"no-preference"});
@@ -49,7 +55,9 @@ try {
       assert.equal(await button("Week").getAttribute("aria-pressed"),"true");
       assert.equal(await page.locator(".stw-week-head [aria-pressed=true]").getAttribute("aria-label"),"Fri, Dec 18");
       if(mode==="default") await checkWeekScroll(page);
-      await button("Month").click();
+      assert.match(await page.locator(".sc-selected").innerText(),/No shift data/);
+      if(mode==="default") await pinchWeek(page);
+      else await button("Month").click();
       await page.locator(".sc-rest .sc-days").waitFor();
       assert.equal(await page.locator("[data-sales-reduce-motion] .sc-page").count(),Number(reduced));
       assert.equal(await page.evaluate(()=>matchMedia("(prefers-reduced-motion: reduce)").matches),mode==="os");
@@ -62,6 +70,7 @@ try {
       await page.locator(".sc-page").waitFor({state:"detached"});
       console.log(engine.name(),width,mode,"PASS Week-first entry, portal preference, inert outgoing view, reversal, trusted Month spread and feedback");
     }
+    assert.equal(reads>0,!disabled,"view navigation must respect the own-schedule read gate");
     assert.deepEqual(errors,[]);
     await page.close();
   }
@@ -197,4 +206,26 @@ async function checkWeekScroll(page) {
   assert.equal(await page.locator(".sc-detail,.sc-transfer").count(),0);
   const after=await grid.evaluate(el=>el.scrollTop);
   console.log(engine.name(),page.viewportSize().width,"PASS uncancelled one-finger input, Week scrollTop",before[0],"→",after);
+}
+
+// Pinch inside the actual timed grid, starting with independent contacts.
+async function pinchWeek(page) {
+  const grid=page.locator(".sc-rest .stw-week-scroll");
+  const box=await grid.boundingBox();
+  const x=Math.round(box.x+box.width/2), y=Math.round(box.y+box.height/2);
+  const session=engine===chromium ? await page.context().newCDPSession(page)
+    : page._connection.toImpl(page).delegate._pageProxySession;
+  const points=d=>[{x:x-d,y,id:1},{x:x+d,y,id:2}];
+  const send=(type,touchPoints)=>session.send("Input.dispatchTouchEvent",{type,touchPoints});
+  await grid.evaluate(el=>{
+    window.trustedPinch=false;
+    el.addEventListener("touchmove",e=>{window.trustedPinch=e.isTrusted && e.touches.length===2;},{once:true});
+  });
+  await send("touchStart",points(80));
+  for(const d of [70,60,50,40,30]) await send("touchMove",points(d));
+  await send("touchEnd",engine===webkit?points(30):[]);
+  if(engine===chromium) await session.detach();
+  assert.ok(await page.evaluate(()=>window.trustedPinch));
+  await page.locator('.sc-rest .sc-days [data-week-anchor="2026-12-18"][aria-pressed=true]').waitFor();
+  assert.match(await page.locator(".sc-selected").innerText(),/No shift data/);
 }
