@@ -34,7 +34,7 @@ export function SalesNextUp({ scope, position, eligible, visible, blocked, reduc
   }, [reveal]);
 
   if (!eligible || !visible) return null;
-  return <>
+  return <div className="sales-next-up-viewport">
     {reveal === scope && !reduced && !blocked && <div className="next-up-takeover" data-look="iris" aria-hidden="true" inert="">
       <div className="next-iris-backdrop" />
       {particles.map(([glyph, x, y, delay, size, dx, dy], index) => <i key={index}
@@ -51,5 +51,5 @@ export function SalesNextUp({ scope, position, eligible, visible, blocked, reduc
       <strong>Grab the next up</strong>
       <span className="grab-next-arrow"><Icon glyph="arrow" size={17} /></span>
     </button>
-  </>;
+  </div>;
 }

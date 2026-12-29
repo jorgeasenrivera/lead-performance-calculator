@@ -13088,7 +13088,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
           </div>
         );
       })()}
-      {account && <SalesNextUp
+      {account && pageRef.current?.parentElement && createPortal(<SalesNextUp
         scope={JSON.stringify([meId, store, date, me?.joinedAt])}
         position={nextUpPosition}
         eligible={up && date === today()}
@@ -13100,7 +13100,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
         badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />}
         Icon={PixIcon}
         onGrab={() => { if (up && !guestBusy && date === today()) setGuestReview(guestKey); }}
-      />}
+      />, pageRef.current.parentElement)}
       {active && guestPane && up && guestReview === guestKey && <SalesRoomConfirm glyph="door"
         title="Take this guest?" action="Take guest" onClose={closeGuestReview} onConfirm={confirmGuest} />}
       {active && guestPane && guestCue && <Overlay>

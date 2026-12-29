@@ -1,3 +1,11 @@
+/* The room panes scroll horizontally inside their own viewport. */
+.sales-next-up-viewport {
+  position: fixed;
+  inset: 0;
+  z-index: 104;
+  pointer-events: none;
+}
+.sales-next-up-viewport .grab-next { pointer-events: auto; }
 .next-up-takeover {
   z-index: 9;
   pointer-events: none;
@@ -73,7 +81,6 @@
   border: 0;
   font: inherit;
   color: inherit;
-  background: transparent !important;
 }
 .next-iris-queue-name {
   white-space: nowrap;
@@ -111,7 +118,7 @@
 }
 button.grab-next {
   z-index: 10;
-  inset: auto 16px calc(var(--mobile-safe-area-height,26px) + 76px);
+  inset: auto 16px calc(max(26px, var(--sab, 0px)) + 76px);
   text-align: left;
   border: 1px solid var(--badge-rim, #fff0bb);
   min-height: 70px;
