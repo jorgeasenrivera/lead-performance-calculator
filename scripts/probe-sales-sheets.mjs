@@ -10,8 +10,8 @@ const dir = process.env.PROBE_EVIDENCE_DIR || "/tmp/sage-sales-sheets";
 const linked = await fetch("http://127.0.0.1:5433/rest/v1/floor_people").then(res => res.json());
 await mkdir(dir,{recursive:true});
 try {
-  for (const width of [393, 320]) {
-    const context = await browser.newContext({ viewport:{width,height:852},isMobile:true,hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block",timezoneId:"America/New_York" });
+  for (const [width, viewportHeight] of [[320, 568], [390, 844], [393, 852], [852, 393]]) {
+    const context = await browser.newContext({ viewport:{width,height:viewportHeight},isMobile:true,hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block",timezoneId:"America/New_York" });
     await context.route("**/api/own-closing-video?**", route => route.fulfill({ json: {
       storeId:"sage-demo", associateId:linked[0].person_id, month:"2026-12",
       rates:{ bhVideoPct:0.64, engagedVideoPct:0, apptVideoDayPct:0.75 },
@@ -33,7 +33,7 @@ try {
     const paper = async (sheet, { color = "rgb(247, 243, 231)", height } = {}) => {
       await sheet.waitFor();
       const box = await sheet.boundingBox();
-      assert.ok(box.x>=-1 && box.x+box.width<=width+1 && box.y>=-1 && box.y+box.height>=850 && box.y+box.height<=854, JSON.stringify(box));
+      assert.ok(box.x>=-1 && box.x+box.width<=width+1 && box.y>=-1 && Math.abs(box.y+box.height-viewportHeight)<=2, JSON.stringify(box));
       assert.equal(await sheet.evaluate(x=>getComputedStyle(x).backgroundColor),color);
       if (height) assert.ok(Math.abs(box.height - height) < 2, JSON.stringify(box));
     };
@@ -41,19 +41,38 @@ try {
     const internet = closing.getByRole("button",{name:/Internet/});
     await internet.click(); assert.equal(await internet.getAttribute("aria-expanded"),"true");
     await closing.getByText(/Internet · 30 days/).waitFor();
-    await page.screenshot({path:`${dir}/closing-${engine.name()}-${width}.png`});
+    await page.screenshot({path:`${dir}/closing-${engine.name()}-${width}x${viewportHeight}.png`});
     await closing.getByRole("button",{name:"Close",exact:true}).click();
     await page.getByRole("button",{name:"You and help"}).click();
     const settings = page.getByRole("dialog",{name:"Settings"});
-    await paper(settings, { color: "rgb(249, 245, 233)", height: 750 });
+    const settingsPaper = { color: "rgb(249, 245, 233)", height: Math.min(750, viewportHeight - 8) };
+    await paper(settings, settingsPaper);
     const hero = await settings.locator(".mc-you-hero").boundingBox();
     assert.ok(Math.abs(hero.width - Math.min(338, width - 36)) < 1 &&
       Math.abs(hero.height - 92) < 1, JSON.stringify(hero));
     const badgeRow = await settings.getByRole("button",{name:"Customize your badge"}).boundingBox();
     assert.ok(Math.abs(badgeRow.width - (hero.width - 2)) < 1 &&
       Math.abs(badgeRow.height - 50) < 1, JSON.stringify(badgeRow));
-    await settings.getByRole("radio",{name:"Largest",exact:true}).click();
-    await paper(settings, { color: "rgb(249, 245, 233)", height: 750 });
+    for (const size of ["Normal", "Large", "Largest"]) {
+      const choice = settings.getByRole("radio", { name: size, exact: true });
+      await choice.click();
+      assert.equal(await choice.getAttribute("aria-checked"), "true");
+      const zoom = await settings.evaluate(sheet => Number(getComputedStyle(sheet.parentElement).zoom));
+      await paper(settings, { ...settingsPaper, height: Math.min(750, viewportHeight - 8 * zoom) });
+      const unreachable = await settings.evaluate(sheet => {
+        if (sheet.scrollWidth > sheet.clientWidth + 1) return ["horizontal overflow"];
+        const controls = [...sheet.querySelectorAll("button:not([disabled])")];
+        return controls.filter(control => {
+          control.scrollIntoView({ block: "center", behavior: "instant" });
+          const box = control.getBoundingClientRect();
+          const mid = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+          return !control.contains(mid);
+        }).map(control => control.getAttribute("aria-label") || control.textContent.trim());
+      });
+      assert.deepEqual(unreachable, [], `${width}×${viewportHeight} ${size}`);
+      await settings.getByRole("button", { name: /Sign out/i }).click({ trial: true });
+      await settings.getByRole("button", { name: "Close", exact: true }).click({ trial: true });
+    }
     const hap = settings.getByRole("switch",{name:"Haptics"});
     const motion = settings.getByRole("switch",{name:"Reduce Motion",exact:true});
     const motionScope = page.locator("[data-sales-motion-root]");
@@ -79,11 +98,11 @@ try {
     assert.equal(await hap.getAttribute("aria-checked"),"false");
     await hap.click();
     await settings.evaluate(el=>el.scrollTop=0);
-    await page.screenshot({path:`${dir}/settings-${engine.name()}-${width}.png`});
+    await page.screenshot({path:`${dir}/settings-${engine.name()}-${width}x${viewportHeight}.png`});
     await settings.getByRole("button",{name:/Your account/}).click();
     await page.getByText(/Delete my account/i).waitFor();
     assert.deepEqual(errors,[]);
-    console.log(engine.name(),width,"PASS rates, reported zero, trend, bottom sheet, settings and account entry");
+    console.log(engine.name(),`${width}×${viewportHeight}`,"PASS rates, reported zero, trend, bottom sheet, settings and account entry");
     await context.close();
   }
 } finally { await browser.close(); }

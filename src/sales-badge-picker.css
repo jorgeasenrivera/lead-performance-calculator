@@ -135,3 +135,9 @@
 .sfl-top.sfl-seated .sfl-title {
   font-size: clamp(32px, 10.7vw, 42px);
 }
+
+@media (max-width: 350px) {
+  .sfl-top.sfl-seated .sfd {
+    padding-inline: 0;
+  }
+}
