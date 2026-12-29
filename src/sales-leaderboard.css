@@ -1,16 +1,16 @@
 .sales-ranking-shield { position:fixed; inset:0; z-index:159; }
 .sales-ranking {
-  --rank-return-ms:320; --rank-return-easing:var(--ease,ease-out);
   --board-paper:#f7ebca; --board-sand:#eed295;
   position:fixed; inset:0; z-index:160; isolation:isolate; box-sizing:border-box;
   background:linear-gradient(115deg,#141713 0%,#080909 39%,#050606 85%); color:var(--board-paper);
   overflow:auto; overscroll-behavior:contain; font-family:var(--font-ui); -webkit-overflow-scrolling:touch;
-  animation:rankIris var(--t-settle,.32s) var(--ease,ease-out) both;
 }
-.sales-ranking[data-returning] { pointer-events:none; }
-@keyframes rankIris {
-  from { clip-path:circle(0 at var(--board-x) var(--board-y)); }
-  to { clip-path:circle(150vmax at var(--board-x) var(--board-y)); }
+.sales-ranking[data-returning] { opacity:0; pointer-events:none; }
+.sales-ranking-snapshot { position:fixed; inset:0; z-index:159; overflow:hidden; pointer-events:none; }
+.sales-ranking-snapshot[data-direction=close] { z-index:161; }
+.sales-ranking-snapshot .sales-ranking { position:absolute; inset:0; }
+.sales-ranking-snapshot *, .sales-ranking-snapshot *::before, .sales-ranking-snapshot *::after {
+  animation:none !important; transition:none !important;
 }
 .sales-ranking-inner { box-sizing:border-box; zoom:var(--sftxt,1); max-width:500px; margin:auto; padding:calc(env(safe-area-inset-top,0px) + 21px) 16px calc(env(safe-area-inset-bottom,0px) + 32px); }
 .sales-ranking button { cursor:pointer; color:inherit; }
@@ -28,7 +28,7 @@
 .sales-podium.staged .seat-3 { grid-column:3; grid-row:1; }
 .sales-podium-card {
   --podium-light:#b5eac4;
-  box-sizing:border-box; display:grid; justify-items:center; align-content:end; gap:5px; min-width:0;
+  position:relative; box-sizing:border-box; display:grid; justify-items:center; align-content:end; gap:5px; min-width:0;
   min-height:126px; padding:11px 3px 0; border:1px solid #4d6958; border-radius:18px 18px 10px 10px;
   background:#202c25; font:inherit; color:#e9f5df; overflow-wrap:anywhere; text-align:center;
 }
@@ -49,14 +49,19 @@
 .sales-rank-place { box-sizing:border-box; display:flex; gap:3px; justify-content:center; align-items:center; flex-wrap:wrap; width:100%; min-height:26px; padding:2px 3px; background:#030c083d; border-radius:0 0 9px 9px; border-top:1px solid #ffffff30; font-size:9px; font-weight:770; }
 .sales-rank-place svg { color:color-mix(in srgb,currentColor 65%,transparent); }
 .sales-rank-place small { color:#254833; background:#d3eacb; border-radius:8px; padding:2px 4px; font-size:7px; }
-.sales-podium-detail { grid-column:1/-1; margin:0; padding:7px 9px; border-radius:8px; background:#20372c; font-size:.72rem; }
+.sales-podium-card { animation: salesPodiumArrive 250ms cubic-bezier(.22,.78,.24,1) 50ms both; }
+.sales-podium-card.seat-1 { animation-delay:0ms; }
+@keyframes salesPodiumArrive { from { opacity:.5; transform:translateY(10px); } to { opacity:1; transform:none; } }
+.sales-podium-ping { position:absolute; top:-5px; right:1px; color:var(--podium-light); pointer-events:none;
+  animation:salesPodiumPing 510ms cubic-bezier(.22,.78,.24,1) both; }
+@keyframes salesPodiumPing { from { opacity:.8; transform:scale(.72); } to { opacity:0; transform:scale(1.55); } }
 .sales-rank-chase { margin:13px 0 15px; padding:10px 11px; background:repeating-linear-gradient(0deg,#ffffff07 0 1px,transparent 1px 4px),#173c2e; border:1px solid #72988075; border-radius:14px; }
 .sales-rank-chase > div { display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; font-size:.8rem; }
 .sales-rank-chase > div:last-child { font-size:.67rem; color:#dae3cb; }
 .sales-rank-chase b { display:inline-flex; align-items:center; gap:5px; }
 .sales-rank-chase strong { color:var(--board-sand); font:750 .71rem var(--font-mono); }
 .sales-rank-track { display:block; position:relative; isolation:isolate; height:6px; margin:13px 10px 10px 0; border-radius:999px; background:#0c291f; box-shadow:inset 0 0 0 1px #96bc9c42; }
-.sales-rank-fill { display:block; position:relative; height:100%; background:#8fc7a2; border-radius:inherit; animation:salesChaseFill .4s var(--ease,ease-out) both; }
+.sales-rank-fill { display:block; position:relative; height:100%; background:#8fc7a2; border-radius:inherit; animation:salesChaseFill 420ms cubic-bezier(.22,.78,.24,1) both; }
 @keyframes salesChaseFill { from { width:0; } }
 .sales-rank-runner,.sales-rank-flag { position:absolute; top:50%; right:0; width:19px; height:19px; translate:50% -50%; display:grid; place-items:center; border-radius:50%; color:#483517; background:#f1cf8e; box-shadow:0 0 8px #e7be7251; font:800 .46rem var(--font-mono); }
 .sales-rank-runner { z-index:1; color:#193627; background:#b9e1bd; box-shadow:0 0 8px #a8deb159; }
@@ -72,7 +77,17 @@
 .sales-rank-list button > strong { overflow-wrap:anywhere; }
 .sales-rank-list small { display:inline-block; margin-inline-start:.45em; background:var(--board-sand); color:#2f321f; border-radius:12px; padding:2px 5px; font-size:.61rem; }
 .sales-rank-detail { margin:0; padding:9px; background:#173a2d; font-size:.73rem; border-radius:0 0 8px 8px; }
-@media (prefers-reduced-motion:reduce) { .sales-ranking,.sales-rank-fill { animation:none; } }
+.sales-rank-disclosure { display:grid; grid-template-rows:0fr; opacity:0; transition:grid-template-rows 220ms cubic-bezier(.22,.78,.24,1), opacity 220ms cubic-bezier(.22,.78,.24,1); }
+.sales-rank-disclosure[data-open=true] { grid-template-rows:1fr; opacity:1; }
+.sales-rank-disclosure > div { min-height:0; overflow:hidden; }
+@media (prefers-reduced-motion:reduce) {
+  .sales-ranking :is(.sales-rank-fill,.sales-podium-card) { animation:none; }
+  .sales-podium-ping { display:none; }
+  .sales-rank-disclosure { transition:none; }
+}
+body:has(.lpc > [data-sales-motion-root]) .sales-ranking :is(.sales-rank-fill,.sales-podium-card) { animation:none; }
+body:has(.lpc > [data-sales-motion-root]) .sales-ranking .sales-podium-ping { display:none; }
+body:has(.lpc > [data-sales-motion-root]) .sales-ranking .sales-rank-disclosure { transition:none; }
 /* Keep extra tied places on the podium without a tall orphaned seat. */
 .sales-podium-card.extra { grid-column:1/-1; grid-template-columns:32px minmax(0,1fr) auto auto; align-items:center; align-content:center; justify-items:start; gap:7px; min-height:44px; padding:3px 7px; border-radius:10px; }
 .sales-podium-card.extra .sales-rank-emblem { width:31px; height:31px; }
@@ -84,5 +99,3 @@
 @media (max-width:350px) {
   .sales-podium.staged .seat-1 { min-height:158px; }
 }
-
-body:has(.lpc > [data-sales-motion-root]) :is(.sales-ranking,.sales-rank-fill) { animation:none; }
