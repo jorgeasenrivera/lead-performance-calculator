@@ -42,6 +42,10 @@ try {
    await p.getByRole("button",{name:"Open schedule for today"}).click();
    const month=p.getByRole("button",{name:"Month",exact:true});
    await month.waitFor();
+   assert.equal(await month.getAttribute("aria-pressed"),"false");
+   await p.locator(".sc-rest .stw-week-scroll").waitFor();
+   await month.click();
+   await p.locator(".sc-rest .sc-days").waitFor();
    const cdp=engine===chromium ? await c.newCDPSession(p) : null;
    const session=cdp || p._connection.toImpl(p).delegate._pageProxySession;
    const holdGrid=async()=>{

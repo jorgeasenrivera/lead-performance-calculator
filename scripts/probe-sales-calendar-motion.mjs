@@ -43,6 +43,11 @@ try {
       }
       await stack.waitFor({state:reduced?"attached":"detached"});
       await button("Open schedule for today").click();
+      await page.locator(".sc-rest .stw-week-scroll").waitFor();
+      assert.equal(await button("Week").getAttribute("aria-pressed"),"true");
+      assert.equal(await page.locator(".stw-week-head [aria-pressed=true]").getAttribute("aria-label"),"Fri, Dec 18");
+      if(mode==="default") await checkWeekScroll(page);
+      await button("Month").click();
       await page.locator(".sc-rest .sc-days").waitFor();
       assert.equal(await page.locator("[data-sales-reduce-motion] .sc-page").count(),Number(reduced));
       assert.equal(await page.evaluate(()=>matchMedia("(prefers-reduced-motion: reduce)").matches),mode==="os");
@@ -53,7 +58,7 @@ try {
       await checkMonthSpread(page,reduced,mode==="os");
       await button("Home").click();
       await page.locator(".sc-page").waitFor({state:"detached"});
-      console.log(engine.name(),width,mode,"PASS portal preference, inert outgoing view, reversal, trusted Month spread and feedback");
+      console.log(engine.name(),width,mode,"PASS Week-first entry, portal preference, inert outgoing view, reversal, trusted Month spread and feedback");
     }
     assert.deepEqual(errors,[]);
     await page.close();
@@ -151,4 +156,43 @@ async function checkMonthSpread(page, reduced, heading) {
   assert.equal(await page.locator(".stw-week-head [aria-pressed=true]").getAttribute("aria-label"),"Fri, Dec 18");
   await page.evaluate(()=>{delete window.ReactNativeWebView;});
   if (engine===chromium) await session.detach();
+}
+
+// WebKit's automation delivers trusted touch events but does not synthesize
+// momentum scrolling. Verify that the app leaves a single finger to the UA.
+async function checkWeekScroll(page) {
+  const grid=page.locator(".sc-rest .stw-week-scroll");
+  const box=await grid.boundingBox();
+  const x=Math.round(box.x+box.width/2),y=Math.round(box.y+box.height*.7);
+  const session=engine===chromium ? await page.context().newCDPSession(page)
+    : page._connection.toImpl(page).delegate._pageProxySession;
+  const before=await grid.evaluate(el=>{
+    window.singleMoves=[];
+    window.scrollProbe=new AbortController();
+    document.addEventListener("touchmove",event=>{
+      if(event.isTrusted && event.touches.length===1) {
+        window.singleMoves.push(event.defaultPrevented);
+      }
+    },{passive:true,signal:window.scrollProbe.signal});
+    return [el.scrollTop,el.scrollHeight-el.clientHeight,getComputedStyle(el).overflowY];
+  });
+  assert.ok(before[1]>before[0]);
+  assert.match(before[2],/auto|scroll/);
+  const point=step=>[{x,y:y-15*step,id:1}];
+  const send=(type,touchPoints)=>session.send("Input.dispatchTouchEvent",{type,touchPoints});
+  await send("touchStart",point(0));
+  for(let i=1;i<=10;i++) await send("touchMove",point(i));
+  await send("touchEnd",engine===webkit?point(10):[]);
+  const moves=await page.evaluate(()=>{
+    window.scrollProbe.abort();
+    return window.singleMoves;
+  });
+  assert.ok(moves.length && !moves.some(Boolean),"one finger remains available to scroll");
+  if(engine===chromium) {
+    await page.waitForFunction(top=>document.querySelector(".stw-week-scroll").scrollTop>top,before[0]);
+    await session.detach();
+  }
+  assert.equal(await page.locator(".sc-detail,.sc-transfer").count(),0);
+  const after=await grid.evaluate(el=>el.scrollTop);
+  console.log(engine.name(),page.viewportSize().width,"PASS uncancelled one-finger input, Week scrollTop",before[0],"→",after);
 }
