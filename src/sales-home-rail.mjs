@@ -24,7 +24,8 @@ export function useSalesHomeRail(ref, reducedMotion, active, firstId) {
       });
     };
     const measure = () => {
-      cap = rail.querySelector(".mc-pip")?.offsetLeft ?? rail.clientWidth;
+      const edge = Number.parseFloat(getComputedStyle(rail).getPropertyValue("--edge"));
+      cap = Math.max(0, rail.clientWidth - (Number.isFinite(edge) ? edge : 0));
       paint(performance.now() - start);
     };
     const tick = now => {
