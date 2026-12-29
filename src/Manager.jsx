@@ -15247,12 +15247,14 @@ function monthEndDaily(data, a, monthKey) {
   return { workingDays, totals };
 }
 
-function printMonthEndRecap({ store, a, stats, ev, mtd, goalLast, goalThis, base, ratios, workingDays, daily, returnHtml }) {
+function printMonthEndRecap({ store, a, stats, ev, mtd, goalLast, goalThis, base, ratios, workingDays, daily, returnHtml, reportMonth = null }) {
   const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const pct = (v) => (v == null ? "-" : (v * 100).toFixed(1) + "%");
   const now = new Date();
   const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const lastMonthName = lastMonth.toLocaleDateString("en-US", { month: "long" });
+  const lastMonthName = reportMonth == null
+    ? lastMonth.toLocaleDateString("en-US", { month: "long" })
+    : new Date(reportMonth + "-01T00:00:00Z").toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
   const reqMin = {}; ((ev && ev.tier && ev.tier.requirements) ? ev.tier.requirements : []).forEach((r) => { reqMin[r.metric] = r.min; });
   const stdOf = (m) => (reqMin[m] != null ? reqMin[m] : null);
   const thr = normThresholds(store.thresholds);
@@ -15406,7 +15408,7 @@ function buildAllMonthEndRecaps({ store, config, data, reportMonth = null }) {
     const goalThis = (gRec.byMonth && gRec.byMonth[ym()] != null) ? gRec.byMonth[ym()] : (gRec.monthly ?? 0);
     const goalLast = (gRec.byMonth && gRec.byMonth[lmKey] != null) ? gRec.byMonth[lmKey] : (gRec.monthly ?? 0);
     const base = oyoBaseline(data, norm(a.name), a.id);
-    const out = printMonthEndRecap({ store, a, stats: lmStats, ev: lmEv, mtd: oyoMTD(data, norm(a.name), lmStats, lmKey), goalLast, goalThis, base, ratios: oyoRatios(base), workingDays: personWorkingDaysInMonth(data, a), daily: monthEndDaily(data, a, lmKey), returnHtml: true });
+    const out = printMonthEndRecap({ store, a, stats: lmStats, ev: lmEv, mtd: oyoMTD(data, norm(a.name), lmStats, lmKey), goalLast, goalThis, base, ratios: oyoRatios(base), workingDays: personWorkingDaysInMonth(data, a), daily: monthEndDaily(data, a, lmKey), returnHtml: true, reportMonth: lmKey });
     css = out.css; head = out.head || "";
     return out.sheet;
   }).filter(Boolean);

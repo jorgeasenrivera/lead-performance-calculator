@@ -271,7 +271,16 @@ export const MANAGER_GOAL_ROLLOVER_POLICY=Object.freeze({
  workLogBlob:'9bf35b262087c08567d40ea8e4a454e615456c8a',
  manifest:POLICY.manifest,requireMerge:true,
 });
+export const MANAGER_RECAP_PRINT_POLICY=Object.freeze({
+ repository:POLICY.repository,pullRequest:606,branch:'codex/manager-recap-print-month',
+ base:{commit:'5b8c45e848b3a7ec23ef61670886c13b02eaad9b',tree:'eaec204afff3678518ba72d31f2d3cd54fc508b5'},
+ current:{commit:'8ac967c34d7262e95504152f600ceaf6f69280a4',tree:'3e1e48869d55098d53e140cbaf3f3f87aaf60b91',parents:['5b8c45e848b3a7ec23ef61670886c13b02eaad9b'],definitionChanges:[".github/workflows/manager-spacing.yml", ".github/workflows/manager-hero-spacing.yml", "scripts/manager-spacing-runtime.mjs", "test/manager-spacing-runtime.test.mjs", "scripts/hero-freshness.mjs", "scripts/manager-nav-current/color-phone.mjs", "scripts/manager-nav-current/manager-spacing.mjs", "scripts/manager-nav-current/manager-selector.mjs","docs/in-flight.md"]},
+ historical:POLICY.historical,qualification:MANAGER_GOAL_ROLLOVER_POLICY.qualification,
+ workLogBlob:'5ee4951be32b7fe00ce59bdd7cbe885156c0e568',
+ manifest:POLICY.manifest,requireMerge:true,
+});
 export function policyForPullRequest(number){
+ if(number===606)return MANAGER_RECAP_PRINT_POLICY;
  if(number===604)return MANAGER_GOAL_ROLLOVER_POLICY;
  if(number===SCHEDULER_PUBLISH_SPACING_POLICY.pullRequest)return SCHEDULER_PUBLISH_SPACING_POLICY;
  if(number===588)return MOBILE_MANAGER_DASHBOARD_PARITY_POLICY;

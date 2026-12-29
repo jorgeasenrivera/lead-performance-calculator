@@ -109,7 +109,25 @@ const goalSlots = [
     "          the ask and the answer are on the same screen. */}\n      {canSetGoal && !goalMonth.set && (\n        <GoalAskCard store={store} month={ym()} onSave={(d) => saveGoal(d)} />\n      )}\n    </div>\n"
   ]
 ];
+// Undo only the exact recap-heading patch before the existing Manager chain.
+const recapHeadingSlots = [
+  [
+    "}\n\nfunction printMonthEndRecap({ store, a, stats, ev, mtd, goalLast, goalThis, base, ratios, workingDays, daily, returnHtml, reportMonth = null }) {\n  const esc = (s) => String(s == null ? \"\" : s).replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\n  const pct = (v) => (v == null ? \"-\" : (v * 100).toFixed(1) + \"%\");\n  const now = new Date();\n  const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);\n  const lastMonthName = reportMonth == null\n    ? lastMonth.toLocaleDateString(\"en-US\", { month: \"long\" })\n    : new Date(reportMonth + \"-01T00:00:00Z\").toLocaleDateString(\"en-US\", { month: \"long\", timeZone: \"UTC\" });\n  const reqMin = {}; ((ev && ev.tier && ev.tier.requirements) ? ev.tier.requirements : []).forEach((r) => { reqMin[r.metric] = r.min; });\n  const stdOf = (m) => (reqMin[m] != null ? reqMin[m] : null);\n",
+    "}\n\nfunction printMonthEndRecap({ store, a, stats, ev, mtd, goalLast, goalThis, base, ratios, workingDays, daily, returnHtml }) {\n  const esc = (s) => String(s == null ? \"\" : s).replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\n  const pct = (v) => (v == null ? \"-\" : (v * 100).toFixed(1) + \"%\");\n  const now = new Date();\n  const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);\n  const lastMonthName = lastMonth.toLocaleDateString(\"en-US\", { month: \"long\" });\n  const reqMin = {}; ((ev && ev.tier && ev.tier.requirements) ? ev.tier.requirements : []).forEach((r) => { reqMin[r.metric] = r.min; });\n  const stdOf = (m) => (reqMin[m] != null ? reqMin[m] : null);\n"
+  ],
+  [
+    "    const goalLast = (gRec.byMonth && gRec.byMonth[lmKey] != null) ? gRec.byMonth[lmKey] : (gRec.monthly ?? 0);\n    const base = oyoBaseline(data, norm(a.name), a.id);\n    const out = printMonthEndRecap({ store, a, stats: lmStats, ev: lmEv, mtd: oyoMTD(data, norm(a.name), lmStats, lmKey), goalLast, goalThis, base, ratios: oyoRatios(base), workingDays: personWorkingDaysInMonth(data, a), daily: monthEndDaily(data, a, lmKey), returnHtml: true, reportMonth: lmKey });\n    css = out.css; head = out.head || \"\";\n    return out.sheet;\n",
+    "    const goalLast = (gRec.byMonth && gRec.byMonth[lmKey] != null) ? gRec.byMonth[lmKey] : (gRec.monthly ?? 0);\n    const base = oyoBaseline(data, norm(a.name), a.id);\n    const out = printMonthEndRecap({ store, a, stats: lmStats, ev: lmEv, mtd: oyoMTD(data, norm(a.name), lmStats, lmKey), goalLast, goalThis, base, ratios: oyoRatios(base), workingDays: personWorkingDaysInMonth(data, a), daily: monthEndDaily(data, a, lmKey), returnHtml: true });\n    css = out.css; head = out.head || \"\";\n    return out.sheet;\n"
+  ]
+];
 export function scheduleRoomSaveManagerInput(source) {
+  if (sha(source) === "82e531410333bd74849da8a9c201f1cfb772b2b9ae45791b987fc37b43cc534d") {
+    for (const [from, to] of recapHeadingSlots) {
+      if (source.split(from).length !== 2) throw Error("Manager recap heading preview anchor changed.");
+      source = source.replace(from, to);
+    }
+    if (sha(source) !== "5bce5f107544183ce6eb0fd6f56b7b63c01b07405c0328cd4e48683b6a37f5c4") throw Error("Manager recap inverse did not restore the reviewed input.");
+  }
   if (sha(source) === goalCandidate) {
     for (const [from, to] of goalSlots) {
       if (source.split(from).length !== 2) throw Error("Manager goal preview anchor changed.");
