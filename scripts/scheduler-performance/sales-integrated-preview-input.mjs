@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 const stages = [
   // Undo Phone Line and shared Settings before undoing the Floor presentation.
   [
-    "442a76de74498c40d1d25990f3d478cbf18d0bda09d317a24318d3eb6508d47d",
+    "197e690cd10ed6ca6a1e330df35ef993798b03d2ad9c2189aafce68c6c4747b1",
     "8abd3f78768e1913ac4f18d3a2f6a3a2a3ab9c4172c4582a29fe5139e097482b",
     [
       [
@@ -60,55 +60,55 @@ const stages = [
       ],
       [
         10177,
-        10190,
+        10191,
         []
       ],
       [
-        10215,
-        10226,
+        10216,
+        10227,
         [
           "    content = (\n"
         ]
       ],
       [
-        10227,
         10228,
+        10229,
         [
           "        {account && variant.kind === \"line\" && <SalesRoomToolbar tone=\"phone\" title=\"Phone Line\" icon={<PixIcon glyph=\"phone\" size={20} />} />}\n"
         ]
       ],
       [
-        10283,
-        10308,
+        10284,
+        10309,
         [
           "    content = roomOn ? (\n"
         ]
       ],
       [
-        10320,
         10321,
+        10322,
         [
           "        {mark}\n"
         ]
       ],
       [
-        10387,
-        10391,
+        10388,
+        10392,
         []
       ],
       [
-        10400,
-        10427,
+        10401,
+        10428,
         []
       ],
       [
-        12940,
-        12946,
+        12941,
+        12947,
         []
       ],
       [
-        13554,
-        13559,
+        13555,
+        13560,
         [
           "      {inShell && helpOpen && (\n",
           "        <Overlay><div className=\"mc-ov mc-sales-paper\" onClick={(e) => { if (e.target === e.currentTarget && !badgeEditorAccount) setHelpOpen(false); }}>\n",
@@ -220,15 +220,15 @@ const stages = [
         ]
       ],
       [
-        19131,
         19132,
+        19133,
         [
           ".sales-phone-exit-face-front .pix{animation:sales-phone-exit-align var(--exit-time) both}\n"
         ]
       ],
       [
-        19133,
         19134,
+        19135,
         [
           ".sales-phone-exit-face-back .pix{color:#c1edff;transform:scaleY(-1)rotate(-46deg)}\n"
         ]

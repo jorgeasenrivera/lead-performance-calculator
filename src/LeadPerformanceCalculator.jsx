@@ -10175,9 +10175,10 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
       cap={line.length ? `${line.length} ${variant.count}` : "nobody yet"} />
   );
 
+  const phoneName = meFull || me?.name || meLabel || me?.label || "";
   const phoneToolbar = account && variant.kind === "line" ? <SalesRoomToolbar tone="phone" title="Phone Line"
     icon={<PhoneScenePix glyph="handset" size={20} />}
-    badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />}
+    badge={<SalesOwnBadge initials={initialsOf(phoneName)} />}
     onProfile={event => { profileOpener.current = event.currentTarget; buzz(8); setHelpOpen(true); }} /> : null;
   const phoneTextSize = textSizeOf();
   const phoneIsIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
@@ -10297,7 +10298,7 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
       <div className="sf-live">
         {nudge}
         <SalesPhoneLine available joined queueOnly queuePosition={availableAhead + 1} seats={[]} ownId={meId}
-          status={st} Pix={PhoneScenePix} toolbar={phoneToolbar} badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />}
+          status={st} Pix={PhoneScenePix} toolbar={phoneToolbar} badge={<SalesOwnBadge initials={initialsOf(phoneName)} />}
           reduced={!!salesMotion?.effective} joining={phoneEntryPending}
           clocks={<PhoneRoomClock label="On the line" start={Date.parse(me.joinedAt)} now={Date.now()} primary />}
           onLunch={() => setFlag("lunch")} onAway={() => setFlag("away")} onReturn={() => setFlag("waiting")}
@@ -10399,7 +10400,7 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
       {/* Everyone gets a way out of a problem, including the people with no account. */}
       <HelpButton config={cfg} who={meLabel} store={store} context={`${variant.label} sign-in, ${store}, ${date}`} dark />
       {active && phoneSettings && <AssociateSettings
-        {...{ salesBadge, badgeEditorAccount, setHelpOpen, meFull, meLabel, row, account, badgeEntry, setBadgeEditorAccount,
+        {...{ salesBadge, badgeEditorAccount, setHelpOpen, meFull: phoneName, meLabel, row, account, badgeEntry, setBadgeEditorAccount,
           cfg, store, prefTick, prefOn, flipPref, salesMotion, onSignOut, setAcctOpen }}
         textSize={phoneTextSize} setTextSize={value => {
           applyTextSize(value);
@@ -10409,7 +10410,7 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
         setHelpPanel={setSettingsHelp} inNative={!!window.ReactNativeWebView} appLink={phoneAppLink}
         isIOS={phoneIsIOS} setAppOpen={setSettingsApp} />}
       {active && phoneSettings && salesBadge && badgeEditorAccount === salesBadge.accountId && <SalesBadgePicker
-        accountId={salesBadge.accountId} initials={initialsOf(meFull || meLabel)}
+        accountId={salesBadge.accountId} initials={initialsOf(phoneName)}
         onClose={closeBadgeEditor} onBack={closeBadgeEditor} onSaved={salesBadge.apply} />}
       {active && acctOpen && <AccountSheet name={meFull || meLabel} onClose={() => setAcctOpen(false)}
         onDeleted={() => { setAcctOpen(false); onSignOut(); }} />}
