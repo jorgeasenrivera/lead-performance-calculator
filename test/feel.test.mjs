@@ -314,7 +314,7 @@ test("C29 and C74: Home and Live Floor are two pages of the floor page's own scr
   assert.ok(/drag && drag\.dx\n\s*\? tabs\.indexOf\(active\) \+ Math\.max\(-1, Math\.min\(1, -drag\.dx/.test(core), "the pill follows a live drag toward the line before the scroller's report (C76: it stood still on that drag since C74)");
   assert.match(core, /<div className="sh-home-header">[^]*?className="mc-me" onClick=\{onYou\}/,
     "the profile travels in the Home header and still opens You and help");
-  assert.ok(/if \(roomOfTab\(was\) === "floor" && roomOfTab\(active\) === "floor" && slideRef\.current != null\) return undefined;/.test(core),
+  assert.ok(/if \(roomOfTab\(was\) === "floor" && roomOfTab\(active\) === "floor" && slideRef\.current != null &&\s*from <= tabs\.indexOf\("floor"\)\) return undefined;/.test(core),
     "the ground's tap ramp stands aside between Home and Live Floor, where the scroller drives");
   /* S2, S4 as before; A2 and A3 from the third recording. */
   assert.ok((core.match(/<MyCorner still=\{tab !== "corner"\} store=\{store\}/g) || []).length === 2 && /const \[arrived\] = useState\(!!still\);/.test(core),

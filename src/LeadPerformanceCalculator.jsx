@@ -8697,7 +8697,8 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
        onSlide, on a swipe and on a tap alike, so this ramp would be a second
        painter fighting it. It stands aside for that pair. */
     const was = lastActive.current; lastActive.current = active;
-    if (roomOfTab(was) === "floor" && roomOfTab(active) === "floor" && slideRef.current != null) return undefined;
+    if (roomOfTab(was) === "floor" && roomOfTab(active) === "floor" && slideRef.current != null &&
+        from <= tabs.indexOf("floor")) return undefined;
     const reduce = systemOrSalesMotion(motionEnabled);
     if (reduce || Math.abs(from - target) < 0.002) {
       posRef.current = target; paintRef.current(target); return undefined;
