@@ -64,7 +64,8 @@ try {
     await p.getByRole("tab",{name:roomName}).click();
     const scope=p.locator(floor?".sf-pane-floor:not([inert])":".ar-room[data-room=line]:not([inert])");
     if(!floor) await scope.getByRole("radio",{name:"Leave the desk"}).waitFor();
-    if(checkout) await scope.getByRole("heading",{name:"You're up",exact:true}).waitFor();
+    const grab=p.getByRole("button",{name:"Grab the next up",exact:true});
+    if(checkout) await grab.waitFor();
     const trigger=scope.getByRole("button",{name:floor?"Leave the floor":"Leave the line",exact:true});
     await trigger.click();
     const d=p.getByRole("dialog",{name:`Leave ${roomName}?`});
@@ -120,7 +121,8 @@ try {
     }
     if (checkout) {
       await p.getByRole("status").filter({hasText:"Leaving Live Floor…"}).waitFor();
-      assert.equal(await p.locator(".sf-pane-floor .sf-uptake").count(),0,"checkout owns the screen");
+      assert.equal(await p.locator(".sf-pane-floor .sf-uptake, .next-up-takeover").count(),0,"checkout owns the screen");
+      assert.equal(await grab.count(),0,"checkout removes the next-up action");
       assert.equal(await p.locator(".sf-pane-floor").getAttribute("inert"),"");
       assert.equal(await p.getByRole("dialog",{name:"End-of-day checkout"}).count(),0,"no receipt step in the approved flow");
       assert.equal(await p.getByRole("button",{name:"Good night"}).count(),0);
@@ -136,7 +138,7 @@ try {
         assert.equal(writes.length-before,1,"manual checkout and departure use one write");
         assert.equal((persisted.checkouts||[]).filter(x=>x.id===id).length,0,"failed departure does not file a checkout");
         assert.equal(persisted.line[0]?.id,id,"position remains on the server");
-        await scope.getByRole("heading",{name:"You're up",exact:true}).waitFor();
+        await grab.waitFor();
       }
     } else {
       const done=p.getByText(forDay?"Left for the day":floor?"You’ve left the floor":"You’ve left the line",{exact:true});
