@@ -141,12 +141,38 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
-  if (sha(source) === "ce027ab5cf2d3173bf093e08c81e605752ac142ea9e0d444629909ee7ad5b9a8") {
+  const badgeSource = sha(source);
+  if (badgeSource === "ce027ab5cf2d3173bf093e08c81e605752ac142ea9e0d444629909ee7ad5b9a8" ||
+      badgeSource === "5ba90bd26021c1bf3a2907d09292ddcedb64d782c3bca168c4ec73819ba70da8") {
     for (const [from, to] of salesBadgeSlots) {
       if (source.split(from).length !== 2) throw Error("Sales badge preview anchor changed.");
       source = source.replace(from, () => to);
     }
-    if (sha(source) !== "8115bf0a8d6ae53174b0589f24bb41e061a59e5d315c0a87cc7e8dadc7e2ca4d") throw Error("Sales badge inverse did not restore the reviewed input.");
+    const expected = badgeSource === "ce027ab5cf2d3173bf093e08c81e605752ac142ea9e0d444629909ee7ad5b9a8"
+      ? "8115bf0a8d6ae53174b0589f24bb41e061a59e5d315c0a87cc7e8dadc7e2ca4d"
+      : "9ba0bde27adb89054cc42b83989e7992b816d1682948b83e3cef0f70c90eb62a";
+    if (sha(source) !== expected) throw Error("Sales badge inverse did not restore the reviewed input.");
+  }
+  if (sha(source) === "9ba0bde27adb89054cc42b83989e7992b816d1682948b83e3cef0f70c90eb62a") {
+    const slots = [
+  [
+    "     they are working before the day starts counting; Help is one sheet. */\n  const [days, setDays] = useState(null);\n  const ticketPrintDelay = useRef(CHECKOUT_PRINT_MS);\n  const [ticket, setTicket] = useState(null);       // null | \"printing\" | \"sending\" | \"sent\" | \"failed\"\n  const [mile, setMile] = useState(null);           // the unit count that just landed\n",
+    "     they are working before the day starts counting; Help is one sheet. */\n  const [days, setDays] = useState(null);\n  const [ticket, setTicket] = useState(null);       // null | \"printing\" | \"sending\" | \"sent\" | \"failed\"\n  const [mile, setMile] = useState(null);           // the unit count that just landed\n"
+  ],
+  [
+    "  };\n  // The ticket: print, then file to the desk, then good night.\n  const startTicket = () => {\n    if (!meId || ticket === \"printing\" || ticket === \"sending\") return;\n    // A preference change during printing must not restart the write timer.\n    ticketPrintDelay.current = systemOrSalesMotion(salesMotion?.enabled) ? 0 : CHECKOUT_PRINT_MS;\n    buzz(10);\n    setTicket(\"printing\");\n  };\n  const checkoutSnapshot = () => ({ calls: mine && mine.calls, video: mine && mine.video,\n    tasks: mine && mine.tasks, tasksPosted: mine && mine.tasksPosted, units: mine && mine.units,\n",
+    "  };\n  // The ticket: print, then file to the desk, then good night.\n  const startTicket = () => { if (!meId) return; buzz(10); setTicket(\"printing\"); };\n  const checkoutSnapshot = () => ({ calls: mine && mine.calls, video: mine && mine.video,\n    tasks: mine && mine.tasks, tasksPosted: mine && mine.tasksPosted, units: mine && mine.units,\n"
+  ],
+  [
+    "        setTicket(saved?.checkouts?.some(c => c.id === meId) ? \"sent\" : \"failed\");\n      } catch (e) { setTicket(\"failed\"); }\n    }, ticketPrintDelay.current);\n    return () => clearTimeout(t);\n  }, [ticket]);   // eslint-disable-line\n",
+    "        setTicket(saved?.checkouts?.some(c => c.id === meId) ? \"sent\" : \"failed\");\n      } catch (e) { setTicket(\"failed\"); }\n    }, window.matchMedia(\"(prefers-reduced-motion: reduce)\").matches ? 0 : CHECKOUT_PRINT_MS);\n    return () => clearTimeout(t);\n  }, [ticket]);   // eslint-disable-line\n"
+  ]
+];
+    for (const [from, to] of slots) {
+      if (source.split(from).length !== 2) throw Error("Checkout motion preview anchor changed.");
+      source = source.replace(from, () => to);
+    }
+    if (sha(source) !== "8115bf0a8d6ae53174b0589f24bb41e061a59e5d315c0a87cc7e8dadc7e2ca4d") throw Error("Checkout motion inverse did not restore reviewed source.");
   }
   if (sha(source) === "8115bf0a8d6ae53174b0589f24bb41e061a59e5d315c0a87cc7e8dadc7e2ca4d") {
     const slots = [

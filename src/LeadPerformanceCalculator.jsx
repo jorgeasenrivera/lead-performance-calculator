@@ -12077,6 +12077,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
      desk; a milestone takes the screen once; a scheduled day off asks whether
      they are working before the day starts counting; Help is one sheet. */
   const [days, setDays] = useState(null);
+  const ticketPrintDelay = useRef(CHECKOUT_PRINT_MS);
   const [ticket, setTicket] = useState(null);       // null | "printing" | "sending" | "sent" | "failed"
   const [mile, setMile] = useState(null);           // the unit count that just landed
   const [helpOpen, setHelpOpen] = useState(false);
@@ -12348,7 +12349,13 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     }
   };
   // The ticket: print, then file to the desk, then good night.
-  const startTicket = () => { if (!meId) return; buzz(10); setTicket("printing"); };
+  const startTicket = () => {
+    if (!meId || ticket === "printing" || ticket === "sending") return;
+    // A preference change during printing must not restart the write timer.
+    ticketPrintDelay.current = systemOrSalesMotion(salesMotion?.enabled) ? 0 : CHECKOUT_PRINT_MS;
+    buzz(10);
+    setTicket("printing");
+  };
   const checkoutSnapshot = () => ({ calls: mine && mine.calls, video: mine && mine.video,
     tasks: mine && mine.tasks, tasksPosted: mine && mine.tasksPosted, units: mine && mine.units,
     rocked: mine && mine.rocked, points: pointsForDay(mine || {}, std).points, asOf: mineAt || null });
@@ -12394,7 +12401,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
         const saved = await mutateFloorRow(store, date, (cur) => cur ? fileCheckout(cur, snap, qNowIso()) : null);
         setTicket(saved?.checkouts?.some(c => c.id === meId) ? "sent" : "failed");
       } catch (e) { setTicket("failed"); }
-    }, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : CHECKOUT_PRINT_MS);
+    }, ticketPrintDelay.current);
     return () => clearTimeout(t);
   }, [ticket]);   // eslint-disable-line
   const daysClean = (() => {
