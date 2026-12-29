@@ -82,7 +82,8 @@ try {
       page.on("pageerror", error => errors.push(error.message));
       await login(page);
       await page.getByRole("tab", { name: "Live Floor" }).press("Enter");
-      const take = page.getByRole("button", { name: "I've got it", exact: true });
+      const take = page.getByRole("button", { name: "Grab the next up", exact: true });
+      assert.equal(await page.locator(".sf-uptake:visible").count(), 0);
       const dialog = page.getByRole("dialog", { name: "Take this guest?" });
       const cue = page.locator(".sales-guest-accepted");
       await take.press("Enter");

@@ -42,6 +42,11 @@ const browser = await engine.launch({ executablePath });
    const badge=overlay.locator(".next-up-badge");
    const grab=page.getByRole("button",{name:"Grab the next up"});
    await marker.waitFor();
+   await page.waitForFunction(expected => {
+     const page = document.querySelector(".sf-panes.sf-floor");
+     return page && Math.abs(page.scrollLeft - (expected === "Home" ? 0 : page.clientWidth)) < 1;
+   }, pane);
+   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
    assert.equal(await grab.count(),0);
    if (mode!=="reduce") {
     await page.evaluate(() => {
