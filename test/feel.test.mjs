@@ -974,7 +974,9 @@ test("a room opens itself at the store's time, and says the time while it waits"
   assert.ok(/useScheduledOpen\(\{ cfg, store, room: "floor", row, refetch \}\)/.test(core)
     && /useScheduledOpen\(\{ cfg, store, room: variant\.kind === "line" \? "line" : "online", row, refetch \}\)/.test(core),
     "both rooms use it");
-  assert.ok(/\(opensAt \? `OPENS AT \$\{clockLabel\(opensAt\)\}` : "FLOOR NOT OPEN"\)/.test(core)
+  assert.ok(core.includes('open ? "Off the floor" : "The floor isn’t open yet"')
+    && core.includes('opensAt ? `Live Floor opens on its own at ${clockLabel(opensAt)}. Your corner is ready meanwhile.`')
+    && core.includes('"The desk opens Live Floor to start the day. Your corner is ready meanwhile."')
     && /\(opensAt \? `OPENS AT \$\{clockLabel\(opensAt\)\}` : "LINE NOT OPEN"\)/.test(core),
     "and both say the time while they wait, or the old words when the desk opens it");
   assert.ok(/<input type="time" value=\{hours\[k\]\[d\] \|\| ""\} onChange=\{\(e\) => setHour\(k, d, e\.target\.value\)\} \/>/.test(mgr),

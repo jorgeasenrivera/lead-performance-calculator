@@ -1,3 +1,4 @@
+import { SalesLiveFloor, floorPresenceIcon } from "./SalesLiveFloor.jsx";
 import { currentSalesHomeMonth, salesHomeMonthScope, salesHomeMonthSnapshot } from "./sales-home-month.mjs";
 import { SalesModeThumb } from "./SalesModeThumb.jsx";
 import { SalesNextUp } from "./SalesNextUp.jsx";
@@ -7739,7 +7740,7 @@ function SfIcon({ name, size = 26 }) {
    Same mechanic as the bottom bar on the manager side: measured off the live
    segment rather than placed by index, because "On a call" is a wider word than
    "Away" and the labels differ per queue. */
-function SfStatusSelect({ value, variant, flags, onPick, deferPause = false }) {
+function SfStatusSelect({ value, variant, flags, onPick, deferPause = false, renderIcon }) {
   /* "Here" is always the first segment; the rest are whichever ways this queue
      lets you stand down. Live Floor has no "with customer" state of its own, so
      its track is three wide, not four. */
@@ -7784,7 +7785,7 @@ function SfStatusSelect({ value, variant, flags, onPick, deferPause = false }) {
           ref={(el) => { segRefs.current[st] = el; }}
           className={"sf-seg-btn" + (st === value ? " on" : "")}
           onClick={() => { if (st !== want.current) { if (!deferPause || st === "waiting") want.current = st; buzz(12); onPick(st); } }}>
-          <SfIcon name={st} size={22} />
+          {renderIcon ? renderIcon(st) : <SfIcon name={st} size={22} />}
           <span>{label(st)}</span>
         </button>
       ))}
@@ -10848,7 +10849,7 @@ function SeatBlock({ store, meId, plan, row, commit }) {
    enters from the left and dies at the back of the line, one leaves your dot
    for the front. Their distances are pixels measured off the track, because
    only transform animations stay on the compositor. */
-function McTrack({ line, meId, roster, showSelfName = false }) {
+function McTrack({ line, meId, roster, showSelfName = false, selfInitials }) {
   const ref = useRef(null);
   const waiting = (line || []).filter((p2) => p2.status === "waiting");
   const meIdx = waiting.findIndex((p2) => p2.id === meId);
@@ -10880,7 +10881,7 @@ function McTrack({ line, meId, roster, showSelfName = false }) {
       {behind.map((p2, k) => (
         <span key={p2.id} data-id={p2.id} className="mcf-pip bh" style={{ "--p": behindL(k), transitionDelay: `${(ahead.length + 1 + k) * 40}ms` }}>{labelOf(p2.id)}</span>
       ))}
-      {meIdx >= 0 && <span data-id={meId} className="mcf-you" style={{ "--p": youL, transitionDelay: `${ahead.length * 40}ms` }}><SalesOwnBadge initials={labelOf(meId)} />{showSelfName && <small data-queue-name aria-hidden="true">You</small>}</span>}
+      {meIdx >= 0 && <span data-id={meId} className="mcf-you" style={{ "--p": youL, transitionDelay: `${ahead.length * 40}ms` }}><SalesOwnBadge initials={selfInitials || labelOf(meId)} />{showSelfName && <small data-queue-name aria-hidden="true">You</small>}</span>}
     </div>
   );
 }
@@ -12771,24 +12772,22 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     /* Through the account door, not on the line yet. The corner needs no line;
        the floor tab is the way on, with the line drawn so they can see what they
        are joining, and a plain word when the desk has not opened the day. */
-    const who = String(meFull || meLabel || "").split(/\s+/)[0];
     const open = !!row;
-    const onCount = line.filter((p) => p.status === "waiting").length;
     content = (
-      <div className="sf-live mcf sf-off mcf-home">
+      <div className="sf-live mcf sf-off mcf-home v108-floor-live">
         {account && <SalesRoomToolbar tone="floor" title="Live Floor" icon={<PixIcon glyph="door" size={20} />}
           badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />}
           onProfile={() => { buzz(8); setHelpOpen(true); }} />}
-        <div className="mcf-top">
-          <div className="mcf-cap">{open ? (onCount ? `${onCount} ON THE FLOOR` : "NOBODY ON YET") : (opensAt ? `OPENS AT ${clockLabel(opensAt)}` : "FLOOR NOT OPEN")}</div>
-          {open && <McTrack line={line} meId={null} roster={(row && row.roster) || []} />}
+        <section className="v108-floor-stage">
+          {open && <div className="v108-floor-rail" aria-label="Up line"><McTrack line={line} meId={null} roster={roster} /></div>}
+          <div className="v108-floor-entry">
           {open && accountPerson && (
             <SalesRoomEntryArt tone="floor" reduced={Boolean(salesMotion?.effective)} outside={Boolean(doorNote && !doorNote.allow)}
               badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />} />
           )}
-          <div className="mcf-title">{open ? (who ? `Morning, ${who}` : "Morning") : "The floor isn't open yet"}</div>
+          <div className="mcf-title">{open ? "Off the floor" : "The floor isn’t open yet"}</div>
           <div className="mcf-sub">{open
-            ? (onCount ? "Get on and take your place in the line." : "You would be first.")
+            ? "Take your spot in the Up line."
             : (opensAt ? `Live Floor opens on its own at ${clockLabel(opensAt)}. Your corner is ready meanwhile.`
               : "The desk opens Live Floor to start the day. Your corner is ready meanwhile.")}</div>
           {doorNote && !doorNote.allow && (
@@ -12799,13 +12798,14 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
           )}
           {open && accountPerson && (
             <button className="sf-go mcf-go" disabled={busy} onClick={() => { buzz(10); joinAs({ id: accountPerson.id, label: accountPerson.label || shortLabel(accountPerson.name || "") }); }}>
-              {busy ? "Checking\u2026" : "Get me on"}
+              {busy ? "Checking\u2026" : "Join the floor"}
             </button>
           )}
           {open && !accountPerson && (
             <div className="mcf-sub">Your name is not on today's roster. Ask the desk.</div>
           )}
-        </div>
+          </div>
+        </section>
       </div>
     );
     corner = (
@@ -12841,14 +12841,58 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     if (st === "waiting" && line.some(person => person.id === meId) && writes.current === 0) {
       nextUpPosition = isNext ? "next" : "waiting";
     }
-    content = (
-      <div className={"sf-live mcf" + (st !== "waiting" ? " sf-off" : "")}>
-        {account && st === "customer" && <SalesGuestRail>
-          <McTrack line={line} meId={null} roster={roster} />
-        </SalesGuestRail>}
-        {account && <SalesRoomToolbar tone="floor" title="Live Floor" icon={<PixIcon glyph="door" size={20} />}
+    const floorControls = (
+        <>
+          {canUndo && <button className="sf-leave" onClick={() => { buzz(12); undoCheckin(); }} style={{ color: "var(--led)" }}>That is not my customer. Put me back in line.</button>}
+          {st === "customer" && (
+            <button type="button" className="sf-go mcf-go mcf-left" onClick={() => { buzz("taken"); setFlag("waiting"); }}>
+              <PixIcon glyph="door" size={16} /><span>Guest left</span>
+            </button>
+          )}
+          {/* The segmented control the phone line uses. It was written to serve
+              this screen too — its own comment says the floor's track is three
+              wide rather than four — and was simply never wired in here. */}
+          {/* Here, Lunch and Away are for standing in line. With a guest, Here
+              is where you already are; they come back the moment the guest has
+              left. And FlyBy and T.O. ask a manager to come to a guest, so
+              they are drawn only while there is one. Jorge's decisions of 18
+              September, B1 and B4. */}
+          {st !== "customer" && (
+            <SfStatusSelect value={st} variant={FLOOR_SEG} flags={FLOOR_SELF_FLAGS} deferPause renderIcon={account ? floorPresenceIcon : undefined}
+              onPick={(action) => action === "waiting" ? setFlag(action) : setFloorPause({ action, key: pauseKey })} />
+          )}
+          <SeatBlock store={store} meId={meId} plan={floorPlanOf(cfg, store)} row={row} commit={commit} />
+          {st === "customer" && (
+            <AssistBlock meId={meId} meName={meFull || meLabel}
+              fence={storeFence} plan={floorPlanOf(cfg, store)} row={row} commit={commit} active={active && (!account || tab === "floor")} />
+          )}
+        </>
+    );
+    const floorLeave = (
+          <div className="sf-links">
+            <button type="button" className="sf-link sf-link-quiet" onClick={askFloorExit}>
+              <SfIcon name="door" size={14} /><span>Leave the floor</span>
+            </button>
+          </div>
+    );
+    content = account ? (
+      <div className="sf-live mcf v108-floor-live">
+        <SalesRoomToolbar tone="floor" title="Live Floor" icon={<PixIcon glyph="door" size={20} />}
           badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />}
-          onProfile={() => { buzz(8); setHelpOpen(true); }} />}
+          onProfile={() => { buzz(8); setHelpOpen(true); }} />
+        {nudgeOn && <div className="sf-nudge"><PixIcon glyph="nudge" size={13} /> The desk is asking for you on the floor</div>}
+        <SalesLiveFloor status={st} title={st === "lunch" ? "You're at lunch" : st === "away" ? "You're away" : title}
+          joinedAt={me.joinedAt} guestAt={me.statusAt} active={active && tab === "floor"}
+          rail={<McTrack line={line} meId={st === "waiting" ? meId : null} roster={roster}
+            showSelfName selfInitials={initialsOf(meFull || meLabel)} />}
+          guest={st === "customer" ? <SalesGuestVisual badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />}
+            reduced={guestReduced} cue={active && tab === "floor" && guestPresentation?.identity === guestClaimIdentity &&
+              guestPresentation.at === me.statusAt ? guestPresentation : null} /> : null}
+          actions={<div className="sf-actions">{floorControls}</div>} leave={floorLeave} safety={doorAside} />
+        <MyStationDay row={row} meId={meId} store={store} date={date} />
+      </div>
+    ) : (
+      <div className={"sf-live mcf" + (st !== "waiting" ? " sf-off" : "")}>
         {nudgeOn && (
           <div className="sf-nudge"><PixIcon glyph="nudge" size={13} /> The desk is asking for you on the floor</div>
         )}
@@ -12872,17 +12916,13 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
         ) : (
           <div className="mcf-top">
             {st === "customer" ? <>
-              {account ? <SalesGuestVisual badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />}
-                reduced={guestReduced}
-                cue={active && tab === "floor" && guestPresentation?.identity === guestClaimIdentity &&
-                  guestPresentation.at === me.statusAt ? guestPresentation : null} /> : <>
                 <div className="sfr-pair" aria-hidden="true">
                   <span className="sfr-person"><SalesOwnBadge initials={sfInitials(meFull || meLabel)} /></span>
                   <i />
                   <span className="sfr-object"><PixIcon glyph="user" size={31} /></span>
                 </div>
                 <div className="mcf-title sfr-guest-title" key={title}>{title}</div>
-              </>}
+
               <span className="sfr-sr">{sub}</span>
               <McTimers sinceOn={me.joinedAt} sinceMove={me.statusAt || me.joinedAt} />
             </> : <>
@@ -12893,36 +12933,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
             </>}
           </div>
         )}
-        <div className="sf-actions">
-          {canUndo && <button className="sf-leave" onClick={() => { buzz(12); undoCheckin(); }} style={{ color: "var(--led)" }}>That is not my customer. Put me back in line.</button>}
-          {st === "customer" && (
-            <button type="button" className="sf-go mcf-go mcf-left" onClick={() => { buzz("taken"); setFlag("waiting"); }}>
-              <PixIcon glyph="door" size={16} /><span>Guest left</span>
-            </button>
-          )}
-          {/* The segmented control the phone line uses. It was written to serve
-              this screen too — its own comment says the floor's track is three
-              wide rather than four — and was simply never wired in here. */}
-          {/* Here, Lunch and Away are for standing in line. With a guest, Here
-              is where you already are; they come back the moment the guest has
-              left. And FlyBy and T.O. ask a manager to come to a guest, so
-              they are drawn only while there is one. Jorge's decisions of 18
-              September, B1 and B4. */}
-          {st !== "customer" && (
-            <SfStatusSelect value={st} variant={FLOOR_SEG} flags={FLOOR_SELF_FLAGS} deferPause
-              onPick={(action) => action === "waiting" ? setFlag(action) : setFloorPause({ action, key: pauseKey })} />
-          )}
-          <SeatBlock store={store} meId={meId} plan={floorPlanOf(cfg, store)} row={row} commit={commit} />
-          {st === "customer" && (
-            <AssistBlock meId={meId} meName={meFull || meLabel}
-              fence={storeFence} plan={floorPlanOf(cfg, store)} row={row} commit={commit} active={active && (!account || tab === "floor")} />
-          )}
-          {(!up || account) && <div className="sf-links">
-            <button type="button" className="sf-link sf-link-quiet" onClick={askFloorExit}>
-              <SfIcon name="door" size={14} /><span>Leave the floor</span>
-            </button>
-          </div>}
-        </div>
+        <div className="sf-actions">{floorControls}{!up && floorLeave}</div>
         <MyStationDay row={row} meId={meId} store={store} date={date} />
         {up && !account && (
           <div className={"sf-uptake" + (leaveChoice ? " sf-uptake-quiet" : "")}>

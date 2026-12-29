@@ -331,11 +331,11 @@ try {
       assert.ok(Math.abs(dock.width-365)<2);
       await page.getByRole("button",{name:/Up line.*Open Live Floor/}).click();
       await page.getByRole("tab",{name:"Live Floor",selected:true}).waitFor();
-      const join = page.getByRole("button",{name:"Get me on",exact:true});
+      const join = page.getByRole("button",{name:"Join the floor",exact:true});
       await join.waitFor();
       assert.deepEqual([floorWrites.length,queueWrites.length],[0,0],"Opening Floor from Home only navigates");
       if (!refused) await page.screenshot({path:base+"/"+engine.name()+"-floor-entrance.png",animations:"disabled"});
-      const arrival = page.locator(".mcf-title").filter({hasText:/You're (on the floor|up)/});
+      const arrival = page.locator(".v108-floor-status h2").filter({hasText:/You're (on the floor|up)/});
       if (refused) {
         await join.click();
         await page.getByText("Not on the lot yet",{exact:true}).waitFor();
