@@ -9,7 +9,7 @@ const format = (key, options) => new Date(key + "T12:00:00Z").toLocaleDateString
 const short = key => format(key, { month:"short", day:"numeric" });
 const compact = minutes => shiftTime(minutes).replace(":00", "");
 
-function CurrentTime({ zone, first, last, date }) {
+function CurrentTime({ zone, first, last, date, index }) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const update = () => setNow(new Date());
@@ -21,7 +21,9 @@ function CurrentTime({ zone, first, last, date }) {
   const [h,m] = now.toLocaleTimeString("en-GB", {hour:"2-digit", minute:"2-digit", timeZone:zone}).split(":").map(Number);
   const minute = 60*h+m;
   return minute < first || minute >= last ? null :
-    <i aria-hidden="true" className="sc-now" style={{top:"calc(var(--stw-hour) * " + (minute-first)/60 + ")"}} />;
+    <i aria-hidden="true" className="sc-now" style={{"--column":index, top:"calc(var(--stw-hour) * " + (minute-first)/60 + ")"}}>
+      <span><b>{h%12 || 12}:{String(m).padStart(2,"0")}</b></span>
+    </i>;
 }
 
 function Selected({ item, open }) {
@@ -47,20 +49,24 @@ function Details({ item, close, grade, Icon, Digits, dealership }) {
   return <dialog ref={dialog} className="sc-detail" aria-labelledby="sc-detail-date"
     onCancel={e=>{e.stopPropagation();close();}} onClick={e=>{ if(e.target===dialog.current) close(); }}>
     <article>
-      <header><h2 id="sc-detail-date">{format(key,{weekday:"short", month:"short", day:"numeric"})}</h2>
-        <button type="button" aria-label="Close day" onClick={close}><Icon glyph="close" size={14}/></button></header>
-      {row && times.length>0 && <p>Scheduled shift and activity on file.</p>}
-      <div className="sc-shift"><small>Shift</small><strong>{shift}</strong></div>
+      <header>
+        <h2 id="sc-detail-date">{format(key,{weekday:"short", month:"short", day:"numeric"})}</h2>
+        {row && times.length>0 && <p>Scheduled shift and activity on file.</p>}
+        <button type="button" aria-label="Close day" onClick={close}><Icon glyph="close" size={14}/></button>
+      </header>
+      <div className="sc-shift" data-timed={times.length>0}>
+        <Icon glyph="clock" size={18}/><div><small>Shift</small><strong>{shift}</strong></div>
+      </div>
       {report==="no-report" && <p>Not reported</p>}
       {row && <>
         <h3>Activity on file</h3>
         {row.units != null && <div className="sc-units"><b>Units delivered</b>
-          {Number.isInteger(row.units) && row.units>=0 ? <Digits value={row.units} cell={4} gap={2} color="#fff5df"/> : <strong>{row.units}</strong>}
+          {Number.isInteger(row.units) && row.units>=0 ? <Digits value={row.units} cell={4} gap={2} color="#f8eac5"/> : <strong>{row.units}</strong>}
         </div>}
         {[["handset","Calls made",row.calls],["report","Videos sent",row.video],["phone","Texts sent",outreach ? row.text : null],
           ["list","Tasks",row.tasks == null ? null : row.tasksPosted ? row.tasks+" / "+row.tasksPosted : row.tasks],
           ["book","RockEd",typeof row.rocked==="boolean" ? row.rocked?"Yes":"No" : null]].map(([icon,label,value]) =>
-          value != null && <div className="sc-stat" key={label}><Icon glyph={icon} size={15}/>{label}<b>{value}</b></div>)}
+          value != null && <div className="sc-stat" key={label}><span><Icon glyph={icon} size={15}/></span>{label}<b>{value}</b></div>)}
         {score && !score.noData && <p>{score.points ? "+"+score.points : "Clean"}
           {score.missed.length>0 && " · Slipped on "+score.missed.join(", ")}</p>}
       </>}
@@ -88,8 +94,16 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
     return () => el.close();
   }, []);
   useLayoutEffect(() => {
-    if (base===mode) return;
     const el = page.current;
+    const body = el.querySelector(".sc-body");
+    if (base===mode) {
+      // Remember the settled height, including text-size and viewport changes.
+      const remember = () => body.style.setProperty("--from-h", body.offsetHeight + "px");
+      remember();
+      const observer = new ResizeObserver(remember);
+      observer.observe(body);
+      return () => observer.disconnect();
+    }
     // Overlay copies SalesMotion.effective to its portal child. Inline mounts
     // inherit the same preference from the Sales stack.
     if (el.closest("[data-sales-reduce-motion], [data-sales-motion-root]") || matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -97,10 +111,20 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
       return;
     }
     const arrival = el.querySelector(".sc-transfer");
+    // Keep both grids at their natural size while their shared viewport folds.
+    body.style.setProperty("--to-h", body.offsetHeight + "px");
+    body.classList.add("sc-moving");
+    // The legend and selected card are outside the month grid. Measure the
+    // selected row in layout coordinates, unaffected by the reveal transform.
+    const cell = el.querySelector(".sc-days [aria-pressed=true]");
+    if (cell) {
+      const center = cell.offsetTop + cell.offsetHeight / 2;
+      body.style.setProperty("--origin", center + "px");
+    }
     const animations = arrival.getAnimations();
     let live = true;
     Promise.allSettled(animations.map(a=>a.finished)).then(()=>{ if(live) setBase(mode); });
-    return () => { live=false; };
+    return () => { live=false; body.classList.remove("sc-moving"); };
   }, [base,mode]);
   const move = delta => week ? select(offsetDay(day,delta*7)) : browseMonth(delta);
   const title = week ? short(days[0])+" – "+short(days[6]) : format(day,{month:"long",year:"numeric"});
@@ -115,8 +139,9 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
           aria-pressed={day===key} aria-current={today===key?"date":undefined}
           aria-label={[format(key,{dateStyle:"full"}),!other && item.shift,item.row && "Activity on file"].filter(Boolean).join(", ")}
           onClick={()=>{select(key); setDetail(true);}}>
-          <b>{Number(key.slice(-2))}</b>
-          {item.row && <i className="sc-diamond"/>}
+          <span className="sc-date"><b>{Number(key.slice(-2))}</b>
+            {item.row && <i className="sc-diamond"/>}
+          </span>
           {item.times.map(([a,b])=><span className="sc-mini" key={a}>{compact(a)}<br/>{compact(b)}</span>)}
         </button>;
       })}
@@ -129,7 +154,7 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
   </div>;
   return <dialog className="sc-page" aria-label="Schedule" ref={page} onCancel={close}>
     <main className="sc-main">
-      <button type="button" className="sc-home" aria-label="Home" onClick={close}>‹ Home</button>
+      <button type="button" className="sc-home" aria-label="Home" onClick={close}><span aria-hidden="true">‹</span> Home</button>
       {canWeek && <div className="sc-segments" role="group" aria-label="Schedule view">
         <i style={{transform:week?"translateX(0)":"translateX(100%)"}}/>
         {["week","month"].map(key=><button type="button" key={key} aria-pressed={mode===key}
@@ -147,7 +172,7 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
             onClickCapture={key===mode ? undefined : event => { event.preventDefault(); event.stopPropagation(); }}>
             {key==="month" ? month : <SalesTimedWeek day={day} selectDay={select}
               publishedDays={published.publishedDays} closeWeek={()=>{buzz("tick",true);setView("month");}}
-              selectedCard={card} marker={(date,first,last)=>date===today && <CurrentTime {...{zone,date,first,last}}/>}/>}
+              selectedCard={card} marker={(date,first,last)=>date===today && <CurrentTime index={days.indexOf(date)} {...{zone,date,first,last}}/>}/>}
           </div>)}
       </div>
       {detail && <Details item={selected} close={()=>setDetail(false)} {...{grade,Icon,Digits,dealership}}/>}
