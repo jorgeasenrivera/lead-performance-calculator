@@ -81,15 +81,39 @@ try {
     const lb = p.getByRole("dialog",{name:"Leaderboard"}), back = lb.getByRole("button",{name:"Back"});
     await back.waitFor();
     if (matched) {
-      const motion = await lb.evaluate(async el=>{
-        const style = getComputedStyle(el);
-        const origin = ["--board-x","--board-y"].map(key=>parseFloat(style.getPropertyValue(key)));
-        const name = style.animationName;
-        await Promise.all(el.getAnimations().map(animation=>animation.finished));
-        return {origin,button:window.leaderboardTapOrigin,name};
+      const motion = await lb.evaluate(el=>{
+        const iris=el.getAnimations().find(animation=>animation.effect.getKeyframes()[0].clipPath);
+        const start=iris?.effect.getKeyframes()[0].clipPath;
+        const duration=iris?.effect.getTiming().duration;
+        const easing=iris?.effect.getTiming().easing;
+        const snapshot=document.querySelector('.sales-ranking-snapshot[data-direction="open"]');
+        const hasDock=Boolean(snapshot?.querySelector(".sales-room-dock"));
+        const isInert=snapshot?.inert;
+        iris?.pause();
+        if (iris) iris.currentTime=240;
+        return {start,duration,easing,hasDock,isInert,button:window.leaderboardTapOrigin};
       });
-      assert.deepEqual(motion.origin,motion.button);
-      assert.equal(motion.name,"rankIris");
+      assert.equal(motion.duration,480);
+      assert.equal(motion.easing,"cubic-bezier(0.53, 0.08, 0.26, 1)");
+      assert.equal(motion.hasDock,true);
+      assert.equal(motion.isInert,true);
+      const point=motion.start?.match(/^circle\(4px at ([\d.]+)px ([\d.]+)px\)$/);
+      assert.ok(point,motion.start);
+      assert.ok(motion.button.every((value,index)=>Math.abs(value-Number(point[index+1]))<.01));
+      await p.screenshot({path:`${dir}/leaderboard-iris-${engine.name()}-${width}.png`});
+      const timings=await lb.evaluate(el=>{
+        const css=selector=>getComputedStyle(el.querySelector(selector));
+        const boardIris=el.getAnimations()[0];
+        boardIris.finish();
+        return [css(".seat-1").animationDuration,css(".seat-2").animationDelay,
+          css(".sales-rank-fill").animationDuration,css(".sales-rank-disclosure").transitionDuration];
+      });
+      assert.deepEqual(timings,["0.25s","0.05s","0.42s","0.22s, 0.22s"]);
+      assert.equal(await back.evaluate(el=>document.activeElement===el),true);
+      await lb.locator(".seat-1").click();
+      assert.equal(await lb.locator(".sales-podium-ping").evaluate(el=>getComputedStyle(el).animationDuration),"0.51s");
+      await lb.locator(".seat-1").click();
+      await back.focus();
       await p.emulateMedia({reducedMotion:"reduce"});
     }
     const box = await lb.boundingBox();
@@ -123,15 +147,15 @@ try {
     await p.keyboard.press("Tab");
     assert.equal(await back.evaluate(el=>document.activeElement===el),true);
     const first = lb.locator(".sales-rank-list button").first();
-    const detail = lb.locator(".sales-rank-detail").first();
+    const detail = lb.locator(".sales-rank-disclosure").first();
     await leaderSeat.click();
     assert.equal(await leaderSeat.getAttribute("aria-expanded"),"true");
     assert.equal(await first.getAttribute("aria-expanded"),"true");
     assert.equal(await detail.innerText(),matched ? "10 this month" : "11 this month");
     await first.click();
-    assert.equal(await detail.isVisible(),false);
+    assert.equal(await detail.getAttribute("aria-hidden"),"true");
     await first.click();
-    assert.equal(await detail.isVisible(),true);
+    assert.equal(await detail.getAttribute("aria-hidden"),"false");
     await p.screenshot({path:`${dir}/leaderboard-detail-${engine.name()}-${width}${matched ? "-reference-data" : ""}.png`});
     await p.keyboard.press("Escape");
     await lb.waitFor({state:"hidden"});
@@ -150,38 +174,32 @@ try {
       return [r.left+r.width/2,r.top+r.height/2];
     });
     const actual = await back.evaluate(el=>{
-      const original=window.matchMedia;
-      const media=original.call(window,"(prefers-reduced-motion: reduce)");
-      const add=media.addEventListener.bind(media), remove=media.removeEventListener.bind(media);
-      const listeners=new Set();
-      media.addEventListener=(type,listener)=>{listeners.add(listener);add(type,listener);};
-      media.removeEventListener=(type,listener)=>{listeners.delete(listener);remove(type,listener);};
-      window.salesReturnListeners=listeners;
-      window.matchMedia=()=>media;
-      try { el.click(); } finally { window.matchMedia=original; }
       const dialog=el.closest(".sales-ranking");
-      const iris=dialog.getAnimations().find(a=>a.effect.getKeyframes().at(-1).clipPath?.startsWith("circle(0px"));
+      el.click();
+      const snapshot=document.querySelector('.sales-ranking-snapshot[data-direction="close"]');
+      const iris=snapshot.getAnimations().find(a=>a.effect.getKeyframes().at(-1).clipPath?.startsWith("circle(0px"));
       iris.pause();
       iris.currentTime=iris.effect.getTiming().duration*.8;
-      const endpoint=iris?.effect.getKeyframes().at(-1).clipPath;
+      const endpoint=iris.effect.getKeyframes().at(-1).clipPath;
       dialog.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));
-      return {endpoint,count:dialog.getAnimations().filter(a=>a.effect.getKeyframes().at(-1).clipPath?.startsWith("circle(0px")).length};
+      return {endpoint,duration:iris.effect.getTiming().duration,count:snapshot.getAnimations().length,inert:snapshot.inert};
     });
     assert.equal(actual.count,1);
+    assert.equal(actual.duration,360);
+    assert.equal(actual.inert,true);
     const point=actual.endpoint?.match(/^circle\(0px at ([\d.]+)px ([\d.]+)px\)$/);
     assert.ok(point,actual.endpoint);
     assert.ok(destination.every((value,index)=>Math.abs(value-Number(point[index+1]))<.01));
-    assert.equal(await p.evaluate(()=>window.salesReturnListeners.size),1);
     const underlyingSettings=p.getByRole("button",{name:"You and help"});
     const settingsBox=await underlyingSettings.boundingBox();
     await p.mouse.click(settingsBox.x+settingsBox.width/2,settingsBox.y+settingsBox.height/2);
     assert.equal(await p.getByRole("dialog",{name:"Settings"}).count(),0);
     assert.equal(await lb.count(),1);
-    await lb.evaluate(dialog=>dialog.getAnimations().find(a=>a.effect.getKeyframes().at(-1).clipPath?.startsWith("circle(0px")).cancel());
+    await p.locator(".sales-ranking-snapshot").evaluate(snapshot=>snapshot.getAnimations()[0].cancel());
 
     await lb.waitFor({state:"hidden"});
     assert.equal(await opener.evaluate(el=>document.activeElement===el),true);
-    assert.equal(await p.evaluate(()=>window.salesReturnListeners.size),0);
+    assert.equal(await p.locator(".sales-ranking-snapshot").count(),0);
     await opener.click();
     await back.click();
     await lb.waitFor({state:"hidden"});
@@ -194,7 +212,7 @@ try {
     await settings.getByRole("button",{name:"Close",exact:true}).click();
     assert.equal(await segments.evaluate(el=>getComputedStyle(el,"::before").transitionDuration),"0s");
     await opener.click();
-    assert.equal(await lb.evaluate(el=>getComputedStyle(el).animationName),"none");
+    assert.equal(await lb.evaluate(el=>el.getAnimations({subtree:true}).length),0);
     assert.equal(await back.evaluate(el=>{
       const dialog=el.closest(".sales-ranking");
       el.click();
