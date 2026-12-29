@@ -8,8 +8,10 @@ assert.match(mock, /^http:\/\/127\.0\.0\.1:\d+$/);
 const [{person_id:id}] = await fetch(mock+"/rest/v1/floor_people").then(r=>r.json());
 const local = process.env.FEEL_URL || "http://127.0.0.1:5595/";
 assert.match(local, /^http:\/\/127\.0\.0\.1:\d+\/?$/);
-const stamp = new Date(Date.now() - 60000).toISOString();
-const nextStamp = new Date(Date.now() - 30000).toISOString();
+const [floor] = await fetch(mock + "/rest/v1/floor_public").then(r => r.json());
+const fixtureTime = new Date(floor.fdate + "T16:00:00Z");
+const stamp = new Date(fixtureTime.getTime() - 60000).toISOString();
+const nextStamp = new Date(fixtureTime.getTime() - 30000).toISOString();
 const actor = {id,label:"Dev Okonjo",name:"Dev Okonjo",status:"waiting",joinedAt:stamp,statusAt:stamp};
 const ahead = {id:"fixture-iris-other",label:"Fixture Other",status:"waiting",joinedAt:stamp,statusAt:stamp};
 const sample = process.env.FEEL_IRIS_BADGE;
@@ -27,6 +29,7 @@ const browser = await engine.launch({ executablePath });
   for (const [pane,mode] of [["Home","flight"],["Live Floor","flight"],["Home","nav"],["Live Floor","reduce"]]) {
    const viewport = mode === "reduce" ? { width: 320, height: 568 } : { width: 393, height: 852 };
    const page=await browser.newPage({viewport,isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:mode==="reduce"?"reduce":"no-preference"});
+   await page.clock.setFixedTime(fixtureTime);
    const errors=[];
    page.on("pageerror",e=>errors.push({ name:e.name, message:e.message, stack:e.stack }));
    await page.addInitScript(({ largest, customBadge }) => {
