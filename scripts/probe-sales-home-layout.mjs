@@ -87,6 +87,11 @@ try {
       const light = rail.locator(".sh-rail-light").first();
       await light.waitFor();
       await pageLightCheck(p, light, text === "Large");
+      const profile = await p.locator(".owned-badge").evaluate(el=>({
+        dimensions: [el.offsetWidth,el.offsetHeight], border:getComputedStyle(el).borderColor,
+        background:getComputedStyle(el).backgroundColor, inner:el.querySelectorAll(".sbp-mark").length,
+      }));
+      assert.deepEqual(profile,{dimensions:[36,36],border:"rgb(255, 240, 187)",background:"rgb(241, 215, 137)",inner:0});
       const referenceStyles = await p.locator(".sh-home-v108").evaluate(home=>{
         const css = (selector, pseudo) => getComputedStyle(home.querySelector(selector),pseudo);
         return {
@@ -121,6 +126,23 @@ try {
           }
         },{once:true});
       });
+      await switcher.evaluate(el=>{
+        const root=el.closest(".sh-home-v108");
+        const observer=new MutationObserver(()=>{
+          const position=root.querySelector(".sh-position");
+          if(position && !root.dataset.probePositionStart) {
+            const css=getComputedStyle(position);
+            root.dataset.probePositionStart=JSON.stringify([css.opacity,new DOMMatrix(css.transform).m41]);
+          }
+          const graph=root.querySelector(".mc-trail");
+          if(graph && root.dataset.probePositionStart && !root.dataset.probePaceReturn) {
+            root.dataset.probePaceReturn=JSON.stringify([getComputedStyle(graph).opacity,getComputedStyle(graph).transform,
+              ...Array.from(graph.querySelectorAll(".area,.todaydot"),el=>getComputedStyle(el).animationName)]);
+            observer.disconnect();
+          }
+        });
+        observer.observe(root,{childList:true,subtree:true});
+      });
       await position.click();
       await position.and(p.locator("[aria-pressed=true]")).waitFor();
       const thumbAtEnd = () => {
@@ -129,6 +151,10 @@ try {
       };
       await p.waitForFunction(thumbAtEnd);
       assert.equal(await switcher.getAttribute("data-probe-thumb-runs"),text === "Large" ? "1" : "0");
+      const home=p.locator(".sh-home-v108");
+      const [opacity,x]=JSON.parse(await home.getAttribute("data-probe-position-start"));
+      if (text==="Large") { assert.equal(opacity,"0"); assert.ok(Math.abs(x-24)<.001); }
+      else { assert.equal(opacity,"1"); assert.equal(x,0); }
       await pace.click();
       await p.waitForFunction(() => {
         const thumb = getComputedStyle(document.querySelector(".sh-mode"),"::before");
@@ -137,6 +163,16 @@ try {
 
       assert.equal(await rail.locator(`[data-id="${identity}"]`).count(),0);
       for(const selector of [".mc-spine",".mc-aurora",".mc-pts"]) assert.equal(await p.locator(`.sh-home-v108 ${selector}`).count(),0);
+      const restored=JSON.parse(await home.getAttribute("data-probe-pace-return"));
+      assert.deepEqual(restored.slice(0,2),["1","none"]);
+      assert.ok(restored.slice(2).every(value=>value==="none"));
+      const hero = await home.locator(".sh-pace").evaluate(el=>({
+        background:getComputedStyle(el).backgroundImage,
+        overlays:["::before","::after"].map(pseudo=>getComputedStyle(el,pseudo).content),
+      }));
+      assert.ok(hero.background.includes("forest-grain.webp"));
+      assert.ok(!hero.background.includes("repeating-linear-gradient"));
+      assert.deepEqual(hero.overlays,["none","none"]);
       const candidate=await get();
       assert.ok(candidate[".sh-week-scroll"].width > width*.84);
       if(text==="Normal" && width===393) {
@@ -147,6 +183,17 @@ try {
       await p.getByRole("button",{name:"Coaching"}).click();
       const coaching=p.getByRole("dialog",{name:"Coaching"});
       await coaching.getByRole("heading",{name:"Today’s standards"}).waitFor();
+      const style=await coaching.evaluate(el=>({
+        background:getComputedStyle(el).backgroundColor,
+        height:el.getBoundingClientRect().height,
+        rows:el.querySelectorAll(".sh-coaching-icon").length,
+        disclosure:el.querySelector("details").open,
+      }));
+      assert.equal(style.background,"rgb(249, 245, 233)");
+      assert.equal(style.rows,4);
+      assert.equal(style.disclosure,false);
+      if (width===393 && text==="Normal") assert.ok(Math.abs(style.height-385)<1);
+      await p.screenshot({path:file+"-coaching-closed.png",animations:"disabled"});
       if (width === 393) {
         for (const value of ["12 / 16","2 / 2","Not yet","Manager confirms"])
           await coaching.getByText(value,{exact:true}).waitFor();

@@ -1,5 +1,5 @@
 import { useSalesHomeRail } from "./sales-home-rail.mjs";
-import { SalesBadgePicker, SalesBadgeProvider, SalesOwnBadge, useSalesBadge } from "./SalesBadgePicker.jsx";
+import { SalesBadgePicker, SalesBadgeProvider, SalesOwnBadge, SalesProfileButton, useSalesBadge } from "./SalesBadgePicker.jsx";
 import { salesMotionKey, readSalesMotion, writeSalesMotion, reduceSalesMotion } from "./sales-motion-preference.mjs";
 import "./milestone-award.css";
 import "./sales-sheets-parity.css";
@@ -519,6 +519,7 @@ const PIX = {
   bolt:      ["0001110","0011100","0111000","1111111","0001110","0011100","0111000"],
   flame:     ["0001000","0011000","0011100","0111110","0110110","0111110","0011100"],
   car:       ["0000000","0011100","0111110","1111111","1111111","1111111","0110110"],
+  video:     ["0000000","1111101","1000111","1000111","1000111","1111101","0000000"],
   handset:   ["0110000","1110000","1100000","0110010","0011111","0001111","0000110"],
   phone:     ["0111110","0100010","0100010","0100010","0100010","0100010","0111110"],
   handshake: ["0000000","1100000","1110000","0111100","0001111","0000011","0000000"],
@@ -8564,7 +8565,7 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
     pick("floor", nextTab, dx);
     chooseTab(nextTab);
   };
-  const GLYPH = { home: "home", floor: "door", line: "phone" };
+  const GLYPH = { home: "home", floor: "door", line: "handset" };
   const LABEL = { home: "Home", floor: "Live Floor", line: "Phone Line" };
 
   /* ---- the swipe ----
@@ -11404,9 +11405,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
             })}
           </span>
         </button>}
-        {onYou && <button type="button" className="mc-me" onClick={onYou} aria-label="You and help">
-          <SalesOwnBadge initials={initialsOf(meFull || meLabel || "")} />
-        </button>}
+        {onYou && <SalesProfileButton initials={initialsOf(meFull || meLabel || "")} onClick={onYou} />}
       </div>
       <SalesHomeWeek today={date} offDays={calendarOff} openDay={openScheduleDay} calendarIcon={<PixIcon glyph="calendar" size={17} />} />
       <div className={"mc-hero sh-pace" + (paceState ? " mc-" + paceState : "")}>
@@ -11467,7 +11466,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
         <div className="mc-cap mc-cap-t">TODAY</div>
         {rows.map((r2) => (
           <div className={"mc-row" + (r2.met ? " met" : "")} data-activity-goal={r2.goal} key={r2.label}>
-            <span className="mc-num sh-today-icon" aria-hidden="true">{r2.label === "Videos" ? <i className="sh-today-camera" /> : <PixIcon glyph={r2.label === "Calls" ? "phone" : "check"} size={16} />}</span>
+            <span className="mc-num sh-today-icon" aria-hidden="true"><PixIcon glyph={r2.label === "Calls" ? "handset" : r2.label === "Videos" ? "video" : "check"} size={18} /></span>
             <span className="mc-tx">
               <b>{r2.label}</b>
               {r2.met
@@ -11502,49 +11501,53 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
               <button type="button" className="mc-x x-close" autoFocus onClick={closeCoaching}
                 aria-label="Close"><PixIcon glyph="close" size={15} /></button>
             </div>
-            <h3>Today’s standards</h3>
-            <div className="mc-list">
-              {rows.slice(0, 2).map(({ label, got, need }) => (
-                <div className="mc-li" key={label}>
-                  <span>{label}</span>
-                  <span>{got == null ? "Not reported" : need > 0 ? `${got} / ${need}` : got}</span>
+            <div className="sh-coaching-content">
+              <h3>Today’s standards</h3>
+              <div className="mc-list">
+                {rows.slice(0, 2).map(({ label, got, need }) => (
+                  <div className="mc-li" key={label}>
+                    <span><span className={`sh-coaching-icon${label === "Videos" ? " gold" : ""}`}>
+                      <PixIcon glyph={label === "Calls" ? "handset" : "video"} size={18} />
+                    </span>{label}</span>
+                    <span>{got == null ? "Not reported" : need > 0 ? `${got} / ${need}` : got}</span>
+                  </div>
+                ))}
+                <div className="mc-li"><span><span className="sh-coaching-icon lilac"><PixIcon glyph="check" size={18} /></span>Tasks clear</span>
+                  <span>{a.tasks == null ? "Not reported" : a.tasks >= (needTasks || 1) ? "Clear" : "Not yet"}</span>
                 </div>
-              ))}
-              <div className="mc-li"><span>Tasks clear</span>
-                <span>{a.tasks == null ? "Not reported" : a.tasks >= (needTasks || 1) ? "Clear" : "Not yet"}</span>
+                <div className="mc-li"><span><span className="sh-coaching-icon"><PixIcon glyph="star" size={18} /></span>RockEd</span>
+                  <span>{a.rocked === true ? "Confirmed" : a.rocked === false ? "Not yet" : "Manager confirms"}</span>
+                </div>
               </div>
-              <div className="mc-li"><span>RockEd</span>
-                <span>{a.rocked === true ? "Confirmed" : a.rocked === false ? "Not yet" : "Manager confirms"}</span>
-              </div>
+              <p>Coaching points are separate from leaderboard units.</p>
+              <details>
+                <summary>Points and seven-day history</summary>
+                <div className="mc-card mc-pts">
+                  <div className="mc-ptshead">
+                    <span className="mc-num"><LedNumber value={points} color="#6a3129" cell={6.5} gap={3} dim="transparent" /></span>
+                    <span className="mc-ptslbl">
+                      <b>this month so far</b>
+                      {streak > 0 && <span className="mc-streak">CLEAN {streak} DAY{streak === 1 ? "" : "S"} RUNNING</span>}
+                    </span>
+                  </div>
+                  <div className="mc-week">
+                    {week.map((w, i) => (
+                      <i key={i}>
+                        <span className={"c " + w.state}>{w.state === "ok" ? <PixIcon glyph="check" size={12} /> : w.state === "bad" ? "+" + w.pts : "\u00b7"}</span>
+                        <span className="wd">{w.wd}</span>
+                      </i>
+                    ))}
+                  </div>
+                </div>
+                {gradedMisses.length > 0 && <ul aria-label="Graded missed standards">
+                  {gradedMisses.map(day =>
+                    <li key={day.k}>{day.k}: {day.missed.join(", ")}</li>
+                  )}
+                </ul>}
+                {upsToday > 0 && <p>{upsToday} {upsToday === 1 ? "up" : "ups"} today</p>}
+                {mineAt && <p>Activity report as of {mcClock(mineAt)}</p>}
+              </details>
             </div>
-            <p>Coaching points are separate from leaderboard units.</p>
-            <details>
-              <summary>Points and seven-day history</summary>
-              <div className="mc-card mc-pts">
-                <div className="mc-ptshead">
-                  <span className="mc-num"><LedNumber value={points} color="#6a3129" cell={6.5} gap={3} dim="transparent" /></span>
-                  <span className="mc-ptslbl">
-                    <b>this month so far</b>
-                    {streak > 0 && <span className="mc-streak">CLEAN {streak} DAY{streak === 1 ? "" : "S"} RUNNING</span>}
-                  </span>
-                </div>
-                <div className="mc-week">
-                  {week.map((w, i) => (
-                    <i key={i}>
-                      <span className={"c " + w.state}>{w.state === "ok" ? <PixIcon glyph="check" size={12} /> : w.state === "bad" ? "+" + w.pts : "\u00b7"}</span>
-                      <span className="wd">{w.wd}</span>
-                    </i>
-                  ))}
-                </div>
-              </div>
-              {gradedMisses.length > 0 && <ul aria-label="Graded missed standards">
-                {gradedMisses.map(day =>
-                  <li key={day.k}>{day.k}: {day.missed.join(", ")}</li>
-                )}
-              </ul>}
-              {upsToday > 0 && <p>{upsToday} {upsToday === 1 ? "up" : "ups"} today</p>}
-              {mineAt && <p>Activity report as of {mcClock(mineAt)}</p>}
-            </details>
           </div>
         </div>
       </Overlay>}
