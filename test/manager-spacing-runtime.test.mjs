@@ -1018,8 +1018,8 @@ test("Dashboard parity qualifies only its exact product snapshot",()=>{
 
 test("goal rollover qualifies the exact reviewed snapshot across four spacing legs", () => {
  const p = policyForPullRequest(604);
- assert.equal(p.current.commit, '08c634d8ab68722c58599f8831ce3e8c67c79065');
- assert.equal(p.base.commit, '5872480d360d111367b146ef9b387830499fb21a');
+ assert.equal(p.current.commit, '568d272af3044f2a8539572bc9ae1c16c388339d');
+ assert.equal(p.base.commit, '2ad34cfa4c5b87bad953a7c52968b015c33f0772');
  assert.equal(p.historical, POLICY.historical);
  assert.equal(p.manifest, POLICY.manifest);
  assert.equal(p.requireMerge, true);
