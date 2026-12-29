@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from "react";
+import { SalesOwnBadge } from "./SalesBadgePicker.jsx";
 import "./sales-leaderboard.css";
 
 const short = n => Math.round(n * 100) / 100;
@@ -113,7 +114,7 @@ export function SalesLeaderboard({ board, month, title, getInitials, rankNumber,
               aria-label={`${nm}, ${place}${mine ? ", you" : ""}, ${row.units} this month`}
               aria-expanded={open} aria-controls={idFor(row)}
               className={`sales-podium-card seat-${index + 1}${index >= 3 ? " extra" : ""}${mine ? " mine" : ""}`}>
-              <span className="sales-rank-emblem" aria-hidden="true"><span className="sales-rank-avatar">{mine ? initials(row) : row.rank === 1 ? trophy : <Mark name="flame" size={18} />}</span></span>
+              <span className="sales-rank-emblem" aria-hidden="true"><span className="sales-rank-avatar">{mine ? <SalesOwnBadge initials={initials(row)} /> : row.rank === 1 ? trophy : <Mark name="flame" size={18} />}</span></span>
               <strong>{nm.split(" ")[0]}</strong>
               <span className="sales-rank-units" aria-hidden="true">{rankNumber(row.units)}</span>
               <span className="sales-rank-place"><Mark name="step" />{place}{mine && <small>You</small>}</span>
@@ -128,7 +129,7 @@ export function SalesLeaderboard({ board, month, title, getInitials, rankNumber,
         <section className="sales-rank-chase" aria-label="Chase the lead">
           <div><b><Mark name="target" />{me.rank === 1 ? "In the lead" : "Chase the lead"}</b><strong>{gap > 0 ? `${gap} to tie` : ties.get(1) > 1 ? "Tied for first" : ""}</strong></div>
           <span className="sales-rank-track" aria-hidden="true">
-            <i className="sales-rank-fill" style={{ width:track+"%" }}><span className="sales-rank-runner">{initials(me)}</span></i>
+            <i className="sales-rank-fill" style={{ width:track+"%" }}><span className="sales-rank-runner"><SalesOwnBadge initials={initials(me)} /></span></i>
             <span className="sales-rank-flag">{trophy}</span>
           </span>
           <div><span>You · {me.units}</span>{me !== lead && <span>{title(lead.k).split(" ")[0]} · {lead.units}</span>}</div>

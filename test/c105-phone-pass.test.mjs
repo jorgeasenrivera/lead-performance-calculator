@@ -1,3 +1,4 @@
+import { salesTimedWeekPreviewInput } from "../scripts/scheduler-performance/sales-timed-week-preview-input.mjs";
 // On the Scheduler draft (#570) its own inverse runs first, as in the build; on main it changes nothing.
 import { phoneOwnReadCoreInput } from "../scripts/scheduler-performance/phone-own-read-preview-input.mjs";
 import { salesLeaderboardPreviewInput } from "../scripts/scheduler-performance/sales-leaderboard-preview-input.mjs";
@@ -58,9 +59,10 @@ test("C1: dark, always, and the Look row is gone", () => {
 });
 
 test("C2 b: the This phone rows have no descriptions; Reach and The day keep theirs", () => {
-  const you = app.slice(app.indexOf('<div className="mc-cap">THIS PHONE</div>'), app.indexOf('<div className="mc-cap">REACH</div>'));
+  const reviewed = salesTimedWeekPreviewInput(app);
+  const you = reviewed.slice(reviewed.indexOf('<div className="mc-cap">THIS PHONE</div>'), reviewed.indexOf('<div className="mc-cap">REACH</div>'));
   assert.ok(you.length > 500 && !/className="hint"/.test(you), "no description on any This phone row");
-  const reach = app.slice(app.indexOf('<div className="mc-cap">REACH</div>'), app.indexOf('<div className="mc-cap">THE DAY</div>'));
+  const reach = reviewed.slice(reviewed.indexOf('<div className="mc-cap">REACH</div>'), reviewed.indexOf('<div className="mc-cap">THE DAY</div>'));
   assert.match(reach, /Send a number or a ticket back with a note/);
   /* Jorge, after the preview: the Message row names him and has no line under
      it. A store whose settings carry no support contact said "Message the". */
