@@ -10,7 +10,7 @@ const dir = process.env.PROBE_EVIDENCE_DIR || "/tmp/sage-sales-sheets";
 const linked = await fetch("http://127.0.0.1:5433/rest/v1/floor_people").then(res => res.json());
 await mkdir(dir,{recursive:true});
 try {
-  for (const [width, viewportHeight] of [[320, 568], [390, 844], [393, 852], [852, 393]]) {
+  for (const [width, viewportHeight] of [[320, 568], [342, 568], [390, 844], [393, 852], [852, 393]]) {
     const context = await browser.newContext({ viewport:{width,height:viewportHeight},isMobile:true,hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block",timezoneId:"America/New_York" });
     await context.route("**/api/own-closing-video?**", route => route.fulfill({ json: {
       storeId:"sage-demo", associateId:linked[0].person_id, month:"2026-12",
@@ -70,6 +70,16 @@ try {
         }).map(control => control.getAttribute("aria-label") || control.textContent.trim());
       });
       assert.deepEqual(unreachable, [], `${width}×${viewportHeight} ${size}`);
+      const clippedLabels = await settings.getByRole("radio").evaluateAll(radios => radios.flatMap(radio => {
+        const box = radio.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(radio);
+        const clipped = [...range.getClientRects()].some(text =>
+          text.left < box.left - 1 || text.right > box.right + 1 ||
+          text.top < box.top - 1 || text.bottom > box.bottom + 1);
+        return clipped ? [radio.textContent.trim()] : [];
+      }));
+      assert.deepEqual(clippedLabels, [], `${width}×${viewportHeight} ${size}: radio label fit`);
       await settings.getByRole("button", { name: /Sign out/i }).click({ trial: true });
       await settings.getByRole("button", { name: "Close", exact: true }).click({ trial: true });
     }

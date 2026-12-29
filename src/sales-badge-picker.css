@@ -86,6 +86,12 @@
 .mc-sales-paper .mc-you .mc-you-card .mc-set-row:not(.stack) {
   padding-block: 3px;
 }
+.mc-sales-paper .mc-you .mc-set-row.stack .mc-seg3.wide button {
+  flex: 1 1 max-content;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 
 /* Keep the host geometry and motion on the existing Sales surfaces. */
 .mc-sales-paper .mc-you-hero:has(.sbp-mark) {
