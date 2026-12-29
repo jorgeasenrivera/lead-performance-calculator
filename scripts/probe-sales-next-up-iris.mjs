@@ -44,21 +44,21 @@ const browser = await engine.launch({ executablePath });
    await marker.waitFor();
    assert.equal(await grab.count(),0);
    if (mode!=="reduce") {
-    await page.evaluate(()=>{
-      window.irisLift = new Promise(resolve=>{
-        const observer=new MutationObserver(()=>{
+    await page.evaluate(() => {
+      window.irisLift = new Promise(resolve => {
+        const animate = Element.prototype.animate;
+        Element.prototype.animate = function (frames, options) {
+          const animation = animate.call(this, frames, options);
+          if (!this.matches(".next-up-badge")) return animation;
+          Element.prototype.animate = animate;
           const marker = document.querySelector('[data-iris-lifted="true"]');
-          const flying = document.querySelector(".next-up-badge");
-          if (!marker || !flying) return;
-          const rect=el=>JSON.stringify(el.getBoundingClientRect());
-          const animation=flying.getAnimations()[0];
-          if(!animation) return;
+          const rect = item => item.getBoundingClientRect().toJSON();
           animation.pause();
-          animation.currentTime=0;
-          resolve({marker:rect(marker),flying:rect(flying),hidden:getComputedStyle(marker).visibility,one:document.querySelectorAll('[data-iris-lifted="true"]').length});
-          observer.disconnect();
-        });
-        observer.observe(document.body,{subtree:true,attributes:true,childList:true});
+          animation.currentTime = 0;
+          resolve({ marker: rect(marker), flying: rect(this), hidden: getComputedStyle(marker).visibility,
+            one: document.querySelectorAll('[data-iris-lifted="true"]').length });
+          return animation;
+        };
       });
     });
    }
@@ -73,8 +73,8 @@ const browser = await engine.launch({ executablePath });
       },5000));
       return Promise.race([window.irisLift,timeout]);
     });
-    const markerAt=JSON.parse(state.marker),badgeAt=JSON.parse(state.flying);
-    for (const key of ["x","y","width","height"]) assert(Math.abs(markerAt[key]-badgeAt[key])<2,key);
+    const markerAt=state.marker,badgeAt=state.flying;
+    for (const key of ["x","y","width","height"]) assert(Math.abs(markerAt[key]-badgeAt[key])<2,`Lift ${key}: marker ${markerAt[key]}, badge ${badgeAt[key]}`);
     assert.equal(state.hidden,"hidden");
     assert.equal(state.one,1);
     assert.equal(await overlay.getAttribute("inert"),"");
