@@ -1,0 +1,156 @@
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { SalesTimedWeek } from "./SalesTimedWeek.jsx";
+import { monthCells, offsetDay } from "./sales-home-week.mjs";
+import { shiftTime, timedWeekDates } from "./sales-timed-week.mjs";
+import { calendarDay } from "./sales-calendar-day.mjs";
+import "./sales-calendar.css";
+
+const format = (key, options) => new Date(key + "T12:00:00Z").toLocaleDateString("en-US", { ...options, timeZone:"UTC" });
+const short = key => format(key, { month:"short", day:"numeric" });
+const compact = minutes => shiftTime(minutes).replace(":00", "");
+
+function CurrentTime({ zone, first, last, date }) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const update = () => setNow(new Date());
+    const id = setInterval(update, 15000);
+    document.addEventListener("visibilitychange", update);
+    return () => { clearInterval(id); document.removeEventListener("visibilitychange", update); };
+  }, []);
+  if (now.toLocaleDateString("en-CA", {timeZone:zone}) !== date) return null;
+  const [h,m] = now.toLocaleTimeString("en-GB", {hour:"2-digit", minute:"2-digit", timeZone:zone}).split(":").map(Number);
+  const minute = 60*h+m;
+  return minute < first || minute >= last ? null :
+    <i aria-hidden="true" className="sc-now" style={{top:"calc(var(--stw-hour) * " + (minute-first)/60 + ")"}} />;
+}
+
+function Selected({ item, open }) {
+  return <button type="button" className="sc-selected" onClick={open}>
+    <small>{format(item.key,{ weekday:"long", month:"long", day:"numeric" })}</small>
+    <strong>{item.shift}</strong>
+    {item.row ? <span>Activity on file ›</span> : item.report === "no-report" && <span>Not reported</span>}
+  </button>;
+}
+
+function Details({ item, close, grade, Icon, Digits, dealership }) {
+  const dialog = useRef(null);
+  useLayoutEffect(() => {
+    const el = dialog.current;
+    el.showModal();
+    return () => el.close();
+  }, []);
+  const { key, row, shift, report, times } = item;
+  // Match Manager’s daily tracker override. A missing configuration cannot opt a store in.
+  const outreach = dealership && (dealership.trackerOutreach !== undefined
+    ? !!dealership.trackerOutreach : dealership.id === "driver-s-mart-winter-park");
+  const score = report === "reported" ? grade(row) : null;
+  return <dialog ref={dialog} className="sc-detail" aria-labelledby="sc-detail-date"
+    onCancel={e=>{e.stopPropagation();close();}} onClick={e=>{ if(e.target===dialog.current) close(); }}>
+    <article>
+      <header><h2 id="sc-detail-date">{format(key,{weekday:"short", month:"short", day:"numeric"})}</h2>
+        <button type="button" aria-label="Close day" onClick={close}><Icon glyph="close" size={14}/></button></header>
+      {row && times.length>0 && <p>Scheduled shift and activity on file.</p>}
+      <div className="sc-shift"><small>Shift</small><strong>{shift}</strong></div>
+      {report==="no-report" && <p>Not reported</p>}
+      {row && <>
+        <h3>Activity on file</h3>
+        {row.units != null && <div className="sc-units"><b>Units delivered</b>
+          {Number.isInteger(row.units) && row.units>=0 ? <Digits value={row.units} cell={4} gap={2} color="#fff5df"/> : <strong>{row.units}</strong>}
+        </div>}
+        {[["handset","Calls made",row.calls],["report","Videos sent",row.video],["phone","Texts sent",outreach ? row.text : null],
+          ["list","Tasks",row.tasks == null ? null : row.tasksPosted ? row.tasks+" / "+row.tasksPosted : row.tasks],
+          ["book","RockEd",typeof row.rocked==="boolean" ? row.rocked?"Yes":"No" : null]].map(([icon,label,value]) =>
+          value != null && <div className="sc-stat" key={label}><Icon glyph={icon} size={15}/>{label}<b>{value}</b></div>)}
+        {score && !score.noData && <p>{score.points ? "+"+score.points : "Clean"}
+          {score.missed.length>0 && " · Slipped on "+score.missed.join(", ")}</p>}
+      </>}
+    </article>
+  </dialog>;
+}
+
+export function SalesCalendar({ day, today, select, view, setView, close, published, canWeek, monthGrid,
+  browseMonth, legacy, fallback, byDay, zone, grade, Icon, Digits, buzz, dealership }) {
+  const page = useRef(null);
+  const [detail, setDetail] = useState(false);
+  const [base, setBase] = useState(canWeek ? view : "month");
+  const week = canWeek && view==="week";
+  const mode = week ? "week" : "month";
+  const days = timedWeekDates(day);
+  const cells = monthCells(day);
+  const start = timedWeekDates(day.slice(0,7)+"-01")[0];
+  const rows = Math.ceil(cells.length/7);
+  const get = key => calendarDay(key,today,byDay,published,legacy,fallback);
+  const selected = get(day);
+  const card = <Selected item={selected} open={()=>setDetail(true)}/>;
+  useLayoutEffect(() => {
+    const el = page.current;
+    el.showModal();
+    return () => el.close();
+  }, []);
+  useLayoutEffect(() => {
+    if (base===mode) return;
+    const el = page.current;
+    // Overlay copies SalesMotion.effective to its portal child. Inline mounts
+    // inherit the same preference from the Sales stack.
+    if (el.closest("[data-sales-reduce-motion], [data-sales-motion-root]") || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setBase(mode);
+      return;
+    }
+    const arrival = el.querySelector(".sc-transfer");
+    const animations = arrival.getAnimations();
+    let live = true;
+    Promise.allSettled(animations.map(a=>a.finished)).then(()=>{ if(live) setBase(mode); });
+    return () => { live=false; };
+  }, [base,mode]);
+  const move = delta => week ? select(offsetDay(day,delta*7)) : browseMonth(delta);
+  const title = week ? short(days[0])+" – "+short(days[6]) : format(day,{month:"long",year:"numeric"});
+  const month = (mode==="month" || base==="month") && <div className="sc-month">
+    <div className="sc-labels" aria-hidden="true">{["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(label=><b key={label}>{label}</b>)}</div>
+    <div ref={monthGrid} className="sc-days" style={{"--rows":rows}}>
+      {Array.from({length:rows*7},(_,i)=>{
+        const key = offsetDay(start,i);
+        const item = get(key);
+        const other = key.slice(0,7)!==day.slice(0,7);
+        return <button key={key} type="button" data-week-anchor={key} className={other?"sc-other":""}
+          aria-pressed={day===key} aria-current={today===key?"date":undefined}
+          aria-label={[format(key,{dateStyle:"full"}),!other && item.shift,item.row && "Activity on file"].filter(Boolean).join(", ")}
+          onClick={()=>{select(key); setDetail(true);}}>
+          <b>{Number(key.slice(-2))}</b>
+          {item.row && <i className="sc-diamond"/>}
+          {item.times.map(([a,b])=><span className="sc-mini" key={a}>{compact(a)}<br/>{compact(b)}</span>)}
+        </button>;
+      })}
+    </div>
+    <small className="sc-legend">
+      <span><i className="sc-swatch"/> Shift</span>
+      <span><i className="sc-diamond"/> Activity on file</span>
+    </small>
+    {card}
+  </div>;
+  return <dialog className="sc-page" aria-label="Schedule" ref={page} onCancel={close}>
+    <main className="sc-main">
+      <button type="button" className="sc-home" aria-label="Home" onClick={close}>‹ Home</button>
+      {canWeek && <div className="sc-segments" role="group" aria-label="Schedule view">
+        <i style={{transform:week?"translateX(0)":"translateX(100%)"}}/>
+        {["week","month"].map(key=><button type="button" key={key} aria-pressed={mode===key}
+          onClick={()=>setView(key)}>{key==="week"?"Week":"Month"}</button>)}
+      </div>}
+      <header className="sc-tools"><h1 aria-live="polite">{title}</h1>
+        <div><button type="button" onClick={()=>select(today)}>Today</button>
+          <button type="button" aria-label={"Previous "+mode} onClick={()=>move(-1)}>‹</button>
+          <button type="button" aria-label={"Next "+mode} onClick={()=>move(1)}>›</button></div></header>
+      <div className="sc-body" style={{"--origin":(Math.floor(cells.indexOf(day)/7)+.5)*100/rows+"%"}}>
+        {[base, ...(base!==mode?[mode]:[])].map(key=>
+          <div key={key} className={key!==mode?"sc-base":base!==mode?"sc-transfer":"sc-rest"}
+            ref={node => { if (node) node.inert = key !== mode; }}
+            aria-hidden={key!==mode || undefined}
+            onClickCapture={key===mode ? undefined : event => { event.preventDefault(); event.stopPropagation(); }}>
+            {key==="month" ? month : <SalesTimedWeek day={day} selectDay={select}
+              publishedDays={published.publishedDays} closeWeek={()=>{buzz("tick",true);setView("month");}}
+              selectedCard={card} marker={(date,first,last)=>date===today && <CurrentTime {...{zone,date,first,last}}/>}/>}
+          </div>)}
+      </div>
+      {detail && <Details item={selected} close={()=>setDetail(false)} {...{grade,Icon,Digits,dealership}}/>}
+    </main>
+  </dialog>;
+}

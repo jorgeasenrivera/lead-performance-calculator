@@ -41,7 +41,11 @@ test("B: the words Jorge took out stay out", () => {
 });
 
 test("B6: the day's figures print the dot, not its code", () => {
-  assert.match(app, /<span>\{"CALLS \\u00b7 VIDEOS"\}<\/span><i \/><span>\{`\$\{r\.calls \|\| 0\} \\u00b7 \$\{r\.video \|\| 0\}`\}<\/span>/);
+  const calendar = fs.readFileSync(new URL("../src/SalesCalendar.jsx", import.meta.url), "utf8");
+  assert.match(calendar, /"Calls made",row\.calls/);
+  assert.match(calendar, /"Videos sent",row\.video/);
+  assert.ok(!calendar.includes("\\u00b7"));
+  assert.match(phoneOwnReadCoreInput(app), /<span>\{"CALLS \\u00b7 VIDEOS"\}<\/span><i \/><span>\{`\$\{r\.calls \|\| 0\} \\u00b7 \$\{r\.video \|\| 0\}`\}<\/span>/);
   /* An escape written as bare JSX text is printed as the escape. None left in
      the salesperson file. */
   for (const line of app.split("\n")) {
