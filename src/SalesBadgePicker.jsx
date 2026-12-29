@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { badgeColors, badgeIcons, readBadge, saveBadge } from './sales-badge-choice.mjs';
+import { badgeColors, badgeIcons, badgeMask, readBadge, saveBadge } from './sales-badge-choice.mjs';
 import './sales-badge-picker.css';
 
 const BadgeContext = createContext(null);
@@ -26,7 +26,7 @@ export function SalesProfileButton({ initials, onClick }) {
   return <button type="button" className="mc-me owned-badge" onClick={onClick}
     aria-label="You and help" style={{ backgroundColor: badgeColors[badge?.choice.color] }}>
     {icon === 'Initials' ? <span aria-hidden="true">{initials}</span> : <i className="sh-profile-symbol" aria-hidden="true" style={{
-      '--sbp-mask': `url("/sales-badge-masks/badge-${icon === 'Bolt' ? 'bolt-mark' : icon.toLowerCase()}.png")`,
+      '--sbp-mask': badgeMask(icon),
     }} />}
   </button>;
 }
@@ -35,7 +35,7 @@ function BadgeMark({ choice, initials }) {
   const { color, icon } = choice;
   return <span className="sbp-mark" style={{ backgroundColor: badgeColors[color] }} aria-hidden="true">
     {icon === 'Initials' ? initials : <i style={{
-      '--sbp-mask': `url("/sales-badge-masks/badge-${icon === 'Bolt' ? 'bolt-mark' : icon.toLowerCase()}.png")`,
+      '--sbp-mask': badgeMask(icon),
     }} />}
   </span>;
 }

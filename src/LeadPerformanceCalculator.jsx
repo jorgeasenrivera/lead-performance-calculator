@@ -1,5 +1,8 @@
 import { currentSalesHomeMonth, salesHomeMonthScope, salesHomeMonthSnapshot } from "./sales-home-month.mjs";
 import { SalesModeThumb } from "./SalesModeThumb.jsx";
+import { SalesNextUp } from "./SalesNextUp.jsx";
+import { captureGuestMove, SalesGuestClaim, SalesGuestVisual } from "./SalesGuestClaim.jsx";
+import { SalesRoomToolbar, SalesRoomEntryArt, SalesGuestRail, SalesPhoneWaitingRail } from "./SalesRoomStage.jsx";
 import { useSalesHomeRail } from "./sales-home-rail.mjs";
 import { SalesBadgePicker, SalesBadgeProvider, SalesOwnBadge, SalesProfileButton, useSalesBadge } from "./SalesBadgePicker.jsx";
 import { salesMotionKey, readSalesMotion, writeSalesMotion, reduceSalesMotion } from "./sales-motion-preference.mjs";
@@ -8435,7 +8438,12 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
   const [cross, setCross] = useState(null);
   const crossTimer = useRef(null);
   const flight = useRef(null);
-  const markOf = (r) => document.querySelector(`.ar-room[data-room="${r}"] ` + (r === "line" ? ".sfc-you" : ".mcf-you"));
+  const markOf = (r) => {
+    const room = document.querySelector(`.ar-room[data-room="${r}"]`);
+    return r === "line"
+      ? room?.querySelector("[data-room-rail-self]") || room?.querySelector(".sfc-you")
+      : room?.querySelector(".mcf-you");
+  };
   const crossRooms = (from, to, dx) => {
     const reduce = systemOrSalesMotion(motionEnabled);
     if (reduce) return;
@@ -9594,7 +9602,10 @@ function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
           ) : (
             <>
               <div className={"sfl-stage" + (cordUp ? (land === "done" ? " drop" : "") : " off")}>
-                {cordUp && (
+                {kind === "cord" ? (
+                  <SalesPhoneWaitingRail ahead={ahead} behind={behind} self={me} initials={sfInitials}
+                    selfBadge={<SalesOwnBadge initials={sfInitials(me.label || me.name)} />} />
+                ) : cordUp && (
                   <SfCord ahead={ahead} behind={behind} pos={ahead.length + 1}
                     landed={kind === "offer"} lit={land === "lit" || land === "done"} />
                 )}
@@ -9640,6 +9651,7 @@ function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
 
 function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = false,
   account = null, onSignOut = null, rooms = null, onRoom = null, active = true , onReady = null, dualDeparture = null }) {
+  const salesMotion = React.useContext(SalesMotion);
   const [row, setRow] = useState(undefined);
   const [leaveChoice, setLeaveChoice] = useState(false);
   const [leftLine, setLeftLine] = useState(null);
@@ -10020,9 +10032,14 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
     const seats = roomOn ? stationLine(stationPlanOf(cfg, store), row, { now: Date.now(), offers: stationModeOf(cfg, store) === "rotation" }).seats : [];
     content = (
       <div className="sf-live mcf sf-off mcf-home">
+        {account && variant.kind === "line" && <SalesRoomToolbar tone="phone" title="Phone Line" icon={<PixIcon glyph="phone" size={20} />} />}
         <div className="mcf-top">
           <div className="mcf-cap">{open ? (onCount ? `${onCount} ON THE LINE` : "NOBODY ON YET") : (opensAt ? `OPENS AT ${clockLabel(opensAt)}` : "LINE NOT OPEN")}</div>
           {roomOn ? <SfDeskRow seats={seats} meId={meId} /> : open ? <McTrack line={line} meId={null} roster={(row && row.roster) || []} /> : null}
+          {open && account && meEntry && variant.kind === "line" && (
+            <SalesRoomEntryArt tone="phone" reduced={Boolean(salesMotion?.effective)}
+              badge={<SalesOwnBadge initials={initialsOf(meEntry.label || meEntry.name)} />} />
+          )}
           <div className="mcf-title">{open ? (who ? `Morning, ${who}` : "Morning") : "The line isn't open yet"}</div>
           <div className="mcf-sub">{open
             ? (onCount ? "Get on and take your place in the line." : "You would be first.")
@@ -10073,6 +10090,7 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
     const roomOn = variant.kind === "line" && roomInUse(cfg, store, row);
     content = roomOn ? (
       <div className={"sf-live sfl" + (st !== "waiting" ? " sf-off" : "")}>
+        {account && <SalesRoomToolbar tone="phone" title="Phone Line" icon={<PixIcon glyph="phone" size={20} />} />}
         {/* No mark up here: the floor's screen has none, and the bar at the
             foot already says which room this is. */}
         {nudge}
@@ -10830,7 +10848,7 @@ function SeatBlock({ store, meId, plan, row, commit }) {
    enters from the left and dies at the back of the line, one leaves your dot
    for the front. Their distances are pixels measured off the track, because
    only transform animations stay on the compositor. */
-function McTrack({ line, meId, roster }) {
+function McTrack({ line, meId, roster, showSelfName = false }) {
   const ref = useRef(null);
   const waiting = (line || []).filter((p2) => p2.status === "waiting");
   const meIdx = waiting.findIndex((p2) => p2.id === meId);
@@ -10862,7 +10880,7 @@ function McTrack({ line, meId, roster }) {
       {behind.map((p2, k) => (
         <span key={p2.id} data-id={p2.id} className="mcf-pip bh" style={{ "--p": behindL(k), transitionDelay: `${(ahead.length + 1 + k) * 40}ms` }}>{labelOf(p2.id)}</span>
       ))}
-      {meIdx >= 0 && <span data-id={meId} className="mcf-you" style={{ "--p": youL, transitionDelay: `${ahead.length * 40}ms` }}><SalesOwnBadge initials={labelOf(meId)} /></span>}
+      {meIdx >= 0 && <span data-id={meId} className="mcf-you" style={{ "--p": youL, transitionDelay: `${ahead.length * 40}ms` }}><SalesOwnBadge initials={labelOf(meId)} />{showSelfName && <small data-queue-name aria-hidden="true">You</small>}</span>}
     </div>
   );
 }
@@ -12296,11 +12314,16 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   const [guestReview, setGuestReview] = useState(null);
   const [guestBusy, setGuestBusy] = useState(false);
   const [guestCue, setGuestCue] = useState(null);
+  const [guestPresentation, setGuestPresentation] = useState(null);
   const [guestNotice, setGuestNotice] = useState("");
   const guestScope = useRef(null);
+  const guestGrab = useRef(null);
   const guestTurn = useRef(null);
   const guestKey = JSON.stringify([pauseKey, me?.joinedAt, me?.statusAt]);
+  const guestPane = tab === "floor" || (!!account && tab === "corner");
   const guestScopeKey = JSON.stringify([account, store, date, meId, active, tab]);
+  const guestClaimIdentity = JSON.stringify([account, store, date, meId]);
+  const guestReduced = systemOrSalesMotion(salesMotion?.enabled);
   const releaseGuestWrite = (scope, operation) => {
     if (!operation || scope.pending !== operation) return;
     scope.pending = null;
@@ -12336,9 +12359,30 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     return () => clearTimeout(timer);
   }, [guestCue]);
 
+  useEffect(() => {
+    if (!guestPresentation) return;
+    if (!active || tab !== "floor" || guestPresentation.identity !== guestClaimIdentity) {
+      setGuestPresentation(null);
+      return;
+    }
+    const timer = setTimeout(() => setGuestPresentation(null), 1040);
+    return () => clearTimeout(timer);
+  }, [guestPresentation, active, tab, guestClaimIdentity]);
+
+  function closeGuestReview() {
+    const scope = guestScope.current;
+    setGuestReview(null);
+    requestAnimationFrame(() => {
+      const grab = guestGrab.current;
+      if (guestScope.current === scope && document.activeElement === document.body && grab && !grab.hidden) {
+        grab.focus({ preventScroll: true });
+      }
+    });
+  }
+
   async function confirmGuest() {
     const scope = guestScope.current;
-    if (!scope || scope.key !== guestScopeKey || scope.pending || !active || tab !== "floor" ||
+    if (!scope || scope.key !== guestScopeKey || scope.pending || !active || !guestPane ||
         guestReview !== guestKey || guestTurn.current !== guestKey || !me || date !== today()) return;
     const operation = { scope, turn: guestKey, auth: authEpoch };
     scope.last = scope.pending = operation;
@@ -12349,6 +12393,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     setGuestBusy(true);
     setGuestNotice("");
     const entry = me, at = qNowIso();
+    const move = account ? captureGuestMove(pageRef.current, tab, guestReduced) : null;
     let accepted = false;
     writes.current++;
     try {
@@ -12372,7 +12417,10 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
         setGuestNotice("The line changed. Check your place before taking a guest.");
       } else {
         setTookIt(true);
-        setGuestCue(operation);
+        if (account) {
+          setGuestPresentation({ identity: guestClaimIdentity, at, move });
+          if (tab === "corner") setTab("floor");
+        } else setGuestCue(operation);
         buzz("taken");
       }
     } catch {
@@ -12677,6 +12725,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   let content;
   let corner = null;
   let up = false;
+  let nextUpPosition = null;
 
   if (eff === "loading") {
     content = (
@@ -12727,9 +12776,16 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     const onCount = line.filter((p) => p.status === "waiting").length;
     content = (
       <div className="sf-live mcf sf-off mcf-home">
+        {account && <SalesRoomToolbar tone="floor" title="Live Floor" icon={<PixIcon glyph="door" size={20} />}
+          badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />}
+          onProfile={() => { buzz(8); setHelpOpen(true); }} />}
         <div className="mcf-top">
           <div className="mcf-cap">{open ? (onCount ? `${onCount} ON THE FLOOR` : "NOBODY ON YET") : (opensAt ? `OPENS AT ${clockLabel(opensAt)}` : "FLOOR NOT OPEN")}</div>
           {open && <McTrack line={line} meId={null} roster={(row && row.roster) || []} />}
+          {open && accountPerson && (
+            <SalesRoomEntryArt tone="floor" reduced={Boolean(salesMotion?.effective)} outside={Boolean(doorNote && !doorNote.allow)}
+              badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />} />
+          )}
           <div className="mcf-title">{open ? (who ? `Morning, ${who}` : "Morning") : "The floor isn't open yet"}</div>
           <div className="mcf-sub">{open
             ? (onCount ? "Get on and take your place in the line." : "You would be first.")
@@ -12782,8 +12838,17 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     const nudgedMins = me.nudgedAt ? qMinsSince(me.nudgedAt) : null;
     const nudgeOn = nudgedMins != null && nudgedMins < 10;
     up = isNext && !tookIt && !checkoutOpen && !floorExitPending && !leftFloor;
+    if (st === "waiting" && line.some(person => person.id === meId) && writes.current === 0) {
+      nextUpPosition = isNext ? "next" : "waiting";
+    }
     content = (
       <div className={"sf-live mcf" + (st !== "waiting" ? " sf-off" : "")}>
+        {account && st === "customer" && <SalesGuestRail>
+          <McTrack line={line} meId={null} roster={roster} />
+        </SalesGuestRail>}
+        {account && <SalesRoomToolbar tone="floor" title="Live Floor" icon={<PixIcon glyph="door" size={20} />}
+          badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />}
+          onProfile={() => { buzz(8); setHelpOpen(true); }} />}
         {nudgeOn && (
           <div className="sf-nudge"><PixIcon glyph="nudge" size={13} /> The desk is asking for you on the floor</div>
         )}
@@ -12800,19 +12865,24 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
           <div className="mcf-top">
             <span className={"mcf-count" + (isNext ? " up" : "")}><LedNumber value={isNext ? "UP" : availableAhead} color={isNext ? "#8FD8AF" : "#E9CE96"} cell={10} gap={4} dim="transparent" /></span>
             <div className="mcf-cap">TO THE DOOR</div>
-            <McTrack line={line} meId={meId} roster={(row && row.roster) || []} />
+            <McTrack line={line} meId={meId} roster={(row && row.roster) || []} showSelfName={!!account} />
             <McTimers sinceOn={me.joinedAt} sinceMove={me.movedAt || me.statusAt || me.joinedAt} />
             <div className="mcf-title" key={title}>{title}</div>
           </div>
         ) : (
           <div className="mcf-top">
             {st === "customer" ? <>
-              <div className="sfr-pair" aria-hidden="true">
-                <span className="sfr-person"><SalesOwnBadge initials={sfInitials(meFull || meLabel)} /></span>
-                <i />
-                <span className="sfr-object"><PixIcon glyph="user" size={31} /></span>
-              </div>
-              <div className="mcf-title sfr-guest-title" key={title}>{title}</div>
+              {account ? <SalesGuestVisual badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />}
+                reduced={guestReduced}
+                cue={active && tab === "floor" && guestPresentation?.identity === guestClaimIdentity &&
+                  guestPresentation.at === me.statusAt ? guestPresentation : null} /> : <>
+                <div className="sfr-pair" aria-hidden="true">
+                  <span className="sfr-person"><SalesOwnBadge initials={sfInitials(meFull || meLabel)} /></span>
+                  <i />
+                  <span className="sfr-object"><PixIcon glyph="user" size={31} /></span>
+                </div>
+                <div className="mcf-title sfr-guest-title" key={title}>{title}</div>
+              </>}
               <span className="sfr-sr">{sub}</span>
               <McTimers sinceOn={me.joinedAt} sinceMove={me.statusAt || me.joinedAt} />
             </> : <>
@@ -12847,14 +12917,14 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
             <AssistBlock meId={meId} meName={meFull || meLabel}
               fence={storeFence} plan={floorPlanOf(cfg, store)} row={row} commit={commit} active={active && (!account || tab === "floor")} />
           )}
-          {!up && <div className="sf-links">
+          {(!up || account) && <div className="sf-links">
             <button type="button" className="sf-link sf-link-quiet" onClick={askFloorExit}>
               <SfIcon name="door" size={14} /><span>Leave the floor</span>
             </button>
           </div>}
         </div>
         <MyStationDay row={row} meId={meId} store={store} date={date} />
-        {up && (
+        {up && !account && (
           <div className={"sf-uptake" + (leaveChoice ? " sf-uptake-quiet" : "")}>
             {/* The ring is wrapped around the number rather than dropped into
                 the column: an absolutely positioned child of a centred flex
@@ -12921,9 +12991,9 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
      until it is taken, so the one thing that must never be missed is in
      front of them whichever pane they were reading. S4, 18 September. The
      rooms are told what holds and why, so the swipe and the bar refuse it. */
-  const holdWhy = up ? "up" : corner ? null : "one";
+  const holdWhy = up && !account ? "up" : corner ? null : "one";
   useEffect(() => { if (onHold) onHold(departureOwnsScreen ? "checkout" : holdWhy); }, [onHold, holdWhy, departureOwnsScreen]);
-  useEffect(() => { if (up && tab === "corner") setTab("floor"); }, [up, tab]);   // eslint-disable-line
+  useEffect(() => { if (up && !account && tab === "corner") setTab("floor"); }, [up, account, tab]);   // eslint-disable-line
   const at = corner && tab === "corner" ? 0 : 1;   // which pane is in the frame
   /* ---- the page is the scroller ----
      Home and Live Floor are two pages of this page's own horizontal scroller,
@@ -13075,7 +13145,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     return () => { el.removeEventListener("scroll", on); el.removeEventListener("touchstart", down); el.removeEventListener("touchmove", move); el.removeEventListener("touchend", lift); el.removeEventListener("touchcancel", lift); clearTimeout(r.settle); };
   }, [onSlide]);   // eslint-disable-line
   return (
-    <div className={"q-page f-page sf sf-floor sf-panes" + (inShell ? " mc-shell" : "") + (inShell && tab !== "corner" ? " mc-floor" : "") + (up ? " sf-held" : "")} ref={pageRef}>
+    <div className={"q-page f-page sf sf-floor sf-panes" + (inShell ? " mc-shell" : "") + (inShell && tab !== "corner" ? " mc-floor" : "") + (up && !account ? " sf-held" : "")} ref={pageRef}>
       {corner && (
         <div className={"sf-pane sf-pane-home" + (at === 0 ? " on" : "") + (inShell && lightMode ? " mc-light" : "")}
           inert={at === 0 && !checkoutOpen && !floorExitPending ? undefined : ""}>
@@ -13099,12 +13169,27 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
           </div>
         );
       })()}
-      {active && tab === "floor" && up && guestReview === guestKey && <SalesRoomConfirm glyph="door"
-        title="Take this guest?" action="Take guest" onClose={() => setGuestReview(null)} onConfirm={confirmGuest} />}
-      {active && tab === "floor" && guestCue && <Overlay>
+      {account && pageRef.current?.parentElement && createPortal(<SalesNextUp
+        scope={JSON.stringify([meId, store, date, me?.joinedAt])}
+        position={nextUpPosition}
+        eligible={up && date === today()}
+        visible={active && guestPane}
+        blocked={guestReview === guestKey || !!leaveChoice || !!ticket || !!confirmingPause || !!lotAsk || helpOpen || helpPanel}
+        reduced={guestReduced}
+        disabled={guestBusy}
+        buttonRef={guestGrab}
+        roomRef={pageRef}
+        pane={tab}
+        badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />}
+        onGrab={() => { if (up && !guestBusy && date === today()) setGuestReview(guestKey); }}
+      />, pageRef.current.parentElement)}
+      {active && guestPane && up && guestReview === guestKey && (account ?
+        <SalesGuestClaim reduced={guestReduced} onClose={closeGuestReview} onConfirm={confirmGuest} /> :
+        <SalesRoomConfirm glyph="door" title="Take this guest?" action="Take guest" onClose={closeGuestReview} onConfirm={confirmGuest} />)}
+      {active && guestPane && guestCue && <Overlay>
         <div className="sales-guest-accepted" role="status"><span className="mc-video-sr">Guest accepted.</span></div>
       </Overlay>}
-      {active && tab === "floor" && guestNotice && <div className="sales-departure-notice" role="alert">{guestNotice}</div>}
+      {active && guestPane && guestNotice && <div className="sales-departure-notice" role="alert">{guestNotice}</div>}
       {eff === "done" && confirmingPause && <SalesRoomConfirm glyph="clock"
         title={confirmingPause === "lunch" ? "Going to lunch?" : "Stepping away?"}
         action={confirmingPause === "lunch" ? "Confirm lunch" : "Confirm away"}
