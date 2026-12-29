@@ -601,26 +601,31 @@ async function run(b) {
     heldPaints.push(await washPaint());
   }
   await drag("touchcancel", dragStart);
+  await roomSettled(p);
   await p.waitForFunction(() => Number(getComputedStyle(document.querySelector(".sales-room-phone-wash")).opacity) === 0);
-  await p.evaluate(() => {
-    window.__gnd = [];
-    const ground = document.querySelector(".sales-room-ground");
-    const wash = ground.querySelector(".sales-room-phone-wash");
-    const rgb = el => getComputedStyle(el).backgroundColor.match(/[\d.]+/g).slice(0,3).map(Number);
-    const forest = rgb(ground), phone = rgb(wash);
-    const t0 = performance.now();
-    const seen = { n: 0, at: t0 };
-    const observer = new MutationObserver(() => { seen.n++; seen.at = performance.now(); });
-    observer.observe(ground, { attributes: true, attributeFilter: ["style"] });
-    const tick = () => {
-      const at = performance.now() - t0;
-      const opacity = Number(getComputedStyle(wash).opacity);
-      const blended = forest.map((value,index) => Math.round(value + (phone[index] - value) * opacity));
-      window.__gnd.push([at, ...blended, seen.n, seen.at, opacity]);
-      if (at < 700) requestAnimationFrame(tick);
-      else observer.disconnect();
-    };
-    requestAnimationFrame(tick);
+  // Start timing on the actual tap, not while the driver is still moving to
+  // the button. A late tap can otherwise leave only the canceled drag in scope.
+  await p.locator('.ar-tab[aria-label*="Phone"]').evaluate(button => {
+    button.addEventListener("click", () => {
+      window.__gnd = [];
+      const ground = document.querySelector(".sales-room-ground");
+      const wash = ground.querySelector(".sales-room-phone-wash");
+      const rgb = el => getComputedStyle(el).backgroundColor.match(/[\d.]+/g).slice(0,3).map(Number);
+      const forest = rgb(ground), phone = rgb(wash);
+      const t0 = performance.now();
+      const seen = { n: 0, at: t0 };
+      const observer = new MutationObserver(() => { seen.n++; seen.at = performance.now(); });
+      observer.observe(ground, { attributes: true, attributeFilter: ["style"] });
+      const tick = () => {
+        const at = performance.now() - t0;
+        const opacity = Number(getComputedStyle(wash).opacity);
+        const blended = forest.map((value,index) => Math.round(value + (phone[index] - value) * opacity));
+        window.__gnd.push([at, ...blended, seen.n, seen.at, opacity]);
+        if (at < 700) requestAnimationFrame(tick);
+        else observer.disconnect();
+      };
+      requestAnimationFrame(tick);
+    }, { capture: true, once: true });
   });
   await p.locator('.ar-tab[aria-label*="Phone"]').click();
   await p.waitForSelector(".sfl-title, .mcf-home", { timeout: 30000 });
