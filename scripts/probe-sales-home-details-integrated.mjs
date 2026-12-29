@@ -49,6 +49,7 @@ try {
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await motionRoot.waitFor({ state: appReduce ? "attached" : "detached" });
     }
+    assert.equal(await page.locator(".sales-pace-readout").isVisible(), false);
     await slider.press("End");
     await page.waitForFunction(() => document.querySelector(".sales-pace-readout strong")?.textContent === "Future date");
     await slider.press("Home");
@@ -58,17 +59,70 @@ try {
     await page.waitForFunction(() => Number(document.querySelector(".sales-pace-zone").getAttribute("aria-valuenow")) > 1);
     const position = page.getByRole("button", { name: "Position", exact: true });
     const pace = page.getByRole("button", { name: "Pace", exact: true });
+    const track = page.locator(".sh-hero-track");
+    const [viewport, firstPanel, secondPanel] = await track.evaluate(el =>
+      [el.parentElement, ...el.children].map(node => node.getBoundingClientRect().width));
+    assert.ok(Math.abs(firstPanel - viewport) < 1 && Math.abs(secondPanel - viewport) < 1,
+      "Each hero panel spans the entire viewport");
+    await track.evaluate(el => {
+      el.addEventListener("transitionrun", event => {
+        if (event.target === el && event.propertyName === "transform") el.dataset.probeTravel = el.dataset.mode;
+      });
+    });
+    const travel = mode => page.waitForFunction(mode =>
+      document.querySelector(".sh-hero-track")?.dataset.probeTravel === mode, mode);
+    await slider.evaluate(el => { el.dataset.sameSlider = "true"; });
     await position.click();
-    await page.locator(".sh-position").waitFor();
+    if (scale === "1") await travel("position");
     assert.equal(await position.getAttribute("aria-pressed"), "true");
     assert.equal(await slider.count(), 0);
-    assert.equal(await page.locator(".sh-position").evaluate(el => getComputedStyle(el).animationName),
-      scale === "1.3" ? "none" : "sh-position-enter");
+    assert.equal(await track.locator(".sh-hero-panel[inert]").count(), 1);
     if (output) await page.screenshot({ path: `${output}/${engine}-${width}-${scale}-position.png` });
     await pace.click();
+    if (scale === "1") await travel("pace");
     await slider.waitFor();
+    assert.equal(await slider.getAttribute("data-same-slider"), "true");
     assert.equal(await pace.getAttribute("aria-pressed"), "true");
     assert.equal(await page.locator(".sh-pace").evaluate(el => getComputedStyle(el).animationName), "none");
+    await page.waitForFunction(() => new DOMMatrix(getComputedStyle(document.querySelector(".sh-hero-track")).transform).m41 === 0);
+    if (scale === "1") {
+      const reversal = await track.evaluate(el => new Promise((resolve, reject) => {
+        const x = () => new DOMMatrix(getComputedStyle(el).transform).m41;
+        const width = el.getBoundingClientRect().width;
+        const [back, forward] = el.closest(".sh-home-v108").querySelectorAll(".sh-mode button");
+        const deadline = performance.now() + 2000;
+        let turn;
+        let reverseTransition = false;
+        const onTransition = event => {
+          if (event.target === el && event.propertyName === "transform" && el.dataset.mode === "pace") {
+            reverseTransition = true;
+          }
+        };
+        el.addEventListener("transitionrun", onTransition);
+        forward.click();
+        function sample() {
+          const current = x();
+          if (turn === undefined && current <= -.3 * width && current > -.95 * width) {
+            turn = current;
+            back.click();
+          } else if (turn !== undefined && el.dataset.mode === "pace") {
+            if (Math.abs(current) < .01 && reverseTransition) {
+              el.removeEventListener("transitionrun", onTransition);
+              return resolve(turn);
+            }
+          }
+          if (performance.now() > deadline) {
+            el.removeEventListener("transitionrun", onTransition);
+            return reject(new Error("Hero reversal did not start a return transition and settle"));
+          }
+          requestAnimationFrame(sample);
+        }
+        requestAnimationFrame(sample);
+      }));
+      assert.ok(reversal < 0 && reversal > -viewport);
+    } else {
+      assert.equal(await track.evaluate(el => getComputedStyle(el).transitionDuration), "0s");
+    }
     const opener = page.getByRole("button", { name: "Closing detail" });
     await opener.click();
     const rates = page.getByRole("dialog", { name: "Closing rates" });

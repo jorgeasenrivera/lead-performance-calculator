@@ -10,7 +10,7 @@ const rows = [
 ];
 const report = { scope: january, status: "ready", rows };
 const activityReport = { scope: january, status: "ready", row: { calls: 0, contacted: null, video: 2, tasks: 4, tasksPosted: 5 } };
-const monthly = { scope: january, month: "2027-01", newUnits: 0, usedUnits: 2.5 };
+const monthly = { scope: january, month: "2027-01", newUnits: 0, usedUnits: 2.5, total: 2.5 };
 const graph = { viewBox: "0 0 350 146", top: 14, bottom: 120, width: 320, x: (day) => (day - 1) * 320 / 30 };
 document.body.style.cssText = "margin:0;background:#15372a;color:#fff;padding:16px;font:14px system-ui";
 

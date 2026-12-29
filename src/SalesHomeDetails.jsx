@@ -29,7 +29,6 @@ function PaceSelection({ businessDay, scope, report, monthly, graph, children })
   const label = dateLabel.format(new Date(iso));
   const value = reportLabel(iso, businessDay, report, scope);
   const activeMix = monthly?.scope === scope && monthly.month === month ? monthly : null;
-  const output = useId();
   const zone = useRef(null);
   const gesture = useRef(null);
   const selectAt = (event) => {
@@ -50,14 +49,14 @@ function PaceSelection({ businessDay, scope, report, monthly, graph, children })
       {children}
       <svg className="sales-pace-selection" aria-label="Delivery report date selector"
         viewBox={graph.viewBox} preserveAspectRatio={graph.preserveAspectRatio || "xMidYMid meet"}>
-        <rect className="sales-pace-band" aria-hidden="true"
+        {selection !== null && <rect className="sales-pace-band" aria-hidden="true"
           x={Math.max(0, Math.min(graph.width - 7, graph.x(day) - 3.5))}
-          y={graph.top} width="7" height={graph.bottom - graph.top} />
+          y={graph.top} width="7" height={graph.bottom - graph.top} />}
         <rect ref={zone} className="sales-pace-zone" data-sales-pace-scrub=""
           x="0" y={graph.top} width={graph.width} height={graph.bottom - graph.top}
           tabIndex={0} role="slider" aria-label="Select report date"
           aria-valuemin={1} aria-valuemax={max} aria-valuenow={day}
-          aria-valuetext={`${label}, ${value}`} aria-describedby={output} onKeyDown={navigate}
+          aria-valuetext={`${label}, ${value}`} onKeyDown={navigate}
           onPointerDown={(event) => {
             if (!event.isPrimary || event.button !== 0) return;
             gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, axis: null };
@@ -82,15 +81,15 @@ function PaceSelection({ businessDay, scope, report, monthly, graph, children })
           onPointerCancel={() => { gesture.current = null; }}
           onLostPointerCapture={() => { gesture.current = null; }} />
       </svg>
+      <div className="sales-pace-readout" aria-live="polite" hidden={selection === null}>
+        <span>{label}</span><span>Reported that day <strong>{value}</strong></span>
+      </div>
     </div>
-    <div className="sales-pace-readout" id={output} aria-live="polite">
-      <span>{label}</span><span>Reported that day <strong>{value}</strong></span>
-    </div>
-    {activeMix && (isCount(activeMix.newUnits) || isCount(activeMix.usedUnits)) &&
-      <div className="sales-pace-mix">
-        <span>Month to date</span>
-        {isCount(activeMix.newUnits) && <span>New <strong>{activeMix.newUnits}</strong></span>}
-        {isCount(activeMix.usedUnits) && <span>Used <strong>{activeMix.usedUnits}</strong></span>}
+    {activeMix && [activeMix.newUnits, activeMix.usedUnits, activeMix.total].some(isCount) &&
+      <div className="mc-legend sales-pace-mix" aria-label="Month to date">
+        {isCount(activeMix.newUnits) && <span><i className="sales-pace-key new" aria-hidden="true" />New <strong>{activeMix.newUnits}</strong></span>}
+        {isCount(activeMix.usedUnits) && <span><i className="sales-pace-key used" aria-hidden="true" />Used <strong>{activeMix.usedUnits}</strong></span>}
+        {isCount(activeMix.total) && <span>Total <strong>{activeMix.total}</strong></span>}
       </div>}
   </div>;
 }

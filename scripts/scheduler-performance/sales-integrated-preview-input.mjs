@@ -2,6 +2,93 @@ import { createHash } from "node:crypto";
 
 // Restore Week, then Rooms, before the existing Home inverse.
 const stages = [
+  // Restore the integrated Home before the room and calendar inverses.
+  [
+    "ee2573fb9da01aebfc44af2dea9199c8f0b549b65949c9c296a7248a1ba7bce1",
+    "197e690cd10ed6ca6a1e330df35ef993798b03d2ad9c2189aafce68c6c4747b1",
+    [
+      [
+        4,
+        5,
+        [
+          "import { SalesNextUp } from \"./SalesNextUp.jsx\";\n"
+        ]
+      ],
+      [
+        11492,
+        11493,
+        [
+          "    ? { scope: detailScope, month: homeMonth.month, newUnits: ms?.newUnits, usedUnits: ms?.usedUnits }\n"
+        ]
+      ],
+      [
+        11693,
+        11730,
+        [
+          "      {homeMode === \"position\" ? (() => {\n",
+          "        const mine = board?.all[board.meIdx];\n",
+          "        const tied = mine ? board.all.filter(row => row !== mine && row.rank === mine.rank) : [];\n",
+          "        const place = mine?.rank;\n",
+          "        const lastTwo = place % 100;\n",
+          "        const suffix = lastTwo >= 11 && lastTwo <= 13 ? \"th\" : ({1:\"st\",2:\"nd\",3:\"rd\"})[place % 10] || \"th\";\n",
+          "        return <section className=\"sh-position\" aria-label={`${calendarMonthLabelForHome} position`}>\n",
+          "          <span className=\"sh-position-eyebrow\">Your position</span>\n",
+          "          <strong>{mine ? `${place}${suffix}` : \"·\"}</strong>\n",
+          "          {tied.length > 0 && <p>Tied with {new Intl.ListFormat(\"en\").format(tied.map(row=>title(row.k)))}</p>}\n",
+          "          {!mine && <p>No leaderboard position yet</p>}\n",
+          "          {!!board?.all.length && <button type=\"button\" onClick={openBoard}>View leaderboard <span aria-hidden=\"true\">›</span></button>}\n",
+          "        </section>;\n",
+          "      })() : <div className={\"mc-hero sh-pace\" + (paceState ? \" mc-\" + paceState : \"\")}>\n",
+          "        <div className=\"sh-pace-title\">\n",
+          "          <b>{calendarMonthLabelForHome} Pace</b>\n",
+          "          {units != null && <span><strong>{units}</strong>{goal != null ? ` of ${goal} goal` : \" sold\"}</span>}\n",
+          "        </div>\n",
+          "          <SalesPaceSelection scope={detailScope} businessDay={date} report={detailReport}\n",
+          "            monthly={monthlyMix}\n",
+          "            graph={{ viewBox: `-25 0 ${trail.W + 36} ${trail.H + 15}`, top: 0,\n",
+          "              bottom: trail.bottom, width: trail.W, x: trail.x }}>\n",
+          "            <div className=\"mc-trail\">\n",
+          "              <svg viewBox={`-25 0 ${trail.W + 36} ${trail.H + 15}`} role=\"img\" aria-label={units == null ? \"No monthly total\" : `Monthly sales: ${units} sold${goal != null ? ` of ${goal}` : \"\"}${paceLabel ? `, ${paceLabel.toLowerCase()}` : \"\"}`}>\n",
+          "                {units != null && <>\n",
+          "                <defs>\n",
+          "                  <linearGradient id=\"mcgN\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stopColor=\"#E4C98D\" stopOpacity=\".95\" /><stop offset=\"1\" stopColor=\"#E4C98D\" stopOpacity=\".35\" /></linearGradient>\n",
+          "                  <linearGradient id=\"mcgU\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stopColor=\"#91C6EC\" stopOpacity=\".95\" /><stop offset=\"1\" stopColor=\"#91C6EC\" stopOpacity=\".3\" /></linearGradient>\n",
+          "                </defs>\n",
+          "                <g className=\"grid\">{Array.from({ length: 5 }, (_, i) => {\n",
+          "                  const yTick = trail.y(i * trail.step);\n",
+          "                  return <g key={i}><line x1=\"0\" y1={yTick} x2={trail.W} y2={yTick} /><text className=\"sh-axis\" x=\"-5\" y={yTick + 3} textAnchor=\"end\">{i * trail.step}</text></g>;\n",
+          "                })}</g>\n",
+          "                {trail.pacePath && <path className=\"pace\" d={trail.pacePath} />}\n",
+          "                {trail.areaNew && <path className=\"area\" d={trail.areaNew} fill=\"url(#mcgN)\" />}\n",
+          "                {trail.hasUsed && trail.areaUsed && <path className=\"area\" d={trail.areaUsed} fill=\"url(#mcgU)\" />}\n",
+          "                {trail.path && <path className=\"edge\" d={trail.path} />}\n",
+          "                <line className=\"todayline\" x1={trail.todayX} y1={trail.todayY} x2={trail.todayX} y2={trail.bottom} />\n",
+          "                <circle className=\"todaydot\" cx={trail.todayX} cy={trail.todayY} r=\"3.5\" />\n",
+          "                {trail.goalY != null && <path className=\"goalring\" d={`M${trail.W} ${trail.goalY - 4}l4 4 -4 4 -4 -4Z`} />}\n",
+          "                {[1, 5, 10, 15, 20, daysInMonth > 29 ? 25 : 24, daysInMonth].map(d => <text key={d} className=\"sh-axis\" x={trail.x(d)} y={trail.bottom + 15} textAnchor=\"middle\">{d}</text>)}\n",
+          "                <rect className=\"sh-current-bg\" rx=\"4\" width=\"39\" height=\"17\" x={Math.max(0, Math.min(trail.W - 39, trail.todayX + 6))} y={Math.max(0, trail.todayY - 21)} />\n",
+          "                <text className=\"sh-current\" x={Math.max(0, Math.min(trail.W - 39, trail.todayX + 6)) + 19.5} y={Math.max(0, trail.todayY - 21) + 8.5}>{units}</text>\n",
+          "                </>}\n",
+          "              </svg>\n"
+        ]
+      ],
+      [
+        11731,
+        11750,
+        [
+          "          </SalesPaceSelection>\n",
+          "      </div>}\n"
+        ]
+      ],
+      [
+        11801,
+        11805,
+        [
+          "        onClick={() => { buzz(8); setSheet(\"coaching\"); }}>Coaching <span aria-hidden=\"true\">›</span></button>\n"
+        ]
+      ]
+    ]
+  ],
   // Undo Phone Line and shared Settings before undoing the Floor presentation.
   [
     "197e690cd10ed6ca6a1e330df35ef993798b03d2ad9c2189aafce68c6c4747b1",

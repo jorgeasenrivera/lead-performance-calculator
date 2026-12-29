@@ -24,6 +24,7 @@ try {
       await page.waitForFunction((text) => document.querySelector(".sales-pace-readout strong")?.textContent === text, expected);
     };
     await value("No associate report");
+    assert.equal(await readout.isVisible(), false);
     await slider.focus();
     await page.keyboard.press("Home");
     await value("0");
@@ -41,7 +42,8 @@ try {
     await page.mouse.move(x + plotWidth * 10 / 30, y + height / 2, { steps: 4 });
     await page.mouse.up();
     await value("Future date");
-    assert.match(await page.locator(".sales-pace-mix").innerText(), /New 0/);
+    const legend = (await page.locator(".sales-pace-mix").innerText()).replace(/\s+/g, " ");
+    assert.equal(legend, "New 0 Used 2.5 Total 2.5");
 
     const calls = page.getByRole("button", { name: "Calls", exact: true });
     await calls.click();

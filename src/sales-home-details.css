@@ -6,7 +6,16 @@
 .sales-pace-zone { fill: transparent; pointer-events: all; touch-action: pan-y; cursor: crosshair; }
 .sales-pace-zone:focus-visible { outline: 2px solid #f5d18a; outline-offset: -2px; }
 .sales-pace-readout, .sales-pace-mix { display: flex; flex-wrap: wrap; gap: 4px 9px; color: #f4e2b9; font-size: .86em; }
-.sales-pace-readout { justify-content: space-between; margin-top: 4px; }
+.sales-pace-readout {
+  position: absolute; z-index: 3; inset: 1px 1px auto auto; max-width: calc(100% - 2px);
+  gap: 2px 7px; padding: 4px 7px; border-radius: 6px; background: #102f24;
+  pointer-events: none;
+}
+.sales-pace-readout[hidden] { display: none; }
+.sales-pace-mix span { display: inline-flex; align-items: center; gap: 4px; }
+.sales-pace-key { display: inline-block; width: .55em; height: .55em; border-radius: 50%; }
+.sales-pace-key.new { background: #e4c98d; }
+.sales-pace-key.used { background: #91c6ec; }
 .sales-pace-readout strong, .sales-pace-mix strong { color: #fff5de; }
 
 .sales-activity-dialog {
