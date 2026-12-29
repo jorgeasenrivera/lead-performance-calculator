@@ -730,7 +730,7 @@ async function run(b) {
   }
   const toPhone = [], toFloor = [];
   for (let k = 0; k < 3; k++) {
-    toPhone.push(await clickFelt('.ar-tab[aria-label*="Phone"]', { kind: "visible", sel: ".ar-room[data-room=line] .v108-phone-line .room-scene, .ar-room[data-room=line] .sfl-title" }));
+    toPhone.push(await clickFelt('.ar-tab[aria-label*="Phone"]', { kind: "visible", sel: ".ar-room[data-room=line] .v108-phone-line .service-status h2" }));
     await p.waitForSelector(".ar-room[data-room=line] .v108-phone-line, .ar-room[data-room=line] .sfl-title, .ar-room[data-room=line] .mcf-home", { timeout: 30000 }); await p.waitForTimeout(900);
     toFloor.push(await clickFelt('.ar-tab[aria-label="Live Floor"]', { kind: "visible", sel: ROOM + " .sf-seg-btn" }));
     await p.waitForSelector(ROOM + " .sf-seg-btn", { timeout: 30000 }); await p.waitForTimeout(900);

@@ -134,6 +134,6 @@ test("a rejected Phone Line insert fails setup instead of continuing", async () 
 });
 
 test("the fixture does not widen the tab readiness predicate", () => {
-  assert.match(source, /clickFelt\('\.ar-tab\[aria-label\*="Phone"\]', \{ kind: "visible", sel: "\.sfl-title" \}\)/);
+  assert.match(source, /clickFelt\('\.ar-tab\[aria-label\*="Phone"\]', \{ kind: "visible", sel: "\.ar-room\[data-room=line\] \.v108-phone-line \.service-status h2" \}\)/);
   assert.match(source, /await p\.waitForFunction\(\(\) => window\.__felt && window\.__felt\.done != null, null, \{ timeout: 30000 \}\)/);
 });
