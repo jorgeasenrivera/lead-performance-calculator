@@ -27,10 +27,14 @@
 .mc-sales-paper .mc-cl .vb u::after { color:#37574a; left:calc(100% + 2px); font-size:.52rem; }
 .mc-sales-paper .mc-cl .dl.up,.mc-sales-paper .mc-clbig b.up { color:#215f47; }
 .mc-sales-paper .mc-cl .dl.dn,.mc-sales-paper .mc-clbig b.dn { color:#9a3e35; }
-.mc-sales-paper .mc-paper-video { margin-top:10px; }
+.mc-sales-paper .mc-paper-video { margin-top:10px; container-type:inline-size; }
 .mc-sales-paper .mc-paper-video > b { display:flex; align-items:center; gap:5px; font-size:.79rem; }
 .mc-sales-paper .mc-video-rates { border:0; margin:5px 0 0; padding:0; gap:6px; align-items:stretch; }
 .mc-sales-paper .mc-video-rates li { padding:6px 4px; min-height:64px; background:#e7eee5; border-radius:9px; }
+@container (max-width: 228px) {
+  .mc-sales-paper .mc-video-rates li { padding-inline: 1px; }
+  .mc-sales-paper .mc-video-rates small { letter-spacing: -.02em; }
+}
 .mc-sales-paper .mc-video-rates .met { --video-ink:#215f47; }
 .mc-sales-paper .mc-video-rates .below { --video-ink:#9a3e35; }
 .mc-sales-paper .mc-clopen { background:#e7ede1; border-color:#d1ddd1; }
