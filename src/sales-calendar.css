@@ -19,7 +19,7 @@
 .sc-segments { position:relative; display:flex; padding:3px; border-radius:999px; background:#e8eadf }
 .sc-segments i { position:absolute; inset:3px auto 3px 3px; border-radius:inherit; background:#153c2e; width:calc(50% - 3px); transition:transform var(--slide) }
 .sc-segments button { min-height:44px; margin-block:-3px; border-radius:999px; font-size:calc(.8125 * var(--sc-rem)); font-weight:740; position:relative; flex:1; transition:color var(--slide) }
-.sc-segments button[aria-pressed=true] { color:#fff5df }
+.sc-segments button[data-active=true] { color:#fff5df }
 .sc-tools { display:flex; align-items:center; gap:6px; justify-content:space-between; flex-wrap:wrap; min-height:42px; margin:8px 0 10px }
 .sc-tools h1,.sc-detail h2 { font:800 calc(1.125 * var(--sc-rem))/1.15 var(--font-display,system-ui); letter-spacing:-.045em; margin:0 }
 .sc-tools h1 { flex:1 0 auto; max-width:100% }
@@ -34,6 +34,7 @@
 }
 .sc-tools button:first-child { color:inherit; font-size:calc(.6875 * var(--sc-rem)); font-weight:710; padding:0 9px }
 .sc-tools button:first-child::before { inset:5px 0; width:auto; height:auto; border:1px solid #d6dace; border-radius:11px; background:none }
+.sc-main[data-spread] { touch-action:pan-y }
 .sc-body { position:relative; isolation:isolate; flex:1; display:grid; grid-template-columns:minmax(0,1fr) }
 .sc-rest,.sc-base,.sc-transfer { display:grid; min-width:0; grid-area:1/1; transform-origin:center var(--origin) }
 .sc-moving { overflow:clip; animation:sc-height var(--slide) both }

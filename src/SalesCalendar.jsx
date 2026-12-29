@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { SalesTimedWeek } from "./SalesTimedWeek.jsx";
 import { monthCells, offsetDay } from "./sales-home-week.mjs";
 import { shiftTime, timedWeekDates } from "./sales-timed-week.mjs";
@@ -74,6 +74,18 @@ function Details({ item, close, grade, Icon, Digits, dealership }) {
   </dialog>;
 }
 
+function reduced(el) {
+  return el.closest("[data-sales-reduce-motion], [data-sales-motion-root]") ||
+    matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function seekSpread(spread) {
+  for (const animation of spread.animations || []) {
+    animation.pause();
+    animation.currentTime = spread.progress * animation.effect.getComputedTiming().duration;
+  }
+}
+
 export function SalesCalendar({ day, today, select, view, setView, close, published, canWeek, monthGrid,
   browseMonth, legacy, fallback, byDay, zone, grade, Icon, Digits, buzz, dealership }) {
   const page = useRef(null);
@@ -81,7 +93,47 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
   const [base, setBase] = useState(canWeek ? view : "month");
   const week = canWeek && view==="week";
   const mode = week ? "week" : "month";
-  const days = timedWeekDates(day);
+  const spread = useRef(null);
+  const [preview, setPreview] = useState(null);
+  const target = preview && canWeek ? "week" : mode;
+  const weekDay = canWeek && preview || day;
+  useLayoutEffect(() => {
+    if (!canWeek) {
+      spread.current = null;
+      setPreview(null);
+    }
+  }, [canWeek]);
+  const days = timedWeekDates(weekDay);
+  useImperativeHandle(monthGrid, () => ({
+    // A finger can start on the weekday strip while the midpoint is on a
+    // date. Listen on the stable portal body, not a moving grid or Home.
+    element: page.current.querySelector(".sc-main"),
+    selectedDay: day,
+    track(key, progress) {
+      if (reduced(page.current)) return;
+      if (!spread.current) {
+        if (!progress) return;
+        spread.current = {};
+        setPreview(timedWeekDates(key).includes(day) ? day : key);
+      }
+      spread.current.progress = progress;
+      seekSpread(spread.current);
+    },
+    release(commit) {
+      const gesture = spread.current;
+      spread.current = null;
+      if (gesture) {
+        gesture.returning = !commit;
+        for (const animation of gesture.animations || []) {
+          if (commit) animation.play();
+          else if (gesture.progress > 0) animation.reverse();
+          else animation.cancel();
+        }
+        if (commit || !gesture.progress || !gesture.animations?.length) setPreview(null);
+      }
+      if (commit) buzz("tick",true);
+    }
+  }), [day, buzz]);
   const cells = monthCells(day);
   const start = timedWeekDates(day.slice(0,7)+"-01")[0];
   const rows = Math.ceil(cells.length/7);
@@ -96,7 +148,7 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
   useLayoutEffect(() => {
     const el = page.current;
     const body = el.querySelector(".sc-body");
-    if (base===mode) {
+    if (base===target) {
       // Remember the settled height, including text-size and viewport changes.
       const remember = () => body.style.setProperty("--from-h", body.offsetHeight + "px");
       remember();
@@ -106,7 +158,7 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
     }
     // Overlay copies SalesMotion.effective to its portal child. Inline mounts
     // inherit the same preference from the Sales stack.
-    if (el.closest("[data-sales-reduce-motion], [data-sales-motion-root]") || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (reduced(el)) {
       setBase(mode);
       return;
     }
@@ -116,21 +168,34 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
     body.classList.add("sc-moving");
     // The legend and selected card are outside the month grid. Measure the
     // selected row in layout coordinates, unaffected by the reveal transform.
-    const cell = el.querySelector(".sc-days [aria-pressed=true]");
+    const cell = el.querySelector(`[data-week-anchor="${weekDay}"]`);
     if (cell) {
       const center = cell.offsetTop + cell.offsetHeight / 2;
       body.style.setProperty("--origin", center + "px");
     }
     const animations = arrival.getAnimations();
+    const gesture = spread.current;
+    if (gesture) {
+      gesture.animations = [
+        ...body.getAnimations(), ...body.querySelector(".sc-base").getAnimations(), ...animations,
+        ...el.querySelector(".sc-segments").getAnimations({subtree:true}),
+      ];
+      seekSpread(gesture);
+    }
     let live = true;
-    Promise.allSettled(animations.map(a=>a.finished)).then(()=>{ if(live) setBase(mode); });
+    Promise.allSettled(animations.map(a=>a.finished)).then(()=>{
+      if (!live) return;
+      if (gesture?.returning) setPreview(null);
+      else setBase(target);
+    });
     return () => { live=false; body.classList.remove("sc-moving"); };
-  }, [base,mode]);
+  }, [base,target]);
   const move = delta => week ? select(offsetDay(day,delta*7)) : browseMonth(delta);
   const title = week ? short(days[0])+" – "+short(days[6]) : format(day,{month:"long",year:"numeric"});
   const month = (mode==="month" || base==="month") && <div className="sc-month">
     <div className="sc-labels" aria-hidden="true">{["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(label=><b key={label}>{label}</b>)}</div>
-    <div ref={monthGrid} className="sc-days" style={{"--rows":rows}}>
+    {/* A pending global button press would tick before a spread resolves. */}
+    <div className="sc-days" data-nopress={canWeek || undefined} style={{"--rows":rows}}>
       {Array.from({length:rows*7},(_,i)=>{
         const key = offsetDay(start,i);
         const item = get(key);
@@ -138,7 +203,7 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
         return <button key={key} type="button" data-week-anchor={key} className={other?"sc-other":""}
           aria-pressed={day===key} aria-current={today===key?"date":undefined}
           aria-label={[format(key,{dateStyle:"full"}),!other && item.shift,item.row && "Activity on file"].filter(Boolean).join(", ")}
-          onClick={()=>{select(key); setDetail(true);}}>
+          onClick={e=>{if(canWeek && e.nativeEvent.pointerType==="touch") buzz("tick",true); select(key); setDetail(true);}}>
           <span className="sc-date"><b>{Number(key.slice(-2))}</b>
             {item.row && <i className="sc-diamond"/>}
           </span>
@@ -153,11 +218,11 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
     {card}
   </div>;
   return <dialog className="sc-page" aria-label="Schedule" ref={page} onCancel={close}>
-    <main className="sc-main">
+    <main className="sc-main" data-spread={canWeek && !week || undefined}>
       <button type="button" className="sc-home" aria-label="Home" onClick={close}><span aria-hidden="true">‹</span> Home</button>
       {canWeek && <div className="sc-segments" role="group" aria-label="Schedule view">
-        <i style={{transform:week?"translateX(0)":"translateX(100%)"}}/>
-        {["week","month"].map(key=><button type="button" key={key} aria-pressed={mode===key}
+        <i style={{transform:target==="week"?"translateX(0)":"translateX(100%)"}}/>
+        {["week","month"].map(key=><button type="button" key={key} data-active={target===key} aria-pressed={mode===key}
           onClick={()=>setView(key)}>{key==="week"?"Week":"Month"}</button>)}
       </div>}
       <header className="sc-tools"><h1 aria-live="polite">{title}</h1>
@@ -165,14 +230,14 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
           <button type="button" aria-label={"Previous "+mode} onClick={()=>move(-1)}>‹</button>
           <button type="button" aria-label={"Next "+mode} onClick={()=>move(1)}>›</button></div></header>
       <div className="sc-body" style={{"--origin":(Math.floor(cells.indexOf(day)/7)+.5)*100/rows+"%"}}>
-        {[base, ...(base!==mode?[mode]:[])].map(key=>
-          <div key={key} className={key!==mode?"sc-base":base!==mode?"sc-transfer":"sc-rest"}
+        {[base, ...(base!==target?[target]:[])].map(key=>
+          <div key={key} className={key!==target?"sc-base":base!==target?"sc-transfer":"sc-rest"}
             ref={node => { if (node) node.inert = key !== mode; }}
             aria-hidden={key!==mode || undefined}
             onClickCapture={key===mode ? undefined : event => { event.preventDefault(); event.stopPropagation(); }}>
-            {key==="month" ? month : <SalesTimedWeek day={day} selectDay={select}
+            {key==="month" ? month : <SalesTimedWeek day={weekDay} selectDay={select}
               publishedDays={published.publishedDays} closeWeek={()=>{buzz("tick",true);setView("month");}}
-              selectedCard={card} marker={(date,first,last)=>date===today && <CurrentTime index={days.indexOf(date)} {...{zone,date,first,last}}/>}/>}
+              selectedCard={preview ? <Selected item={get(weekDay)}/> : card} marker={(date,first,last)=>date===today && <CurrentTime index={days.indexOf(date)} {...{zone,date,first,last}}/>}/>}
           </div>)}
       </div>
       {detail && <Details item={selected} close={()=>setDetail(false)} {...{grade,Icon,Digits,dealership}}/>}

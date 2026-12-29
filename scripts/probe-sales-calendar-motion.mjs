@@ -50,11 +50,71 @@ try {
       if (mode==="default") defaultTitleSize = titleSize;
       if (mode==="app") assert.ok(titleSize>defaultTitleSize,"Largest increases calendar title size");
       await checkCalendarMotion(page,reduced);
+      await checkMonthSpread(page,reduced,mode==="os");
       await button("Home").click();
       await page.locator(".sc-page").waitFor({state:"detached"});
-      console.log(engine.name(),width,mode,"PASS portal preference, inert outgoing view, reversal");
+      console.log(engine.name(),width,mode,"PASS portal preference, inert outgoing view, reversal, trusted Month spread and feedback");
     }
     assert.deepEqual(errors,[]);
     await page.close();
   }
 } finally { await browser.close(); }
+// Route native two-contact input through the browser. WebKit has no public
+// Playwright multi-touch API, so isolate its pinned local protocol adapter here.
+async function checkMonthSpread(page, reduced, heading) {
+  const session = engine === chromium ? await page.context().newCDPSession(page)
+    : page._connection.toImpl(page).delegate._pageProxySession;
+  const send = (type,touchPoints) => session.send("Input.dispatchTouchEvent",{type,touchPoints});
+  await page.evaluate(()=>{
+    window.spreadTicks = [];
+    window.trustedMoves = 0;
+    window.ReactNativeWebView = {postMessage(raw){
+      const message = JSON.parse(raw);
+      if (message.type==="buzz") window.spreadTicks.push(message.payload.name);
+    }};
+    document.querySelector(".sc-main").addEventListener("touchmove",e=>{
+      if (e.isTrusted && e.touches.length===2) window.trustedMoves++;
+    });
+  });
+  const thumb = () => page.locator(".sc-segments i").evaluate(el=>new DOMMatrix(getComputedStyle(el).transform).m41);
+  await page.locator(".sc-segments i").evaluate(el=>Promise.allSettled(el.getAnimations().map(a=>a.finished)));
+  const rest = await thumb();
+  for (const commit of reduced ? [true] : [false,true]) {
+    const key = commit ? "2026-12-29" : "2026-12-01";
+    const box = await page.locator(heading ? ".sc-tools h1" : '[data-week-anchor="'+key+'"]').boundingBox();
+    const x = Math.round(box.x+box.width/2), y = Math.round(box.y+box.height/2);
+    // Span the weekday strip and first row for the reversible case.
+    const d = commit ? 24 : Math.round(box.height/2)+12;
+    const points = span => heading ? [{x:x-span,y,id:1},{x:x+span,y,id:2}] : [{x,y:y+span,id:1},{x,y:y-span,id:2}];
+    await page.evaluate(()=>{window.trustedMoves=0;});
+    await send("touchStart",points(d));
+    for (const delta of [6,12,18,24]) await send("touchMove",points(d+delta));
+    assert.ok(await page.evaluate(()=>window.trustedMoves>0));
+    assert.equal(await page.locator(".sc-segments [aria-pressed=true]").textContent(),"Month");
+    if (reduced) {
+      assert.equal(await page.locator(".sc-transfer").count(),0);
+      assert.equal(await thumb(),rest);
+    } else {
+      await page.locator(".sc-transfer[inert] .stw-week-scroll").waitFor({state:"attached",timeout:4000});
+      const moved = await thumb();
+      assert.ok(moved>0 && moved<rest, "thumb follows the spread before release");
+      if (!commit) {
+        await send("touchMove",points(d+2));
+        await page.waitForFunction(value=>new DOMMatrix(getComputedStyle(document.querySelector(".sc-segments i")).transform).m41>value,moved,{timeout:4000});
+      }
+    }
+    assert.deepEqual(await page.evaluate(()=>window.spreadTicks),[]);
+    await send("touchEnd",engine===webkit ? points(d+(commit?24:2)) : []);
+    if (!commit) {
+      await page.locator(".sc-rest .sc-days").waitFor();
+      assert.equal(await page.locator(".sc-days [aria-pressed=true]").getAttribute("data-week-anchor"),"2026-12-18");
+      assert.deepEqual(await page.evaluate(()=>window.spreadTicks),[]);
+    }
+  }
+  await page.locator(".sc-rest .stw-week-scroll").waitFor();
+  assert.equal(await page.locator(".stw-week-head [aria-pressed=true]").getAttribute("aria-label"),heading ? "Fri, Dec 18" : "Tue, Dec 29");
+  assert.deepEqual(await page.evaluate(()=>window.spreadTicks),["tick"]);
+  assert.equal(await thumb(),0);
+  await page.evaluate(()=>{delete window.ReactNativeWebView;});
+  if (engine===chromium) await session.detach();
+}
