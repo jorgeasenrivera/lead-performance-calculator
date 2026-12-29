@@ -88,8 +88,9 @@ const browser = await engine.launch({ executablePath });
         const markerAtStart = marker.getBoundingClientRect().toJSON();
         const wasLifted = getComputedStyle(marker).visibility;
         animation.pause();
-        animation.ready.then(() => {
+        animation.ready.then(async () => {
           animation.currentTime = opening ? 0 : 515;
+          await new Promise(resolve => requestAnimationFrame(resolve));
           const rect = item => item.getBoundingClientRect().toJSON();
           const result = { marker:markerAtStart, flying:rect(this), duration:options.duration, easing:options.easing, wasLifted };
           if (opening) {
@@ -172,7 +173,7 @@ const browser = await engine.launch({ executablePath });
       const backdrop = await overlay.locator(".next-iris-backdrop").evaluate(el => getComputedStyle(el).backgroundImage);
       assert(backdrop.includes("rgb(53, 40, 25)"), backdrop);
       assert.equal(await overlay.locator(".next-iris-owned-pix").count(), 0);
-      assert.equal(await overlay.locator(".next-iris-pix").first().locator("svg").count(), 1);
+      assert.match(await overlay.locator(".next-iris-pix .room-cue-pix").first().evaluate(el => getComputedStyle(el).maskImage), /\/sage\/[^/]+\.png/);
     }
     if (mode==="nav") {
       await page.getByRole("tab",{name:"Live Floor",exact:true}).click();
