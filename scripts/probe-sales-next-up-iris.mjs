@@ -1,0 +1,123 @@
+import assert from "node:assert/strict";
+const { chromium, webkit } = await import(process.env.FEEL_PLAYWRIGHT || "playwright");
+const mock = process.env.FEEL_MOCK || "http://127.0.0.1:5433";
+assert.match(mock, /^http:\/\/127\.0\.0\.1:\d+$/);
+const [{person_id:id}] = await fetch(mock+"/rest/v1/floor_people").then(r=>r.json());
+const local = process.env.FEEL_URL || "http://127.0.0.1:5595/";
+assert.match(local, /^http:\/\/127\.0\.0\.1:\d+\/?$/);
+const stamp = new Date(Date.now() - 60000).toISOString();
+const nextStamp = new Date(Date.now() - 30000).toISOString();
+const actor = {id,label:"Dev Okonjo",name:"Dev Okonjo",status:"waiting",joinedAt:stamp,statusAt:stamp};
+const ahead = {id:"fixture-iris-other",label:"Fixture Other",status:"waiting",joinedAt:stamp,statusAt:stamp};
+const engine = process.env.FEEL_BROWSER === "webkit" ? webkit : chromium;
+const executablePath = engine === webkit ? process.env.FEEL_WEBKIT : process.env.FEEL_CHROME;
+const browser = await engine.launch({ executablePath });
+ try {
+  for (const [pane,mode] of [["Home","flight"],["Live Floor","flight"],["Home","nav"],["Live Floor","reduce"]]) {
+   const page=await browser.newPage({viewport:{width:393,height:852},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:mode==="reduce"?"reduce":"no-preference"});
+   const errors=[];
+   page.on("pageerror",e=>errors.push(e.message));
+   await page.addInitScript(()=>localStorage.setItem("lpcf:pref:mile","0"));
+   let advance=false,writes=0;
+   await page.route("**/*",async route=>{
+    const req=route.request(),url=new URL(req.url());
+    if (url.hostname!=="127.0.0.1") return route.abort();
+    if (!url.pathname.endsWith("/floor_public")) return route.continue();
+    if (req.method()!=="GET") { writes++; return route.abort(); }
+    const res=await route.fetch();
+    const value=await res.json();
+    const patch=row=>row && typeof row==="object" && row.updated_at ?
+      {...row,updated_at:advance?nextStamp:stamp,
+        ...(row.data ? {data:{...row.data,line:advance?[actor]:[ahead,actor]}} : {})} : row;
+    return route.fulfill({response:res,json:Array.isArray(value)?value.map(patch):patch(value)});
+   });
+   await page.goto(local);
+   for(const name of ["Back to work","Close the round-up"]) await page.addLocatorHandler(page.getByRole("button",{name,exact:true}),b=>b.click());
+   await page.locator("input[type=email],input[autocomplete=username]").fill("demo@sageonline.app");
+   await page.locator("input[type=password]").fill("x");
+   await page.getByRole("button",{name:"Sign in",exact:true}).click();
+   await page.getByRole("tab",{name:pane,exact:true}).click();
+   const marker=page.locator(pane==="Home"?".sf-pane-home.on .mc-pip.you":".sf-pane-floor.on .mcf-you");
+   const overlay=page.locator(".next-up-takeover");
+   const badge=overlay.locator(".next-up-badge");
+   const grab=page.getByRole("button",{name:"Grab the next up"});
+   await marker.waitFor();
+   assert.equal(await grab.count(),0);
+   if (mode!=="reduce") {
+    await page.evaluate(()=>{
+      window.irisLift = new Promise(resolve=>{
+        const observer=new MutationObserver(()=>{
+          const marker = document.querySelector('[data-iris-lifted="true"]');
+          const flying = document.querySelector(".next-up-badge");
+          if (!marker || !flying) return;
+          const rect=el=>JSON.stringify(el.getBoundingClientRect());
+          const animation=flying.getAnimations()[0];
+          if(!animation) return;
+          animation.pause();
+          animation.currentTime=0;
+          resolve({marker:rect(marker),flying:rect(flying),hidden:getComputedStyle(marker).visibility,one:document.querySelectorAll('[data-iris-lifted="true"]').length});
+          observer.disconnect();
+        });
+        observer.observe(document.body,{subtree:true,attributes:true,childList:true});
+      });
+    });
+   }
+   advance=true;
+   await grab.waitFor({timeout:40000});
+   if (mode!=="reduce") {
+    const state=await page.evaluate(async()=>{
+      const timeout = new Promise((_,reject)=>setTimeout(()=>{
+        const marker = document.querySelector(".sf-pane.on .mc-pip.you, .sf-pane.on .mcf-you");
+        reject(new Error("No lift: " + JSON.stringify({grab:!!document.querySelector(".grab-next"),
+          takeover:!!document.querySelector(".next-up-takeover"),marker:marker?.getBoundingClientRect()})));
+      },5000));
+      return Promise.race([window.irisLift,timeout]);
+    });
+    const markerAt=JSON.parse(state.marker),badgeAt=JSON.parse(state.flying);
+    for (const key of ["x","y","width","height"]) assert(Math.abs(markerAt[key]-badgeAt[key])<2,key);
+    assert.equal(state.hidden,"hidden");
+    assert.equal(state.one,1);
+    assert.equal(await overlay.getAttribute("inert"),"");
+    if (mode==="nav") {
+      await page.getByRole("tab",{name:"Live Floor",exact:true}).click();
+      await overlay.waitFor({state:"detached"});
+      await page.getByRole("tab",{name:"Home",exact:true}).click();
+      assert.equal(await overlay.count(),0);
+    } else {
+      await badge.evaluate(el=>el.getAnimations()[0].play());
+      await badge.locator('xpath=self::*[@data-iris-arrived="true"]').waitFor();
+      const center=await badge.boundingBox();
+      assert.equal(center.width,83);
+      assert.equal(center.height,83);
+      const { target, returning } = await badge.evaluate((el, markerSelector) => new Promise((resolve, reject) => {
+        const observer = new MutationObserver(() => {
+          const animation = el.getAnimations()[0];
+          if (el.hasAttribute("data-iris-arrived") || !animation) return;
+          observer.disconnect();
+          clearTimeout(timeout);
+          animation.pause();
+          animation.currentTime = animation.effect.getTiming().duration;
+          const rect = item => item.getBoundingClientRect().toJSON();
+          resolve({ target: rect(document.querySelector(markerSelector)), returning: rect(el) });
+          animation.play();
+        });
+        const timeout = setTimeout(() => {
+          observer.disconnect();
+          reject(new Error("No Iris return animation"));
+        }, 5000);
+        observer.observe(el, { attributes: true, attributeFilter: ["data-iris-arrived"] });
+      }), pane === "Home" ? ".sf-pane-home.on .mc-pip.you" : ".sf-pane-floor.on .mcf-you");
+      for (const key of ["x","y","width","height"]) assert(Math.abs(target[key]-returning[key])<2,key);
+      await overlay.waitFor({state:"detached"});
+    }
+   } else assert.equal(await overlay.count(),0);
+   assert.equal(await page.locator('[data-iris-lifted="true"]').count(),0);
+   await grab.click();
+   await page.getByRole("dialog",{name:"Take this guest?"}).waitFor();
+   await page.keyboard.press("Escape");
+   assert.equal(writes,0);
+   assert.deepEqual(errors,[]);
+   await page.close();
+   console.log(engine.name(),pane,mode,"PASS");
+  }
+ } finally { await browser.close(); }

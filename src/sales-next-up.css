@@ -155,3 +155,28 @@ button.grab-next:focus-visible { outline-offset: 4px; outline: 2px solid #fff9e2
 @media (prefers-reduced-motion: reduce) {
   .next-up-takeover { display: none; }
 }
+
+[data-iris-lifted="true"] { visibility: hidden; }
+.next-up-takeover[data-round-trip="true"] { opacity: 1; animation: none; }
+.next-up-takeover[data-round-trip="true"] .next-up-badge { transform-origin: 0 0; font-size: 25px; }
+.next-up-badge:not([data-iris-arrived="true"]) .next-iris-queue-name { visibility: hidden; }
+
+@keyframes iris-frame {
+  from { opacity: 0; scale: .72; }
+  to { opacity: .75; scale: 1; }
+}
+@keyframes next-iris-pix-drift {
+  from {
+    opacity: 0;
+    transform: translate(-50%,-50%) translate(calc(var(--float-x) * -.7),8px) scale(.76);
+  }
+  55% { opacity: .42; }
+  to {
+    opacity: .3;
+    transform: translate(-50%,-50%) translate(var(--float-x),var(--float-y)) scale(1);
+  }
+}
+@keyframes next-up-wordmark {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

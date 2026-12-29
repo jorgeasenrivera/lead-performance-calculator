@@ -13097,6 +13097,8 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
         reduced={systemOrSalesMotion(salesMotion?.enabled)}
         disabled={guestBusy}
         buttonRef={guestGrab}
+        roomRef={pageRef}
+        pane={tab}
         badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />}
         Icon={PixIcon}
         onGrab={() => { if (up && !guestBusy && date === today()) setGuestReview(guestKey); }}
