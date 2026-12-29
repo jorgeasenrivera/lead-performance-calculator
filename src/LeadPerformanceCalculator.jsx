@@ -11210,6 +11210,14 @@ function McTimers({ sinceOn, sinceMove }) {
 
 const MC_MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 const mcMet = (got, need) => (need > 0 ? (got || 0) >= need * 0.8 : (got || 0) > 0);
+function mcHomeActivity(label, count, target) {
+  const got = Number.isFinite(count) && count >= 0 ? count : null;
+  const need = Number.isFinite(target) && target > 0 ? target : null;
+  const goal = got === null || need === null ? "unknown" : got >= need ? "met" : "below";
+  const status = got === null ? "Not reported." : need === null ? "No goal configured."
+    : goal === "below" ? "Below goal." : null;
+  return { label, got, need, goal, status, met: goal === "met" };
+}
 const mcClock = (iso) => {
   if (!iso) return null;
   const d = new Date(iso);
@@ -11464,9 +11472,10 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   const a = mine || {};
   const needCalls = std.minCalls || 0, needVideos = std.minVideos || 0;
   const needTasks = a.tasksPosted || 0;
+  const activityGoals = cfg?.stores?.find((s) => s.id === store)?.activityStandards;
   const rows = [
-    { label: "Calls", got: a.calls || 0, need: needCalls, met: mcMet(a.calls, needCalls) },
-    { label: "Videos", got: a.video || 0, need: needVideos, met: mcMet(a.video, needVideos) },
+    mcHomeActivity("Calls", a.calls, activityGoals?.minCalls),
+    mcHomeActivity("Videos", a.video, activityGoals?.minVideos),
     { label: "Tasks", got: a.tasks || 0, need: needTasks, met: needTasks > 0 ? mcMet(a.tasks, needTasks) : (a.tasks || 0) > 0 },
   ];
 
@@ -11791,18 +11800,18 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
       <div className="mc-card mc-today sh-today">
         <div className="mc-cap mc-cap-t">TODAY</div>
         {rows.map((r2) => (
-          <div className={"mc-row" + (r2.met ? " met" : "")} key={r2.label}>
+          <div className={"mc-row" + (r2.met ? " met" : "")} data-activity-goal={r2.goal} key={r2.label}>
             <span className="mc-num sh-today-icon" aria-hidden="true">{r2.label === "Videos" ? <i className="sh-today-camera" /> : <PixIcon glyph={r2.label === "Calls" ? "phone" : "check"} size={16} />}</span>
             <span className="mc-tx">
               <b>{r2.label}</b>
               {r2.met
                 ? <span className="mc-made"><PixIcon glyph="check" size={13} /><span>COMPLETED</span></span>
-                : <>
+                : r2.goal ? <span className="mc-video-sr">{r2.status}</span> : <>
                     <span className="st">OF {r2.need}</span>
                     <span className="bar"><i style={{ width: Math.min(100, Math.round(((r2.got || 0) / Math.max(1, r2.need)) * 100)) + "%" }} /></span>
                   </>}
             </span>
-            <strong className="sh-today-count">{r2.need > 0 ? `${r2.got} / ${r2.need}` : r2.got}</strong>
+            <strong className="sh-today-count">{r2.need > 0 ? `${r2.got ?? "—"} / ${r2.need}` : r2.got ?? "—"}</strong>
           </div>
         ))}
       </div>

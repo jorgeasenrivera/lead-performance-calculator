@@ -12,6 +12,7 @@ on:
       - 'src/scheduler-own-day.mjs'
       - 'scripts/probe-sales-schedule-month-week.mjs'
       - 'scripts/probe-sales-home-week.mjs'
+      - 'scripts/probe-sales-home-activity.mjs'
       - '.github/workflows/sales-home-week.yml'
 permissions:
   contents: read
@@ -35,6 +36,8 @@ jobs:
       - run: npm i --no-save playwright@1.63.0
       - name: Exercise Sales Home with a fictional store
         shell: bash
+        env:
+          SAGE_MOCK_SEED_AT: 2026-12-18T16:00:00Z
         run: |
           SALESPERSON=1 node scripts/mock-supabase.mjs &
           mock=$!
@@ -46,6 +49,7 @@ jobs:
             sleep 1
           done
           node scripts/probe-sales-home-week.mjs
+          node scripts/probe-sales-home-activity.mjs
       - name: Exercise published cross-month Sales schedule
         shell: bash
         env:
