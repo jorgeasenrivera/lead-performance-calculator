@@ -1,4 +1,5 @@
-import { SalesBadgePicker, SalesBadgeProvider, SalesOwnBadge, useSalesBadge } from "./SalesBadgePicker.jsx";
+import { useSalesHomeRail } from "./sales-home-rail.mjs";
+import { SalesBadgePicker, SalesBadgeProvider, SalesOwnBadge, SalesProfileButton, useSalesBadge } from "./SalesBadgePicker.jsx";
 import { salesMotionKey, readSalesMotion, writeSalesMotion, reduceSalesMotion } from "./sales-motion-preference.mjs";
 import "./milestone-award.css";
 import "./sales-sheets-parity.css";
@@ -518,6 +519,7 @@ const PIX = {
   bolt:      ["0001110","0011100","0111000","1111111","0001110","0011100","0111000"],
   flame:     ["0001000","0011000","0011100","0111110","0110110","0111110","0011100"],
   car:       ["0000000","0011100","0111110","1111111","1111111","1111111","0110110"],
+  video:     ["0000000","1111101","1000111","1000111","1000111","1111101","0000000"],
   handset:   ["0110000","1110000","1100000","0110010","0011111","0001111","0000110"],
   phone:     ["0111110","0100010","0100010","0100010","0100010","0100010","0111110"],
   handshake: ["0000000","1100000","1110000","0111100","0001111","0000011","0000000"],
@@ -8563,7 +8565,7 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
     pick("floor", nextTab, dx);
     chooseTab(nextTab);
   };
-  const GLYPH = { home: "home", floor: "door", line: "phone" };
+  const GLYPH = { home: "home", floor: "door", line: "handset" };
   const LABEL = { home: "Home", floor: "Live Floor", line: "Phone Line" };
 
   /* ---- the swipe ----
@@ -8667,298 +8669,12 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
   const gndRef = useRef(null);
   const posRef = useRef(0);
   const animRef = useRef(0);
-  const dotRef = useRef(null);
-  const dotsRef = useRef(null);
-  const ctxRef = useRef(null);
-  const dCtxRef = useRef(null);
-  /* The dot fields, furthest first. The furthest is the slowest thing on the
-     screen, slower than any blob; the nearest sits in FRONT of the far blob, at
-     0.24 against its 0.12. That interleaving is deliberate and is what a
-     multiplane actually looked like: sheets at a spread of distances, not two
-     groups stacked. Speeds across everything, back to front:
-       dots 0.05, blob 0.12, dots 0.13, dots 0.24, blob 0.30, blob 0.55,
-     and the room itself at 1. */
-  const DOT_SPEED = [0.05, 0.13, 0.24];
-  /* How much of the thumb each blob takes at the END of a leg: far moves least.
-     The spread is what reads as depth, and it is now close to the multiplane's
-     own, which ran its sheets at a fifth, a half and full speed. Ours are the
-     two sheets BEHIND: the room itself is the one travelling at full speed, so
-     it completes the set rather than competing with it. */
-  const BLOB_SPEED = [0.12, 0.30, 0.55];
-  /* When each blob starts its colour journey, as a fraction of the leg. */
-  const BLOB_LEAD = [0, 0.16, 0.32];
-  /* Subtle at first, full by the end. Jorge, 17 September: the effect should
-     start very quiet and build into the multiplane at the top of the research
-     page. A straight line from nothing to full does not do that, because the
-     first inch of thumb is where a gesture is least committed and most of what
-     a person notices. Squared, the backdrop has moved a quarter of its distance
-     at the halfway mark and the rest in the second half, so a small drag that
-     springs back barely disturbs the ground and a full one arrives at the whole
-     effect. It lands on exactly the same number at the end either way. */
-  const ramp = (v, last) => (last <= 0 ? 0 : (v * v) / last);
-
-  /* ---- the ground behind the rooms, on one canvas ----
-     This was seven stacked elements with gradients on them, and it shipped, and
-     on Jorge's phone it was slow enough to be the whole story. The reason is
-     not the gradients, it is that every element that moves on its own gets its
-     own GPU texture, and a texture costs width x height x dpr squared x four
-     bytes. Seven of them across a 1092 by 844 window at a device ratio of three
-     came to 221 MB. A WKWebView has a memory ceiling it cannot raise, it moves
-     with the device and with whatever else the phone is doing, and over it the
-     system stops rasterising on time: that is the stutter, the dots arriving
-     late, and the rooms loading in after the switch.
-
-     One canvas instead. It is one texture the size of the screen, the drawing
-     happens on the CPU into it, and nothing else on the screen is composited
-     for the backdrop's sake. Capped at two device pixels to the CSS pixel it is
-     about five megabytes, and the cap costs nothing a person can see because
-     the sharpest thing out here is a dot two pixels across.
-
-     Everything the seven layers did, this does. The names below are the same
-     numbers that were in the stylesheet, moved here because the canvas is now
-     the only thing that paints them and one source beats two that drift. */
-  const GND = {
-    home:  { gnd: "#15211B", a1: "#6E9678", a2: "#A9C4AC", led: "#8FD8AF" },
-    floor: { gnd: "#070A08", a1: "#0FB37E", a2: "#0BC5C5", led: "#7CF0D0" },
-    line:  { gnd: "#06090F", a1: "#5566F0", a2: "#37B6F0", led: "#9DC3FF" },
-  };
-  /* Bigger and hazier than the three that used to sit inside the rooms, which
-     is Jorge's call on the demo of 17 September. rx and cx are fractions of the
-     screen's width, ry and cy fractions of its height, and the stops are the
-     colour's alpha at that distance out. The haze is in the stops rather than a
-     blur, because a blur over an area this size runs on every frame of a drag.
-
-     The peaks come DOWN as the areas go up, and that is deliberate rather than
-     timid: the first version kept the rooms' old centre strengths over a much
-     larger area, and the line's bottom half came out a flat bright cyan, worse
-     than what it replaced. Bigger and hazier is not the same as brighter. */
-  const BLOBS = [
-    { k: "a1", rx: 1.18, ry: 0.64, cx: 0.14, cy: 1.04,
-      stops: [[0, 0.52], [0.32, 0.28], [0.58, 0.09], [0.82, 0]] },
-    { k: "a2", rx: 1.00, ry: 0.54, cx: 0.94, cy: 0.90,
-      stops: [[0, 0.34], [0.34, 0.18], [0.60, 0.06], [0.84, 0]] },
-    /* The corner's own glow is one wide flat light under the middle rather than
-       three, and that is its signature. It keeps it. */
-    { k: "led", rx: 0.88, ry: 0.44, cx: 0.50, cy: 1.18,
-      stops: [[0, 0.22], [0.36, 0.11], [0.78, 0]],
-      home: { c: "#7FA98A", rx: 0.90, ry: 0.12, cx: 0.50, cy: 1.12,
-        stops: [[0, 0.42], [0.55, 0.12], [0.76, 0]] } },
-  ];
-  /* Three fields, not one, which is the multiplane's whole trick: a single
-     field sliding is a slide, three at three speeds is depth. Further back is a
-     tighter grid of smaller, fainter dots; nearer is looser, larger and a shade
-     brighter. Each is fainter than the single field it replaces, so the three
-     together sit about where the corner's one did and none is busy on its own.
-     The falloff is wider than the corner's was, because an edge under a pixel
-     across shimmers when it moves, and that was the flicker Jorge caught. */
-  const DOTS = [
-    { step: 22, r: 1.0, edge: 2.4, a: 0.07 },
-    { step: 34, r: 1.3, edge: 2.9, a: 0.08 },
-    { step: 54, r: 1.7, edge: 3.6, a: 0.10 },
-  ];
-  const rgba = (c, a) => {
-    const n = parseInt(c.slice(1), 16);
-    return "rgba(" + ((n >> 16) & 255) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a + ")";
-  };
-  /* A light, drawn as an ellipse. The gradient painter only draws circles, so
-     the space is squashed vertically around the centre and a circle in that
-     space comes out as the ellipse. The fill covers the light's own box rather
-     than the screen: six screen fills a frame is the sort of cost this rebuild
-     exists to remove. */
-  const drawBlob = (ctx, g, colour, w, h, dx, alpha) => {
-    if (alpha <= 0) return;
-    const rx = g.rx * w, ry = g.ry * h, cx = g.cx * w + dx, cy = g.cy * h;
-    /* Where the light's box and the screen overlap, in the squashed space. Only
-       this gets filled. Every one of these lights is wider and taller than the
-       screen, and most of each sits below the bottom of it, so filling the
-       whole box was filling about eight screens a frame between the six of
-       them: the first cut of this rebuild did exactly that and put a room
-       switch 200 ms over its bar. */
-    const q = rx / ry;
-    const x0 = Math.max(-rx, -cx), x1 = Math.min(rx, w - cx);
-    const y0 = Math.max(-rx, (0 - cy) * q), y1 = Math.min(rx, (h - cy) * q);
-    if (x1 <= x0 || y1 <= y0) return;
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.translate(cx, cy);
-    ctx.scale(1, 1 / q);
-    const grd = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
-    for (let s = 0; s < g.stops.length; s++) grd.addColorStop(g.stops[s][0], rgba(colour, g.stops[s][1]));
-    ctx.fillStyle = grd;
-    ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-    ctx.restore();
-  };
-  /* One wash off the top, the room's second accent at six per cent. It does not
-     travel: it is the sky, and the sky does not slide past a window. */
-  const drawWash = (ctx, colour, w, h, alpha) => {
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.translate(0.15 * w, -0.10 * h);
-    ctx.scale(1, 0.68);
-    const grd = ctx.createRadialGradient(0, 0, 0, 0, 0, 1000);
-    grd.addColorStop(0, rgba(colour, 0.06));
-    grd.addColorStop(0.6, rgba(colour, 0));
-    ctx.fillStyle = grd;
-    ctx.fillRect(-1000, -1000, 2000, 2000);
-    ctx.restore();
-  };
-  /* Each field is built once, as a single column of dots one tile wide and the
-     full height of the screen, with the top and bottom fade already burned into
-     it so the dots never reach the head or the bar. Tiled across, that column
-     is the field. It is why the canvas needs none of the 280vw of spare width
-     the seven layers carried: a repeating pattern wraps, so all that matters is
-     where the field sits inside one tile. */
-  const buildDots = (ctx, bw, bh, s) => DOTS.map((d) => {
-    const step = Math.max(2, Math.round(d.step * s));
-    const c = document.createElement("canvas");
-    c.width = step; c.height = bh;
-    const x = c.getContext("2d");
-    if (!x) return null;
-    /* One dot, drawn once, then stamped down the column. It was a gradient and
-       a loop of fillRects, and a canvas gradient is anchored in the space it
-       was made in, not in the rectangle being filled: every row after the first
-       came out empty and the fields simply were not there. */
-    const tile = document.createElement("canvas");
-    tile.width = step; tile.height = step;
-    const tx = tile.getContext("2d");
-    if (!tx) return null;
-    const grd = tx.createRadialGradient(step / 2, step / 2, 0, step / 2, step / 2, d.edge * s);
-    grd.addColorStop(0, "rgba(255,255,255," + d.a + ")");
-    grd.addColorStop(Math.min(0.99, d.r / d.edge), "rgba(255,255,255," + d.a + ")");
-    grd.addColorStop(1, "rgba(255,255,255,0)");
-    tx.fillStyle = grd;
-    tx.fillRect(0, 0, step, step);
-    for (let y = 0; y < bh; y += step) x.drawImage(tile, 0, y);
-    const m = x.createLinearGradient(0, 0, 0, bh);
-    m.addColorStop(0, "rgba(0,0,0,0)");
-    m.addColorStop(0.26, "#000");
-    m.addColorStop(0.74, "#000");
-    m.addColorStop(1, "rgba(0,0,0,0)");
-    x.globalCompositeOperation = "destination-in";
-    x.fillStyle = m;
-    x.fillRect(0, 0, step, bh);
-    return { step, pat: ctx.createPattern(c, "repeat") };
-  });
   const paintGround = (pos) => {
-    const cv = gndRef.current;
-    if (!cv || !cv.getContext) return;
-    /* A store can have neither room, which Jorge asked about directly: some
-       have the floor, some the line, some both and some nothing at all. With
-       nothing there is no list to travel along, so the ground is simply the
-       colour of the room the person is standing in, painted and left alone. */
     const seq = tabs.length ? tabs : [active];
-    /* The screen's size, from the window rather than from the canvas. The two
-       are the same number, because the canvas is fixed at inset 0, but asking
-       an ELEMENT for its size makes the browser stop and lay the page out to
-       answer, and this runs on every frame of an animation. I first thought
-       that forced layout was what made the first cut of this slow. It was not:
-       taking it out moved the room switch from 369 ms to 321, inside the noise.
-       It is still the wrong way round to ask, so it stays this way. */
-    const w = window.innerWidth || 0;
-    const h = window.innerHeight || 0;
-    if (!w || !h) return;
-    /* Two canvases at two resolutions, because the backdrop is two different
-       kinds of thing and they do not want the same treatment.
-
-       The ground and the three lights are haze. They are drawn at one backing
-       pixel to the CSS pixel, and that number is what makes the rebuild fast:
-       at two, a room switch ran 377 ms against its 150 ms bar; at one it runs
-       104. Not the fill area, which I clipped first and which changed nothing,
-       and not a forced layout, which I took out and which changed nothing
-       either. The cost is simply how many pixels the drawing is rasterised
-       into, four times as many at two as at one.
-
-       The dots are not haze. They are the one sharp thing out here, and I drew
-       them at one pixel too, and wrote in this file that the softness would
-       not show. It showed: Jorge photographed it on 18 September. They get
-       their own canvas at the screen's own resolution now.
-
-       That is a second texture, 11.9 MB at a device ratio of three, against
-       1.3 for the first. Thirteen megabytes of backdrop where seven layers
-       were 232.8 is still the whole point of the rebuild. */
-    let dpr = 1;
-    try { dpr = window.devicePixelRatio || 1; } catch (e) {}
-    const s = 1;
-    const bw = Math.round(w * s), bh = Math.round(h * s);
-    let ctx = ctxRef.current;
-    if (!ctx || ctx.canvas !== cv) { ctx = cv.getContext("2d"); ctxRef.current = ctx; }
-    if (!ctx) return;
-    if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
-    const dv = dotRef.current;
-    const ds = Math.min(dpr, 3);
-    const dw = Math.round(w * ds), dh = Math.round(h * ds);
-    let dctx = dCtxRef.current;
-    if (dv && (!dctx || dctx.canvas !== dv)) { dctx = dv.getContext("2d"); dCtxRef.current = dctx; }
-    if (dv && dctx && (dv.width !== dw || dv.height !== dh)) {
-      dv.width = dw; dv.height = dh;
-      dotsRef.current = null;
-    }
-    const last = seq.length - 1;
-    const at = Math.min(last, Math.max(0, pos));
-    const i = Math.max(0, Math.min(last - 1, Math.floor(at)));
-    const from = seq[i], to = seq[Math.min(last, i + 1)];
-    const f = last === 0 ? 0 : Math.min(1, Math.max(0, at - i));
-    const A = GND[from] || GND.floor, B = GND[to] || A;
-
-    ctx.setTransform(s, 0, 0, s, 0, 0);
-    ctx.globalCompositeOperation = "source-over";
-    ctx.globalAlpha = 1;
-    /* The ground itself, then the room being arrived at laid over it at how far
-       the thumb has come. Opaque, and covering the whole canvas, so there is no
-       frame in which anything behind this shows through. */
-    ctx.fillStyle = A.gnd;
-    ctx.fillRect(0, 0, w, h);
-    drawWash(ctx, A.a2, w, h, 1);
-    /* The arriving room's ground and its wash go on together, in that order,
-       because the ground is opaque and has to cover the wash it is replacing.
-       Painted the other way round the two washes added up, and the top of the
-       line came out a few points brighter than it should be. */
-    if (f > 0) {
-      ctx.globalAlpha = f;
-      ctx.fillStyle = B.gnd;
-      ctx.fillRect(0, 0, w, h);
-      ctx.globalAlpha = 1;
-      drawWash(ctx, B.a2, w, h, f);
-    }
-    const trav = ramp(at, last);
-    for (let b = 0; b < 3; b++) {
-      const g = BLOBS[b];
-      /* whole pixels: a fractional offset resamples a soft edge every frame */
-      const dx = -Math.round(trav * w * BLOB_SPEED[b]);
-      /* the same journey, started late: a blob travels, it never switches */
-      const lead = BLOB_LEAD[b];
-      const k = Math.min(1, Math.max(0, (f - lead) / (1 - lead)));
-      const gA = g[from] || g, gB = g[to] || g;
-      /* The leaving light goes as the arriving one comes, so the ground at
-         the last frame of a travel is the ground of the room arrived at.
-         It used to stay at full under the arriving one: two lights stacked
-         just before the end, one at the end, which was the step Jorge saw
-         on 18 September, "a colour for a moment, then it switches", and
-         which his recording of 19 September showed to the frame: the blend
-         climbing for 300 ms, holding, then dropping in one frame. Square
-         roots rather than a straight crossfade, so the two together never
-         thin the light by more than about a tenth halfway across. */
-      const kk = k * k * (3 - 2 * k);
-      drawBlob(ctx, gA, gA.c || A[g.k], w, h, dx, Math.sqrt(1 - kk));
-      drawBlob(ctx, gB, gB.c || B[g.k], w, h, dx, Math.sqrt(kk));
-    }
-    /* The dots last, on their own canvas, in that canvas's device pixels, so a
-       dot lands on the grid the screen actually has rather than on a grid an
-       upscale then guesses at. */
-    if (!dv || !dctx) return;
-    dctx.setTransform(1, 0, 0, 1, 0, 0);
-    dctx.clearRect(0, 0, dw, dh);
-    if (!dotsRef.current) dotsRef.current = buildDots(dctx, dw, dh, ds);
-    for (let d = 0; d < 3; d++) {
-      const p = dotsRef.current[d];
-      if (!p || !p.pat) continue;
-      const off = -Math.round(trav * w * DOT_SPEED[d] * ds) % p.step;
-      dctx.save();
-      dctx.translate(off, 0);
-      dctx.fillStyle = p.pat;
-      dctx.fillRect(-off, 0, dw, dh);
-      dctx.restore();
-    }
+    const phone = seq.indexOf("line");
+    const wash = phone < 0 ? 0 : Math.max(0, 1 - Math.abs(pos - phone));
+    gndRef.current?.style.setProperty("--sales-phone-wash", String(wash));
+    indRef.current?.style.setProperty("--sales-phone-wash", String(wash));
   };
   /* The effects below run on a schedule of their own and must not close over a
      stale paint, so they reach it through a ref that every render refreshes. */
@@ -8982,7 +8698,8 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
        onSlide, on a swipe and on a tap alike, so this ramp would be a second
        painter fighting it. It stands aside for that pair. */
     const was = lastActive.current; lastActive.current = active;
-    if (roomOfTab(was) === "floor" && roomOfTab(active) === "floor" && slideRef.current != null) return undefined;
+    if (roomOfTab(was) === "floor" && roomOfTab(active) === "floor" && slideRef.current != null &&
+        from <= tabs.indexOf("floor")) return undefined;
     const reduce = systemOrSalesMotion(motionEnabled);
     if (reduce || Math.abs(from - target) < 0.002) {
       posRef.current = target; paintRef.current(target); return undefined;
@@ -8999,14 +8716,6 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
     return () => cancelAnimationFrame(animRef.current);
   }, [tabKey, active, drag]);
   useEffect(() => () => cancelAnimationFrame(animRef.current), []);
-  /* The phone turning, or the keyboard changing the width, moves every blob and
-     rebuilds the dot columns, which are cut to the height of the screen. */
-  useEffect(() => {
-    const onSize = () => { dotsRef.current = null; paintRef.current(posRef.current); };
-    window.addEventListener("resize", onSize);
-    return () => window.removeEventListener("resize", onSize);
-  }, []);
-
   /* The listeners are attached once and read the current handlers through a
      ref, because they close over the tab the person is standing in and that
      changes under them on every switch. */
@@ -9098,15 +8807,9 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
               "--ar-in0": "calc(" + (cross.dx || 0) + "px + " + (cross.dir > 0 ? 100 : -100) + "%)",
               "--ar-out1": (cross.dir > 0 ? -100 : 100) + "%" }
           : drag ? { "--ar-drag": drag.dx + "px", "--ar-nxt": (drag.dx < 0 ? 100 : -100) + "%" } : null}>
-      {/* Behind both rooms: one canvas, painted by hand rather than by React,
-          because this moves on every frame of a drag and a re-render per frame
-          is not a price a phone should pay for a background. It was seven
-          elements and 221 MB of GPU texture; paintGround says what happened. */}
-      <canvas className="ar-gnd" ref={gndRef} aria-hidden="true" />
-      {/* The dots are their own canvas because they are the only sharp thing
-          out here: the ground and the lights are haze and are drawn at one
-          backing pixel to the CSS pixel, and the dots at the screen's own. */}
-      <canvas className="ar-gnd ar-gnd-d" ref={dotRef} aria-hidden="true" />
+      <div className="ar-gnd sales-room-ground" ref={gndRef} aria-hidden="true">
+        <div className="sales-room-phone-wash" />
+      </div>
       <div className={"ar-room" + (cross && cross.to === "line" ? " ar-in" : cross && cross.from === "line" ? " ar-out" : "")
         + (drag ? (drag.room === "line" ? " ar-nxt" : " ar-cur") : "")} data-room="line"
         hidden={room !== "line" && !(cross && cross.from === "line") && !(drag && drag.room === "line")}
@@ -9119,13 +8822,13 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
         + (drag ? (drag.room === "floor" ? " ar-nxt" : " ar-cur") : "")} data-room="floor"
         hidden={room === "line" && !(cross && cross.from === "floor") && !(drag && drag.room === "floor")}
         inert={room === "line" ? "" : undefined}>
-        {seen.current.floor && (<RoomBoundary name="floor">
+        {list.includes("floor") && seen.current.floor && (<RoomBoundary name="floor">
           <FloorSignIn key={"floor:" + store + ":" + date} store={store} date={date} token={null}
             account={account} onSignOut={onSignOut} tab={tab} onTab={chooseTab} onHold={onHold} onSlide={onSlide} active={room !== "line"} onReady={onReady} dualDeparture={dualDeparture} /></RoomBoundary>)}
       </div>
       </div>
       {tabs.length > 1 && (
-        <div className={"ar-bar" + (ready ? " up" : "") + (drag ? " ar-thumb" : "")} role="tablist" aria-label="Where to go">
+        <div className={"ar-bar sales-room-dock" + (ready ? " up" : "") + (drag ? " ar-thumb" : "")} role="tablist" aria-label="Where to go">
           {/* The pill's place: a live drag toward the line first, then the
               scroller's last report, then the tab. Written by React below and
               again by the effect after it, because the thumb and the ramp
@@ -9136,7 +8839,7 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
               Between Home and Live Floor it follows the scroller (onSlide);
               between the floor and the line, the drag. */}
           <span className="ar-ind" ref={indRef} style={{ transform: pillX,
-            width: `calc((100% - 8px) / ${tabs.length})` }} />
+            width: `calc((100% - 6px) / ${tabs.length})` }} />
           {tabs.map((t) => (
             <button key={t} type="button" role="tab" aria-selected={active === t} aria-label={LABEL[t]}
               className={"ar-tab" + (active === t ? " on" : "")} onClick={() => go(t)}>
@@ -11388,8 +11091,13 @@ function CornerMilestone({ mile, goalMade, units, daysLeft, onClose }) {
 
 function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, cfg,
                     monthStats, boardThr, goals, off, scheduleOff, scheduleAccount, days, offToday, offState, activityNow, onOffAnswer, onHelp, onYou = null,
-                    line, myPos, availableAhead, toFloor, joinable = false, upsToday = 0, roster = [], still = false, host = null }) {
-  const [sheet, setSheet] = useState(null);   // "closing" | "board" | "sched" | null
+                    line, toFloor, upsToday = 0, roster = [], still = false }) {
+  const [sheet, setSheet] = useState(null);
+  const coachingTrigger = useRef(null);
+  const closeCoaching = () => {
+    setSheet(null);
+    coachingTrigger.current?.focus({ preventScroll: true });
+  };
   /* Whether this corner arrived on a slide, read ONCE, at birth. The slide's
      class on the stack lasts 440 ms; the cards' own entrance runs 900 with its
      stagger. A class that came and went on the corner itself would restart
@@ -11528,9 +11236,12 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
     const k = `${dd.getFullYear()}-${String(dd.getMonth() + 1).padStart(2, "0")}-${String(dd.getDate()).padStart(2, "0")}`;
     const r = byDay[k];
     const isOffDay = offMine.includes(k);
-    week.push({ wd: "SMTWTFS"[dd.getDay()], today: i === 0, k, pts: r ? pointsForDay(r, std).points : 0,
+    const grade = r ? pointsForDay(r, std) : null;
+    week.push({ wd: "SMTWTFS"[dd.getDay()], today: i === 0, k, pts: grade?.points ?? 0, missed: grade?.missed ?? [],
       state: i === 0 ? "now" : (isOffDay ? "off" : (r ? (graded(r) ? "ok" : "bad") : "off")) });
   }
+
+  const gradedMisses = week.filter(day => day.state === "bad" && day.k.startsWith(monthPrefix) && day.missed.length);
 
   const calendarFocus = pickDay || date;
   const calendarMonthLabelForHome = new Date(date + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
@@ -11545,17 +11256,25 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
       setScheduleView("week");
     });
   }, [sheet, scheduleView, scheduleAccount, calendarFocus]);
-  const ahead = (line || []).slice(0, Math.max(0, myPos - 1));
-  const headP = ahead[0] || null;
-  const iAmUp = !!me && me.status === "waiting" && availableAhead === 0;
-  const showUpLine = Boolean(me && (line || []).length > 0);
-  const myMarkerIsVisible = showUpLine && line.slice(0, 8).some(p => p.id === meId);
-  const upLineLabel = me?.status === "waiting"
-    ? iAmUp ? "The line, you are up" : `The line, ${availableAhead} ahead`
-    : "The line";
+  const canOpenFloor = roomListOf(cfg, store).includes("floor");
+  const homeLine = (line || []).filter(person =>
+    person.status === "waiting" && (person.id !== meId || me?.status === "waiting"));
+  const shownLine = homeLine.slice(0, 8);
+  const queuePosition = homeLine.findIndex(person => person.id === meId);
+  const iAmUp = me?.status === "waiting" && queuePosition === 0;
+  const railName = person => person?.label || roster.find(r => r.id === person?.id)?.label ||
+    roster.find(r => r.id === person?.id)?.name || "";
+  const nextName = railName(homeLine[0]).trim().split(/\s+/)[0];
+  const lineStatus = !me ? "off the floor" : me.status === "customer" ? "with a guest"
+    : me.status === "lunch" ? "at lunch" : me.status === "away" ? "away"
+    : iAmUp ? "you're up" : queuePosition > 0 ? `${queuePosition} ahead` : "on the floor";
+  const nextStatus = iAmUp ? "" : nextName ? ` ${nextName} is up next.`
+    : homeLine.length ? "" : " No one is waiting.";
+  const upLineLabel = `Up line, ${lineStatus}.${nextStatus} Open Live Floor`;
   const railRef = useRef(null);
-  useTrackLight(railRef, me ? (line || []).slice(0, 8).map((p) => p.id).join(",") : "", ".mc-pip");
-  useLineArrivals(railRef, me ? (line || []).slice(0, 8).map((p) => p.id) : [], ".mc-pip");
+  const homeMotion = React.useContext(SalesMotion);
+  useSalesHomeRail(railRef, !!homeMotion?.effective, canOpenFloor && !still);
+  useLineArrivals(railRef, shownLine.map(p => p.id), ".mc-pip");
 
   /* ---- where the month stands against its pace ----
      The goal is set at the start of the month, and the pace to it follows the
@@ -11653,18 +11372,8 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   };
   const maxPct = Math.max(20, ...closing.map((c) => c.pct || 0), ...closing.map((c) => stdOf(c.k).green));
 
-  const fixedBits = (
-    <>
-      <div className="mc-aurora" aria-hidden="true"><i /><i /><i /><i /><u /><u /></div>
-      <McSpine rows={rows} land={!arrived} />
-      {/* The initials sit beside the spine, on the same axis; they were fixed
-          to the screen and the pane left them behind on every travel
-          (Jorge, 19 September). In the pane they ride with it. */}
-      {onYou && <button type="button" className="mc-me" onClick={onYou} aria-label="You and help"><SalesOwnBadge initials={initialsOf(meFull || meLabel || "")} /></button>}
-    </>
-  );
   return (
-    <div className={"mc" + (offDim ? " mc-off" : "") + (arrived ? " mc-still" : "")}>
+    <div className={"mc sh-home-v108" + (offDim ? " mc-off" : "") + (arrived ? " mc-still" : "")}>
       {offToday && offState !== "in" && (
         <div className="mc-offc">
           <b>{offState === "no2" ? "Enjoy it." : offState === "no1" && activityNow ? "Numbers are coming in." : "Day off today"}</b>
@@ -11679,52 +11388,14 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
           {offState === "no1" && !activityNow && <div className="mc-offb"><button type="button" className="yes" onClick={() => onOffAnswer(true)}>I&rsquo;m in after all</button></div>}
         </div>
       )}
-      {/* The lights and the spine are fixed to the screen, and a fixed thing
-          inside a box the compositor is moving is laid against the screen
-          mid-travel and corrected after: on the phone, the rail ran to the
-          bottom edge while the corner slid in, then snapped back (Jorge's
-          recording of 18 September, frames 2.10 to 2.17). So when the corner
-          lives in a pane (C29) both are drawn into the pane itself, beside
-          the scroller rather than inside it, as absolute boxes: they still
-          hold still while the corner scrolls, and they travel with the pane
-          because they are part of it. */}
-      {host ? createPortal(fixedBits, host) : fixedBits}
-      <div className="mc-head">
-        <div className="mc-side">
-          {me && me.status === "waiting" && !myMarkerIsVisible && (
-            <button type="button" className="mc-aheadlbl" onClick={() => { buzz(8); toFloor(); }}>{availableAhead === 0 ? "YOU ARE UP" : availableAhead + " AHEAD"}</button>
-          )}
-          {!me && joinable && (
-            <button type="button" className="mc-qmini mc-qjoin" onClick={() => { buzz(8); toFloor(); }} aria-label="Get on the floor">
-              <s className="hd" /><b>GET ON THE FLOOR</b>
-            </button>
-          )}
-          {upsToday > 0 && <span className="mc-chip2"><PixIcon glyph="door" size={11} />{upsToday} {upsToday === 1 ? "UP" : "UPS"} TODAY</span>}
-        </div>
-        <div className="mc-corner">
-          {mineAt && <span className="mc-asof"><s />AS OF {mcClock(mineAt) || ""}</span>}
-          {/* One door, not two. The sheet behind these initials already carries two
-              rows that open the help panel, so the question mark beside them was a
-              second way into a room you were already standing in.
-              This reverses "a question mark means help everywhere" from the
-              consistency pass. Jorge made that call on 16 September knowing it was
-              a reversal: the argument for the question mark was that it is the
-              universal sign for help, and the argument against is that it pointed
-              somewhere you could already get to. */}
-
-        </div>
-      </div>
-      {/* ---- the rail ----
-          The same line the floor tab draws, from the screen's edge to the door,
-          everybody in their own colour and you lit. Tapping it goes to the floor. */}
-      {showUpLine && (
-        <button type="button" className="mc-railw" onClick={() => { buzz(8); toFloor(); }} aria-label={upLineLabel}>
-          <span className={"mc-rail" + (iAmUp ? " up" : "")} ref={railRef}>
-            <s className="lt" /><s className="lt" /><s className="lt" />
-            {(line || []).slice(0, 8).map((p, i) => {
+      <div className="sh-home-header">
+        {canOpenFloor && <button type="button" className="mc-railw" onClick={() => { buzz(8); toFloor(); }} aria-label={upLineLabel}>
+          <span className={"mc-rail" + (iAmUp ? " up" : "")} data-away={me?.status !== "waiting" || undefined} ref={railRef}>
+            <s className="sh-rail-light" aria-hidden="true" />
+            {shownLine.map((p, i) => {
               const mine2 = p.id === meId;
               const step = Math.min(82, i * 13);   // the head at the rail's end, the rest 13% a step back; the CSS puts it there
-              const lbl = p.label || ((roster || []).find((r) => r.id === p.id) || {}).label || ((roster || []).find((r) => r.id === p.id) || {}).name || "";
+              const lbl = railName(p);
               return <i key={p.id || i} data-id={p.id} className={"mc-pip" + (i === 0 ? " hd" : "") + (mine2 ? " you" : "") + (mine2 && iAmUp ? " g" : "") + (p.status && p.status !== "waiting" ? " off" : "")}
                 style={{ "--p": step,
                   background: mine2 ? undefined
@@ -11733,13 +11404,9 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                         : `hsl(${hueFromName(lbl)} 62% 46%)`) }}>{mine2 ? <SalesOwnBadge initials={initialsOf(lbl)} /> : initialsOf(lbl)}</i>;
             })}
           </span>
-        </button>
-      )}
-      {/* The initials live beside the spine rather than in the card's corner,
-          because they have to line up with it and the two were positioned
-          against different boxes: the card's corner is measured from the card's
-          padding, the spine from the screen. Same parent, same axis, one line
-          down the right side. */}
+        </button>}
+        {onYou && <SalesProfileButton initials={initialsOf(meFull || meLabel || "")} onClick={onYou} />}
+      </div>
       <SalesHomeWeek today={date} offDays={calendarOff} openDay={openScheduleDay} calendarIcon={<PixIcon glyph="calendar" size={17} />} />
       <div className={"mc-hero sh-pace" + (paceState ? " mc-" + paceState : "")}>
         <div className="sh-pace-title">
@@ -11786,24 +11453,20 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
       </div>
       {canOpenClosingDetail(closing, closingVideo) && (
         <button type="button" className="sh-rates" onClick={() => { buzz(8); setSheet("closing"); }} aria-label="Closing detail">
-          <span>Closing rates ›</span>
-          <span className="mc-cbars" aria-hidden="true">
-            <i style={{ height: 4, background: chColors.internet }} />
-            <i style={{ height: 8, background: chColors.phone }} />
-            <i style={{ height: 12, background: chColors.showroom }} />
-          </span>
+          <span><PixIcon glyph="chart" size={14} />Closing rates</span>
+          <PixIcon glyph="arrow" size={12} />
         </button>
       )}
       <div className="sh-mode" aria-label="Monthly sales view">
-        <button type="button" aria-pressed={homeMode === "pace"} onClick={() => { buzz(8); setHomeMode("pace"); }}>Pace</button>
-        <button type="button" aria-pressed={homeMode === "position"} onClick={() => { buzz(8); setHomeMode("position"); }}>Position</button>
+        <button type="button" aria-pressed={homeMode === "pace"} onClick={() => { buzz(8); setHomeMode("pace"); }}><PixIcon glyph="chart" size={14} />Pace</button>
+        <button type="button" aria-pressed={homeMode === "position"} onClick={() => { buzz(8); setHomeMode("position"); }}><PixIcon glyph="trophy" size={14} />Position</button>
       </div>
 
       <div className="mc-card mc-today sh-today">
         <div className="mc-cap mc-cap-t">TODAY</div>
         {rows.map((r2) => (
           <div className={"mc-row" + (r2.met ? " met" : "")} data-activity-goal={r2.goal} key={r2.label}>
-            <span className="mc-num sh-today-icon" aria-hidden="true">{r2.label === "Videos" ? <i className="sh-today-camera" /> : <PixIcon glyph={r2.label === "Calls" ? "phone" : "check"} size={16} />}</span>
+            <span className="mc-num sh-today-icon" aria-hidden="true"><PixIcon glyph={r2.label === "Calls" ? "handset" : r2.label === "Videos" ? "video" : "check"} size={18} /></span>
             <span className="mc-tx">
               <b>{r2.label}</b>
               {r2.met
@@ -11818,36 +11481,76 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
         ))}
       </div>
 
-      <div className="mc-cap mc-cap-p">POINTS</div>
-      <div className="mc-card mc-pts">
-        <div className="mc-ptshead">
-          <span className="mc-num"><LedNumber value={points} color="#F08A80" cell={6.5} gap={3} dim="transparent" /></span>
-          <span className="mc-ptslbl">
-            <b>this month so far</b>
-            {streak > 0 && <span className="mc-streak">CLEAN {streak} DAY{streak === 1 ? "" : "S"} RUNNING</span>}
-          </span>
-        </div>
-        <div className="mc-week">
-          {week.map((w, i) => (
-            <i key={i}>
-              <span className={"c " + w.state}>{w.state === "ok" ? <PixIcon glyph="check" size={12} /> : w.state === "bad" ? "+" + w.pts : "\u00b7"}</span>
-              <span className="wd">{w.wd}</span>
-            </i>
-          ))}
-        </div>
-        <div className="mc-list">
-          {[
-            { l: `${needCalls} calls`, d: (a.calls || 0) >= needCalls },
-            { l: `${needVideos} video${needVideos === 1 ? "" : "s"}`, d: (a.video || 0) >= needVideos },
-            { l: "RockEd", d: a.rocked === true },
-            { l: "Tasks clear", d: needTasks > 0 ? (a.tasks || 0) >= needTasks : (a.tasks || 0) > 0 },
-          ].map((it) => (
-            <div className={"mc-li" + (it.d ? " done" : "")} key={it.l}>
-              <span className="ck">{it.d && <PixIcon glyph="check" size={12} />}</span><span>{it.l}</span>
+      <button type="button" className="sh-coaching-open" ref={coachingTrigger}
+        onClick={() => { buzz(8); setSheet("coaching"); }}>Coaching <span aria-hidden="true">›</span></button>
+      {sheet === "coaching" && <Overlay>
+        <div className="mc-ov mc-sales-paper" onClick={e => { if (e.target === e.currentTarget) closeCoaching(); }}>
+          <div className="mc-sheet sh-coaching-sheet" role="dialog" aria-modal="true" aria-label="Coaching"
+            onKeyDown={e => {
+              if (e.key === "Escape") { e.stopPropagation(); closeCoaching(); }
+              if (e.key !== "Tab") return;
+              const controls = e.currentTarget.querySelectorAll("button, summary");
+              const first = controls[0], last = controls[controls.length - 1];
+              if (e.target === (e.shiftKey ? first : last)) {
+                e.preventDefault();
+                (e.shiftKey ? last : first)?.focus();
+              }
+            }}>
+            <div className="mc-sheet-head">
+              <b>Coaching</b>
+              <button type="button" className="mc-x x-close" autoFocus onClick={closeCoaching}
+                aria-label="Close"><PixIcon glyph="close" size={15} /></button>
             </div>
-          ))}
+            <div className="sh-coaching-content">
+              <h3>Today’s standards</h3>
+              <div className="mc-list">
+                {rows.slice(0, 2).map(({ label, got, need }) => (
+                  <div className="mc-li" key={label}>
+                    <span><span className={`sh-coaching-icon${label === "Videos" ? " gold" : ""}`}>
+                      <PixIcon glyph={label === "Calls" ? "handset" : "video"} size={18} />
+                    </span>{label}</span>
+                    <span>{got == null ? "Not reported" : need > 0 ? `${got} / ${need}` : got}</span>
+                  </div>
+                ))}
+                <div className="mc-li"><span><span className="sh-coaching-icon lilac"><PixIcon glyph="check" size={18} /></span>Tasks clear</span>
+                  <span>{a.tasks == null ? "Not reported" : a.tasks >= (needTasks || 1) ? "Clear" : "Not yet"}</span>
+                </div>
+                <div className="mc-li"><span><span className="sh-coaching-icon"><PixIcon glyph="star" size={18} /></span>RockEd</span>
+                  <span>{a.rocked === true ? "Confirmed" : a.rocked === false ? "Not yet" : "Manager confirms"}</span>
+                </div>
+              </div>
+              <p>Coaching points are separate from leaderboard units.</p>
+              <details>
+                <summary>Points and seven-day history</summary>
+                <div className="mc-card mc-pts">
+                  <div className="mc-ptshead">
+                    <span className="mc-num"><LedNumber value={points} color="#6a3129" cell={6.5} gap={3} dim="transparent" /></span>
+                    <span className="mc-ptslbl">
+                      <b>this month so far</b>
+                      {streak > 0 && <span className="mc-streak">CLEAN {streak} DAY{streak === 1 ? "" : "S"} RUNNING</span>}
+                    </span>
+                  </div>
+                  <div className="mc-week">
+                    {week.map((w, i) => (
+                      <i key={i}>
+                        <span className={"c " + w.state}>{w.state === "ok" ? <PixIcon glyph="check" size={12} /> : w.state === "bad" ? "+" + w.pts : "\u00b7"}</span>
+                        <span className="wd">{w.wd}</span>
+                      </i>
+                    ))}
+                  </div>
+                </div>
+                {gradedMisses.length > 0 && <ul aria-label="Graded missed standards">
+                  {gradedMisses.map(day =>
+                    <li key={day.k}>{day.k}: {day.missed.join(", ")}</li>
+                  )}
+                </ul>}
+                {upsToday > 0 && <p>{upsToday} {upsToday === 1 ? "up" : "ups"} today</p>}
+                {mineAt && <p>Activity report as of {mcClock(mineAt)}</p>}
+              </details>
+            </div>
+          </div>
         </div>
-      </div>
+      </Overlay>}
 
       {sheet === "board" && board && (
         <Overlay>
@@ -11867,7 +11570,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
             grade={row => pointsForDay(row, std)} Icon={PixIcon} Digits={LedNumber} buzz={buzz} />
         </div></Overlay>
       )}
-      {sheet && sheet !== "board" && sheet !== "sched" && (
+      {sheet === "closing" && (
         <Overlay><div className={"mc-ov" + (sheet === "closing" ? " mc-sales-paper" : "")} onClick={(e) => { if (e.target === e.currentTarget) setSheet(null); }}>
           <div className="mc-sheet" role={sheet === "closing" ? "dialog" : undefined} aria-label={sheet === "closing" ? "Closing rates" : undefined}>
             <div className="mc-sheet-head">
@@ -12905,7 +12608,6 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
      A state rather than a ref, because the corner has to render again once
      the pane exists to draw into it; declared up here because the corner is
      built below, before the panes are. */
-  const [homeHost, setHomeHost] = useState(null);
 
   const spinePos = meId ? line.findIndex((p) => p.id === meId) + 1 : 0;
   const queueSpine = (
@@ -12995,7 +12697,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
       </div>
     );
     corner = (
-      <MyCorner still={tab !== "corner"} host={homeHost} store={store} date={date} me={null} meId={meId} meFull={meFull} meLabel={meLabel}
+      <MyCorner still={tab !== "corner"} store={store} date={date} me={null} meId={meId} meFull={meFull} meLabel={meLabel}
         mine={mine} mineAt={mineAt} std={std} cfg={cfg} monthStats={monthStats} boardThr={boardThr}
         goals={boardExtra.goals} off={boardExtra.off} scheduleOff={myOff} scheduleAccount={ownOn && import.meta.env.VITE_SALES_TIMED_WEEK === "1" ? account : null} days={days}
         offToday={offToday} offState={offState} activityNow={activityNow} onOffAnswer={answerOff}
@@ -13124,7 +12826,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
        in on top of that. Jorge's decision of 18 September, S2. Born in
        sight, at sign-in or at open, they arrive as they always have. */
     corner = (
-      <MyCorner still={tab !== "corner"} host={homeHost} store={store} date={date} me={me} meId={meId} meFull={meFull} meLabel={meLabel}
+      <MyCorner still={tab !== "corner"} store={store} date={date} me={me} meId={meId} meFull={meFull} meLabel={meLabel}
         mine={mine} mineAt={mineAt} std={std} cfg={cfg} monthStats={monthStats} boardThr={boardThr}
         goals={boardExtra.goals} off={boardExtra.off} scheduleOff={myOff} scheduleAccount={ownOn && import.meta.env.VITE_SALES_TIMED_WEEK === "1" ? account : null} days={days}
         offToday={offToday} offState={offState} activityNow={activityNow} onOffAnswer={answerOff}
@@ -13318,7 +13020,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     <div className={"q-page f-page sf sf-floor sf-panes" + (inShell ? " mc-shell" : "") + (inShell && tab !== "corner" ? " mc-floor" : "") + (up ? " sf-held" : "")} ref={pageRef}>
       {corner && (
         <div className={"sf-pane sf-pane-home" + (at === 0 ? " on" : "") + (inShell && lightMode ? " mc-light" : "")}
-          inert={at === 0 && !checkoutOpen && !floorExitPending ? undefined : ""} ref={setHomeHost}>
+          inert={at === 0 && !checkoutOpen && !floorExitPending ? undefined : ""}>
           <div className="sf-scroll"><div className="q-stage">{corner}</div></div>
         </div>
       )}
@@ -17195,38 +16897,7 @@ html.net-off .q-page.sf{ --glow:rgba(140,150,160,.35); --a1:#7A8794; --a2:#8C97A
 /* The gesture owns the across, the page keeps the down. */
 .ar-stack{ touch-action:pan-y; }
 
-/* ---- the ground behind the rooms ----
-   The blobs used to be inside each room, on .q-page.sf::before, which meant
-   they could not travel: a swipe carried one room's set off and brought the
-   next room's set on, and at any point mid swipe you saw two sets meeting at a
-   hard seam. That is what Jorge photographed on 17 September. They live out
-   here now, behind both rooms, on one thing.
-
-   That thing was seven stacked elements, and it shipped, and on the phone it
-   was slow. Every element that moves on its own gets a GPU texture of its own,
-   and seven of them across this window at a device ratio of three came to
-   221 MB, over the ceiling a WKWebView has and cannot raise. It is one canvas
-   now, about five megabytes, and everything it draws is in paintGround: the
-   colours, the three lights, the three dot fields and their speeds. They are
-   there rather than here because the canvas is the only thing that paints them
-   and one source beats two that drift.
-
-   Not a word of the effect changed. Approved as option B on the 17 September
-   research page, after four rounds.
-
-   The canvas needs no will-change and no transform. It does not move. Its
-   contents move, inside it, and that is the difference between a backdrop that
-   costs one texture and one that costs seven. */
-.ar-gnd{ position:fixed; inset:0; z-index:99; pointer-events:none;
-  width:100%; height:100%; display:block; }
-/* The dots sit on the ground, in front of the lights, and the two canvases are
-   siblings at the same level so DOM order is what puts them in that order. */
-.ar-gnd-d{ z-index:99; }
-/* One field of dots, not two: inside the stack the corner stops drawing its
-   own, because the canvas now carries three of them for all three rooms. The
-   corner's coloured lights stay, because those are its atmosphere and they
-   breathe. */
-.ar-stack .mc-aurora u{ display:none; }
+.ar-gnd{ position:fixed; inset:0; z-index:99; pointer-events:none; }
 /* Inside the stack the room paints no background at all: not its blobs, not
    its ground. All of it is out here, on one layer behind both rooms.
 
