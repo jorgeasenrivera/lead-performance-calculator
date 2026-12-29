@@ -26,7 +26,10 @@ export function SalesLeaderboard({ board, month, title, getInitials, rankNumber,
   useEffect(() => {
     back.current?.focus({ preventScroll: true });
     return () => {
-      returnIris.current?.cancel();
+      const pending = returnIris.current;
+      returnIris.current = null;
+      pending?.removeMotionListener();
+      pending?.iris.cancel();
       if (trigger?.isConnected) trigger.focus({ preventScroll: true });
     };
   }, [trigger]);
@@ -53,15 +56,20 @@ export function SalesLeaderboard({ board, month, title, getInitials, rankNumber,
       easing: style.getPropertyValue("--rank-return-easing").trim(),
       fill: "forwards",
     });
-    returnIris.current = iris;
     panel.dataset.returning = "";
-    const settle = () => {
-      reduced.removeEventListener("change", onMotionChange);
-      if (panel.isConnected && iris.playState !== "idle") close();
-    };
     const onMotionChange = () => { if (reduced.matches) iris.finish(); };
+    const removeMotionListener = () => reduced.removeEventListener("change", onMotionChange);
+    const pending = { iris, removeMotionListener };
+    returnIris.current = pending;
+    const settle = () => {
+      removeMotionListener();
+      if (returnIris.current === pending && panel.isConnected) {
+        returnIris.current = null;
+        close();
+      }
+    };
     reduced.addEventListener("change", onMotionChange);
-    iris.finished.then(settle, () => reduced.removeEventListener("change", onMotionChange));
+    iris.finished.then(settle, settle);
   }
 
   const me = board.all[board.meIdx];
@@ -77,7 +85,7 @@ export function SalesLeaderboard({ board, month, title, getInitials, rankNumber,
     if (!returnIris.current) setExpanded(previous => previous === row.k ? null : row.k);
   };
 
-  return <div ref={ranking} className="sales-ranking" aria-label="Leaderboard" role="dialog" aria-modal="true"
+  return <><div className="sales-ranking-shield" aria-hidden="true" /><div ref={ranking} className="sales-ranking" aria-label="Leaderboard" role="dialog" aria-modal="true"
     style={{ "--board-x": origin?.x ?? "50%", "--board-y": origin?.y ?? "55%" }}
     onKeyDown={event => {
       if (event.key === "Escape") { event.stopPropagation(); requestClose(); }
@@ -143,5 +151,5 @@ export function SalesLeaderboard({ board, month, title, getInitials, rankNumber,
         ))}
       </ol> : <p>No sales to rank yet.</p>}
     </div>
-  </div>;
+  </div></>;
 }

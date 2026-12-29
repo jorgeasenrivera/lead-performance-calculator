@@ -1,3 +1,4 @@
+.sales-ranking-shield { position:fixed; inset:0; z-index:159; }
 .sales-ranking {
   --rank-return-ms:320; --rank-return-easing:var(--ease,ease-out);
   --board-paper:#f7ebca; --board-sand:#eed295;

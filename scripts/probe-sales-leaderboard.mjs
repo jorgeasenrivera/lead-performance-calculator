@@ -140,9 +140,19 @@ try {
       return [r.left+r.width/2,r.top+r.height/2];
     });
     const actual = await back.evaluate(el=>{
-      el.click();
+      const original=window.matchMedia;
+      const media=original.call(window,"(prefers-reduced-motion: reduce)");
+      const add=media.addEventListener.bind(media), remove=media.removeEventListener.bind(media);
+      const listeners=new Set();
+      media.addEventListener=(type,listener)=>{listeners.add(listener);add(type,listener);};
+      media.removeEventListener=(type,listener)=>{listeners.delete(listener);remove(type,listener);};
+      window.salesReturnListeners=listeners;
+      window.matchMedia=()=>media;
+      try { el.click(); } finally { window.matchMedia=original; }
       const dialog=el.closest(".sales-ranking");
       const iris=dialog.getAnimations().find(a=>a.effect.getKeyframes().at(-1).clipPath?.startsWith("circle(0px"));
+      iris.pause();
+      iris.currentTime=iris.effect.getTiming().duration*.8;
       const endpoint=iris?.effect.getKeyframes().at(-1).clipPath;
       dialog.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));
       return {endpoint,count:dialog.getAnimations().filter(a=>a.effect.getKeyframes().at(-1).clipPath?.startsWith("circle(0px")).length};
@@ -151,6 +161,19 @@ try {
     const point=actual.endpoint?.match(/^circle\(0px at ([\d.]+)px ([\d.]+)px\)$/);
     assert.ok(point,actual.endpoint);
     assert.ok(destination.every((value,index)=>Math.abs(value-Number(point[index+1]))<.01));
+    assert.equal(await p.evaluate(()=>window.salesReturnListeners.size),1);
+    const underlyingSettings=p.getByRole("button",{name:"You and help"});
+    const settingsBox=await underlyingSettings.boundingBox();
+    await p.mouse.click(settingsBox.x+settingsBox.width/2,settingsBox.y+settingsBox.height/2);
+    assert.equal(await p.getByRole("dialog",{name:"Settings"}).count(),0);
+    assert.equal(await lb.count(),1);
+    await lb.evaluate(dialog=>dialog.getAnimations().find(a=>a.effect.getKeyframes().at(-1).clipPath?.startsWith("circle(0px")).cancel());
+
+    await lb.waitFor({state:"hidden"});
+    assert.equal(await opener.evaluate(el=>document.activeElement===el),true);
+    assert.equal(await p.evaluate(()=>window.salesReturnListeners.size),0);
+    await opener.click();
+    await back.click();
     await lb.waitFor({state:"hidden"});
     assert.equal(await opener.evaluate(el=>document.activeElement===el),true);
     await p.setViewportSize({width,height:844});
