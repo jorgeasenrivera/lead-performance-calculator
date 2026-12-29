@@ -50,3 +50,32 @@
 .sbp-save:disabled { opacity: .55; cursor: default; }
 .sbp-podium { list-style: none; padding: 0; }
 .sbp-podium li { padding: .75rem 0; border-bottom: 1px solid #1c3d2d35; }
+
+/* Keep the host geometry and motion on the existing Sales surfaces. */
+.mc-sales-paper .mc-you-hero:has(.sbp-mark) {
+  display: grid;
+  grid-template-columns: 53px minmax(0, 1fr) auto;
+  gap: 10px;
+  min-height: 92px;
+  padding: 12px;
+  background: #173e30;
+  border: 1px solid #52705a;
+  border-radius: 16px;
+  color: #fff3d6;
+}
+.mc-sales-paper .mc-you-hero:has(.sbp-mark) .hint { color: #dfebda; }
+.mc-you-hero .mc-set-av:has(.sbp-mark) { width: 53px; height: 53px; background: transparent; }
+.mc-set-av > .sbp-mark, .sfr-person > .sbp-mark,
+.sales-floor-exit-badge > .sbp-mark { width: 100%; height: 100%; font-size: inherit; }
+.mc-me > .sbp-mark, .mcf-you > .sbp-mark, .mc-pip > .sbp-mark,
+.sales-rank-avatar > .sbp-mark, .sales-rank-runner > .sbp-mark {
+  width: 100%;
+  height: 100%;
+  font-size: inherit;
+}
+.sf-uptake > .sbp-mark { width: 50px; height: 50px; font-size: 16px; }
+.sbp { background: #f7f4e9 url("/sage/paper-grain.webp"); }
+.mc-sales-paper .mc-you-hero:has(.sbp-mark) {
+  background: #173e30 url("/sage/forest-grain.webp");
+  background-blend-mode: soft-light;
+}

@@ -1,6 +1,33 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { badgeColors, badgeIcons, readBadge, saveBadge } from './sales-badge-choice.mjs';
 import './sales-badge-picker.css';
+
+const BadgeContext = createContext(null);
+
+export function SalesBadgeProvider({ accountId, children }) {
+  const [saved, setSaved] = useState(null);
+  const choice = saved?.accountId === accountId ? saved.choice : readBadge(accountId);
+  return <BadgeContext.Provider value={accountId ? {
+    accountId, choice, apply: next => setSaved({ accountId, choice: next }),
+  } : null}>{children}</BadgeContext.Provider>;
+}
+
+export const useSalesBadge = () => useContext(BadgeContext);
+
+export function SalesOwnBadge({ initials, standalone = false }) {
+  const badge = useSalesBadge();
+  if (!badge) return standalone ? null : initials;
+  return <BadgeMark initials={initials} choice={badge.choice} />;
+}
+
+function BadgeMark({ choice, initials }) {
+  const { color, icon } = choice;
+  return <span className="sbp-mark" style={{ backgroundColor: badgeColors[color] }} aria-hidden="true">
+    {icon === 'Initials' ? initials : <i style={{
+      '--sbp-mask': `url("/sales-badge-masks/badge-${icon === 'Bolt' ? 'bolt-mark' : icon.toLowerCase()}.png")`,
+    }} />}
+  </span>;
+}
 
 // Mount only while the picker is open.
 export function SalesBadgePicker({ accountId, initials, onClose, onBack, onSaved }) {
@@ -17,20 +44,14 @@ function Picker({ accountId, initials, onClose, onBack, onSaved }) {
     node.showModal();
     return () => node.close();
   }, []);
-  const mark = (icon, color) => (
-    <span className="sbp-mark" style={{ backgroundColor: color }} aria-hidden="true">
-      {icon === 'Initials' ? initials : <i style={{
-        '--sbp-mask': `url("/sales-badge-masks/badge-${icon === 'Bolt' ? 'bolt-mark' : icon.toLowerCase()}.png")`,
-      }} />}
-    </span>
-  );
+  const mark = (icon, color) => <BadgeMark choice={{ icon, color }} initials={initials} />;
   return (
     <dialog ref={dialog} className="sbp" aria-label="Customize your badge"
       onCancel={event => { event.preventDefault(); onClose(); }}>
       <header><button type="button" onClick={onBack}>‹ Settings</button>
         <button type="button" aria-label="Close" onClick={onClose}>×</button></header>
       <h2>Customize your badge</h2>
-      <div className="sbp-preview">{mark(choice.icon, badgeColors[choice.color])}
+      <div className="sbp-preview">{mark(choice.icon, choice.color)}
         <div><strong>Your badge</strong><small aria-live="polite">{choice.color} · {choice.icon}</small></div>
       </div>
       <div className="sbp-switch" role="group" aria-label="Badge collection">
@@ -46,7 +67,7 @@ function Picker({ accountId, initials, onClose, onBack, onSaved }) {
         <div className="sbp-grid" role="group" aria-label="Badge symbol">
           {badgeIcons.map(icon => <button type="button" key={icon}
             aria-pressed={choice.icon === icon} onClick={() => setChoice({ ...choice, icon })}>
-            {mark(icon, badgeColors[choice.color])}{icon}</button>)}
+            {mark(icon, choice.color)}{icon}</button>)}
         </div>
         <button type="button" className="sbp-save" disabled={!accountId} onClick={() => {
           if (!saveBadge(accountId, choice)) { setError(true); return; }
