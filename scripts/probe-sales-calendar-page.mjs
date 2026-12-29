@@ -31,8 +31,9 @@ const { outputFiles } = await build({
         read:{snapshots:{"2026-12":{own:{revision:1}}}}
       };
       return open && <SalesCalendar {...{day,today,select,view,setView,published}}
-        canWeek close={()=>setOpen(false)} legacy={[]} fallback={new Set()} byDay={{}}
-        zone="America/New_York" Icon={()=>null} />;
+        canWeek close={()=>setOpen(false)} legacy={[]} fallback={new Set()} byDay={{[today]:{calls:0,video:3,text:7,tasks:4,tasksPosted:6,rocked:false}}}
+        dealership={{trackerOutreach:true}} grade={()=>null} buzz={()=>{}}
+        zone="America/New_York" Icon={({glyph})=><i data-glyph={glyph}/>} />;
     }
     createRoot(document.getElementById("root")).render(<Fixture/>);
   ` },
@@ -66,6 +67,14 @@ try {
       await page.locator("#root").evaluate(el=>el.removeAttribute("data-sales-reduce-motion"));
     }
     assert.equal(await page.locator(".stw-zoom").count(),0);
+    await page.locator('[data-week-anchor="2026-12-29"]').click();
+    assert.deepEqual(await page.locator(".sc-detail .sc-stat").evaluateAll(rows=>rows.map(row=>[
+      row.querySelector("[data-glyph]").dataset.glyph, row.querySelector("span").nextSibling.textContent, row.querySelector("b").textContent,
+    ])),[
+      ["handset","Calls made","0"],["video","Videos sent","3"],["phone","Texts sent","7"],
+      ["check","Tasks","4 / 6"],["star","RockEd","No"],
+    ]);
+    await page.keyboard.press("Escape");
     await page.locator('[data-week-anchor="2026-12-30"]').click();
     assert.equal(await page.locator(".sc-detail strong").textContent(),"No shift data");
     await page.keyboard.press("Escape");

@@ -63,9 +63,9 @@ function Details({ item, close, grade, Icon, Digits, dealership }) {
         {row.units != null && <div className="sc-units"><b>Units delivered</b>
           {Number.isInteger(row.units) && row.units>=0 ? <Digits value={row.units} cell={4} gap={2} color="#f8eac5"/> : <strong>{row.units}</strong>}
         </div>}
-        {[["handset","Calls made",row.calls],["report","Videos sent",row.video],["phone","Texts sent",outreach ? row.text : null],
-          ["list","Tasks",row.tasks == null ? null : row.tasksPosted ? row.tasks+" / "+row.tasksPosted : row.tasks],
-          ["book","RockEd",typeof row.rocked==="boolean" ? row.rocked?"Yes":"No" : null]].map(([icon,label,value]) =>
+        {[["handset","Calls made",row.calls],["video","Videos sent",row.video],["phone","Texts sent",outreach ? row.text : null],
+          ["check","Tasks",row.tasks == null ? null : row.tasksPosted ? row.tasks+" / "+row.tasksPosted : row.tasks],
+          ["star","RockEd",typeof row.rocked==="boolean" ? row.rocked?"Yes":"No" : null]].map(([icon,label,value]) =>
           value != null && <div className="sc-stat" key={label}><span><Icon glyph={icon} size={15}/></span>{label}<b>{value}</b></div>)}
         {score && !score.noData && <p>{score.points ? "+"+score.points : "Clean"}
           {score.missed.length>0 && " · Slipped on "+score.missed.join(", ")}</p>}
