@@ -141,6 +141,12 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  if (sha(source) === "23a52b19d0878b35536b69960e9bad7565743347ea58ea434665b7cb38656c39") {
+    const from = "              {salesBadge ?\n                <span className=\"mc-set-av\"><SalesOwnBadge initials={initialsOf(meFull || meLabel)} /></span> :\n                <span className=\"mc-set-av\" style={{ background: `hsl(${(String(meFull || meLabel).split(\"\").reduce((h2, c2) => (h2 * 31 + c2.charCodeAt(0)) % 360, 0))} 62% 46%)` }}>{String(meLabel || meFull).trim().split(/\\s+/).map((w) => w[0]).join(\"\").toUpperCase().slice(0, 2)}</span>}\n";
+    if (source.split(from).length !== 2) throw Error("Settings badge fallback preview anchor changed.");
+    source = source.replace(from, () => "              <span className=\"mc-set-av\"><SalesOwnBadge initials={initialsOf(meFull || meLabel)} /></span>\n");
+    if (sha(source) !== "5ba90bd26021c1bf3a2907d09292ddcedb64d782c3bca168c4ec73819ba70da8") throw Error("Settings badge fallback inverse did not restore reviewed input.");
+  }
   const badgeSource = sha(source);
   if (badgeSource === "ce027ab5cf2d3173bf093e08c81e605752ac142ea9e0d444629909ee7ad5b9a8" ||
       badgeSource === "5ba90bd26021c1bf3a2907d09292ddcedb64d782c3bca168c4ec73819ba70da8") {

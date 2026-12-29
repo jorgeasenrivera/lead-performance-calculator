@@ -13496,7 +13496,9 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
             <div className="mc-sheet-head"><b>Settings</b>
               <button type="button" className="mc-x x-close" onClick={() => setHelpOpen(false)} aria-label="Close"><PixIcon glyph="close" size={14} /></button></div>
             <div className="mc-you-hero">
-              <span className="mc-set-av"><SalesOwnBadge initials={initialsOf(meFull || meLabel)} /></span>
+              {salesBadge ?
+                <span className="mc-set-av"><SalesOwnBadge initials={initialsOf(meFull || meLabel)} /></span> :
+                <span className="mc-set-av" style={{ background: `hsl(${(String(meFull || meLabel).split("").reduce((h2, c2) => (h2 * 31 + c2.charCodeAt(0)) % 360, 0))} 62% 46%)` }}>{String(meLabel || meFull).trim().split(/\s+/).map((w) => w[0]).join("").toUpperCase().slice(0, 2)}</span>}
               <span className="mc-you-who"><b>{meFull || meLabel}</b><span className="hint">{(row && row.storeName) || ""}{myGoal != null ? ` \u00b7 goal ${myGoal}` : ""}</span></span>
               <span className="mc-you-live">{account ? "LINKED" : "QR"}</span>
             </div>
