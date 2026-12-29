@@ -26,8 +26,8 @@
 .sh-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; border: 1px solid #a9c4ac50; border-radius: 100px; padding: 3px; }
 .sh-mode button { display: flex; min-width: 0; min-height: 38px; justify-content: center; align-items: center; gap: 5px; border-radius: inherit; border: 0; background: none; color: #efe7d0; font: 700 .84rem/1 var(--font-ui); cursor: pointer; }
 .sh-mode button[aria-pressed=true] { background: #f0cb83; color: #233529; }
-.sh-position { min-height: 7rem; display: grid; place-items: center; text-align: center; gap: 6px; color: #efe7d0; margin-top: 8px; }
-.sh-position strong { font: 800 2rem/1 var(--font-display); }
+.sh-position { box-sizing: border-box; min-height: 204px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 9px; color: #e4e8d5; margin-top: 12px; }
+.sh-position strong { color: #f6dba0; font: 800 53px/1 var(--font-display); }
 .sh-position button { font: inherit; cursor: pointer; border-radius: 100px; border: 1px solid #a9c4ac80; background: transparent; color: inherit; padding: 8px 14px; }
 .mc-sc.sh-calendar button { aspect-ratio: 1; min-width: 0; min-height: 30px; border: 1px solid #a9c4ac34; border-radius: 8px; background: #a9c4ac20; color: inherit; font: 700 .8rem var(--font-ui); cursor: pointer; }
 .mc-sc.sh-calendar button[aria-current] { border-color: #e4c98d; }

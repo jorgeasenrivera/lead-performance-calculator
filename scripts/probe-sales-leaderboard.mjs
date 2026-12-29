@@ -44,6 +44,11 @@ try {
     await position.click();
     await opener.waitFor();
     assert.equal(await opener.count(),1);
+    const positionStyle = await p.locator(".sh-position").evaluate(el => {
+      const rank = getComputedStyle(el.querySelector("strong"));
+      return [getComputedStyle(el).minHeight, rank.fontSize, rank.color];
+    });
+    assert.deepEqual(positionStyle,["204px","53px","rgb(246, 219, 160)"]);
     if (matched) {
       await p.emulateMedia({reducedMotion:"no-preference"});
       await opener.evaluate(el=>el.addEventListener("click",()=>{
@@ -81,6 +86,11 @@ try {
     assert.equal(await lb.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
     assert.equal(await back.evaluate(el=>document.activeElement===el),true);
     await p.screenshot({path:`${dir}/leaderboard-${engine.name()}-${width}${matched ? "-reference-data" : ""}.png`});
+    await p.evaluate(() => document.documentElement.style.setProperty("--sftxt","1.3"));
+    assert.equal(await lb.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+    assert.equal(await lb.locator(".sales-ranking-inner").evaluate(el=>getComputedStyle(el).zoom),"1.3");
+    await p.screenshot({path:`${dir}/leaderboard-largest-${engine.name()}-${width}.png`});
+    await p.evaluate(() => document.documentElement.style.setProperty("--sftxt","1"));
     await back.press("Shift+Tab");
     assert.equal(await lb.locator(".sales-rank-list button").last().evaluate(el=>document.activeElement===el),true);
     await p.keyboard.press("Tab");
@@ -103,6 +113,29 @@ try {
     await back.click();
     await lb.waitFor({state:"hidden"});
     assert.equal(await p.getByRole("button",{name:"Position",exact:true}).getAttribute("aria-pressed"),"true");
+    await p.emulateMedia({reducedMotion:"no-preference"});
+    await opener.click();
+    await back.waitFor();
+    await p.setViewportSize({width:width+12,height:844});
+    const destination = await opener.evaluate(el=>{
+      const r=el.getBoundingClientRect();
+      return [r.left+r.width/2,r.top+r.height/2];
+    });
+    const actual = await back.evaluate(el=>{
+      el.click();
+      const dialog=el.closest(".sales-ranking");
+      const iris=dialog.getAnimations().find(a=>a.effect.getKeyframes().at(-1).clipPath?.startsWith("circle(0px"));
+      const endpoint=iris?.effect.getKeyframes().at(-1).clipPath;
+      dialog.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));
+      return {endpoint,count:dialog.getAnimations().filter(a=>a.effect.getKeyframes().at(-1).clipPath?.startsWith("circle(0px")).length};
+    });
+    assert.equal(actual.count,1);
+    const point=actual.endpoint?.match(/^circle\(0px at ([\d.]+)px ([\d.]+)px\)$/);
+    assert.ok(point,actual.endpoint);
+    assert.ok(destination.every((value,index)=>Math.abs(value-Number(point[index+1]))<.01));
+    await lb.waitFor({state:"hidden"});
+    assert.equal(await opener.evaluate(el=>document.activeElement===el),true);
+    await p.setViewportSize({width,height:844});
     await pace.click();
     assert.equal(await pace.getAttribute("aria-pressed"),"true");
     assert.equal(await opener.count(),0);
