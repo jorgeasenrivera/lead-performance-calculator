@@ -568,7 +568,8 @@ async function run(b) {
     const opacity = Number(getComputedStyle(wash).opacity);
     if (expected !== null) {
       const held = Math.abs(opacity - expected) < 0.02;
-      const stayedHeld = held && window.__feelHeldWash === expected;
+      const stayedHeld = held && wash.closest(".ar-stack")?.classList.contains("ar-dragging")
+        && window.__feelHeldWash === expected;
       window.__feelHeldWash = held ? expected : null;
       if (!stayedHeld) return null;
     }
@@ -591,17 +592,56 @@ async function run(b) {
   const forestPaint = await washPaint();
   // Hold two real paint positions so slow frame sampling cannot miss the blend.
   // The timed tab pass below still measures the existing per-frame bar.
-  const drag = (type, x) => p.locator(".ar-stack").evaluate((stack,{type,x}) => {
-    const event = new Event(type, { bubbles: true });
-    Object.defineProperties(event, {
-      touches: { value: type === "touchcancel" ? [] : [{ clientX: x, clientY: 170 }] },
-      changedTouches: { value: [{ clientX: x, clientY: 170 }] },
-    });
-    stack.dispatchEvent(event);
-  }, { type,x });
+  const stack = p.locator(".ar-stack");
   const viewportWidth = await p.evaluate(() => innerWidth);
   const dragStart = Math.round(viewportWidth * 0.8);
-  await p.evaluate(() => { window.__feelHeldWash = null; });
+  await roomSettled(p);
+  await p.waitForFunction(() => {
+    const stack = document.querySelector(".ar-stack");
+    const selected = document.querySelector('.ar-tab[aria-selected="true"]');
+    return stack && !stack.classList.contains("x") && selected?.getAttribute("aria-label") === "Live Floor";
+  });
+  const drag = (type, x) => stack.evaluate((stack, {type,x}) => {
+    const y = 170;
+    if (type === "touchstart") {
+      window.__feelHeldWash = null;
+      window.__feelGroundTarget = document.elementFromPoint(x, y);
+      window.__feelGroundTrace = [];
+    }
+    const target = window.__feelGroundTarget;
+    if (!target || !stack.contains(target) || !target.closest('.ar-room[data-room="floor"]')) {
+      throw new Error(`Floor touch target unavailable: ${target?.className || target?.tagName}`);
+    }
+    const overflow = [];
+    for (let el = target; el; el = el.parentElement) {
+      if (/auto|scroll/.test(getComputedStyle(el).overflowX) && el.scrollWidth > el.clientWidth + 1) {
+        overflow.push(el.getAttribute("class"));
+      }
+    }
+    const read = stage => ({
+      stage, at: Math.round(performance.now()), type,
+      target: target.tagName, targetClass: target.getAttribute("class"),
+      stack: stack.className, dragOffset: stack.style.getPropertyValue("--ar-drag"),
+      selected: document.querySelector('.ar-tab[aria-selected="true"]')?.getAttribute("aria-label"),
+      activeRooms: [...stack.querySelectorAll(".ar-room:not([hidden])")].map(el => el.dataset.room),
+      indicator: document.querySelector(".ar-ind")?.style.transform,
+      opacity: getComputedStyle(stack.querySelector(".sales-room-phone-wash")).opacity,
+      overflow,
+    });
+    const event = new Event(type, { bubbles: true });
+    const touch = { identifier: 0, target, clientX: x, clientY: y };
+    Object.defineProperties(event, {
+      touches: { value: type === "touchcancel" ? [] : [touch] },
+      changedTouches: { value: [touch] },
+    });
+    const trace = window.__feelGroundTrace;
+    target.addEventListener(type, () => trace.push(read("target")), {once:true});
+    stack.addEventListener(type, () => trace.push(read("stack")), {once:true});
+    target.dispatchEvent(event);
+    // Keep the original touched element as the target for the held sequence.
+    // A browser does not retarget a touch as its finger crosses the room.
+    requestAnimationFrame(() => trace.push(read("frame")));
+  }, {type,x});
   await drag("touchstart", dragStart);
   const heldPaints = [];
   for (const fraction of [0.25, 0.5]) {
@@ -612,6 +652,7 @@ async function run(b) {
     } catch (error) {
       console.log("  ground held wash did not reach its expected opacity", JSON.stringify({
         fraction, forestPaint, heldPaints, observed: await washPaint(),
+        trace: await p.evaluate(() => window.__feelGroundTrace),
       }));
       throw error;
     }
