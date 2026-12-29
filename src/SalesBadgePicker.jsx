@@ -2,12 +2,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import { badgeColors, badgeIcons, readBadge, saveBadge } from './sales-badge-choice.mjs';
 import './sales-badge-picker.css';
 
-// Mount only while the picker is open. Supply authorized, same-origin mask URLs.
-export function SalesBadgePicker({ accountId, initials, masks = {}, onClose, onBack, onSaved }) {
-  return <Picker key={accountId ?? ''} {...{ accountId, initials, masks, onClose, onBack, onSaved }} />;
+// Mount only while the picker is open.
+export function SalesBadgePicker({ accountId, initials, onClose, onBack, onSaved }) {
+  return <Picker key={accountId ?? ''} {...{ accountId, initials, onClose, onBack, onSaved }} />;
 }
 
-function Picker({ accountId, initials, masks, onClose, onBack, onSaved }) {
+function Picker({ accountId, initials, onClose, onBack, onSaved }) {
   const [choice, setChoice] = useState(() => readBadge(accountId));
   const [section, setSection] = useState('Everyday badges');
   const [error, setError] = useState(false);
@@ -19,9 +19,9 @@ function Picker({ accountId, initials, masks, onClose, onBack, onSaved }) {
   }, []);
   const mark = (icon, color) => (
     <span className="sbp-mark" style={{ backgroundColor: color }} aria-hidden="true">
-      {icon === 'Initials' ? initials : masks[icon]
-        ? <i style={{ maskImage: `url("${masks[icon]}")` }} />
-        : icon.slice(0, 1)}
+      {icon === 'Initials' ? initials : <i style={{
+        '--sbp-mask': `url("/sales-badge-masks/badge-${icon === 'Bolt' ? 'bolt-mark' : icon.toLowerCase()}.png")`,
+      }} />}
     </span>
   );
   return (
@@ -31,7 +31,7 @@ function Picker({ accountId, initials, masks, onClose, onBack, onSaved }) {
         <button type="button" aria-label="Close" onClick={onClose}>×</button></header>
       <h2>Customize your badge</h2>
       <div className="sbp-preview">{mark(choice.icon, badgeColors[choice.color])}
-        <div><strong>Your badge</strong><div aria-live="polite">{choice.color} · {choice.icon}</div></div>
+        <div><strong>Your badge</strong><small aria-live="polite">{choice.color} · {choice.icon}</small></div>
       </div>
       <div className="sbp-switch" role="group" aria-label="Badge collection">
         {['Everyday badges', 'Podium badges'].map(name => <button type="button" key={name}

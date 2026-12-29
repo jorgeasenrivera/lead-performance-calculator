@@ -1,3 +1,9 @@
+@font-face {
+  font-family: "Sales Badge Mono";
+  src: url("/fonts/geist-mono-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
 .sbp {
   box-sizing: border-box;
   width: min(100%, 32rem);
@@ -28,13 +34,15 @@
 .sbp header button { border-color: transparent; padding: 0 .65rem; }
 .sbp button:focus-visible { outline: 2px solid #1c3d2d; outline-offset: 2px; }
 .sbp button[aria-pressed="true"] { background: #e0ebd9; border-color: #1c3d2d; }
-.sbp-preview { background: #1c3d2d; color: #f7f4e9; padding: 1rem; border-radius: 1rem; }
+.sbp-preview { box-sizing: border-box; background: #203e32; color: #fbf4e0; gap: 13px; min-height: 70px; padding: 10px 15px; border-radius: 14px; }
+.sbp-preview strong, .sbp-preview small { display: block; }
+.sbp-preview small { color: #d6e5d4; margin-top: 4px; }
 .sbp-mark, .sbp-swatch { display: inline-grid; place-items: center; border-radius: 50%; }
-.sbp-mark { width: 2rem; height: 2rem; color: #1c3d2d; font-weight: 800; }
-.sbp-preview .sbp-mark { width: 3rem; height: 3rem; }
-.sbp-mark i { display: block; width: 65%; height: 65%; background: currentColor; mask: center / contain no-repeat; }
-.sbp-swatch { width: 1.2rem; height: 1.2rem; }
-.sbp-switch, .sbp-grid { display: grid; gap: .4rem; margin-top: .75rem; }
+.sbp-mark, .sbp-swatch { box-sizing: border-box; border: 1px solid #546351; width: 22px; height: 22px; }
+.sbp-mark { color: #1c3d2d; font: 800 8px "Sales Badge Mono", monospace; }
+.sbp-preview .sbp-mark { width: 50px; height: 50px; flex: none; font-size: 16px; }
+.sbp-mark i { display: block; width: 57%; height: 57%; background: currentColor; -webkit-mask: var(--sbp-mask) center / contain no-repeat; mask: var(--sbp-mask) center / contain no-repeat; }
+.sbp-switch, .sbp-grid { display: grid; gap: 5px; margin-top: 13px; }
 .sbp-switch { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .sbp-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .sbp-grid button { display: grid; justify-items: center; align-content: center; gap: .25rem; padding: .35rem .15rem; font-size: .78rem; }
