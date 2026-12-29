@@ -267,8 +267,16 @@ try {
         assert.equal(await wash.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(19, 45, 60)");
         await p.screenshot({path:file+"-phone.png",animations:"disabled"});
       }
-      await p.getByRole("tab",{name:"Home"}).click();
+      const homeTab = p.getByRole("tab",{name:"Home",selected:false});
+      await homeTab.click();
+      await p.getByRole("tab",{name:"Home",selected:true}).waitFor();
+      await p.waitForFunction(() => {
+        const pane = document.querySelector('.ar-room[data-room="floor"]:not([inert]) .sf-pane-home.on:not([inert])');
+        return pane && Math.abs(pane.parentElement.scrollLeft) <= 1 &&
+          Math.abs(pane.getBoundingClientRect().left) <= 1;
+      });
       await p.getByRole("button",{name:"Open schedule for today"}).click();
+      await p.locator(".sc-rest .stw-week-scroll").waitFor();
       assert.equal(await p.getByRole("button",{name:"Week",exact:true}).getAttribute("aria-pressed"),"true");
       await p.getByRole("button",{name:"Month",exact:true}).click();
       await p.getByRole("button",{name:"Next month"}).waitFor();
