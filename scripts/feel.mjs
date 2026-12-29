@@ -550,19 +550,157 @@ async function run(b) {
        before the tap). Go Home here too, so both engines tap from Home. */
     await p.locator('.ar-tab[aria-label="Home"]').click(); await paneOn("home"); await p.waitForTimeout(800);
   }
-  /* the ground through a tap: no step. The canvas behind the rooms is read at
-     one point on every frame for 700 ms after the tap, and the biggest change
-     between two frames after the first 80 ms is the row. A blend moves a few
-     points a frame; the step Jorge recorded on 19 September was 30 in one.
-     Every sample also carries how many times the app had painted the ground and
-     when it last did (C88): each paint begins with one setTransform on that
-     canvas, so counting those is the blend's own clock. See groundStep. */
-  await p.evaluate(() => { window.__gnd = []; const c = document.querySelector(".ar-gnd"); const g = c.getContext("2d"); const t0 = performance.now();
-    const seen = { n: 0, at: t0 }; const proto = CanvasRenderingContext2D.prototype; const was = proto.setTransform;
-    proto.setTransform = function (...a) { if (this.canvas === c) { seen.n++; seen.at = performance.now(); } return was.apply(this, a); };
-    const tick = () => { const d = g.getImageData(Math.round(c.width * 0.95), Math.round(c.height * 0.84), 1, 1).data; window.__gnd.push([performance.now() - t0, d[0], d[1], d[2], seen.n, seen.at]); if (performance.now() - t0 < 700) requestAnimationFrame(tick); else proto.setTransform = was; }; requestAnimationFrame(tick); });
-  await p.locator('.ar-tab[aria-label="Live Floor"]').click(); await paneOn("floor"); await p.waitForTimeout(900);
+  // Home and Floor share the forest. Sample the real Phone opacity during the
+  // Floor-to-Phone blend, using the layers' computed base colors for the
+  // same per-frame channel-delta bar. Count style paints independently.
+  await p.locator('.ar-tab[aria-label="Live Floor"]').click();
+  await paneOn("floor");
+  // The selected label can change before its horizontally scrolling pane
+  // settles. Let the scroller finish painting before taking over with a drag.
+  await p.waitForFunction(() => {
+    const floor = document.querySelector('.ar-room[data-room="floor"] .sf-panes');
+    return floor && !floor.classList.contains("sf-ramp")
+      && Math.abs(floor.scrollLeft - floor.clientWidth) <= 1;
+  });
+  const washPaint = (fraction = null) => p.waitForFunction(expected => {
+    const wash = document.querySelector(".sales-room-phone-wash");
+    if (!wash) return null;
+    const opacity = Number(getComputedStyle(wash).opacity);
+    if (expected !== null) {
+      const held = Math.abs(opacity - expected) < 0.02;
+      const stayedHeld = held && wash.closest(".ar-stack")?.classList.contains("ar-dragging")
+        && window.__feelHeldWash === expected;
+      window.__feelHeldWash = held ? expected : null;
+      if (!stayedHeld) return null;
+    }
+    const forest = wash.parentElement;
+    const box = wash.getBoundingClientRect();
+    return {
+      opacity,
+      timeMs: Math.round(performance.now()),
+      layerWidths: [forest.getBoundingClientRect().width, box.width],
+      layersVisible: [forest,wash].every(layer => {
+        const style = getComputedStyle(layer);
+        return style.visibility === "visible" && style.display !== "none"
+          && style.backgroundImage.includes("forest-grain.webp") && style.backgroundImage.includes("linear-gradient");
+      }) && box.width >= innerWidth - 1 && box.height >= innerHeight - 1,
+    };
+  }, fraction, { timeout: 5000 }).then(async handle => {
+    try { return await handle.jsonValue(); }
+    finally { await handle.dispose(); }
+  });
+  const forestPaint = await washPaint();
+  // Hold two real paint positions so slow frame sampling cannot miss the blend.
+  // The timed tab pass below still measures the existing per-frame bar.
+  const stack = p.locator(".ar-stack");
+  const viewportWidth = await p.evaluate(() => innerWidth);
+  const dragStart = Math.round(viewportWidth * 0.8);
+  await roomSettled(p);
+  await p.waitForFunction(() => {
+    const stack = document.querySelector(".ar-stack");
+    const selected = document.querySelector('.ar-tab[aria-selected="true"]');
+    return stack && !stack.classList.contains("x") && selected?.getAttribute("aria-label") === "Live Floor";
+  });
+  const drag = (type, x) => stack.evaluate((stack, {type,x}) => {
+    const y = 170;
+    if (type === "touchstart") {
+      window.__feelHeldWash = null;
+      window.__feelGroundTarget = document.elementFromPoint(x, y);
+      window.__feelGroundTrace = [];
+    }
+    const target = window.__feelGroundTarget;
+    if (!target || !stack.contains(target) || !target.closest('.ar-room[data-room="floor"]')) {
+      throw new Error(`Floor touch target unavailable: ${target?.className || target?.tagName}`);
+    }
+    const overflow = [];
+    for (let el = target; el; el = el.parentElement) {
+      if (/auto|scroll/.test(getComputedStyle(el).overflowX) && el.scrollWidth > el.clientWidth + 1) {
+        overflow.push(el.getAttribute("class"));
+      }
+    }
+    const read = stage => ({
+      stage, at: Math.round(performance.now()), type,
+      target: target.tagName, targetClass: target.getAttribute("class"),
+      stack: stack.className, dragOffset: stack.style.getPropertyValue("--ar-drag"),
+      selected: document.querySelector('.ar-tab[aria-selected="true"]')?.getAttribute("aria-label"),
+      activeRooms: [...stack.querySelectorAll(".ar-room:not([hidden])")].map(el => el.dataset.room),
+      indicator: document.querySelector(".ar-ind")?.style.transform,
+      opacity: getComputedStyle(stack.querySelector(".sales-room-phone-wash")).opacity,
+      overflow,
+    });
+    const event = new Event(type, { bubbles: true });
+    const touch = { identifier: 0, target, clientX: x, clientY: y };
+    Object.defineProperties(event, {
+      touches: { value: type === "touchcancel" ? [] : [touch] },
+      changedTouches: { value: [touch] },
+    });
+    const trace = window.__feelGroundTrace;
+    target.addEventListener(type, () => trace.push(read("target")), {once:true});
+    stack.addEventListener(type, () => trace.push(read("stack")), {once:true});
+    target.dispatchEvent(event);
+    // Keep the original touched element as the target for the held sequence.
+    // A browser does not retarget a touch as its finger crosses the room.
+    requestAnimationFrame(() => trace.push(read("frame")));
+  }, {type,x});
+  await drag("touchstart", dragStart);
+  const heldPaints = [];
+  for (const fraction of [0.25, 0.5]) {
+    const distance = Math.round(viewportWidth * fraction);
+    await drag("touchmove", dragStart - distance);
+    try {
+      heldPaints.push(await washPaint(distance / viewportWidth));
+    } catch (error) {
+      console.log("  ground held wash did not reach its expected opacity", JSON.stringify({
+        fraction, forestPaint, heldPaints, observed: await washPaint(),
+        trace: await p.evaluate(() => window.__feelGroundTrace),
+      }));
+      throw error;
+    }
+  }
+  await drag("touchcancel", dragStart);
+  await roomSettled(p);
+  await p.waitForFunction(() => Number(getComputedStyle(document.querySelector(".sales-room-phone-wash")).opacity) === 0);
+  // Start timing on the actual tap, not while the driver is still moving to
+  // the button. A late tap can otherwise leave only the canceled drag in scope.
+  await p.locator('.ar-tab[aria-label*="Phone"]').evaluate(button => {
+    button.addEventListener("click", () => {
+      window.__gnd = [];
+      const ground = document.querySelector(".sales-room-ground");
+      const wash = ground.querySelector(".sales-room-phone-wash");
+      const rgb = el => getComputedStyle(el).backgroundColor.match(/[\d.]+/g).slice(0,3).map(Number);
+      const forest = rgb(ground), phone = rgb(wash);
+      const t0 = performance.now();
+      const seen = { n: 0, at: t0 };
+      const observer = new MutationObserver(() => { seen.n++; seen.at = performance.now(); });
+      observer.observe(ground, { attributes: true, attributeFilter: ["style"] });
+      const tick = () => {
+        const at = performance.now() - t0;
+        const opacity = Number(getComputedStyle(wash).opacity);
+        const blended = forest.map((value,index) => Math.round(value + (phone[index] - value) * opacity));
+        window.__gnd.push([at, ...blended, seen.n, seen.at, opacity]);
+        if (at < 700) requestAnimationFrame(tick);
+        else observer.disconnect();
+      };
+      requestAnimationFrame(tick);
+    }, { capture: true, once: true });
+  });
+  await p.locator('.ar-tab[aria-label*="Phone"]').click();
+  await p.waitForSelector(".sfl-title, .mcf-home", { timeout: 30000 });
+  await p.waitForTimeout(900);
+  const phonePaint = await washPaint();
+  await p.locator('.ar-tab[aria-label="Live Floor"]').click();
+  await paneOn("floor");
+  await p.waitForFunction(() => Number(getComputedStyle(document.querySelector(".sales-room-phone-wash")).opacity) === 0);
+  const returnPaint = await washPaint();
   const gnd = await p.evaluate(() => window.__gnd || []);
+  const progressing = forestPaint.opacity < heldPaints[0].opacity && heldPaints[0].opacity < heldPaints[1].opacity && heldPaints[1].opacity < phonePaint.opacity;
+  const endpoints = forestPaint.opacity === 0 && phonePaint.opacity === 1 && returnPaint.opacity === 0;
+  const visibleLayers = [forestPaint,...heldPaints,phonePaint,returnPaint].every(paint => paint.layersVisible);
+  console.log("  ground wash measurements", JSON.stringify({
+    forestPaint, heldPaints, phonePaint, returnPaint,
+    timed: gnd.map(([at,,,,paints,,opacity]) => [Math.round(at), opacity, paints]),
+  }));
+  row("ground: missing wash progression, endpoints or visual layers", progressing && endpoints && visibleLayers ? 0 : 1, 0);
   /* Per frame of the blend, not per read: a loaded runner drops frames, and two
      samples 150 ms apart span a fifth of the blend, which read as a step on
      WebKit's first run of this row (46 against 24). A real step is a big change

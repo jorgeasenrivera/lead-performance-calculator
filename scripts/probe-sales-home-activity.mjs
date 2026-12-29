@@ -26,9 +26,10 @@ const cases=[
   [null,-16,"unknown","invalid","unknown","unknown"],
 ];
 const colors={
-  below:["rgb(240, 196, 182)","rgb(100, 46, 43)"],
-  met:["rgb(184, 218, 197)","rgb(37, 82, 64)"],
+  below:["rgb(236, 193, 181)","rgb(106, 49, 41)"],
+  met:["rgb(189, 221, 202)","rgb(41, 84, 62)"],
   unknown:["rgb(238, 230, 211)","rgb(61, 73, 64)"],
+  tasks:["rgb(185, 214, 232)","rgb(28, 67, 88)"],
 };
 const show=(count,target)=>{
   const value=Number.isFinite(count)?String(count):"—";
@@ -49,7 +50,7 @@ try{
     let active;
     await context.route("**/rest/v1/app_data?**",async route=>{
       if(route.request().method()!=="GET") return route.continue();
-      const response=await route.fetch();
+      const response=await route.fetch({timeout:8000});
       const rows=await response.json().catch(()=>null);
       if(!response.ok()||!Array.isArray(rows)) return route.fulfill({response});
       const [calls,minCalls,video,minVideos]=active;
@@ -113,7 +114,7 @@ try{
           Number.isFinite(count)?"No goal configured.":"Not reported.");
       }
       assert.equal(result[2].complete,true,"Tasks still completes at 8 / 10");
-      assert.deepEqual(result[2].pair,colors.met);
+      assert.deepEqual(result[2].pair,colors.tasks);
       assert.deepEqual(errors,[]);
       if([1,3,6,7].includes(index)){
         await page.locator(".sh-today").screenshot({path:`${dir}/today-${engine.name()}-${width}-${index}.png`});
@@ -121,6 +122,7 @@ try{
       await page.close();
     }
     console.log(engine.name(),width,"PASS Calls and Videos threshold, zero and unknown, contrast, readable counts, Tasks unchanged");
+    await context.unrouteAll({behavior:"wait"});
     await context.close();
   }
 }finally{

@@ -13,7 +13,7 @@
 .mc-sales-paper .mc-sheet-head b { font-size:1.27rem; color:#173b2e; }
 .mc-sales-paper .mc-sheet-head .mc-x { color:#365d4b; background:transparent; width:44px; height:44px; }
 .mc-sales-paper button:focus-visible { outline:2px solid #315b49; outline-offset:-2px; }
-.mc-sales-paper .mc-clrow { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; align-items:stretch; }
+.mc-sales-paper .mc-clrow { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; align-items:stretch; }
 .mc-sales-paper .mc-cl { width:auto; min-width:0; min-height:48px; padding:8px 4px; border:1px solid transparent; color:#173b2e; --paper-rate:#244f3b; }
 .mc-sales-paper .mc-cl[data-grade="g"] { --paper-rate:#215f47; }
 .mc-sales-paper .mc-cl[data-grade="y"] { --paper-rate:#79511a; }
@@ -21,7 +21,7 @@
 .mc-sales-paper .mc-cl.on { background:#fcf8ee; border-color:#35634d; }
 .mc-sales-paper .mc-cl b { color:var(--paper-rate) !important; font-size:1rem; }
 .mc-sales-paper .mc-cl .lb { color:#244b3b !important; overflow-wrap:anywhere; font-size:.72rem; }
-.mc-sales-paper .mc-cl .vb { background:#d7e1d3; height:clamp(58px,12vh,90px); width:min(26px,48%); }
+.mc-sales-paper .mc-cl .vb { background:#d5dece; height:77px; width:min(28px,48%); border-radius:7px; }
 .mc-sales-paper .mc-cl .vb i { background:var(--paper-rate) !important; }
 .mc-sales-paper .mc-cl .vb u { background:none; border-top:2px dashed #183e30; left:-2px; right:-2px; }
 .mc-sales-paper .mc-cl .vb u::after { color:#37574a; left:calc(100% + 2px); font-size:.52rem; }
@@ -29,8 +29,8 @@
 .mc-sales-paper .mc-cl .dl.dn,.mc-sales-paper .mc-clbig b.dn { color:#9a3e35; }
 .mc-sales-paper .mc-paper-video { margin-top:10px; }
 .mc-sales-paper .mc-paper-video > b { display:flex; align-items:center; gap:5px; font-size:.79rem; }
-.mc-sales-paper .mc-video-rates { border:0; margin:5px 0 0; padding:0; gap:4px; align-items:stretch; }
-.mc-sales-paper .mc-video-rates li { padding:6px 6px 7px; background:#e5ede3; border-radius:9px; }
+.mc-sales-paper .mc-video-rates { border:0; margin:5px 0 0; padding:0; gap:6px; align-items:stretch; }
+.mc-sales-paper .mc-video-rates li { padding:6px 4px; min-height:64px; background:#e7eee5; border-radius:9px; }
 .mc-sales-paper .mc-video-rates .met { --video-ink:#215f47; }
 .mc-sales-paper .mc-video-rates .below { --video-ink:#9a3e35; }
 .mc-sales-paper .mc-clopen { background:#e7ede1; border-color:#d1ddd1; }

@@ -20,6 +20,17 @@ export function SalesOwnBadge({ initials, standalone = false }) {
   return <BadgeMark initials={initials} choice={badge.choice} />;
 }
 
+export function SalesProfileButton({ initials, onClick }) {
+  const badge = useSalesBadge();
+  const icon = badge?.choice.icon ?? 'Initials';
+  return <button type="button" className="mc-me owned-badge" onClick={onClick}
+    aria-label="You and help" style={{ backgroundColor: badgeColors[badge?.choice.color] }}>
+    {icon === 'Initials' ? <span aria-hidden="true">{initials}</span> : <i className="sh-profile-symbol" aria-hidden="true" style={{
+      '--sbp-mask': `url("/sales-badge-masks/badge-${icon === 'Bolt' ? 'bolt-mark' : icon.toLowerCase()}.png")`,
+    }} />}
+  </button>;
+}
+
 function BadgeMark({ choice, initials }) {
   const { color, icon } = choice;
   return <span className="sbp-mark" style={{ backgroundColor: badgeColors[color] }} aria-hidden="true">
