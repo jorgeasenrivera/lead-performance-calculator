@@ -1,4 +1,5 @@
 // On the Scheduler draft (#570) its own inverse runs first, as in the build; on main it changes nothing.
+import { salesIntegratedPreviewInput } from "../scripts/scheduler-performance/sales-integrated-preview-input.mjs";
 import { salesHomeParityPreviewInput } from "../scripts/scheduler-performance/sales-home-parity-preview-input.mjs";
 import { phoneOwnReadCoreInput } from "../scripts/scheduler-performance/phone-own-read-preview-input.mjs";
 import { salesLeaderboardPreviewInput } from "../scripts/scheduler-performance/sales-leaderboard-preview-input.mjs";
@@ -19,7 +20,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 
 const core = fs.readFileSync(new URL("../src/LeadPerformanceCalculator.jsx", import.meta.url), "utf8");
-const homeBeforeParity = salesHomeParityPreviewInput(core);
+const homeBeforeParity = salesHomeParityPreviewInput(salesIntegratedPreviewInput(core));
 const badgePicker = fs.readFileSync(new URL("../src/SalesBadgePicker.jsx", import.meta.url), "utf8");
 const mgr = fs.readFileSync(new URL("../src/Manager.jsx", import.meta.url), "utf8");
 const tv = fs.readFileSync(new URL("../src/leaderboard-template.mjs", import.meta.url), "utf8");
