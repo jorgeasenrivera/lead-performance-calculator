@@ -11272,7 +11272,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   const upLineLabel = `Up line, ${lineStatus}.${nextStatus} Open Live Floor`;
   const railRef = useRef(null);
   const homeMotion = React.useContext(SalesMotion);
-  useSalesHomeRail(railRef, !!homeMotion?.effective, canOpenFloor && !still, shownLine[0]?.id);
+  useSalesHomeRail(railRef, !!homeMotion?.effective, canOpenFloor && !still);
   useLineArrivals(railRef, shownLine.map(p => p.id), ".mc-pip");
 
   /* ---- where the month stands against its pace ----
@@ -11389,8 +11389,8 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
       )}
       <div className="sh-home-header">
         {canOpenFloor && <button type="button" className="mc-railw" onClick={() => { buzz(8); toFloor(); }} aria-label={upLineLabel}>
-          <span className={"mc-rail" + (iAmUp ? " up" : "")} ref={railRef}>
-            <s className="sh-rail-light" aria-hidden="true" /><s className="sh-rail-light" aria-hidden="true" />
+          <span className={"mc-rail" + (iAmUp ? " up" : "")} data-away={me?.status !== "waiting" || undefined} ref={railRef}>
+            <s className="sh-rail-light" aria-hidden="true" />
             {shownLine.map((p, i) => {
               const mine2 = p.id === meId;
               const step = Math.min(82, i * 13);   // the head at the rail's end, the rest 13% a step back; the CSS puts it there
@@ -11454,12 +11454,8 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
       </div>
       {canOpenClosingDetail(closing, closingVideo) && (
         <button type="button" className="sh-rates" onClick={() => { buzz(8); setSheet("closing"); }} aria-label="Closing detail">
-          <span>Closing rates ›</span>
-          <span className="mc-cbars" aria-hidden="true">
-            <i style={{ height: 4, background: chColors.internet }} />
-            <i style={{ height: 8, background: chColors.phone }} />
-            <i style={{ height: 12, background: chColors.showroom }} />
-          </span>
+          <span><PixIcon glyph="chart" size={14} />Closing rates</span>
+          <PixIcon glyph="arrow" size={12} />
         </button>
       )}
       <div className="sh-mode" aria-label="Monthly sales view">
@@ -11526,7 +11522,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
               <summary>Points and seven-day history</summary>
               <div className="mc-card mc-pts">
                 <div className="mc-ptshead">
-                  <span className="mc-num"><LedNumber value={points} color="#F08A80" cell={6.5} gap={3} dim="transparent" /></span>
+                  <span className="mc-num"><LedNumber value={points} color="#6a3129" cell={6.5} gap={3} dim="transparent" /></span>
                   <span className="mc-ptslbl">
                     <b>this month so far</b>
                     {streak > 0 && <span className="mc-streak">CLEAN {streak} DAY{streak === 1 ? "" : "S"} RUNNING</span>}

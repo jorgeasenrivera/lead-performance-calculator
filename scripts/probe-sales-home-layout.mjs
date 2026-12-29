@@ -30,7 +30,7 @@ try {
     const c=await browser.newContext({viewport:{width,height},isMobile:true,hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block",timezoneId:"America/New_York"});
     await c.route("**/rest/v1/floor_public?**",async route=>{
       if(route.request().method()!=="GET")return route.continue();
-      const response=await route.fetch(), payload=await response.json();
+      const response=await route.fetch({maxRetries:1,timeout:8000}), payload=await response.json();
       const seeded=x=>x?.data?.line?{...x,data:{...x.data,line:[
         {id:"fictional-ahead",label:"Morgan Demo",status:"waiting",joinedAt:"2026-12-18T14:00:00Z"},
         ...x.data.line.filter(row=>row.id!==identity).slice(0,1),
@@ -40,7 +40,7 @@ try {
     });
     if (width === 393) await c.route("**/rest/v1/app_data?**", async route => {
       if (route.request().method() !== "GET") return route.continue();
-      const response = await route.fetch();
+      const response = await route.fetch({maxRetries:1,timeout:8000});
       const data = await response.json().catch(()=>null);
       if (!response.ok() || !Array.isArray(data)) return route.fulfill({response});
       const rows = data.map(row => {
@@ -87,6 +87,53 @@ try {
       const light = rail.locator(".sh-rail-light").first();
       await light.waitFor();
       await pageLightCheck(p, light, text === "Large");
+      const referenceStyles = await p.locator(".sh-home-v108").evaluate(home=>{
+        const css = (selector, pseudo) => getComputedStyle(home.querySelector(selector),pseudo);
+        return {
+          weight:getComputedStyle(home).fontWeight,
+          rail:css(".mc-rail").backgroundColor,
+          rim:css(".mc-rail").borderRightColor,
+          leftStroke:css(".mc-rail").borderLeftWidth,
+          dots:css(".sh-rail-light").backgroundSize,
+          thumb:css(".sh-mode","::before").boxShadow,
+          day:css(".sh-week-day[aria-current]").boxShadow,
+        };
+      });
+      assert.deepEqual(referenceStyles,{
+        weight:"500", rail:"rgb(0, 0, 0)", rim:"rgb(85, 108, 95)", leftStroke:"0px",
+        dots:"80px 100%", thumb:"rgba(126, 77, 41, 0.25) 0px -3px 0px 0px inset",
+        day:"rgba(126, 77, 41, 0.25) 0px -3px 0px 0px inset",
+      });
+      const switcher = p.locator(".sh-mode");
+      const pace = switcher.getByRole("button",{name:"Pace",exact:true});
+      const position = switcher.getByRole("button",{name:"Position",exact:true});
+      const border = await pace.boundingBox();
+      await p.mouse.move(border.x + border.width/2, border.y + border.height/2);
+      await p.mouse.down();
+      assert.equal(await pace.evaluate(el=>getComputedStyle(el).filter),"brightness(1.1)");
+      await p.mouse.up();
+      assert.equal(await pace.evaluate(el=>getComputedStyle(el).filter),"none");
+      await switcher.evaluate(el=>{
+        el.dataset.probeThumbRuns = "0";
+        el.addEventListener("transitionrun", event=>{
+          if (event.pseudoElement === "::before" && event.propertyName === "transform") {
+            el.dataset.probeThumbRuns = String(Number(el.dataset.probeThumbRuns) + 1);
+          }
+        },{once:true});
+      });
+      await position.click();
+      await position.and(p.locator("[aria-pressed=true]")).waitFor();
+      const thumbAtEnd = () => {
+        const thumb = getComputedStyle(document.querySelector(".sh-mode"),"::before");
+        return Math.abs(new DOMMatrix(thumb.transform).m41 - Number.parseFloat(thumb.width)) < 1;
+      };
+      await p.waitForFunction(thumbAtEnd);
+      assert.equal(await switcher.getAttribute("data-probe-thumb-runs"),text === "Large" ? "1" : "0");
+      await pace.click();
+      await p.waitForFunction(() => {
+        const thumb = getComputedStyle(document.querySelector(".sh-mode"),"::before");
+        return Math.abs(new DOMMatrix(thumb.transform).m41) < 1;
+      });
 
       assert.equal(await rail.locator(`[data-id="${identity}"]`).count(),0);
       for(const selector of [".mc-spine",".mc-aurora",".mc-pts"]) assert.equal(await p.locator(`.sh-home-v108 ${selector}`).count(),0);
@@ -108,6 +155,9 @@ try {
       assert.ok(await coaching.getByText("Coaching points are separate from leaderboard units.").isVisible());
       await coaching.getByText("Points and seven-day history").click();
       await coaching.getByText("this month so far").waitFor();
+      const score = coaching.locator('.mc-ptshead .led-dot[style*="rgb(106, 49, 41)"]').first();
+      await score.waitFor();
+      assert.equal(await score.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(106, 49, 41)");
       assert.equal(await coaching.locator('ul[aria-label="Graded missed standards"] li').filter({hasText:"2026-12-18:"}).count(),0);
       if (width === 393) {
         await coaching.getByRole("list",{name:"Graded missed standards"}).getByText("2026-12-16: calls",{exact:true}).waitFor();
@@ -122,6 +172,14 @@ try {
       await p.getByRole("tab",{name:"Live Floor"}).and(p.locator("[aria-selected=true]")).waitFor();
       if(text==="Normal") {
         const dock = p.locator(".sales-room-dock");
+        const dockStyle = await dock.evaluate(el=>({
+          blur:getComputedStyle(el).backdropFilter,
+          shadow:getComputedStyle(el).boxShadow,
+          indicator:getComputedStyle(el.querySelector(".ar-ind"),"::before").boxShadow,
+        }));
+        assert.equal(dockStyle.blur,"blur(10px)");
+        assert.match(dockStyle.shadow,/0px 9px 26px 0px/);
+        assert.match(dockStyle.indicator,/0px 1px 0px 0px inset/);
         assert.ok(Math.abs((await dock.boundingBox()).width-candidate[".ar-bar"].width)<1);
         const wash = p.locator(".sales-room-phone-wash");
         await p.waitForFunction(()=>getComputedStyle(document.querySelector(".sales-room-phone-wash")).opacity==="0");
@@ -196,7 +254,7 @@ try {
     }
     await context.route("**/rest/v1/app_data?**",async route=>{
       if(route.request().method()!=="GET" || !decodeURIComponent(route.request().url()).includes("lpc:config:v2")) return route.continue();
-      const response=await route.fetch();
+      const response=await route.fetch({maxRetries:1,timeout:8000});
       const payload=await response.json();
       const configure=row=>row?.value?.stores?{...row,value:{...row.value,stores:row.value.stores.map(store=>store.id==="sage-demo"?{...store,rooms,...(refused?{fence:{ring:[{lat:0,lng:0},{lat:0,lng:1},{lat:1,lng:1},{lat:1,lng:0}]}}:{})}:store)}}:row;
       await route.fulfill({response,json:Array.isArray(payload)?payload.map(configure):configure(payload)});
@@ -251,6 +309,7 @@ try {
     await context.close();
   }
 } finally {
+  await Promise.all(browser.contexts().map(context=>context.unrouteAll({behavior:"wait"})));
   await writeFile(base+"/captures-"+engine.name()+".json",JSON.stringify(measurements,null,2));
   await browser.close();
 }

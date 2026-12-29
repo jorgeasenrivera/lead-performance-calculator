@@ -1,44 +1,26 @@
 import { useEffect } from "react";
 
-export function railLightPosition(elapsedMs, headPx, { half = false, reducedMotion = false } = {}) {
-  if (headPx <= 0) return 0;
-  if (reducedMotion) return headPx;
-
-  const distance = elapsedMs * (80 / 400);
-  const offset = half ? headPx / 2 : 0;
-  return (distance + offset) % headPx;
+export function railLightPosition(elapsedMs, reducedMotion = false) {
+  return reducedMotion ? 0 : (elapsedMs % 400) * (80 / 400);
 }
 
-export function useSalesHomeRail(ref, reducedMotion, active, firstId) {
+export function useSalesHomeRail(ref, reducedMotion, active) {
   useEffect(() => {
-    const rail = ref.current;
-    if (!rail || !active) return;
-    const lights = rail.querySelectorAll(".sh-rail-light");
-    let cap = 0;
-    let frame;
+    const light = ref.current?.querySelector(".sh-rail-light");
+    if (!light || !active) return;
     const start = performance.now();
-    const paint = elapsed => {
-      lights.forEach((light, index) => {
-        const position = railLightPosition(elapsed, cap, { half: index > 0, reducedMotion });
-        light.style.transform = `translateX(${position}px)`;
-      });
+    let frame;
+    const paint = (elapsed) => {
+      light.style.transform = `translateX(${railLightPosition(elapsed, reducedMotion)}px)`;
     };
-    const measure = () => {
-      const edge = Number.parseFloat(getComputedStyle(rail).getPropertyValue("--edge"));
-      cap = Math.max(0, rail.clientWidth - (Number.isFinite(edge) ? edge : 0));
-      paint(performance.now() - start);
-    };
-    const tick = now => {
+    const tick = (now) => {
       paint(now - start);
       frame = requestAnimationFrame(tick);
     };
-    const observer = new ResizeObserver(measure);
-    observer.observe(rail);
-    measure();
+    paint(0);
     if (!reducedMotion) frame = requestAnimationFrame(tick);
     return () => {
-      observer.disconnect();
       if (frame !== undefined) cancelAnimationFrame(frame);
     };
-  }, [ref, reducedMotion, active, firstId]);
+  }, [ref, reducedMotion, active]);
 }

@@ -560,6 +560,8 @@ async function run(b) {
     const box = wash.getBoundingClientRect();
     return {
       opacity: Number(getComputedStyle(wash).opacity),
+      timeMs: Math.round(performance.now()),
+      layerWidths: [forest.getBoundingClientRect().width, box.width],
       layersVisible: [forest,wash].every(layer => {
         const style = getComputedStyle(layer);
         return style.visibility === "visible" && style.display !== "none"
@@ -568,28 +570,53 @@ async function run(b) {
     };
   });
   const forestPaint = await washPaint();
+  // Hold two real paint positions so slow frame sampling cannot miss the blend.
+  // The timed tab pass below still measures the existing per-frame bar.
+  const drag = (type, x) => p.locator(".ar-stack").evaluate((stack,{type,x}) => {
+    const event = new Event(type, { bubbles: true });
+    Object.defineProperties(event, {
+      touches: { value: type === "touchcancel" ? [] : [{ clientX: x, clientY: 170 }] },
+      changedTouches: { value: [{ clientX: x, clientY: 170 }] },
+    });
+    stack.dispatchEvent(event);
+  }, { type,x });
+  const viewportWidth = await p.evaluate(() => innerWidth);
+  const dragStart = Math.round(viewportWidth * 0.8);
+  await drag("touchstart", dragStart);
+  const heldPaints = [];
+  for (const fraction of [0.25, 0.5]) {
+    const distance = Math.round(viewportWidth * fraction);
+    await drag("touchmove", dragStart - distance);
+    try {
+      await p.waitForFunction(value => {
+        const wash = document.querySelector(".sales-room-phone-wash");
+        return Math.abs(Number(getComputedStyle(wash).opacity) - value) < 0.02;
+      }, distance / viewportWidth, { timeout: 5000 });
+    } catch (error) {
+      console.log("  ground held wash did not reach its expected opacity", JSON.stringify({
+        fraction, forestPaint, heldPaints, observed: await washPaint(),
+      }));
+      throw error;
+    }
+    heldPaints.push(await washPaint());
+  }
+  await drag("touchcancel", dragStart);
+  await p.waitForFunction(() => Number(getComputedStyle(document.querySelector(".sales-room-phone-wash")).opacity) === 0);
   await p.evaluate(() => {
     window.__gnd = [];
-    window.__gndOpacity = [];
     const ground = document.querySelector(".sales-room-ground");
     const wash = ground.querySelector(".sales-room-phone-wash");
     const rgb = el => getComputedStyle(el).backgroundColor.match(/[\d.]+/g).slice(0,3).map(Number);
     const forest = rgb(ground), phone = rgb(wash);
     const t0 = performance.now();
     const seen = { n: 0, at: t0 };
-    const readOpacity = () => Number(getComputedStyle(wash).opacity);
-    const observer = new MutationObserver(() => {
-      seen.n++;
-      seen.at = performance.now();
-      window.__gndOpacity.push(readOpacity());
-    });
+    const observer = new MutationObserver(() => { seen.n++; seen.at = performance.now(); });
     observer.observe(ground, { attributes: true, attributeFilter: ["style"] });
     const tick = () => {
       const at = performance.now() - t0;
-      const opacity = readOpacity();
-      window.__gndOpacity.push(opacity);
+      const opacity = Number(getComputedStyle(wash).opacity);
       const blended = forest.map((value,index) => Math.round(value + (phone[index] - value) * opacity));
-      window.__gnd.push([at, ...blended, seen.n, seen.at]);
+      window.__gnd.push([at, ...blended, seen.n, seen.at, opacity]);
       if (at < 700) requestAnimationFrame(tick);
       else observer.disconnect();
     };
@@ -603,11 +630,14 @@ async function run(b) {
   await paneOn("floor");
   await p.waitForFunction(() => Number(getComputedStyle(document.querySelector(".sales-room-phone-wash")).opacity) === 0);
   const returnPaint = await washPaint();
-  const { samples: gnd, opacity } = await p.evaluate(() => ({ samples: window.__gnd || [], opacity: window.__gndOpacity || [] }));
-  const earlyPaint = opacity.findIndex(value => value > 0 && value < 0.5);
-  const progressing = earlyPaint >= 0 && opacity.slice(earlyPaint + 1).some(value => value >= 0.5 && value < 1);
+  const gnd = await p.evaluate(() => window.__gnd || []);
+  const progressing = forestPaint.opacity < heldPaints[0].opacity && heldPaints[0].opacity < heldPaints[1].opacity && heldPaints[1].opacity < phonePaint.opacity;
   const endpoints = forestPaint.opacity === 0 && phonePaint.opacity === 1 && returnPaint.opacity === 0;
-  const visibleLayers = [forestPaint,phonePaint,returnPaint].every(paint => paint.layersVisible);
+  const visibleLayers = [forestPaint,...heldPaints,phonePaint,returnPaint].every(paint => paint.layersVisible);
+  console.log("  ground wash measurements", JSON.stringify({
+    forestPaint, heldPaints, phonePaint, returnPaint,
+    timed: gnd.map(([at,,,,paints,,opacity]) => [Math.round(at), opacity, paints]),
+  }));
   row("ground: missing wash progression, endpoints or visual layers", progressing && endpoints && visibleLayers ? 0 : 1, 0);
   /* Per frame of the blend, not per read: a loaded runner drops frames, and two
      samples 150 ms apart span a fifth of the blend, which read as a step on
