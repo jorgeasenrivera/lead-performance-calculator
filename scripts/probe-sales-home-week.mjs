@@ -48,7 +48,7 @@ try {
   await p.screenshot({path:`${dir}/calendar-${engine.name()}-${width}.png`});
   await p.getByRole('button',{name:'Home',exact:true}).click();
   await strip.evaluate(el=>el.scrollLeft-=el.clientWidth);await p.waitForTimeout(200);
-  await p.getByRole('button',{name:'Position',exact:true}).click();assert.equal(await p.getByRole('button',{name:'Position',exact:true}).getAttribute('aria-pressed'),'true');assert.match(await p.locator('.sh-position').innerText(),/leaderboard position/i);
+  await p.getByRole('button',{name:'Position',exact:true}).click();assert.equal(await p.getByRole('button',{name:'Position',exact:true}).getAttribute('aria-pressed'),'true');assert.match(await p.locator('.sh-position').innerText(),/your position/i);
   await p.getByRole('button',{name:'Pace',exact:true}).click();
   await p.getByRole('button',{name:'Closing detail'}).click();await p.getByRole('button',{name:'Close',exact:true}).click();
   assert.equal(await p.locator('.mc-hero').count(),1);

@@ -1,3 +1,4 @@
+import { SalesModeThumb } from "./SalesModeThumb.jsx";
 import { useSalesHomeRail } from "./sales-home-rail.mjs";
 import { SalesBadgePicker, SalesBadgeProvider, SalesOwnBadge, SalesProfileButton, useSalesBadge } from "./SalesBadgePicker.jsx";
 import { salesMotionKey, readSalesMotion, writeSalesMotion, reduceSalesMotion } from "./sales-motion-preference.mjs";
@@ -7,6 +8,7 @@ import { SalesLeaderboard } from "./SalesLeaderboard.jsx";
 import { closingVideoDisplay, canOpenClosingDetail } from "./closing-video-display.mjs";
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, useReducer, useSyncExternalStore } from "react";
 import { createPortal, flushSync } from "react-dom";
+import { SalesActivitySheet, SalesPaceSelection } from "./SalesHomeDetails.jsx";
 import ManagerPagesNav from "./ManagerPagesNav.jsx";
 import { managerNavGlyphs } from "./manager-nav-glyphs.mjs";
 import { report, setReportContext } from "./report.js";
@@ -520,6 +522,8 @@ const PIX = {
   flame:     ["0001000","0011000","0011100","0111110","0110110","0111110","0011100"],
   car:       ["0000000","0011100","0111110","1111111","1111111","1111111","0110110"],
   video:     ["0000000","1111101","1000111","1000111","1000111","1111101","0000000"],
+  salesVideo: ["0000000","0000000","0100111","0000101","0000111","0111100","0000000"],
+  salesHandset: ["0110000","1110000","1100000","0110000","0011011","0001111","0000110"],
   handset:   ["0110000","1110000","1100000","0110010","0011111","0001111","0000110"],
   phone:     ["0111110","0100010","0100010","0100010","0100010","0100010","0111110"],
   handshake: ["0000000","1100000","1110000","0111100","0001111","0000011","0000000"],
@@ -8565,7 +8569,7 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
     pick("floor", nextTab, dx);
     chooseTab(nextTab);
   };
-  const GLYPH = { home: "home", floor: "door", line: "handset" };
+  const GLYPH = { home: "home", floor: "door", line: "salesHandset" };
   const LABEL = { home: "Home", floor: "Live Floor", line: "Phone Line" };
 
   /* ---- the swipe ----
@@ -8622,7 +8626,7 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
      release, which committed the switch on a gesture that had already been
      taken away. Touch events are not affected by pointer capture. */
   const onDown = (t, target) => {
-    if (tabs.length < 2 || cross) return;
+    if (tabs.length < 2 || cross || target?.closest?.("[data-sales-pace-scrub]")) return;
     if (t.clientX <= EDGE || t.clientX >= window.innerWidth - EDGE) return;
     if (overScroller(target)) return;
     g.current = { x0: t.clientX, y0: t.clientY, t0: Date.now(), live: false, to: null, slide: false };
@@ -11002,9 +11006,6 @@ function ChannelLine({ series, col, target = null, configuredGoal = null }) {
           {pts.length} day{pts.length === 1 ? "" : "s"}
         </span>
       </div>
-      <div className="mc-cline-note">
-        The line is your month so far. Each dot is one day, and a handful of leads can swing it.
-      </div>
     </div>
   );
 }
@@ -11090,10 +11091,26 @@ function CornerMilestone({ mile, goalMade, units, daysLeft, onClose }) {
 }
 
 function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, cfg,
-                    monthStats, boardThr, goals, off, scheduleOff, scheduleAccount, days, offToday, offState, activityNow, onOffAnswer, onHelp, onYou = null,
+                    monthStats, boardThr, goals, off, scheduleOff, scheduleAccount, days, detailScope, detailReport, detailBoard, offToday, offState, activityNow, onOffAnswer, onHelp, onYou = null,
                     line, toFloor, upsToday = 0, roster = [], still = false }) {
   const [sheet, setSheet] = useState(null);
   const coachingTrigger = useRef(null);
+  const closingTrigger = useRef(null);
+  const closingScope = useRef(null);
+  const closeClosing = () => {
+    setSheet(null);
+    closingTrigger.current?.focus({ preventScroll: true });
+  };
+  useEffect(() => {
+    if (sheet === "closing" && (still || closingScope.current !== detailScope)) setSheet(null);
+  }, [sheet, still, detailScope]);
+  const salesMotion = React.useContext(SalesMotion);
+  const [activityDetail, setActivityDetail] = useState(null);
+  const activeActivity = !still && activityDetail?.scope === detailScope && activityDetail?.day === date
+    ? activityDetail : null;
+  useEffect(() => {
+    if (activityDetail && !activeActivity) setActivityDetail(null);
+  }, [activityDetail, activeActivity]);
   const closeCoaching = () => {
     setSheet(null);
     coachingTrigger.current?.focus({ preventScroll: true });
@@ -11129,7 +11146,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   };
   /* Which channel's thirty days are open, inside the closing sheet. Null is the
      three bars; a key is one of them, expanded. */
-  const [openCh, setOpenCh] = useState(null);
+  const [openCh, setOpenCh] = useState("internet");
   const [videoRates, setVideoRates] = useState(null);
   const videoMonth = date.slice(0, 7);
   useEffect(() => {
@@ -11201,6 +11218,9 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
      bar waits until the month has enough days to mean something. */
   const pace = units != null && dayN >= 3 ? Math.round((units / dayN) * daysInMonth * 10) / 10 : null;
   const goal = (goals && (goals[norm(meFull)] ?? goals[norm(meLabel)])) ?? null;
+  const monthlyMix = detailBoard?.store === store && detailBoard.month === date.slice(0, 7)
+    ? { scope: detailScope, month: detailBoard.month, newUnits: ms?.newUnits, usedUnits: ms?.usedUnits }
+    : null;
   const newU = ms && ms.newUnits != null ? ms.newUnits : null;
   const usedU = ms && ms.usedUnits != null ? ms.usedUnits : null;
   const offMine = (off && (off[norm(meFull)] || off[norm(meLabel)])) || [];
@@ -11347,12 +11367,12 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
      decimal, and the previous reading in the same unit so the triangle's
      difference means what it says. */
   const asPoints = (v) => (v == null ? null : Math.round(v * 1000) / 10);
-  const closing = ms ? [
+  const closing = ms && monthlyMix ? [
     { k: "internet", label: "Internet", pct: asPoints(ms.internetPct), leads: ms.internetLeads, u: ms.internetUnits },
     { k: "phone", label: "Phone", pct: asPoints(ms.phonePct), leads: ms.phoneLeads, u: ms.phoneUnits },
     { k: "showroom", label: "Showroom", pct: asPoints(ms.showroomPct), leads: ms.showroomLeads, u: ms.showroomUnits },
-  ].filter((c) => c.pct != null || c.u) : [];
-  const prev = Object.fromEntries(Object.entries((ms && ms.prevPct) || {}).map(([k, v]) => [k, asPoints(v)]));
+  ].filter((c) => c.pct != null || c.u != null || c.leads != null) : [];
+  const selectedClosing = closing.find(c => c.k === openCh) ?? closing[0];
   /* The wall's own standard for each channel, in points, so the sheet grades
      the way the TV does and draws the line the person is being held to.
      Jorge's decisions of 18 September: the standard on every bar (A1), the
@@ -11362,14 +11382,6 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   const stdOf = (k) => clThr[k] || DEFAULT_THRESHOLDS[k] || { green: 20, yellow: 10 };
   const gradeOf = (c) => (c.pct == null ? null : c.pct >= stdOf(c.k).green ? "g" : c.pct >= stdOf(c.k).yellow ? "y" : "r");
   const GRADE_INK = { g: "#8FD8AF", y: "#E4C98D", r: "#F08A80" };
-  const CL_NOUN = { internet: "leads", phone: "calls", showroom: "ups" };
-  const coachOf = (c) => {
-    if (c.leads == null || !(c.leads > 0)) return null;
-    const goal = stdOf(c.k).green;
-    const need = Math.ceil((goal / 100) * c.leads) - (c.u || 0);
-    if (need <= 0) return `Over the ${goal}% standard on ${c.label.toLowerCase()}. Keep it there.`;
-    return `${need} more out of your ${c.leads} ${CL_NOUN[c.k] || "leads"} gets you to the ${goal}% standard.`;
-  };
   const maxPct = Math.max(20, ...closing.map((c) => c.pct || 0), ...closing.map((c) => stdOf(c.k).green));
 
   return (
@@ -11408,21 +11420,31 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
         {onYou && <SalesProfileButton initials={initialsOf(meFull || meLabel || "")} onClick={onYou} />}
       </div>
       <SalesHomeWeek today={date} offDays={calendarOff} openDay={openScheduleDay} calendarIcon={<PixIcon glyph="calendar" size={17} />} />
-      <div className={"mc-hero sh-pace" + (paceState ? " mc-" + paceState : "")}>
+      {homeMode === "position" ? (() => {
+        const mine = board?.all[board.meIdx];
+        const tied = mine ? board.all.filter(row => row !== mine && row.rank === mine.rank) : [];
+        const place = mine?.rank;
+        const lastTwo = place % 100;
+        const suffix = lastTwo >= 11 && lastTwo <= 13 ? "th" : ({1:"st",2:"nd",3:"rd"})[place % 10] || "th";
+        return <section className="sh-position" aria-label={`${calendarMonthLabelForHome} position`}>
+          <span className="sh-position-eyebrow">Your position</span>
+          <strong>{mine ? `${place}${suffix}` : "·"}</strong>
+          {tied.length > 0 && <p>Tied with {new Intl.ListFormat("en").format(tied.map(row=>title(row.k)))}</p>}
+          {!mine && <p>No leaderboard position yet</p>}
+          {!!board?.all.length && <button type="button" onClick={openBoard}>View leaderboard <span aria-hidden="true">›</span></button>}
+        </section>;
+      })() : <div className={"mc-hero sh-pace" + (paceState ? " mc-" + paceState : "")}>
         <div className="sh-pace-title">
-          <b>{homeMode === "position" ? `${calendarMonthLabelForHome} Position` : `${calendarMonthLabelForHome} Pace`}</b>
-          {homeMode === "pace" && units != null && <span><strong>{units}</strong>{goal != null ? ` of ${goal} goal` : " sold"}</span>}
+          <b>{calendarMonthLabelForHome} Pace</b>
+          {units != null && <span><strong>{units}</strong>{goal != null ? ` of ${goal} goal` : " sold"}</span>}
         </div>
-        {homeMode === "position" ? (
-          <div className="sh-position">
-            <strong>{board && board.meIdx >= 0 ? `#${board.all[board.meIdx].rank}` : "·"}</strong>
-            <span>{board && board.meIdx >= 0 ? "Your leaderboard position" : "No leaderboard position yet"}</span>
-            {!!board?.all.length && <button type="button" onClick={openBoard}>View leaderboard</button>}
-          </div>
-        ) : units != null ? (
-          <>
+          <SalesPaceSelection scope={detailScope} businessDay={date} report={detailReport}
+            monthly={monthlyMix}
+            graph={{ viewBox: `-25 0 ${trail.W + 36} ${trail.H + 15}`, top: 0,
+              bottom: trail.bottom, width: trail.W, x: trail.x }}>
             <div className="mc-trail">
-              <svg viewBox={`-25 0 ${trail.W + 36} ${trail.H + 15}`} role="img" aria-label={`Monthly sales: ${units} sold${goal != null ? ` of ${goal}` : ""}${paceLabel ? `, ${paceLabel.toLowerCase()}` : ""}`}>
+              <svg viewBox={`-25 0 ${trail.W + 36} ${trail.H + 15}`} role="img" aria-label={units == null ? "No monthly total" : `Monthly sales: ${units} sold${goal != null ? ` of ${goal}` : ""}${paceLabel ? `, ${paceLabel.toLowerCase()}` : ""}`}>
+                {units != null && <>
                 <defs>
                   <linearGradient id="mcgN" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#E4C98D" stopOpacity=".95" /><stop offset="1" stopColor="#E4C98D" stopOpacity=".35" /></linearGradient>
                   <linearGradient id="mcgU" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#91C6EC" stopOpacity=".95" /><stop offset="1" stopColor="#91C6EC" stopOpacity=".3" /></linearGradient>
@@ -11441,23 +11463,24 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                 {[1, 5, 10, 15, 20, daysInMonth > 29 ? 25 : 24, daysInMonth].map(d => <text key={d} className="sh-axis" x={trail.x(d)} y={trail.bottom + 15} textAnchor="middle">{d}</text>)}
                 <rect className="sh-current-bg" rx="4" width="39" height="17" x={Math.max(0, Math.min(trail.W - 39, trail.todayX + 6))} y={Math.max(0, trail.todayY - 21)} />
                 <text className="sh-current" x={Math.max(0, Math.min(trail.W - 39, trail.todayX + 6)) + 19.5} y={Math.max(0, trail.todayY - 21) + 8.5}>{units}</text>
+                </>}
               </svg>
             </div>
-            <div className="mc-legend">
-              {newU != null && <span><s className="nw" />New {newU}</span>}
-              {usedU != null && <span><s className="us" style={{ background: "#91C6EC" }} />Used {usedU}</span>}
-              <span>Total {units}</span>
-            </div>
-          </>
-        ) : <span className="mc-units mc-units-none">No month row yet</span>}
-      </div>
+          </SalesPaceSelection>
+      </div>}
       {canOpenClosingDetail(closing, closingVideo) && (
-        <button type="button" className="sh-rates" onClick={() => { buzz(8); setSheet("closing"); }} aria-label="Closing detail">
+        <button type="button" className="sh-rates" ref={closingTrigger} onClick={() => {
+          closingScope.current = detailScope;
+          buzz(8);
+          setOpenCh("internet");
+          setSheet("closing");
+        }} aria-label="Closing detail">
           <span><PixIcon glyph="chart" size={14} />Closing rates</span>
           <PixIcon glyph="arrow" size={12} />
         </button>
       )}
       <div className="sh-mode" aria-label="Monthly sales view">
+        <SalesModeThumb position={homeMode === "position"} reducedMotion={!!homeMotion?.effective} />
         <button type="button" aria-pressed={homeMode === "pace"} onClick={() => { buzz(8); setHomeMode("pace"); }}><PixIcon glyph="chart" size={14} />Pace</button>
         <button type="button" aria-pressed={homeMode === "position"} onClick={() => { buzz(8); setHomeMode("position"); }}><PixIcon glyph="trophy" size={14} />Position</button>
       </div>
@@ -11465,8 +11488,13 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
       <div className="mc-card mc-today sh-today">
         <div className="mc-cap mc-cap-t">TODAY</div>
         {rows.map((r2) => (
-          <div className={"mc-row" + (r2.met ? " met" : "")} data-activity-goal={r2.goal} key={r2.label}>
-            <span className="mc-num sh-today-icon" aria-hidden="true"><PixIcon glyph={r2.label === "Calls" ? "handset" : r2.label === "Videos" ? "video" : "check"} size={18} /></span>
+          <button type="button" className={"mc-row" + (r2.met ? " met" : "")}
+            data-activity-goal={r2.goal} key={r2.label}
+            onClick={(event) => {
+              buzz(8);
+              setActivityDetail({ name: r2.label, opener: event.currentTarget, scope: detailScope, day: date });
+            }}>
+            <span className="mc-num sh-today-icon" aria-hidden="true"><PixIcon glyph={r2.label === "Calls" ? "salesHandset" : r2.label === "Videos" ? "salesVideo" : "check"} size={18} /></span>
             <span className="mc-tx">
               <b>{r2.label}</b>
               {r2.met
@@ -11477,10 +11505,19 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                   </>}
             </span>
             <strong className="sh-today-count">{r2.need > 0 ? `${r2.got ?? "—"} / ${r2.need}` : r2.got ?? "—"}</strong>
-          </div>
+          </button>
         ))}
       </div>
 
+      {activeActivity && <SalesActivitySheet key={`${detailScope}:${date}`} activity={activeActivity.name}
+        opener={activeActivity.opener} scope={detailScope} reduceMotion={salesMotion?.effective}
+        dismiss={() => setActivityDetail(null)}
+        goal={activityGoals?.[activeActivity.name === "Calls" ? "minCalls" : "minVideos"]}
+        icons={{ primary: <PixIcon glyph={activeActivity.name === "Calls" ? "salesHandset"
+          : activeActivity.name === "Videos" ? "salesVideo" : "check"} size={17} /> }}
+        report={detailReport?.scope === detailScope && detailReport.through === date
+          ? { ...detailReport, row: detailReport.rows?.find((entry) => entry.day === date)?.row }
+          : null} />}
       <button type="button" className="sh-coaching-open" ref={coachingTrigger}
         onClick={() => { buzz(8); setSheet("coaching"); }}>Coaching <span aria-hidden="true">›</span></button>
       {sheet === "coaching" && <Overlay>
@@ -11507,7 +11544,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                 {rows.slice(0, 2).map(({ label, got, need }) => (
                   <div className="mc-li" key={label}>
                     <span><span className={`sh-coaching-icon${label === "Videos" ? " gold" : ""}`}>
-                      <PixIcon glyph={label === "Calls" ? "handset" : "video"} size={18} />
+                      <PixIcon glyph={label === "Calls" ? "salesHandset" : "salesVideo"} size={18} />
                     </span>{label}</span>
                     <span>{got == null ? "Not reported" : need > 0 ? `${got} / ${need}` : got}</span>
                   </div>
@@ -11570,12 +11607,28 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
             grade={row => pointsForDay(row, std)} Icon={PixIcon} Digits={LedNumber} buzz={buzz} />
         </div></Overlay>
       )}
-      {sheet === "closing" && (
-        <Overlay><div className={"mc-ov" + (sheet === "closing" ? " mc-sales-paper" : "")} onClick={(e) => { if (e.target === e.currentTarget) setSheet(null); }}>
-          <div className="mc-sheet" role={sheet === "closing" ? "dialog" : undefined} aria-label={sheet === "closing" ? "Closing rates" : undefined}>
+      {sheet === "closing" && !still && closingScope.current === detailScope && (
+        <Overlay><div className="mc-ov mc-sales-paper" onClick={(e) => { if (e.target === e.currentTarget) closeClosing(); }}>
+          <div className="mc-sheet" role="dialog" aria-modal="true" aria-label="Closing rates"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.stopPropagation();
+                closeClosing();
+              }
+              if (event.key !== "Tab") return;
+              const buttons = event.currentTarget.querySelectorAll("button:not([disabled])");
+              const first = buttons[0], last = buttons[buttons.length - 1];
+              if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault();
+                last?.focus();
+              } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                first?.focus();
+              }
+            }}>
             <div className="mc-sheet-head">
-              <b>{sheet === "closing" ? "Closing rates" : "The board"}</b>
-              <button type="button" className="mc-x x-close" onClick={() => { setSheet(null); setOpenCh(null); }} aria-label="Close"><PixIcon glyph="close" size={14} /></button>
+              <b>Closing rates</b>
+              <button type="button" className="mc-x x-close" autoFocus onClick={closeClosing} aria-label="Close"><PixIcon glyph="close" size={15} /></button>
             </div>
             {sheet === "closing" && (
               <>
@@ -11585,20 +11638,15 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                        nothing, which is worse than looking flat: the thirty-day
                        line is the thing somebody actually came here to ask for. */
                     <button type="button" key={c.k}
-                      className={"mc-cl" + (openCh === c.k ? " on" : "")}
-                      aria-expanded={openCh === c.k} data-grade={gradeOf(c)}
-                      onClick={() => { buzz(8); setOpenCh(openCh === c.k ? null : c.k); }}>
+                      className={"mc-cl" + (selectedClosing?.k === c.k ? " on" : "")}
+                      aria-pressed={selectedClosing?.k === c.k} data-grade={gradeOf(c)}
+                      onClick={() => { buzz(8); setOpenCh(c.k); }}>
                       <b style={{ color: GRADE_INK[gradeOf(c)] || chColors[c.k] }}>{c.pct != null ? c.pct + "%" : "\u00b7"}</b>
                       <span className="vb">
                         <i style={{ height: Math.round(((c.pct || 0) / maxPct) * 100) + "%", background: GRADE_INK[gradeOf(c)] || chColors[c.k] }} />
                         <u className="thr" data-l={stdOf(c.k).green} style={{ bottom: Math.round((stdOf(c.k).green / maxPct) * 100) + "%" }} />
                       </span>
                       <span className="lb" style={{ color: chColors[c.k] }}>{c.label}</span>
-                      {prev[c.k] != null && c.pct != null && (
-                        <span className={"dl " + (c.pct >= prev[c.k] ? "up" : "dn")}>
-                          <PixIcon glyph={c.pct >= prev[c.k] ? "triup" : "tridown"} size={9} /> {Math.abs(Math.round((c.pct - prev[c.k]) * 10) / 10)}
-                        </span>
-                      )}
                     </button>
                   ))}
                 </div>
@@ -11620,33 +11668,20 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                   </ul>
                   </section>
                 )}
-                {openCh && (
-                  <div className="mc-clopen">
-                    <div className="mc-clopen-head">
-                      <b style={{ color: chColors[openCh] }}>
-                        {(closing.find((c) => c.k === openCh) || {}).label} &middot; 30 days
-                      </b>
-                      <button type="button" className="mc-clopen-x" onClick={() => setOpenCh(null)}>Hide</button>
+                {selectedClosing && (
+                  <section className={`sh-closing-trend sh-closing-trend-${selectedClosing.k}`} aria-label={`${selectedClosing.label} closing trend`}>
+                    <header><h3>{selectedClosing.label}</h3><span>Last 30 days</span></header>
+                    <div className="sh-closing-kpis">
+                      <span><b>{selectedClosing.leads ?? "·"}</b> Leads</span>
+                      <span><b>{selectedClosing.u ?? "·"}</b> Delivered</span>
+                      <strong>{selectedClosing.pct == null ? "·" : `${selectedClosing.pct}%`}</strong>
                     </div>
-                    {(() => {
-                      const c = closing.find((x) => x.k === openCh) || {};
-                      const move = prev[openCh] != null && c.pct != null ? Math.round((c.pct - prev[openCh]) * 10) / 10 : null;
-                      const coach = coachOf(c);
-                      return (
-                        <>
-                          <div className="mc-clbig">
-                            <div><b>{c.leads != null ? c.leads : "\u00b7"}</b><small>{(CL_NOUN[openCh] || "leads").toUpperCase()}</small></div>
-                            <div><b>{c.u || 0}</b><small>DELIVERED</small></div>
-                            <div><b style={{ color: GRADE_INK[gradeOf(c)] || chColors[openCh] }}>{c.pct != null ? c.pct + "%" : "\u00b7"}</b><small>CLOSING</small></div>
-                            {move != null && <div><b className={move > 0 ? "up" : move < 0 ? "dn" : ""}>{move > 0 ? "+" : ""}{move}</b><small>SINCE LAST</small></div>}
-                          </div>
-                          {coach && <div className="mc-clcoach">{coach}</div>}
-                        </>
-                      );
-                    })()}
-                    <ChannelLine series={channelSeries(days, openCh)} col={chColors[openCh]} target={stdOf(openCh).green}
-                      configuredGoal={boardThr?.green !== undefined || boardThr?.yellow !== undefined ? boardThr?.green : boardThr?.[openCh]?.green} />
-                  </div>
+                    {detailReport?.scope !== detailScope ? <p>Loading trend</p>
+                      : detailReport.status === "failed" ? <p>Trend unavailable</p>
+                      : <ChannelLine key={selectedClosing.k} series={channelSeries(detailReport.rows, selectedClosing.k)}
+                          col={chColors[selectedClosing.k]} target={stdOf(selectedClosing.k).green}
+                          configuredGoal={boardThr?.green !== undefined || boardThr?.yellow !== undefined ? boardThr?.green : boardThr?.[selectedClosing.k]?.green} />}
+                  </section>
                 )}
               </>
             )}
@@ -11733,6 +11768,8 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
      desk; a milestone takes the screen once; a scheduled day off asks whether
      they are working before the day starts counting; Help is one sheet. */
   const [days, setDays] = useState(null);
+  const [detailReport, setDetailReport] = useState(null);
+  const [detailBoard, setDetailBoard] = useState(null);
   const ticketPrintDelay = useRef(CHECKOUT_PRINT_MS);
   const [ticket, setTicket] = useState(null);       // null | "printing" | "sending" | "sent" | "failed"
   const [mile, setMile] = useState(null);           // the unit count that just landed
@@ -11791,6 +11828,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
       .then((b) => {
         if (dead || !b) return;
         if (b.months) setMonthStats((b.months[b.ym] || {}).stats || null);
+        setDetailBoard(b.months?.[b.ym]?.stats ? { store, month: b.ym } : null);
         setBoardThr(b.thresholds || null);
         setBoardExtra({ goals: b.goals || {}, off: b.off || {} });
         setBoardRoster(Array.isArray(b.roster) ? b.roster : []);
@@ -11947,12 +11985,23 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     const t = setInterval(pull, 120000);
     return () => { dead = true; clearInterval(t); };
   }, [store, date, meFull, meLabel]);
+  const detailScope = JSON.stringify([account, meId, store, date.slice(0, 7), meFull, meLabel]);
   useEffect(() => {
     if (!meFull && !meLabel) return;
     let dead = false;
-    loadMyDays(store, date, [norm(meFull || ""), norm(meLabel || "")]).then((d) => { if (!dead) setDays(d); }).catch(() => {});
-    return () => { dead = true; };
-  }, [store, date, meFull, meLabel, mineAt]);   // eslint-disable-line
+    let timer;
+    const read = async () => {
+      let saved = null;
+      try { saved = await loadMyDays(store, date, [norm(meFull || ""), norm(meLabel || "")]); } catch (e) {}
+      if (dead) return;
+      if (saved) setDays(saved);
+      setDetailReport(saved ? { scope: detailScope, through: date, status: "ready", rows: saved }
+        : { scope: detailScope, through: date, status: "failed" });
+      if (!saved) timer = setTimeout(read, 120000);
+    };
+    read();
+    return () => { dead = true; clearTimeout(timer); };
+  }, [store, date, meFull, meLabel, mineAt, detailScope]);
 
   // A milestone is every fifth unit and the goal itself, seen once. The last
   // one celebrated is remembered per month so a reload never replays it.
@@ -12699,7 +12748,8 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     corner = (
       <MyCorner still={tab !== "corner"} store={store} date={date} me={null} meId={meId} meFull={meFull} meLabel={meLabel}
         mine={mine} mineAt={mineAt} std={std} cfg={cfg} monthStats={monthStats} boardThr={boardThr}
-        goals={boardExtra.goals} off={boardExtra.off} scheduleOff={myOff} scheduleAccount={ownOn && import.meta.env.VITE_SALES_TIMED_WEEK === "1" ? account : null} days={days}
+        goals={boardExtra.goals} off={boardExtra.off} scheduleOff={myOff} scheduleAccount={ownOn && import.meta.env.VITE_SALES_TIMED_WEEK === "1" ? account : null} days={days} detailScope={detailScope}
+        detailReport={detailReport?.through === date ? detailReport : null} detailBoard={detailBoard}
         offToday={offToday} offState={offState} activityNow={activityNow} onOffAnswer={answerOff}
         onHelp={() => { buzz(8); setHelpPanel(true); }} onYou={() => { buzz(8); setHelpOpen(true); }}
         line={line} myPos={0} availableAhead={0} joinable={open && !!accountPerson} toFloor={() => setTab("floor")}
@@ -12828,7 +12878,8 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     corner = (
       <MyCorner still={tab !== "corner"} store={store} date={date} me={me} meId={meId} meFull={meFull} meLabel={meLabel}
         mine={mine} mineAt={mineAt} std={std} cfg={cfg} monthStats={monthStats} boardThr={boardThr}
-        goals={boardExtra.goals} off={boardExtra.off} scheduleOff={myOff} scheduleAccount={ownOn && import.meta.env.VITE_SALES_TIMED_WEEK === "1" ? account : null} days={days}
+        goals={boardExtra.goals} off={boardExtra.off} scheduleOff={myOff} scheduleAccount={ownOn && import.meta.env.VITE_SALES_TIMED_WEEK === "1" ? account : null} days={days} detailScope={detailScope}
+        detailReport={detailReport?.through === date ? detailReport : null} detailBoard={detailBoard}
         offToday={offToday} offState={offState} activityNow={activityNow} onOffAnswer={answerOff}
         onHelp={() => { buzz(8); setHelpPanel(true); }} onYou={() => { buzz(8); setHelpOpen(true); }}
         line={line} myPos={myPos} availableAhead={availableAhead} toFloor={() => setTab("floor")}
@@ -12980,7 +13031,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     const START = 10, RATIO = 1.2;   // the rooms' gesture's own thresholds, so both read a thumb the same way
     const sideways = (t) => { for (let n = t; n && n !== el; n = n.parentElement) { try { const cs = getComputedStyle(n); if (/(auto|scroll)/.test(cs.overflowX) && n.scrollWidth > n.clientWidth + 1) return true; } catch (e) { return false; } } return false; };
     const down = (e) => {
-      const t = e.touches && e.touches[0]; if (!t || !activeRef.current) return;
+      const t = e.touches && e.touches[0]; if (!t || !activeRef.current || e.target?.closest?.("[data-sales-pace-scrub]")) return;
       const w = el.clientWidth || 1;   // read once, at the touch, and never again under it
       r.f = { x0: t.clientX, y0: t.clientY, w, s0: el.scrollLeft / w, on: !el.classList.contains("sf-held") && !sideways(e.target), moved: false, last: 0 };
     };

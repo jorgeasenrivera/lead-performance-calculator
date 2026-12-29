@@ -39,8 +39,15 @@ try {
     };
     await paper(closing);
     const internet = closing.getByRole("button",{name:/Internet/});
-    await internet.click(); assert.equal(await internet.getAttribute("aria-expanded"),"true");
-    await closing.getByText(/Internet · 30 days/).waitFor();
+    assert.equal(await internet.getAttribute("aria-pressed"),"true");
+    await closing.getByRole("region",{name:"Internet closing trend"}).waitFor();
+    const phone = closing.getByRole("button",{name:/Phone/});
+    await phone.click();
+    assert.equal(await phone.getAttribute("aria-pressed"),"true");
+    await closing.getByRole("region",{name:"Phone closing trend"}).waitFor();
+    assert.equal(await closing.locator(".sh-closing-trend").count(), 1);
+    await internet.click();
+    await closing.getByRole("region",{name:"Internet closing trend"}).waitFor();
     await page.screenshot({path:`${dir}/closing-${engine.name()}-${width}x${viewportHeight}.png`});
     await closing.getByRole("button",{name:"Close",exact:true}).click();
     await page.getByRole("button",{name:"You and help"}).click();
