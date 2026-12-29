@@ -78,3 +78,8 @@
 .sales-podium-card.extra .sales-rank-avatar { width:25px; height:25px; }
 .sales-podium-card.extra .sales-rank-place { justify-content:flex-end; background:none; border:0; }
 .sales-podium-card.extra .sales-rank-units .dm { zoom:.65; }
+
+/* A wrapped tie label can grow a side seat on narrow phones. Keep the leader elevated. */
+@media (max-width:350px) {
+  .sales-podium.staged .seat-1 { min-height:158px; }
+}
