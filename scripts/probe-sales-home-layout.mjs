@@ -100,7 +100,7 @@ try {
           rim:css(".mc-rail").borderRightColor,
           leftStroke:css(".mc-rail").borderLeftWidth,
           dots:css(".sh-rail-light").backgroundSize,
-          thumb:css(".sh-mode","::before").boxShadow,
+          thumb:css(".sh-mode-thumb").boxShadow,
           day:css(".sh-week-day[aria-current]").boxShadow,
         };
       });
@@ -119,12 +119,17 @@ try {
       await p.mouse.up();
       assert.equal(await pace.evaluate(el=>getComputedStyle(el).filter),"none");
       await switcher.evaluate(el=>{
-        el.dataset.probeThumbRuns = "0";
-        el.addEventListener("transitionrun", event=>{
-          if (event.pseudoElement === "::before" && event.propertyName === "transform") {
-            el.dataset.probeThumbRuns = String(Number(el.dataset.probeThumbRuns) + 1);
-          }
-        },{once:true});
+        el.dataset.probeThumbTravel = "false";
+        const thumb=el.querySelector(".sh-mode-thumb");
+        const sample=()=>{
+          if (!thumb.isConnected) return;
+          const css=getComputedStyle(thumb);
+          const x=new DOMMatrix(css.transform).m41;
+          const width=Number.parseFloat(css.width);
+          if (x > 1 && x < width-1) el.dataset.probeThumbTravel = "true";
+          if (x < width-1) requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
       });
       await switcher.evaluate(el=>{
         const root=el.closest(".sh-home-v108");
@@ -146,18 +151,18 @@ try {
       await position.click();
       await position.and(p.locator("[aria-pressed=true]")).waitFor();
       const thumbAtEnd = () => {
-        const thumb = getComputedStyle(document.querySelector(".sh-mode"),"::before");
+        const thumb = getComputedStyle(document.querySelector(".sh-mode-thumb"));
         return Math.abs(new DOMMatrix(thumb.transform).m41 - Number.parseFloat(thumb.width)) < 1;
       };
       await p.waitForFunction(thumbAtEnd);
-      assert.equal(await switcher.getAttribute("data-probe-thumb-runs"),text === "Large" ? "1" : "0");
+      assert.equal(await switcher.getAttribute("data-probe-thumb-travel"),text === "Large" ? "true" : "false");
       const home=p.locator(".sh-home-v108");
       const [opacity,x]=JSON.parse(await home.getAttribute("data-probe-position-start"));
       if (text==="Large") { assert.equal(opacity,"0"); assert.ok(Math.abs(x-24)<.001); }
       else { assert.equal(opacity,"1"); assert.equal(x,0); }
       await pace.click();
       await p.waitForFunction(() => {
-        const thumb = getComputedStyle(document.querySelector(".sh-mode"),"::before");
+        const thumb = getComputedStyle(document.querySelector(".sh-mode-thumb"));
         return Math.abs(new DOMMatrix(thumb.transform).m41) < 1;
       });
 

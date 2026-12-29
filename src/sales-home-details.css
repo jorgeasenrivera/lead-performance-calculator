@@ -1,0 +1,54 @@
+.sales-pace-plot { position: relative; display: flow-root; touch-action: pan-y; }
+.mc .sh-pace .sales-pace-plot .mc-trail { position: relative; margin: 0; }
+.sales-pace-plot .mc-trail svg { display: block; }
+.sales-pace-selection { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.sales-pace-band { fill: #f5d18a; opacity: .23; }
+.sales-pace-zone { fill: transparent; pointer-events: all; touch-action: pan-y; cursor: crosshair; }
+.sales-pace-zone:focus-visible { outline: 2px solid #f5d18a; outline-offset: -2px; }
+.sales-pace-readout, .sales-pace-mix { display: flex; flex-wrap: wrap; gap: 4px 9px; color: #f4e2b9; font-size: .86em; }
+.sales-pace-readout { justify-content: space-between; margin-top: 4px; }
+.sales-pace-readout strong, .sales-pace-mix strong { color: #fff5de; }
+
+.sales-activity-dialog {
+  position: fixed; inset: 0; box-sizing: border-box; margin: 0; padding: 0;
+  width: 100%; height: 100%; max-width: none; max-height: none;
+  border: 0; overflow: hidden; background: transparent;
+  color: #15372a; font-family: Public, system-ui, sans-serif;
+}
+.sales-activity-dialog::backdrop { background: transparent; }
+.sales-activity-scrim { position: absolute; inset: 0; background: #00000057; }
+.sales-activity-surface {
+  position: absolute; inset: auto 0 0; display: flex; flex-direction: column;
+  min-height: min(260px, 100%); max-height: 72%; overflow: hidden;
+  border-radius: 22px 22px 0 0; background: #f9f5e9 url(/sage/paper-grain.webp);
+  background-blend-mode: soft-light; box-shadow: 0 -16px 48px #0003;
+}
+.sales-activity-grip { display: grid; place-items: center; flex: 0 0 28px; touch-action: none; }
+.sales-activity-grip span { width: 36px; height: 4px; border-radius: 99px; background: #849589; }
+.sales-activity-surface header { display: grid; position: relative; padding: 0 61px 14px 18px; min-height: 25px; }
+.sales-activity-surface h2 { margin: 0; font: 800 1.5em/1.15 Jakarta, system-ui, sans-serif; letter-spacing: -.035em; }
+.sales-activity-surface button {
+  position: absolute; right: 16px; top: -5px; width: 36px; height: 36px;
+  border: 0; border-radius: 50%; background: #e3e8dc; color: #15372a; font: inherit; font-size: 1.25em;
+}
+.sales-activity-surface button:focus-visible { outline: 2px solid #b26f22; outline-offset: 2px; }
+.sales-activity-content { padding: 0 18px calc(24px + env(safe-area-inset-bottom)); overflow: auto; overscroll-behavior: contain; }
+.sales-activity-metrics { margin: 0; }
+.sales-activity-metrics div {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-height: 41px; padding: 7px 1px; border-bottom: 1px solid #d9dfd1; font-size: .93em;
+}
+.sales-activity-metrics dt { display: flex; align-items: center; gap: 8px; }
+.sales-activity-metrics dd { margin: 0; font-weight: 750; text-align: right; }
+.sales-activity-icon {
+  width: 31px; height: 31px; flex: none; display: grid; place-items: center; border-radius: 9px;
+  background: #d6e7db; color: #204331;
+}
+.sales-activity-icon[data-activity="Videos"] { background: #f3e1b4; }
+.sales-activity-icon[data-activity="Tasks"] { background: #e6e1f1; color: #463e69; }
+.sales-activity-status { font-size: .93em; font-weight: 700; }
+.sales-activity-status[data-goal="met"] { color: #234a36; }
+.sales-activity-status[data-goal="below"] { color: #6a3129; }
+.mc .sh-today button.mc-row { width: 100%; text-align: left; font: inherit; cursor: pointer; }
+.mc .sh-today button.mc-row:focus-visible { outline: 2px solid #b26f22; outline-offset: 2px; }
+.mc .sh-today button.mc-row:active { filter: brightness(1.1); }
