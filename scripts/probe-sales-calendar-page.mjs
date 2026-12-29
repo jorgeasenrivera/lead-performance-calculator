@@ -6,6 +6,13 @@ import { build } from "esbuild";
 const { chromium, webkit } = await import(process.env.FEEL_PLAYWRIGHT || "playwright");
 const engine = process.env.FEEL_BROWSER === "webkit" ? webkit : chromium;
 const { outputFiles } = await build({
+  // The in-memory page has no Vite public directory. Bundle the actual calendar textures.
+  plugins: [{ name:"calendar-textures", setup(builder) {
+    builder.onResolve({filter:/^\/sage\/(paper|forest)-grain\.webp$/}, ({path}) => ({
+      path: process.cwd() + "/public" + path
+    }));
+  }}],
+  loader: { ".webp":"dataurl" },
   stdin: { loader:"jsx", resolveDir:process.cwd(), contents:`
     import React, { useState } from "react";
     import { createRoot } from "react-dom/client";
