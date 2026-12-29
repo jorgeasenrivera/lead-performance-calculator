@@ -17,15 +17,13 @@
 .sc-page .sc-home { align-self:flex-start; display:flex; align-items:center; gap:6px; margin-bottom:-3px; padding-right:5px; font-size:calc(.8125 * var(--sc-rem)); font-weight:660; min-width:44px }
 .sc-home span { font:24px/1 var(--font-ui,system-ui) }
 .sc-segments { position:relative; display:flex; padding:3px; border-radius:999px; background:#e8eadf }
-.sc-segments i { position:absolute; inset:3px auto 3px 3px; border-radius:inherit; background:#153c2e; width:calc(50% - 3px); transition:transform var(--slide) }
-.sc-segments button { min-height:44px; margin-block:-3px; border-radius:999px; font-size:calc(.8125 * var(--sc-rem)); font-weight:740; position:relative; flex:1; transition:color var(--slide) }
+.sc-segments i { position:absolute; inset:3px auto 3px 3px; border-radius:inherit; background:#153c2e; width:calc(50% - 3px) }
+.sc-segments button { min-height:44px; margin-block:-3px; border-radius:999px; font-size:calc(.8125 * var(--sc-rem)); font-weight:740; position:relative; flex:1 }
 .sc-segments button[aria-pressed=true] { color:#fff5df }
-.sc-segments.sc-spreading > * { transition:none; animation:sc-week-thumb var(--slide) both }
-.sc-segments.sc-spreading button:first-of-type { animation-name:sc-week-ink }
-.sc-segments.sc-spreading button:last-of-type { animation-name:sc-month-ink }
-@keyframes sc-week-thumb { from { transform:translateX(100%) } to { transform:translateX(0) } }
-@keyframes sc-week-ink { from { color:var(--ink) } to { color:#fff5df } }
-@keyframes sc-month-ink { from { color:#fff5df } to { color:var(--ink) } }
+.sc-segments button:first-of-type { color:var(--week-ink, #15372a) }
+.sc-segments button:last-of-type { color:var(--month-ink, #15372a) }
+.sc-segments button:first-of-type[aria-pressed=true] { color:var(--week-ink, #fff5df) }
+.sc-segments button:last-of-type[aria-pressed=true] { color:var(--month-ink, #fff5df) }
 .sc-tools { display:flex; align-items:center; gap:6px; justify-content:space-between; flex-wrap:wrap; min-height:42px; margin:8px 0 10px }
 .sc-tools h1,.sc-detail h2 { font:800 calc(1.125 * var(--sc-rem))/1.15 var(--font-display,system-ui); letter-spacing:-.045em; margin:0 }
 .sc-tools h1 { flex:1 0 auto; max-width:100% }
@@ -41,22 +39,11 @@
 .sc-tools button:first-child { color:inherit; font-size:calc(.6875 * var(--sc-rem)); font-weight:710; padding:0 9px }
 .sc-tools button:first-child::before { inset:5px 0; width:auto; height:auto; border:1px solid #d6dace; border-radius:11px; background:none }
 .sc-main[data-spread] { touch-action:pan-y }
-.sc-body { position:relative; isolation:isolate; flex:1; display:grid; grid-template-columns:minmax(0,1fr) }
-.sc-rest,.sc-base,.sc-transfer { display:grid; min-width:0; grid-area:1/1; transform-origin:center var(--origin) }
-.sc-moving { overflow:clip; animation:sc-height var(--slide) both }
-.sc-moving .sc-base { height:var(--from-h) }
-.sc-moving .sc-transfer { height:var(--to-h) }
-@keyframes sc-height {
-  from { min-height:var(--from-h); max-height:var(--from-h) }
-  to { min-height:var(--to-h); max-height:var(--to-h) }
-}
-.sc-base { position:absolute; inset:0; pointer-events:none; animation:sc-fold var(--slide) both }
-.sc-transfer { z-index:2; animation:sc-reveal var(--slide) both; background:var(--paper) url("/sage/paper-grain.webp"); background-blend-mode:soft-light }
-@keyframes sc-fold { to { opacity:0; transform:scaleY(.8) } }
-@keyframes sc-reveal {
-  from { opacity:0; transform:scaleY(.85); clip-path:inset(var(--origin) 0 calc(100% - var(--origin)) round 9px) }
-  to { opacity:1; transform:scaleY(1); clip-path:inset(0 0 0 round 9px) }
-}
+.sc-body { position:relative; isolation:isolate; min-width:0 }
+.sc-rest,.sc-base,.sc-transfer { min-width:0 }
+.sc-base,.sc-transfer { pointer-events:none }
+.sc-transfer { position:absolute; inset:0 0 auto; z-index:2; opacity:0; background:var(--paper) url("/sage/paper-grain.webp"); background-blend-mode:soft-light }
+.sc-helper { display:block; margin-top:8px; color:#5b6e61; font-size:calc(.625 * var(--sc-rem)) }
 .sc-month,.sc-page .stw { display:flex; flex-direction:column; min-width:0; color:inherit }
 .sc-labels,.sc-days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)) }
 .sc-page .stw-week-head,.sc-labels { border-top:1px solid #d9dfd0; border-bottom:1px solid #dce0d2; box-sizing:border-box }
@@ -78,7 +65,7 @@
 .sc-page .stw-week-head,.sc-page .stw-week-grid { grid-template-columns:var(--axis) repeat(7,minmax(0,1fr)) }
 .sc-page .stw .stw-week-head button { min-height:51px; padding:3px 0; gap:3px; justify-items:center; color:inherit; background:transparent }
 .sc-page .stw-week-head small { color:#536b5d; font-size:min(calc(.5625 * var(--sc-rem)),3.5vw) }
-.sc-page .stw-week-scroll { box-sizing:border-box; height:clamp(230px,calc(100dvh - 284px - var(--sat,0px) - var(--sab,0px)),580px); margin-top:0; background:transparent; border:0; border-bottom:1px solid var(--rule); border-radius:0 }
+.sc-page .stw-week-scroll { box-sizing:border-box; height:434px; margin-top:0; background:transparent; border:0; border-bottom:1px solid var(--rule); border-radius:0 }
 .sc-page .stw-hour-axis small,.sc-page .stw-no-time { color:#526256 }
 .sc-page .stw-day-col {
   border:0; box-shadow:inset -1px 0 #d8ded0;
@@ -98,7 +85,7 @@
 .sc-now b { display:block; width:max-content; transform:translateY(-50%); padding:3px; color:#fff7e9; background:#a14d3d; border-radius:8px; font:650 8px/1 var(--font-mono,monospace) }
 .sc-page .stw-week-foot { margin-top:11px; flex-wrap:wrap }
 .sc-page .sc-selected,.sc-page .stw .sc-selected { background:#e9eddf; text-align:left; border-radius:10px; display:flex; flex-direction:column; align-items:flex-start; gap:4px; min-height:66px; padding:8px; flex:1 1 152px }
-.sc-month .sc-selected { flex:0 0 auto; margin-top:11px }
+
 .sc-selected small { color:#506858; letter-spacing:.08em; text-transform:uppercase; font-size:calc(.5625 * var(--sc-rem)) }
 .sc-selected strong { font:760 calc(.9375 * var(--sc-rem)) var(--font-display,system-ui) }
 .sc-selected span { font-size:calc(.6875 * var(--sc-rem)); color:#365144 }
@@ -148,12 +135,6 @@
   .sc-page * { transition:none!important; animation:none!important }
 }
 :is([data-sales-reduce-motion],[data-sales-motion-root]) .sc-page * { transition:none!important; animation:none!important }
-/* Reserve twelve 46px hours and the closing tick on 844px displays.
-   Keep the selected card in view without changing the timeline scale. */
-@media(max-height:847px) {
-  .sc-page .stw .stw-week-head button { min-height:47px }
-  .sc-page .stw-week-scroll { height:max(230px,calc(100dvh - 280px - var(--sat,0px) - var(--sab,0px))) }
-}
 @media(max-width:350px) {
   .sc-page .stw-shift { inset-inline:1px; padding-inline:1px; place-items:start center }
   .sc-page .stw { --axis:32px }
@@ -161,6 +142,5 @@
 
 .sc-page .stw-hour-axis small { box-sizing:border-box; color:#526658; padding:1px 0 0; font:550 clamp(8px,calc(.5 * var(--sc-rem)),3.12vw)/1.25 var(--font-mono,monospace); white-space:nowrap }
 @container(max-width:13rem) {
-  .sc-page .stw-week-scroll { height:clamp(225px,calc(100dvh - 15rem - var(--sat,0px) - var(--sab,0px)),460px) }
   .sc-page .stw-week-head button { padding-bottom:4px }
 }
