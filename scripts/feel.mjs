@@ -562,19 +562,20 @@ async function run(b) {
     return floor && !floor.classList.contains("sf-ramp")
       && Math.abs(floor.scrollLeft - floor.clientWidth) <= 1;
   });
-  const washPaint = (fraction = null) => p.waitForFunction(async expected => {
+  const washPaint = (fraction = null) => p.waitForFunction(expected => {
     const wash = document.querySelector(".sales-room-phone-wash");
     if (!wash) return null;
+    const opacity = Number(getComputedStyle(wash).opacity);
     if (expected !== null) {
-      const isHeld = () => Math.abs(Number(getComputedStyle(wash).opacity) - expected) < 0.02;
-      if (!isHeld()) return null;
-      await new Promise(resolve => requestAnimationFrame(resolve));
-      if (!isHeld()) return null;
+      const held = Math.abs(opacity - expected) < 0.02;
+      const stayedHeld = held && window.__feelHeldWash === expected;
+      window.__feelHeldWash = held ? expected : null;
+      if (!stayedHeld) return null;
     }
     const forest = wash.parentElement;
     const box = wash.getBoundingClientRect();
     return {
-      opacity: Number(getComputedStyle(wash).opacity),
+      opacity,
       timeMs: Math.round(performance.now()),
       layerWidths: [forest.getBoundingClientRect().width, box.width],
       layersVisible: [forest,wash].every(layer => {
@@ -600,6 +601,7 @@ async function run(b) {
   }, { type,x });
   const viewportWidth = await p.evaluate(() => innerWidth);
   const dragStart = Math.round(viewportWidth * 0.8);
+  await p.evaluate(() => { window.__feelHeldWash = null; });
   await drag("touchstart", dragStart);
   const heldPaints = [];
   for (const fraction of [0.25, 0.5]) {
