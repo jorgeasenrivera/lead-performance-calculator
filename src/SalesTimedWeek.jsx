@@ -48,14 +48,14 @@ class WeekScroll extends React.Component {
   }
 }
 
-export function SalesTimedWeek({ day, selectDay, publishedDays, closeWeek }) {
+export function SalesTimedWeek({ day, selectDay, publishedDays, closeWeek, selectedCard, marker }) {
   const [scale,setScale]=useState(BASE);
   const closeRef=useRef(closeWeek);
   closeRef.current=closeWeek;
   const scroller=useRef(null), scaleRef=useRef(BASE);
   const {days,first,last}=timedWeekModel(day,publishedDays);
   const scroll = useRef({ first, top: 0, adjusted: false });
-  const openingMinute = days.reduce((minute, {times}) => Math.min(minute, times[0]?.[0] ?? minute), 9*60);
+  const openingMinute = days.reduce((minute, {times}) => Math.min(minute, times[0]?.[0] ?? minute), (selectedCard ? 8 : 9)*60);
 
   function applyScale(pixels, y, fixedMinute) {
     const el=scroller.current;
@@ -118,13 +118,14 @@ export function SalesTimedWeek({ day, selectDay, publishedDays, closeWeek }) {
         scroller={scroller} scroll={scroll} scaleRef={scaleRef}>
         <div className="stw-week-grid" style={{"--stw-hours":(last-first)/60}}>
           <div className="stw-hour-axis" aria-hidden="true">
-            {Array.from({length:(last-first)/60},(_,i)=><small key={i}>{Math.floor(first/60+i)%12||12}{first+i*60<720?"a":"p"}</small>)}
+            {Array.from({length:(last-first)/60},(_,i)=><small key={i}>{Math.floor(first/60+i)%12||12}{selectedCard ? (first+i*60<720?" AM":" PM") : (first+i*60<720?"a":"p")}</small>)}
           </div>
           {days.map(({date:key,times,status:state},i)=><div className="stw-day-col" key={key} data-active={key===day}
             role="group" aria-label={fullDate.format(new Date(key+"T12:00:00Z"))}>
             {times.map(([a,b])=><div key={a} className="stw-shift" role="group" aria-label={`${hour(a)} to ${hour(b)}`}
               style={{top:`calc(var(--stw-hour) * ${(a-first)/60})`,height:`calc(var(--stw-hour) * ${(b-a)/60})`,
-                background:colors[i%3]}}><span>{hour(a).replace(" AM","a").replace(" PM","p")}</span></div>)}
+                background:selectedCard ? undefined : colors[i%3]}}><span>{hour(a).replace(" AM","a").replace(" PM","p")}</span></div>)}
+            {marker?.(key,first,last)}
             {state!=="working"&&<small className="stw-no-time" role="img" aria-label={status[state]}>
               <span className="stw-weekday-full" aria-hidden="true">{state==="missing"?"?":state==="closed"?"Closed":"Off"}</span>
               <span className="stw-weekday-compact" aria-hidden="true">{state==="missing"?"?":state==="closed"?"×":"Off"}</span>
@@ -133,8 +134,8 @@ export function SalesTimedWeek({ day, selectDay, publishedDays, closeWeek }) {
         </div>
       </WeekScroll>
       <div className="stw-week-foot">
-        <p aria-live="polite"><b>{display.format(new Date(day+"T12:00:00Z"))}</b><br/>
-        {shift.status==="working"?shift.times.map(([a,b])=>`${hour(a)} to ${hour(b)}`).join(" · "):status[shift.status]}</p>
+        {selectedCard || <p aria-live="polite"><b>{display.format(new Date(day+"T12:00:00Z"))}</b><br/>
+        {shift.status==="working"?shift.times.map(([a,b])=>`${hour(a)} to ${hour(b)}`).join(" · "):status[shift.status]}</p>}
         <div className="stw-zoom" role="group" aria-label="Hour spacing">
           <button type="button" disabled={scale<=MIN} aria-label="Make hours smaller"
             onClick={()=>applyScale(scaleRef.current/1.25,scroller.current.clientHeight/2)}>−</button>

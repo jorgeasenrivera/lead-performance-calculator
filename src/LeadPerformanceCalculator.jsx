@@ -23,10 +23,9 @@ let _papa = null;
 const loadPapa = async () => (_papa || (_papa = import("papaparse").then((m) => m.default || m)));
 import { createClient } from "@supabase/supabase-js";
 import { SalesHomeWeek } from "./SalesHomeWeek.jsx";
-import { SalesCalendarWeek, useSalesCalendarPublished, watchMonthSpread } from "./SalesCalendarWeek.jsx";
-import { shiftTime, timedWeekDates } from "./sales-timed-week.mjs";
-import { selectedScheduleAnswer } from "./sales-week-published.mjs";
-import { monthCells, reportDay } from "./sales-home-week.mjs";
+import { SalesCalendar } from "./SalesCalendar.jsx";
+import { useSalesCalendarPublished, watchMonthSpread } from "./SalesCalendarWeek.jsx";
+import { timedWeekDates } from "./sales-timed-week.mjs";
 import { createReportedAuthAdapter } from "./reported-auth.mjs";
 import { acceptLoad, adoptCached, beginLoad, inheritLoadedUnder, invalidateReportedSession, mayLeave, reportedAuthFor, retireSchedulerViews } from "./scheduler-load-context.mjs";
 /* The mark. One drawing on the same 9x9 grid PixIcon uses, so the identity and
@@ -11534,7 +11533,6 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   }
 
   const calendarFocus = pickDay || date;
-  const calendarMonthLabel = new Date(calendarFocus + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
   const calendarMonthLabelForHome = new Date(date + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
   // Published shifts can change the calendar without changing report grades or pace.
   const calendarOff = new Set(scheduleOff ?? offMine);
@@ -11859,11 +11857,21 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
             trigger={boardEntry.current?.trigger} close={() => setSheet(null)} />
         </Overlay>
       )}
-      {sheet && sheet !== "board" && (
+      {sheet === "sched" && (
+        <Overlay><div>
+          <SalesCalendar day={calendarFocus} today={date} select={setPickDay} view={scheduleView}
+            setView={setScheduleView} close={() => setSheet(null)} published={calendarPublished}
+            canWeek={!!scheduleAccount} monthGrid={monthGrid} browseMonth={browseCalendarMonth}
+            legacy={offMine} fallback={calendarOff} byDay={byDay} zone={STORE_TZ}
+            dealership={cfg?.stores?.find(s => s.id === store)}
+            grade={row => pointsForDay(row, std)} Icon={PixIcon} Digits={LedNumber} buzz={buzz} />
+        </div></Overlay>
+      )}
+      {sheet && sheet !== "board" && sheet !== "sched" && (
         <Overlay><div className={"mc-ov" + (sheet === "closing" ? " mc-sales-paper" : "")} onClick={(e) => { if (e.target === e.currentTarget) setSheet(null); }}>
           <div className="mc-sheet" role={sheet === "closing" ? "dialog" : undefined} aria-label={sheet === "closing" ? "Closing rates" : undefined}>
             <div className="mc-sheet-head">
-              <b>{sheet === "closing" ? "Closing rates" : sheet === "sched" ? "Schedule" : "The board"}</b>
+              <b>{sheet === "closing" ? "Closing rates" : "The board"}</b>
               <button type="button" className="mc-x x-close" onClick={() => { setSheet(null); setOpenCh(null); }} aria-label="Close"><PixIcon glyph="close" size={14} /></button>
             </div>
             {sheet === "closing" && (
@@ -11939,61 +11947,6 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                 )}
               </>
             )}
-            {sheet === "sched" && (
-              <>
-                {scheduleAccount && <div className="stw-view-controls" role="group" aria-label="Schedule view">
-                  <button type="button" aria-pressed={scheduleView === "week"} onClick={() => setScheduleView("week")}>Week</button>
-                  <button type="button" aria-pressed={scheduleView !== "week"} onClick={() => setScheduleView("month")}>Month</button>
-                </div>}
-                {scheduleView === "week" && scheduleAccount
-                  ? <SalesCalendarWeek day={calendarFocus} publishedDays={calendarPublished.publishedDays}
-                      selectDay={setPickDay} closeWeek={() => { buzz("tick", true); setScheduleView("month"); }} />
-                  : <>
-                <div className="sh-month-nav">
-                  <button type="button" aria-label="Previous month" onClick={() => browseCalendarMonth(-1)}>‹</button>
-                  <b aria-live="polite">{calendarMonthLabel} {calendarFocus.slice(0, 4)}</b>
-                  <button type="button" aria-label="Next month" onClick={() => browseCalendarMonth(1)}>›</button>
-                </div>
-                <div className="mc-sc sh-calendar" ref={monthGrid}>
-                  {"SMTWTFS".split("").map((c, i) => <b key={"w" + i}>{c}</b>)}
-                  {monthCells(calendarFocus).map((key, i) => key === null
-                    ? <span key={"p" + i} />
-                    : <button type="button" key={key} data-week-anchor={key} onClick={() => setPickDay(key)}
-                        aria-current={key === date ? "date" : undefined} aria-pressed={key === calendarFocus}
-                        aria-label={new Date(key + "T12:00:00Z").toLocaleDateString("en-US", { dateStyle: "full", timeZone: "UTC" })}>{Number(key.slice(-2))}</button>)}
-                </div>
-                <div className="mc-scd" aria-live="polite">
-                  {(() => {
-                    const r = byDay[calendarFocus];
-                    const lbl = `${calendarMonthLabel} ${Number(calendarFocus.slice(-2))}`;
-                    const selectedShift = selectedScheduleAnswer({ day: calendarFocus, ...calendarPublished,
-                      legacyOff: offMine.includes(calendarFocus), fallbackOff: calendarOff.has(calendarFocus) });
-                    const { status } = selectedShift;
-                    const working = status === "working";
-                    const state = reportDay({ key: calendarFocus, today: date, row: r, off: selectedShift.off });
-                    const hours = working && <div className="mc-scr"><span>{lbl}</span><i /><span>{selectedShift.times.map(([a,b]) => `${shiftTime(a)} to ${shiftTime(b)}`).join(" · ")}</span></div>;
-                    if (status === "closed") return <div className="mc-scr"><span>{lbl}</span><i /><span>STORE CLOSED</span></div>;
-                    if (state === "off") return <div className="mc-scr"><span>{lbl}</span><i /><span>DAY OFF</span></div>;
-                    if (state === "unknown") return hours || <div className="mc-scr"><span>{lbl}</span><i /><span>NO SHIFT DATA</span></div>;
-                    if (state === "no-report") return <>{hours}<div className="mc-scr"><span>{lbl}</span><i /><span>NOT REPORTED</span></div></>;
-                    const pd = pointsForDay(r, std);
-                    return (
-                      <>
-                        {hours}
-                        <div className="mc-scr"><span>{lbl}</span><i /><span>{pd.noData ? "\u00b7" : pd.points === 0 ? "CLEAN" : "+" + pd.points}</span></div>
-                        <div className="mc-scr"><span>UNITS</span><i /><span>{r.units ?? "·"}</span></div>
-                        <div className="mc-scr"><span>{"CALLS \u00b7 VIDEOS"}</span><i /><span>{`${r.calls || 0} \u00b7 ${r.video || 0}`}</span></div>
-                        <div className="mc-scr"><span>TASKS</span><i /><span>{r.tasks || 0}{r.tasksPosted ? " / " + r.tasksPosted : ""}</span></div>
-                        <div className="mc-scr"><span>ROCKED</span><i /><span>{r.rocked === true ? "YES" : r.rocked === false ? "NO" : "\u00b7"}</span></div>
-                        {pd.missed.length > 0 && <span className="mc-scd-hint">Slipped on {pd.missed.join(", ")}. That is where the {pd.points === 1 ? "point" : "points"} came from.</span>}
-                      </>
-                    );
-                  })()}
-                </div>
-                  </>}
-              </>
-            )}
-
           </div>
         </div></Overlay>
       )}

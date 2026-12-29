@@ -65,7 +65,7 @@ try {
    const exact=p.getByRole("group",{name:"10:55 AM to 6:55 PM",exact:true});
    await timed.waitFor();
    assert.equal(await timed.locator(".stw-shift").count(),0);
-   assert(Math.abs(await timed.evaluate(el=>el.scrollTop)-92)<=1,"empty Week opens at 9 AM");
+   assert(Math.abs(await timed.evaluate(el=>el.scrollTop)-46)<=1,"empty Week opens at 8 AM");
    phase=0;
    await p.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
    await exact.waitFor();
@@ -164,7 +164,7 @@ try {
    await exact.first().waitFor({state:"detached"});
    assert.equal(await exact.count(),0);
    assert.equal(await p.evaluate(()=>visualViewport.scale),1);
-   await p.getByRole("button",{name:"Close",exact:true}).click();
+   await p.getByRole("button",{name:"Home",exact:true}).click();
    assert.equal(await p.locator(".sh-pace").textContent(),pace);
    assert.deepEqual([...new Set(reads.map(r=>r.month))].sort(),["2026-12","2027-01"]);
    assert(reads.every(r=>r.action==="own" && r.storeId==="sage-demo"));
