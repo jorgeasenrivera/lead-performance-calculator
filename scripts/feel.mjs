@@ -555,7 +555,22 @@ async function run(b) {
   // same per-frame channel-delta bar. Count style paints independently.
   await p.locator('.ar-tab[aria-label="Live Floor"]').click();
   await paneOn("floor");
-  const washPaint = () => p.locator(".sales-room-phone-wash").evaluate(wash => {
+  // The selected label can change before its horizontally scrolling pane
+  // settles. Let the scroller finish painting before taking over with a drag.
+  await p.waitForFunction(() => {
+    const floor = document.querySelector('.ar-room[data-room="floor"] .sf-panes');
+    return floor && !floor.classList.contains("sf-ramp")
+      && Math.abs(floor.scrollLeft - floor.clientWidth) <= 1;
+  });
+  const washPaint = (fraction = null) => p.waitForFunction(async expected => {
+    const wash = document.querySelector(".sales-room-phone-wash");
+    if (!wash) return null;
+    if (expected !== null) {
+      const isHeld = () => Math.abs(Number(getComputedStyle(wash).opacity) - expected) < 0.02;
+      if (!isHeld()) return null;
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      if (!isHeld()) return null;
+    }
     const forest = wash.parentElement;
     const box = wash.getBoundingClientRect();
     return {
@@ -568,6 +583,9 @@ async function run(b) {
           && style.backgroundImage.includes("forest-grain.webp") && style.backgroundImage.includes("linear-gradient");
       }) && box.width >= innerWidth - 1 && box.height >= innerHeight - 1,
     };
+  }, fraction, { timeout: 5000 }).then(async handle => {
+    try { return await handle.jsonValue(); }
+    finally { await handle.dispose(); }
   });
   const forestPaint = await washPaint();
   // Hold two real paint positions so slow frame sampling cannot miss the blend.
@@ -588,17 +606,13 @@ async function run(b) {
     const distance = Math.round(viewportWidth * fraction);
     await drag("touchmove", dragStart - distance);
     try {
-      await p.waitForFunction(value => {
-        const wash = document.querySelector(".sales-room-phone-wash");
-        return Math.abs(Number(getComputedStyle(wash).opacity) - value) < 0.02;
-      }, distance / viewportWidth, { timeout: 5000 });
+      heldPaints.push(await washPaint(distance / viewportWidth));
     } catch (error) {
       console.log("  ground held wash did not reach its expected opacity", JSON.stringify({
         fraction, forestPaint, heldPaints, observed: await washPaint(),
       }));
       throw error;
     }
-    heldPaints.push(await washPaint());
   }
   await drag("touchcancel", dragStart);
   await roomSettled(p);
