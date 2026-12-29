@@ -2,6 +2,7 @@ name: Sales Leaderboard
 on:
   pull_request:
     paths:
+      - 'scripts/sales-browser/vite.config.js'
       - 'src/sales-leaderboard.css'
       - 'src/SalesLeaderboard.jsx'
       - 'src/LeadPerformanceCalculator.jsx'
@@ -34,7 +35,7 @@ jobs:
         run: |
           SALESPERSON=1 node scripts/mock-supabase.mjs &
           mock=$!
-          npm run dev -- --host 127.0.0.1 --port 5598 --strictPort &
+          npm run dev -- --host 127.0.0.1 --port 5598 --strictPort --config scripts/sales-browser/vite.config.js &
           app=$!
           trap 'kill "$mock" "$app" 2>/dev/null || true' EXIT
           for i in $(seq 1 60); do
