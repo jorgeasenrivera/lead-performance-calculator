@@ -44,8 +44,30 @@ try {
     await position.click();
     await opener.waitFor();
     assert.equal(await opener.count(),1);
+    const segments=p.locator(".sh-mode");
+    assert.equal(await segments.evaluate(el=>getComputedStyle(el,"::before").transitionDuration),"0s");
+    await p.emulateMedia({reducedMotion:"no-preference"});
+    await p.locator(".lpc > [data-sales-motion-root]").waitFor({state:"detached"});
+    const widthOfThumb = await position.evaluate(el=>el.getBoundingClientRect().width);
+    assert.notEqual(await segments.evaluate(el=>getComputedStyle(el,"::before").transitionDuration),"0s");
+    await pace.evaluate(el=>el.click());
+    assert.equal(await pace.getAttribute("aria-pressed"),"true");
+    await position.evaluate(el=>el.click());
+    assert.equal(await position.getAttribute("aria-pressed"),"true");
+    await p.waitForFunction(width=>{
+      const style=getComputedStyle(document.querySelector(".sh-mode"),"::before");
+      return Math.abs(new DOMMatrixReadOnly(style.transform).m41-width)<1;
+    },widthOfThumb);
+    await p.emulateMedia({reducedMotion:"reduce"});
+    const positionStyle = await p.locator(".sh-position").evaluate(el => {
+      const rank = getComputedStyle(el.querySelector("strong"));
+      const card = getComputedStyle(el), cta = getComputedStyle(el.querySelector("button"));
+      return [card.minHeight,rank.fontSize,rank.color,card.alignItems,card.borderRadius,cta.backgroundColor];
+    });
+    assert.deepEqual(positionStyle,["204px","53px","rgb(246, 219, 160)","flex-start","17px","rgb(242, 221, 173)"]);
     if (matched) {
       await p.emulateMedia({reducedMotion:"no-preference"});
+      await p.locator(".lpc > [data-sales-motion-root]").waitFor({state:"detached"});
       await opener.evaluate(el=>el.addEventListener("click",()=>{
         const rect = el.getBoundingClientRect();
         window.leaderboardTapOrigin = [rect.x + rect.width/2, rect.y + rect.height/2];
@@ -81,6 +103,11 @@ try {
     assert.equal(await lb.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
     assert.equal(await back.evaluate(el=>document.activeElement===el),true);
     await p.screenshot({path:`${dir}/leaderboard-${engine.name()}-${width}${matched ? "-reference-data" : ""}.png`});
+    await p.evaluate(() => document.documentElement.style.setProperty("--sftxt","1.3"));
+    assert.equal(await lb.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+    assert.equal(await lb.locator(".sales-ranking-inner").evaluate(el=>getComputedStyle(el).zoom),"1.3");
+    await p.screenshot({path:`${dir}/leaderboard-largest-${engine.name()}-${width}.png`});
+    await p.evaluate(() => document.documentElement.style.setProperty("--sftxt","1"));
     await back.press("Shift+Tab");
     assert.equal(await lb.locator(".sales-rank-list button").last().evaluate(el=>document.activeElement===el),true);
     await p.keyboard.press("Tab");
@@ -103,6 +130,69 @@ try {
     await back.click();
     await lb.waitFor({state:"hidden"});
     assert.equal(await p.getByRole("button",{name:"Position",exact:true}).getAttribute("aria-pressed"),"true");
+    await p.emulateMedia({reducedMotion:"no-preference"});
+    await p.locator(".lpc > [data-sales-motion-root]").waitFor({state:"detached"});
+    await opener.click();
+    await back.waitFor();
+    await p.setViewportSize({width:width+12,height:844});
+    const destination = await opener.evaluate(el=>{
+      const r=el.getBoundingClientRect();
+      return [r.left+r.width/2,r.top+r.height/2];
+    });
+    const actual = await back.evaluate(el=>{
+      const original=window.matchMedia;
+      const media=original.call(window,"(prefers-reduced-motion: reduce)");
+      const add=media.addEventListener.bind(media), remove=media.removeEventListener.bind(media);
+      const listeners=new Set();
+      media.addEventListener=(type,listener)=>{listeners.add(listener);add(type,listener);};
+      media.removeEventListener=(type,listener)=>{listeners.delete(listener);remove(type,listener);};
+      window.salesReturnListeners=listeners;
+      window.matchMedia=()=>media;
+      try { el.click(); } finally { window.matchMedia=original; }
+      const dialog=el.closest(".sales-ranking");
+      const iris=dialog.getAnimations().find(a=>a.effect.getKeyframes().at(-1).clipPath?.startsWith("circle(0px"));
+      iris.pause();
+      iris.currentTime=iris.effect.getTiming().duration*.8;
+      const endpoint=iris?.effect.getKeyframes().at(-1).clipPath;
+      dialog.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));
+      return {endpoint,count:dialog.getAnimations().filter(a=>a.effect.getKeyframes().at(-1).clipPath?.startsWith("circle(0px")).length};
+    });
+    assert.equal(actual.count,1);
+    const point=actual.endpoint?.match(/^circle\(0px at ([\d.]+)px ([\d.]+)px\)$/);
+    assert.ok(point,actual.endpoint);
+    assert.ok(destination.every((value,index)=>Math.abs(value-Number(point[index+1]))<.01));
+    assert.equal(await p.evaluate(()=>window.salesReturnListeners.size),1);
+    const underlyingSettings=p.getByRole("button",{name:"You and help"});
+    const settingsBox=await underlyingSettings.boundingBox();
+    await p.mouse.click(settingsBox.x+settingsBox.width/2,settingsBox.y+settingsBox.height/2);
+    assert.equal(await p.getByRole("dialog",{name:"Settings"}).count(),0);
+    assert.equal(await lb.count(),1);
+    await lb.evaluate(dialog=>dialog.getAnimations().find(a=>a.effect.getKeyframes().at(-1).clipPath?.startsWith("circle(0px")).cancel());
+
+    await lb.waitFor({state:"hidden"});
+    assert.equal(await opener.evaluate(el=>document.activeElement===el),true);
+    assert.equal(await p.evaluate(()=>window.salesReturnListeners.size),0);
+    await opener.click();
+    await back.click();
+    await lb.waitFor({state:"hidden"});
+    assert.equal(await opener.evaluate(el=>document.activeElement===el),true);
+    await p.setViewportSize({width,height:844});
+    await p.getByRole("button",{name:"You and help"}).click();
+    const settings=p.getByRole("dialog",{name:"Settings"});
+    await settings.getByRole("switch",{name:"Reduce Motion",exact:true}).click();
+    await p.locator(".lpc > [data-sales-motion-root]").waitFor({state:"attached"});
+    await settings.getByRole("button",{name:"Close",exact:true}).click();
+    assert.equal(await segments.evaluate(el=>getComputedStyle(el,"::before").transitionDuration),"0s");
+    await opener.click();
+    assert.equal(await lb.evaluate(el=>getComputedStyle(el).animationName),"none");
+    assert.equal(await back.evaluate(el=>{
+      const dialog=el.closest(".sales-ranking");
+      el.click();
+      return dialog.hasAttribute("data-returning");
+    }),false);
+    await lb.waitFor({state:"hidden"});
+    assert.equal(await opener.evaluate(el=>document.activeElement===el),true);
+
     await pace.click();
     assert.equal(await pace.getAttribute("aria-pressed"),"true");
     assert.equal(await opener.count(),0);
