@@ -11,13 +11,12 @@ import {phoneOwnReadCoreInput} from "../scripts/scheduler-performance/phone-own-
 
 const source=readFileSync(new URL("../src/LeadPerformanceCalculator.jsx",import.meta.url),"utf8");
 test("Sales Home keeps the queue action and accessible position on its rail",()=>{
-  const corner=source.split("function MyCorner(")[1].split("{/* The initials live beside the spine")[0];
-  assert.match(corner,/const showUpLine = Boolean\(me && \(line \|\| \[\]\).length > 0\)/);
-  assert.match(corner,/The line, you are up/);
-  assert.match(corner,/The line, \$\{availableAhead\} ahead/);
-  assert.match(corner,/const myMarkerIsVisible = showUpLine && line\.slice\(0, 8\)\.some\(p => p\.id === meId\)/);
-  assert.match(corner,/waiting" && !myMarkerIsVisible/);
-  assert.match(corner,/Get on the floor/);
+  const corner=source.split("function MyCorner(")[1].split("<SalesHomeWeek")[0];
+  assert.match(corner,/const homeLine = \(line \|\| \[\]\)\.filter\(person => me \|\| person.id !== meId\)/);
+  assert.match(corner,/Off the floor/);
+  assert.match(corner,/availableAhead} ahead/);
+  assert.match(corner,/Open Live Floor/);
+  assert.doesNotMatch(corner,/Get on the floor|<McSpine|className="mc-asof"/);
   assert.match(corner,/className="mc-railw" onClick=\{\(\) => \{ buzz\(8\); toFloor\(\); \}\} aria-label=\{upLineLabel\}/);
   assert.doesNotMatch(corner,/className="mc-date"|<em>DOOR<\/em>/);
 });

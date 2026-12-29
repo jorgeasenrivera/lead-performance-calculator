@@ -84,7 +84,7 @@ test("every control gives under the finger, and the tick is at touch-down", () =
 });
 
 test("the bar at the foot rises once the first room is there, and the boot is under the curtain", () => {
-  assert.ok(/className=\{"ar-bar" \+ \(ready \? " up" : ""\) \+ \(drag \? " ar-thumb" : ""\)\}/.test(core), "the bar waits for ready");
+  assert.ok(/className=\{"ar-bar" \+ \(active === "home" \? " sh-home-dock" : ""\) \+ \(ready \? " up" : ""\) \+ \(drag \? " ar-thumb" : ""\)\}/.test(core), "the bar waits for ready");
   assert.equal(core.split("onReady={onReady}").length - 1, 2, "both rooms report when their curtain lets go");
   assert.ok(/\.ar-bar\.up\{ transform:translateX\(-50%\); \}/.test(core) && /\.ar-bar\{[^}]*transition:transform var\(--t-settle\) var\(--spring\)/.test(core), "it rises on the settle token");
   assert.ok(/bootHeld \|\| \(phoneBoot && bootRooms\) \? <LoadingScreen \/>/.test(core), "a phone that lives in the rooms boots under the curtain");
@@ -312,12 +312,12 @@ test("C29 and C74: Home and Live Floor are two pages of the floor page's own scr
     "the ground is painted once a frame and the pill moved at once from the report, without a render, and the pill has no easing while the panes move");
   assert.ok(/if \(onSlide\) \{ onSlide\(idx\); onSlide\(null\); \}\n\s*const next = idx === 0/.test(core), "and gets it back when the scroller settles, on the settled page, for the next tap of a tab");
   assert.ok(/drag && drag\.dx\n\s*\? tabs\.indexOf\(active\) \+ Math\.max\(-1, Math\.min\(1, -drag\.dx/.test(core), "the pill follows a live drag toward the line before the scroller's report (C76: it stood still on that drag since C74)");
-  assert.ok(/\.sf-pane > \.mc-aurora, \.sf-pane > \.mc-spine, \.sf-pane > \.mc-me\{ position:absolute; \}/.test(core) && /<McSpine rows=\{rows\} land=\{!arrived\} \/>[^]*?className="mc-me"[^]*?<\/>\n\s*\);/.test(core),
-    "the profile mark rides in the pane with the spine and the lights (C76: fixed to the screen, the pane left it behind)");
+  assert.match(core, /<div className="sh-home-header">[^]*?className="mc-me" onClick=\{onYou\}/,
+    "the profile travels in the Home header and still opens You and help");
   assert.ok(/if \(roomOfTab\(was\) === "floor" && roomOfTab\(active\) === "floor" && slideRef\.current != null\) return undefined;/.test(core),
     "the ground's tap ramp stands aside between Home and Live Floor, where the scroller drives");
   /* S2, S4 as before; A2 and A3 from the third recording. */
-  assert.ok((core.match(/<MyCorner still=\{tab !== "corner"\} host=\{homeHost\}/g) || []).length === 2 && /const \[arrived\] = useState\(!!still\);/.test(core),
+  assert.ok((core.match(/<MyCorner still=\{tab !== "corner"\} store=\{store\}/g) || []).length === 2 && /const \[arrived\] = useState\(!!still\);/.test(core),
     "the corner reads at birth whether it was born in the frame");
   assert.ok(/const holdWhy = up \? "up" : corner \? null : "one";/.test(core) && /\+ \(up \? " sf-held" : ""\)/.test(core) && /if \(next === "corner" && holdRef\.current === "up"\) return;/.test(core),
     "You're up locks the scroller and refuses Home from the bar until it is taken");

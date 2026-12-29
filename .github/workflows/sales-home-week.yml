@@ -17,6 +17,8 @@ on:
       - 'src/scheduler-own-day.mjs'
       - 'scripts/probe-sales-schedule-month-week.mjs'
       - 'scripts/probe-sales-home-week.mjs'
+      - 'scripts/probe-sales-home-layout.mjs'
+      - 'src/sales-home-rail.mjs'
       - 'scripts/probe-sales-home-activity.mjs'
       - 'scripts/sales-browser/vite.config.js'
       - '.github/workflows/sales-home-week.yml'
@@ -55,6 +57,7 @@ jobs:
             sleep 1
           done
           node scripts/probe-sales-home-week.mjs
+          node scripts/probe-sales-home-layout.mjs
           node scripts/probe-sales-home-activity.mjs
       - name: Exercise published cross-month Sales schedule
         shell: bash

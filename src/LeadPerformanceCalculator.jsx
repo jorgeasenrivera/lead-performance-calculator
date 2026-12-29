@@ -1,3 +1,4 @@
+import { useSalesHomeRail } from "./sales-home-rail.mjs";
 import { SalesBadgePicker, SalesBadgeProvider, SalesOwnBadge, useSalesBadge } from "./SalesBadgePicker.jsx";
 import { salesMotionKey, readSalesMotion, writeSalesMotion, reduceSalesMotion } from "./sales-motion-preference.mjs";
 import "./milestone-award.css";
@@ -9125,7 +9126,7 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
       </div>
       </div>
       {tabs.length > 1 && (
-        <div className={"ar-bar" + (ready ? " up" : "") + (drag ? " ar-thumb" : "")} role="tablist" aria-label="Where to go">
+        <div className={"ar-bar" + (active === "home" ? " sh-home-dock" : "") + (ready ? " up" : "") + (drag ? " ar-thumb" : "")} role="tablist" aria-label="Where to go">
           {/* The pill's place: a live drag toward the line first, then the
               scroller's last report, then the tab. Written by React below and
               again by the effect after it, because the thumb and the ramp
@@ -9136,7 +9137,7 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
               Between Home and Live Floor it follows the scroller (onSlide);
               between the floor and the line, the drag. */}
           <span className="ar-ind" ref={indRef} style={{ transform: pillX,
-            width: `calc((100% - 8px) / ${tabs.length})` }} />
+            width: `calc((100% - ${active === "home" ? 6 : 8}px) / ${tabs.length})` }} />
           {tabs.map((t) => (
             <button key={t} type="button" role="tab" aria-selected={active === t} aria-label={LABEL[t]}
               className={"ar-tab" + (active === t ? " on" : "")} onClick={() => go(t)}>
@@ -11388,8 +11389,13 @@ function CornerMilestone({ mile, goalMade, units, daysLeft, onClose }) {
 
 function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, cfg,
                     monthStats, boardThr, goals, off, scheduleOff, scheduleAccount, days, offToday, offState, activityNow, onOffAnswer, onHelp, onYou = null,
-                    line, myPos, availableAhead, toFloor, joinable = false, upsToday = 0, roster = [], still = false, host = null }) {
-  const [sheet, setSheet] = useState(null);   // "closing" | "board" | "sched" | null
+                    line, availableAhead, toFloor, roster = [], still = false }) {
+  const [sheet, setSheet] = useState(null);
+  const coachingTrigger = useRef(null);
+  const closeCoaching = () => {
+    setSheet(null);
+    coachingTrigger.current?.focus({ preventScroll: true });
+  };
   /* Whether this corner arrived on a slide, read ONCE, at birth. The slide's
      class on the stack lasts 440 ms; the cards' own entrance runs 900 with its
      stagger. A class that came and went on the corner itself would restart
@@ -11528,7 +11534,8 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
     const k = `${dd.getFullYear()}-${String(dd.getMonth() + 1).padStart(2, "0")}-${String(dd.getDate()).padStart(2, "0")}`;
     const r = byDay[k];
     const isOffDay = offMine.includes(k);
-    week.push({ wd: "SMTWTFS"[dd.getDay()], today: i === 0, k, pts: r ? pointsForDay(r, std).points : 0,
+    const grade = r ? pointsForDay(r, std) : null;
+    week.push({ wd: "SMTWTFS"[dd.getDay()], today: i === 0, k, pts: grade?.points ?? 0, missed: grade?.missed ?? [],
       state: i === 0 ? "now" : (isOffDay ? "off" : (r ? (graded(r) ? "ok" : "bad") : "off")) });
   }
 
@@ -11545,17 +11552,22 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
       setScheduleView("week");
     });
   }, [sheet, scheduleView, scheduleAccount, calendarFocus]);
-  const ahead = (line || []).slice(0, Math.max(0, myPos - 1));
-  const headP = ahead[0] || null;
-  const iAmUp = !!me && me.status === "waiting" && availableAhead === 0;
-  const showUpLine = Boolean(me && (line || []).length > 0);
-  const myMarkerIsVisible = showUpLine && line.slice(0, 8).some(p => p.id === meId);
-  const upLineLabel = me?.status === "waiting"
-    ? iAmUp ? "The line, you are up" : `The line, ${availableAhead} ahead`
-    : "The line";
+  const iAmUp = me?.status === "waiting" && availableAhead === 0;
+  const homeLine = (line || []).filter(person => me || person.id !== meId);
+  const shownLine = homeLine.slice(0, 8);
+  const waitingFirst = homeLine.find(person => person.status === "waiting");
+  const railName = person => person?.label || roster.find(r => r.id === person?.id)?.label ||
+    roster.find(r => r.id === person?.id)?.name || "";
+  const nextName = railName(waitingFirst).trim().split(/\s+/)[0];
+  const lineStatus = !me ? "Off the floor" : me.status === "waiting"
+    ? iAmUp ? "You're up" : `${availableAhead} ahead`
+    : "On the floor";
+  const nextStatus = nextName && !iAmUp ? ` ${nextName} is up next.` : "";
+  const upLineLabel = `Up line, ${lineStatus.charAt(0).toLowerCase()}${lineStatus.slice(1)}.${nextStatus} Open Live Floor`;
   const railRef = useRef(null);
-  useTrackLight(railRef, me ? (line || []).slice(0, 8).map((p) => p.id).join(",") : "", ".mc-pip");
-  useLineArrivals(railRef, me ? (line || []).slice(0, 8).map((p) => p.id) : [], ".mc-pip");
+  const homeMotion = React.useContext(SalesMotion);
+  useSalesHomeRail(railRef, !!homeMotion?.effective, !still);
+  useLineArrivals(railRef, shownLine.map(p => p.id), ".mc-pip");
 
   /* ---- where the month stands against its pace ----
      The goal is set at the start of the month, and the pace to it follows the
@@ -11653,18 +11665,8 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   };
   const maxPct = Math.max(20, ...closing.map((c) => c.pct || 0), ...closing.map((c) => stdOf(c.k).green));
 
-  const fixedBits = (
-    <>
-      <div className="mc-aurora" aria-hidden="true"><i /><i /><i /><i /><u /><u /></div>
-      <McSpine rows={rows} land={!arrived} />
-      {/* The initials sit beside the spine, on the same axis; they were fixed
-          to the screen and the pane left them behind on every travel
-          (Jorge, 19 September). In the pane they ride with it. */}
-      {onYou && <button type="button" className="mc-me" onClick={onYou} aria-label="You and help"><SalesOwnBadge initials={initialsOf(meFull || meLabel || "")} /></button>}
-    </>
-  );
   return (
-    <div className={"mc" + (offDim ? " mc-off" : "") + (arrived ? " mc-still" : "")}>
+    <div className={"mc sh-home-v108" + (offDim ? " mc-off" : "") + (arrived ? " mc-still" : "")}>
       {offToday && offState !== "in" && (
         <div className="mc-offc">
           <b>{offState === "no2" ? "Enjoy it." : offState === "no1" && activityNow ? "Numbers are coming in." : "Day off today"}</b>
@@ -11679,52 +11681,14 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
           {offState === "no1" && !activityNow && <div className="mc-offb"><button type="button" className="yes" onClick={() => onOffAnswer(true)}>I&rsquo;m in after all</button></div>}
         </div>
       )}
-      {/* The lights and the spine are fixed to the screen, and a fixed thing
-          inside a box the compositor is moving is laid against the screen
-          mid-travel and corrected after: on the phone, the rail ran to the
-          bottom edge while the corner slid in, then snapped back (Jorge's
-          recording of 18 September, frames 2.10 to 2.17). So when the corner
-          lives in a pane (C29) both are drawn into the pane itself, beside
-          the scroller rather than inside it, as absolute boxes: they still
-          hold still while the corner scrolls, and they travel with the pane
-          because they are part of it. */}
-      {host ? createPortal(fixedBits, host) : fixedBits}
-      <div className="mc-head">
-        <div className="mc-side">
-          {me && me.status === "waiting" && !myMarkerIsVisible && (
-            <button type="button" className="mc-aheadlbl" onClick={() => { buzz(8); toFloor(); }}>{availableAhead === 0 ? "YOU ARE UP" : availableAhead + " AHEAD"}</button>
-          )}
-          {!me && joinable && (
-            <button type="button" className="mc-qmini mc-qjoin" onClick={() => { buzz(8); toFloor(); }} aria-label="Get on the floor">
-              <s className="hd" /><b>GET ON THE FLOOR</b>
-            </button>
-          )}
-          {upsToday > 0 && <span className="mc-chip2"><PixIcon glyph="door" size={11} />{upsToday} {upsToday === 1 ? "UP" : "UPS"} TODAY</span>}
-        </div>
-        <div className="mc-corner">
-          {mineAt && <span className="mc-asof"><s />AS OF {mcClock(mineAt) || ""}</span>}
-          {/* One door, not two. The sheet behind these initials already carries two
-              rows that open the help panel, so the question mark beside them was a
-              second way into a room you were already standing in.
-              This reverses "a question mark means help everywhere" from the
-              consistency pass. Jorge made that call on 16 September knowing it was
-              a reversal: the argument for the question mark was that it is the
-              universal sign for help, and the argument against is that it pointed
-              somewhere you could already get to. */}
-
-        </div>
-      </div>
-      {/* ---- the rail ----
-          The same line the floor tab draws, from the screen's edge to the door,
-          everybody in their own colour and you lit. Tapping it goes to the floor. */}
-      {showUpLine && (
+      <div className="sh-home-header">
         <button type="button" className="mc-railw" onClick={() => { buzz(8); toFloor(); }} aria-label={upLineLabel}>
           <span className={"mc-rail" + (iAmUp ? " up" : "")} ref={railRef}>
-            <s className="lt" /><s className="lt" /><s className="lt" />
-            {(line || []).slice(0, 8).map((p, i) => {
+            <s className="sh-rail-light" aria-hidden="true" /><s className="sh-rail-light" aria-hidden="true" />
+            {shownLine.map((p, i) => {
               const mine2 = p.id === meId;
               const step = Math.min(82, i * 13);   // the head at the rail's end, the rest 13% a step back; the CSS puts it there
-              const lbl = p.label || ((roster || []).find((r) => r.id === p.id) || {}).label || ((roster || []).find((r) => r.id === p.id) || {}).name || "";
+              const lbl = railName(p);
               return <i key={p.id || i} data-id={p.id} className={"mc-pip" + (i === 0 ? " hd" : "") + (mine2 ? " you" : "") + (mine2 && iAmUp ? " g" : "") + (p.status && p.status !== "waiting" ? " off" : "")}
                 style={{ "--p": step,
                   background: mine2 ? undefined
@@ -11734,12 +11698,10 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
             })}
           </span>
         </button>
-      )}
-      {/* The initials live beside the spine rather than in the card's corner,
-          because they have to line up with it and the two were positioned
-          against different boxes: the card's corner is measured from the card's
-          padding, the spine from the screen. Same parent, same axis, one line
-          down the right side. */}
+        {onYou && <button type="button" className="mc-me" onClick={onYou} aria-label="You and help">
+          <SalesOwnBadge initials={initialsOf(meFull || meLabel || "")} />
+        </button>}
+      </div>
       <SalesHomeWeek today={date} offDays={calendarOff} openDay={openScheduleDay} calendarIcon={<PixIcon glyph="calendar" size={17} />} />
       <div className={"mc-hero sh-pace" + (paceState ? " mc-" + paceState : "")}>
         <div className="sh-pace-title">
@@ -11795,8 +11757,8 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
         </button>
       )}
       <div className="sh-mode" aria-label="Monthly sales view">
-        <button type="button" aria-pressed={homeMode === "pace"} onClick={() => { buzz(8); setHomeMode("pace"); }}>Pace</button>
-        <button type="button" aria-pressed={homeMode === "position"} onClick={() => { buzz(8); setHomeMode("position"); }}>Position</button>
+        <button type="button" aria-pressed={homeMode === "pace"} onClick={() => { buzz(8); setHomeMode("pace"); }}><PixIcon glyph="chart" size={14} />Pace</button>
+        <button type="button" aria-pressed={homeMode === "position"} onClick={() => { buzz(8); setHomeMode("position"); }}><PixIcon glyph="trophy" size={14} />Position</button>
       </div>
 
       <div className="mc-card mc-today sh-today">
@@ -11818,36 +11780,69 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
         ))}
       </div>
 
-      <div className="mc-cap mc-cap-p">POINTS</div>
-      <div className="mc-card mc-pts">
-        <div className="mc-ptshead">
-          <span className="mc-num"><LedNumber value={points} color="#F08A80" cell={6.5} gap={3} dim="transparent" /></span>
-          <span className="mc-ptslbl">
-            <b>this month so far</b>
-            {streak > 0 && <span className="mc-streak">CLEAN {streak} DAY{streak === 1 ? "" : "S"} RUNNING</span>}
-          </span>
-        </div>
-        <div className="mc-week">
-          {week.map((w, i) => (
-            <i key={i}>
-              <span className={"c " + w.state}>{w.state === "ok" ? <PixIcon glyph="check" size={12} /> : w.state === "bad" ? "+" + w.pts : "\u00b7"}</span>
-              <span className="wd">{w.wd}</span>
-            </i>
-          ))}
-        </div>
-        <div className="mc-list">
-          {[
-            { l: `${needCalls} calls`, d: (a.calls || 0) >= needCalls },
-            { l: `${needVideos} video${needVideos === 1 ? "" : "s"}`, d: (a.video || 0) >= needVideos },
-            { l: "RockEd", d: a.rocked === true },
-            { l: "Tasks clear", d: needTasks > 0 ? (a.tasks || 0) >= needTasks : (a.tasks || 0) > 0 },
-          ].map((it) => (
-            <div className={"mc-li" + (it.d ? " done" : "")} key={it.l}>
-              <span className="ck">{it.d && <PixIcon glyph="check" size={12} />}</span><span>{it.l}</span>
+      <button type="button" className="sh-coaching-open" ref={coachingTrigger}
+        onClick={() => { buzz(8); setSheet("coaching"); }}>Coaching <span aria-hidden="true">›</span></button>
+      {sheet === "coaching" && <Overlay>
+        <div className="mc-ov mc-sales-paper" onClick={e => { if (e.target === e.currentTarget) closeCoaching(); }}>
+          <div className="mc-sheet sh-coaching-sheet" role="dialog" aria-modal="true" aria-label="Coaching"
+            onKeyDown={e => {
+              if (e.key === "Escape") { e.stopPropagation(); closeCoaching(); }
+              if (e.key !== "Tab") return;
+              const controls = e.currentTarget.querySelectorAll("button, summary");
+              const first = controls[0], last = controls[controls.length - 1];
+              if (e.target === (e.shiftKey ? first : last)) {
+                e.preventDefault();
+                (e.shiftKey ? last : first)?.focus();
+              }
+            }}>
+            <div className="mc-sheet-head">
+              <b>Coaching</b>
+              <button type="button" className="mc-x x-close" autoFocus onClick={closeCoaching}
+                aria-label="Close"><PixIcon glyph="close" size={15} /></button>
             </div>
-          ))}
+            <h3>Today’s standards</h3>
+            <div className="mc-list">
+              {[
+                { label: "Calls", value: a.calls, goal: needCalls },
+                { label: "Videos", value: a.video, goal: needVideos },
+                { label: "Tasks clear", value: a.tasks, goal: needTasks || 1 },
+                { label: "RockEd", value: typeof a.rocked === "boolean" ? Number(a.rocked) : null, goal: 1 },
+              ].map(({label, value, goal}) => (
+                <div className="mc-li" key={label}>
+                  <span>{label}</span><span>{value == null ? "Not reported" : value >= goal ? "Complete" : "Below standard"}</span>
+                </div>
+              ))}
+            </div>
+            <p>Coaching points are separate from leaderboard units.</p>
+            <details>
+              <summary>Points and seven-day history</summary>
+              <div className="mc-card mc-pts">
+                <div className="mc-ptshead">
+                  <span className="mc-num"><LedNumber value={points} color="#F08A80" cell={6.5} gap={3} dim="transparent" /></span>
+                  <span className="mc-ptslbl">
+                    <b>this month so far</b>
+                    {streak > 0 && <span className="mc-streak">CLEAN {streak} DAY{streak === 1 ? "" : "S"} RUNNING</span>}
+                  </span>
+                </div>
+                <div className="mc-week">
+                  {week.map((w, i) => (
+                    <i key={i}>
+                      <span className={"c " + w.state}>{w.state === "ok" ? <PixIcon glyph="check" size={12} /> : w.state === "bad" ? "+" + w.pts : "\u00b7"}</span>
+                      <span className="wd">{w.wd}</span>
+                    </i>
+                  ))}
+                </div>
+              </div>
+              {week.some(day => day.missed.length) && <ul>
+                {week.filter(day => day.missed.length).map(day =>
+                  <li key={day.k}>{day.k}: {day.missed.join(", ")}</li>
+                )}
+              </ul>}
+              {mineAt && <p>Activity report as of {mcClock(mineAt)}</p>}
+            </details>
+          </div>
         </div>
-      </div>
+      </Overlay>}
 
       {sheet === "board" && board && (
         <Overlay>
@@ -11867,7 +11862,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
             grade={row => pointsForDay(row, std)} Icon={PixIcon} Digits={LedNumber} buzz={buzz} />
         </div></Overlay>
       )}
-      {sheet && sheet !== "board" && sheet !== "sched" && (
+      {sheet === "closing" && (
         <Overlay><div className={"mc-ov" + (sheet === "closing" ? " mc-sales-paper" : "")} onClick={(e) => { if (e.target === e.currentTarget) setSheet(null); }}>
           <div className="mc-sheet" role={sheet === "closing" ? "dialog" : undefined} aria-label={sheet === "closing" ? "Closing rates" : undefined}>
             <div className="mc-sheet-head">
@@ -12905,7 +12900,6 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
      A state rather than a ref, because the corner has to render again once
      the pane exists to draw into it; declared up here because the corner is
      built below, before the panes are. */
-  const [homeHost, setHomeHost] = useState(null);
 
   const spinePos = meId ? line.findIndex((p) => p.id === meId) + 1 : 0;
   const queueSpine = (
@@ -12995,7 +12989,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
       </div>
     );
     corner = (
-      <MyCorner still={tab !== "corner"} host={homeHost} store={store} date={date} me={null} meId={meId} meFull={meFull} meLabel={meLabel}
+      <MyCorner still={tab !== "corner"} store={store} date={date} me={null} meId={meId} meFull={meFull} meLabel={meLabel}
         mine={mine} mineAt={mineAt} std={std} cfg={cfg} monthStats={monthStats} boardThr={boardThr}
         goals={boardExtra.goals} off={boardExtra.off} scheduleOff={myOff} scheduleAccount={ownOn && import.meta.env.VITE_SALES_TIMED_WEEK === "1" ? account : null} days={days}
         offToday={offToday} offState={offState} activityNow={activityNow} onOffAnswer={answerOff}
@@ -13124,7 +13118,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
        in on top of that. Jorge's decision of 18 September, S2. Born in
        sight, at sign-in or at open, they arrive as they always have. */
     corner = (
-      <MyCorner still={tab !== "corner"} host={homeHost} store={store} date={date} me={me} meId={meId} meFull={meFull} meLabel={meLabel}
+      <MyCorner still={tab !== "corner"} store={store} date={date} me={me} meId={meId} meFull={meFull} meLabel={meLabel}
         mine={mine} mineAt={mineAt} std={std} cfg={cfg} monthStats={monthStats} boardThr={boardThr}
         goals={boardExtra.goals} off={boardExtra.off} scheduleOff={myOff} scheduleAccount={ownOn && import.meta.env.VITE_SALES_TIMED_WEEK === "1" ? account : null} days={days}
         offToday={offToday} offState={offState} activityNow={activityNow} onOffAnswer={answerOff}
@@ -13318,7 +13312,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     <div className={"q-page f-page sf sf-floor sf-panes" + (inShell ? " mc-shell" : "") + (inShell && tab !== "corner" ? " mc-floor" : "") + (up ? " sf-held" : "")} ref={pageRef}>
       {corner && (
         <div className={"sf-pane sf-pane-home" + (at === 0 ? " on" : "") + (inShell && lightMode ? " mc-light" : "")}
-          inert={at === 0 && !checkoutOpen && !floorExitPending ? undefined : ""} ref={setHomeHost}>
+          inert={at === 0 && !checkoutOpen && !floorExitPending ? undefined : ""}>
           <div className="sf-scroll"><div className="q-stage">{corner}</div></div>
         </div>
       )}
