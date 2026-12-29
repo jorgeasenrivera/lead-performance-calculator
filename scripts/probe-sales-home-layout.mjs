@@ -87,7 +87,7 @@ try {
       const light = rail.locator(".sh-rail-light").first();
       await light.waitFor();
       await pageLightCheck(p, light, text === "Large");
-      const profile = await p.locator(".owned-badge").evaluate(el=>({
+      const profile = await p.getByRole("button",{name:"You and help",exact:true}).evaluate(el=>({
         dimensions: [el.offsetWidth,el.offsetHeight], border:getComputedStyle(el).borderColor,
         background:getComputedStyle(el).backgroundColor, inner:el.querySelectorAll(".sbp-mark").length,
       }));
