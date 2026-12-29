@@ -6,15 +6,32 @@ import { build } from "esbuild";
 const { chromium, webkit } = await import(process.env.FEEL_PLAYWRIGHT || "playwright");
 const engine = process.env.FEEL_BROWSER === "webkit" ? webkit : chromium;
 const { outputFiles } = await build({
+  // The in-memory page has no Vite public directory. Bundle the actual calendar textures.
+  plugins: [{ name:"calendar-textures", setup(builder) {
+    builder.onResolve({filter:/^\/sage\/(paper|forest)-grain\.webp$/}, ({path}) => ({
+      path: process.cwd() + "/public" + path
+    }));
+  }}],
+  loader: { ".webp":"dataurl" },
   stdin: { loader:"jsx", resolveDir:process.cwd(), contents:`
     import React, { useState } from "react";
     import { createRoot } from "react-dom/client";
     import { SalesCalendar } from "./src/SalesCalendar.jsx";
+    import { watchMonthSpread } from "./src/SalesCalendarWeek.jsx";
+    window.ticks=[];
+    const buzz=name=>window.ticks.push(name);
     function Fixture() {
       const today = "2026-12-29";
       const [day, select] = useState(today);
       const [view, setView] = useState("month");
       const [open, setOpen] = useState(true);
+      const [canWeek,setAccess]=useState(true);
+      const monthGrid=React.useRef(null);
+      React.useEffect(()=>{
+        window.setAccess=setAccess;
+        if(open && canWeek && view==="month")
+          return watchMonthSpread(monthGrid.current,key=>{select(key);setView("week");});
+      },[open,canWeek,view,day]);
       const published = {
         publishedDays:[
           {date:today, status:"working", intervals:[[305,540],[655,1135]]},
@@ -24,8 +41,9 @@ const { outputFiles } = await build({
         read:{snapshots:{"2026-12":{own:{revision:1}}}}
       };
       return open && <SalesCalendar {...{day,today,select,view,setView,published}}
-        canWeek close={()=>setOpen(false)} legacy={[]} fallback={new Set()} byDay={{}}
-        zone="America/New_York" Icon={()=>null} />;
+        canWeek={canWeek} monthGrid={monthGrid} close={()=>setOpen(false)} legacy={[]} fallback={new Set()} byDay={{[today]:{calls:0,video:3,text:7,tasks:4,tasksPosted:6,rocked:false}}}
+        dealership={{trackerOutreach:true}} grade={()=>null} buzz={buzz}
+        zone="America/New_York" Icon={({glyph})=><i data-glyph={glyph}/>} />;
     }
     createRoot(document.getElementById("root")).render(<Fixture/>);
   ` },
@@ -59,6 +77,17 @@ try {
       await page.locator("#root").evaluate(el=>el.removeAttribute("data-sales-reduce-motion"));
     }
     assert.equal(await page.locator(".stw-zoom").count(),0);
+    await page.locator('[data-week-anchor="2026-12-29"]').click();
+    assert.deepEqual(await page.locator(".sc-detail .sc-stat").evaluateAll(rows=>rows.map(row=>[
+      row.querySelector("[data-glyph]").dataset.glyph, row.querySelector("span").nextSibling.textContent, row.querySelector("b").textContent,
+    ])),[
+      ["handset","Calls made","0"],["video","Videos sent","3"],["phone","Texts sent","7"],
+      ["check","Tasks","4 / 6"],["star","RockEd","No"],
+    ]);
+    for(const [name,count] of [["handset",19],["video",13]]) {
+      assert.equal(await page.locator('.sc-stat [data-glyph="'+name+'"] circle').count(),count);
+    }
+    await page.keyboard.press("Escape");
     await page.locator('[data-week-anchor="2026-12-30"]').click();
     assert.equal(await page.locator(".sc-detail strong").textContent(),"No shift data");
     await page.keyboard.press("Escape");
@@ -73,6 +102,32 @@ try {
     await click("Today");
     assert.equal(await page.locator(".sc-selected strong").textContent(),"5:05 AM – 9:00 AM · 10:55 AM – 6:55 PM ET");
     assert(await page.locator(".sc-page").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    // Remove access while a spread is active. A late touchend or compatibility
+    // click must not open Week, change selection, trigger feedback or show detail.
+    await click("Month");
+    await page.locator(".sc-rest .sc-days").waitFor();
+    const surface=page.locator(".sc-main");
+    const touch=(type,gap)=>surface.evaluate((el,{type,gap})=>{
+      const event=new Event(type,{bubbles:true,cancelable:true});
+      Object.defineProperty(event,"touches",{value:gap?[{clientX:60,clientY:240},{clientX:60+gap,clientY:240}]:[]});
+      return !el.dispatchEvent(event);
+    },{type,gap});
+    await page.evaluate(()=>window.ticks=[]);
+    assert(await touch("touchstart",70));
+    assert(await touch("touchmove",110));
+    await page.evaluate(()=>window.setAccess(false));
+    await page.locator(".sc-segments").waitFor({state:"detached"});
+    assert.equal(await touch("touchmove",135),false);
+    assert.equal(await touch("touchend",0),false);
+    assert.equal(await touch("touchstart",80),false,"Month listener detached");
+    await touch("touchend",0);
+    assert.equal(await page.locator('[data-week-anchor="2026-12-30"]').evaluate(el=>
+      el.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true,detail:1}))),false);
+    assert.equal(await page.locator(".sc-detail,.sc-transfer").count(),0);
+    await page.evaluate(()=>window.setAccess(true));
+    await page.locator(".sc-segments").waitFor();
+    assert.equal(await page.locator(".sc-days [aria-pressed=true]").getAttribute("data-week-anchor"),"2026-12-29");
+    assert.deepEqual(await page.evaluate(()=>window.ticks),[]);
     await click("Home");
     await page.locator(".sc-page").waitFor({state:"detached"});
     assert.deepEqual(errors,[]);

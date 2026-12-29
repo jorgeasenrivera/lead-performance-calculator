@@ -1,15 +1,24 @@
-import React, {useLayoutEffect,useRef,useState} from "react";
+import {hourScale} from "./sales-calendar-motion.mjs";
+import React, {useImperativeHandle,useLayoutEffect,useRef,useState} from "react";
 import {shiftTime as hour,timedWeekModel} from "./sales-timed-week.mjs";
 import "./sales-timed-week.css";
 
-const BASE=46, MIN=28, MAX=92;
+
 const clamp=(x,min,max)=>Math.min(max,Math.max(min,x));
 const display = new Intl.DateTimeFormat("en-US",{weekday:"short",month:"short",day:"numeric",timeZone:"UTC"});
 const fullDate = new Intl.DateTimeFormat("en-US",{dateStyle:"full",timeZone:"UTC"});
 const colors = ["#b7ddab","#afd8bd","#d6e0aa"];
 class WeekScroll extends React.Component {
   componentDidMount() {
-    this.restore(null);
+    const {scroller,scroll}=this.props;
+    const el=scroller.current;
+    // Week-first mounts inside a closed dialog. Its parent calls showModal
+    // in the same commit. Wait for that layout before clamping the opening.
+    if(el.closest("dialog:not([open])")) {
+      queueMicrotask(()=>{
+        if(scroller.current===el && el.isConnected && !scroll.current.adjusted) this.restore(null);
+      });
+    } else this.restore(null);
   }
 
   getSnapshotBeforeUpdate(previous) {
@@ -48,7 +57,8 @@ class WeekScroll extends React.Component {
   }
 }
 
-export function SalesTimedWeek({ day, selectDay, publishedDays, closeWeek, selectedCard, marker }) {
+export function SalesTimedWeek({ day, selectDay, publishedDays, closeWeek, selectedCard, marker, calendar }) {
+  const {initial:BASE,min:MIN,max:MAX} = calendar ? hourScale : {initial:46,min:28,max:92};
   const [scale,setScale]=useState(BASE);
   const closeRef=useRef(closeWeek);
   closeRef.current=closeWeek;
@@ -57,7 +67,7 @@ export function SalesTimedWeek({ day, selectDay, publishedDays, closeWeek, selec
   const scroll = useRef({ first, top: 0, adjusted: false });
   const openingMinute = days.reduce((minute, {times}) => Math.min(minute, times[0]?.[0] ?? minute), (selectedCard ? 8 : 9)*60);
 
-  function applyScale(pixels, y, fixedMinute) {
+  function applyScale(pixels, y, fixedMinute, live=false) {
     const el=scroller.current;
     if(!el)return;
     const old=scaleRef.current;
@@ -68,9 +78,37 @@ export function SalesTimedWeek({ day, selectDay, publishedDays, closeWeek, selec
     scroll.current.adjusted=true;
     scroll.current.top=el.scrollTop;
     scaleRef.current=next;
-    setScale(next);
+    if (!live) setScale(next);
   }
+  // Keep the same live scroll and first-minute references as WeekScroll.
+  // A delayed earlier shift may change the bounds while two fingers are down.
+  useImperativeHandle(calendar?.zoomRef,()=>({
+    step(direction) {
+      const height = scroller.current.clientHeight;
+      applyScale(scaleRef.current+hourScale.step*direction,height*.42);
+    },
+    begin(clientY) {
+      const el=scroller.current;
+      const localY = point => {
+        const box=el.getBoundingClientRect();
+        return (point-box.top)*el.clientHeight/Math.max(1,box.height);
+      };
+      const y=localY(clientY), scale=scaleRef.current;
+      const {first,adjusted}=scroll.current;
+      const top=el.scrollTop, minute=first+(top+y)*60/scale;
+      return {
+        scale,
+        move(ratio,point) { applyScale(scale*ratio,localY(point),minute,true); },
+        cancel() {
+          applyScale(scale,0,first+top*60/scale,true);
+          scroll.current.adjusted=adjusted;
+        },
+        finish() { setScale(scaleRef.current); },
+      };
+    },
+  }),[]);
   useLayoutEffect(()=>{
+    if(calendar) return;
     const el=scroller.current;
     if(!el)return;
     let pinch;
@@ -104,6 +142,7 @@ export function SalesTimedWeek({ day, selectDay, publishedDays, closeWeek, selec
       el.addEventListener(name,fn,{passive:false});
     return ()=>{for(const [name,fn] of [["touchstart",begin],["touchmove",move],["touchend",stop],["touchcancel",stop]])el.removeEventListener(name,fn)};
   },[]);
+  useLayoutEffect(()=>{ calendar?.onScale(scale); },[scale,calendar?.onScale]);
   const shift=days.find(item=>item.date===day);
   if(!shift)return null;
   const status={off:"Day off",vacation:"Vacation",unavailable:"Unavailable",closed:"Store closed",missing:"No published shift"};
@@ -133,7 +172,7 @@ export function SalesTimedWeek({ day, selectDay, publishedDays, closeWeek, selec
           </div>)}
         </div>
       </WeekScroll>
-      <div className="stw-week-foot">
+      {!calendar && <div className="stw-week-foot">
         {selectedCard || <p aria-live="polite"><b>{display.format(new Date(day+"T12:00:00Z"))}</b><br/>
         {shift.status==="working"?shift.times.map(([a,b])=>`${hour(a)} to ${hour(b)}`).join(" · "):status[shift.status]}</p>}
         <div className="stw-zoom" role="group" aria-label="Hour spacing">
@@ -142,6 +181,6 @@ export function SalesTimedWeek({ day, selectDay, publishedDays, closeWeek, selec
           <button type="button" disabled={scale>=MAX} aria-label="Make hours larger"
             onClick={()=>applyScale(scaleRef.current*1.25,scroller.current.clientHeight/2)}>+</button>
         </div>
-      </div>
+      </div>}
   </section>
 }

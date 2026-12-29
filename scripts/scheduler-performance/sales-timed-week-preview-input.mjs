@@ -1,3 +1,4 @@
+import { salesIntegratedPreviewInput } from "./sales-integrated-preview-input.mjs";
 import { salesHomeParityPreviewInput } from "./sales-home-parity-preview-input.mjs";
 import { createHash } from "node:crypto";
 // Historical preview: restore only the exact reviewed input, not arbitrary phone edits.
@@ -142,7 +143,7 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
-  source = salesHomeParityPreviewInput(source);
+  source = salesHomeParityPreviewInput(salesIntegratedPreviewInput(source));
   if (sha(source) === "473132cbd8edb86f1633a9f0131162fb8eddca4021f0c19ffbadc439e14cc6fc") {
     // Undo only the reviewed Home integration before the frozen Calendar inverse.
     const homeSlots = [
