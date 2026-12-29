@@ -57,8 +57,9 @@ jobs:
             sleep 1
           done
           node scripts/probe-sales-home-week.mjs
-          node scripts/probe-sales-home-layout.mjs
           node scripts/probe-sales-home-activity.mjs
+          # The layout journey joins the disposable floor. Keep it last in this fixture.
+          node scripts/probe-sales-home-layout.mjs
       - name: Exercise published cross-month Sales schedule
         shell: bash
         env:
@@ -84,6 +85,6 @@ jobs:
         if: always()
         with:
           name: sales-week-${{ matrix.engine }}
-          path: sales-week-evidence/*.png
+          path: sales-week-evidence/**/*.png
           if-no-files-found: ignore
           retention-days: 5
