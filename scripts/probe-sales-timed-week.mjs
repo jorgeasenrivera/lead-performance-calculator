@@ -43,6 +43,20 @@ try {
    const month=p.getByRole("button",{name:"Month",exact:true});
    await month.waitFor();
    const cdp=engine===chromium ? await c.newCDPSession(p) : null;
+   const session=cdp || p._connection.toImpl(p).delegate._pageProxySession;
+   const holdGrid=async()=>{
+     const box=await timed.boundingBox(), x=Math.round(box.x+box.width/2), y=Math.round(box.y+box.height/2);
+     const points=[{x:x-50,y,id:1},{x:x+50,y,id:2}];
+     const send=(type,touchPoints=points)=>session.send("Input.dispatchTouchEvent",{type,touchPoints});
+     const initial=await timed.evaluate(el=>parseFloat(el.style.getPropertyValue("--stw-hour")));
+     await send("touchStart");
+     await send("touchMove",[{x:x-60,y,id:1},{x:x+60,y,id:2}]);
+     await p.waitForFunction(base=>parseFloat(document.querySelector(".stw-week-scroll").style.getPropertyValue("--stw-hour"))>base,initial);
+     return async()=>{
+       await send("touchMove");
+       await send("touchEnd",cdp?[]:points);
+     };
+   };
    const pinch=async (locator,initial,end,{cancel=false,reverse=false}={}) => {
      await locator.scrollIntoViewIfNeeded();
      const b=await locator.boundingBox(), x=b.x+b.width/2, y=b.y+b.height/2;
@@ -65,7 +79,7 @@ try {
    const exact=p.getByRole("group",{name:"10:55 AM to 6:55 PM",exact:true});
    await timed.waitFor();
    assert.equal(await timed.locator(".stw-shift").count(),0);
-   assert(Math.abs(await timed.evaluate(el=>el.scrollTop)-46)<=1,"empty Week opens at 8 AM");
+   assert(Math.abs(await timed.evaluate(el=>el.scrollTop)-34)<=1,"empty Week opens at 8 AM");
    phase=0;
    await p.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
    await exact.waitFor();
@@ -86,14 +100,19 @@ try {
    await p.getByRole("button",{name:"Make hours larger"}).press("Enter");
    const minuteAtTop=first=>timed.evaluate((el,first)=>first+60*el.scrollTop/parseFloat(el.style.getPropertyValue("--stw-hour")),first);
    const manual=await minuteAtTop(360);
+   const releaseEarly=await holdGrid();
    phase=2;
    await refresh();
    await column("Tuesday, December 29, 2026").getByRole("group",{name:"5:00 AM to 8:00 AM",exact:true}).waitFor();
+   await releaseEarly();
    assert(Math.abs(await minuteAtTop(300)-manual)<2,"earlier bounds preserve the manually scrolled and zoomed hour");
 
    await p.getByRole("button",{name:"Make hours smaller"}).press("Enter");
    await timed.evaluate(el=>{el.style.height="300px";});
    const decemberColumn=column("Tuesday, December 29, 2026");
+   // Exercise #597 at its exact original 46 px/hour after checking the 34 px opening.
+   await pinch(timed,102,138);
+   assert(Math.abs(await timed.evaluate(el=>parseFloat(el.style.getPropertyValue("--stw-hour")))-46)<.01);
    for(const delivered of [false,true]){
      phase=4;
      await refresh();
@@ -159,10 +178,15 @@ try {
    await failed;
    assert.equal(await exact.count(),2);
    outage=false;
+   const releaseRefusal=await holdGrid();
+   await p.evaluate(()=>window.weekTicks=[]);
    refused=true;
    await p.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
    await exact.first().waitFor({state:"detached"});
    assert.equal(await exact.count(),0);
+   await releaseRefusal();
+   assert.deepEqual(await ticks(),[]);
+   assert.equal(await month.getAttribute("aria-pressed"),"false");
    assert.equal(await p.evaluate(()=>visualViewport.scale),1);
    await p.getByRole("button",{name:"Home",exact:true}).click();
    assert.equal(await p.locator(".sh-pace").textContent(),pace);

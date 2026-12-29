@@ -84,7 +84,7 @@ async function checkMonthSpread(page, reduced, heading) {
     const box = await page.locator(heading ? ".sc-tools h1" : '[data-week-anchor="'+key+'"]').boundingBox();
     const x = Math.round(box.x+box.width/2), y = Math.round(box.y+box.height/2);
     // Span the weekday strip and first row for the reversible case.
-    const d = commit ? 24 : Math.round(box.height/2)+12;
+    const d = heading ? 24 : 58;
     const points = span => heading ? [{x:x-span,y,id:1},{x:x+span,y,id:2}] : [{x,y:y+span,id:1},{x,y:y-span,id:2}];
     await page.evaluate(()=>{window.trustedMoves=0;});
     await send("touchStart",points(d));
@@ -96,7 +96,9 @@ async function checkMonthSpread(page, reduced, heading) {
       assert.equal(await thumb(),rest);
     } else {
       await page.locator(".sc-transfer[inert] .stw-week-scroll").waitFor({state:"attached",timeout:4000});
+      await page.waitForFunction(()=>Math.abs(Number(document.querySelector('.sc-transfer').style.opacity)-(.18+.88*((82/58-1.06)/.4)))<.001,null,{timeout:5000});
       const moved = await thumb();
+      assert.ok(Math.abs(moved/rest-(1-(82/58-1.06)/.4))<.001);
       assert.ok(moved>0 && moved<rest, "thumb follows the spread before release");
       if (!commit) {
         await send("touchMove",points(d+2));

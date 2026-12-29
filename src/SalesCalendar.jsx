@@ -36,6 +36,20 @@ function Selected({ item, open }) {
   </button>;
 }
 
+// These receipt marks differ from the app-wide handset and camera.
+const receiptRows = {
+  handset:["0110000","1110000","1100000","0110000","0011011","0001111","0000110"],
+  video:["0000000","0000000","0100111","0000101","0000111","0111100","0000000"],
+};
+function ReceiptIcon({glyph,Icon}) {
+  const rows=receiptRows[glyph];
+  if(!rows) return <Icon glyph={glyph} size={15}/>;
+  return <svg className="pix" data-glyph={glyph} width="15" height="15" viewBox="0 0 7 7" fill="currentColor" aria-hidden="true">
+    {rows.map((row,y)=>[...row].map((bit,x)=>bit==="1" &&
+      <circle key={y*7+x} cx={x+.5} cy={y+.5} r={.48}/>))}
+  </svg>;
+}
+
 function Details({ item, close, grade, Icon, Digits, dealership }) {
   const dialog = useRef(null);
   useLayoutEffect(() => {
@@ -68,7 +82,7 @@ function Details({ item, close, grade, Icon, Digits, dealership }) {
         {[["handset","Calls made",row.calls],["video","Videos sent",row.video],["phone","Texts sent",outreach ? row.text : null],
           ["check","Tasks",row.tasks == null ? null : row.tasksPosted ? row.tasks+" / "+row.tasksPosted : row.tasks],
           ["star","RockEd",typeof row.rocked==="boolean" ? row.rocked?"Yes":"No" : null]].map(([icon,label,value]) =>
-          value != null && <div className="sc-stat" key={label}><span><Icon glyph={icon} size={15}/></span>{label}<b>{value}</b></div>)}
+          value != null && <div className="sc-stat" key={label}><span><ReceiptIcon glyph={icon} Icon={Icon}/></span>{label}<b>{value}</b></div>)}
         {score && !score.noData && <p>{score.points ? "+"+score.points : "Clean"}
           {score.missed.length>0 && " · Slipped on "+score.missed.join(", ")}</p>}
       </>}
@@ -92,6 +106,7 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
   const deferPress = canWeek && !detail;
   const touchButton = useRef(null);
   const rememberPress = event => {
+    if(event.isPrimary) blockDay.current=0;
     touchButton.current = event.pointerType==="touch" ? event.target.closest("button") : null;
   };
   const finishPress = event => {
@@ -128,8 +143,7 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
         return <button key={key} type="button" data-week-anchor={key} className={other?"sc-other":""}
           aria-pressed={day===key} aria-current={today===key?"date":undefined}
           aria-label={[format(key,{dateStyle:"full"}),!other && item.shift,item.row && "Activity on file"].filter(Boolean).join(", ")}
-          onClick={event=>{
-            if(event.detail && performance.now()<blockDay.current) return;
+          onClick={()=>{
             select(key); setDetail(true);
           }}>
           <span className="sc-date"><b>{Number(key.slice(-2))}</b>
@@ -147,7 +161,14 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
   return <dialog className="sc-page" aria-label="Schedule" ref={page} onCancel={close}>
     <main className="sc-main" data-spread={canWeek && !week || undefined}
       data-nopress={deferPress || undefined}
-      onPointerDownCapture={deferPress ? rememberPress : undefined}
+      onPointerDownCapture={rememberPress}
+      onClickCapture={event=>{
+        // A compatibility click after two contacts has no new pointer press.
+        if(event.detail && performance.now()<blockDay.current) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
       onClick={deferPress ? finishPress : undefined}>
       <button type="button" className="sc-home" aria-label="Home" onClick={close}><span aria-hidden="true">‹</span> Home</button>
       {canWeek && <div className="sc-segments" role="group" aria-label="Schedule view">

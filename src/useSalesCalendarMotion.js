@@ -19,6 +19,7 @@ export function useSalesCalendarMotion({page,mode,day,monthGrid,canWeek,setView,
   const progress=useRef(0);
   const frame=useRef(0);
   const blockDay=useRef(0);
+  const disconnect=useRef(null);
   const week=mode==="week";
   const destination=week?"month":"week";
   function reset() {
@@ -28,6 +29,9 @@ export function useSalesCalendarMotion({page,mode,day,monthGrid,canWeek,setView,
   }
   useLayoutEffect(()=>{
     reset();
+    // The parent owns the Month subscription. Strict Mode can replay this
+    // child's effects without replaying the parent on initial dialog mount.
+    if(!canWeek) disconnect.current?.();
     return ()=>cancelAnimationFrame(frame.current);
   },[mode,day,canWeek]);
   useLayoutEffect(()=>{
@@ -134,13 +138,20 @@ export function useSalesCalendarMotion({page,mode,day,monthGrid,canWeek,setView,
     }
     const events=[["touchstart",start],["touchmove",move],["touchend",end],["touchcancel",cancel]];
     for(const [name,fn] of events) surface.addEventListener(name,fn,{passive:false});
-    return ()=>{
+    let attached=true;
+    const detach=()=>{
+      if(!attached) return;
+      attached=false;
+      if(disconnect.current===detach) disconnect.current=null;
+      if(finger) blockDay.current=performance.now()+430;
       cancelAnimationFrame(moveFrame);
       cancelAnimationFrame(frame.current);
       for(const [name,fn] of events) surface.removeEventListener(name,fn);
     };
+    disconnect.current=detach;
+    return detach;
   }
   useImperativeHandle(monthGrid,()=>({listen}),[mode,day,canWeek,buzz]);
-  useLayoutEffect(()=>{if(week) return listen();},[mode,day,canWeek,buzz]);
+  useLayoutEffect(()=>{if(week && canWeek) return listen();},[mode,day,canWeek,buzz]);
   return {preview:canWeek?preview:null, destination, zoomRef, switchTo, reset, blockDay};
 }
