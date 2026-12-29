@@ -7,6 +7,9 @@ on:
       - 'src/LeadPerformanceCalculator.jsx'
       - 'scripts/probe-sales-sheets.mjs'
       - 'scripts/probe-sales-home-details*.mjs'
+      - 'scripts/probe-sales-home-month.mjs'
+      - 'scripts/sales-browser/home-month-scope.*'
+      - 'src/sales-home-month.mjs'
       - 'scripts/sales-browser/home-details.*'
       - 'src/SalesHomeDetails.jsx'
       - 'src/SalesModeThumb.jsx'
@@ -29,6 +32,7 @@ jobs:
       VITE_SUPABASE_URL: http://127.0.0.1:5433
       VITE_SUPABASE_ANON_KEY: mock-anon-key
       VITE_SAGE_OWN_CLOSING_VIDEO: '1'
+      SAGE_MOCK_SEED_AT: 2026-12-18T16:00:00Z
       FEEL_BROWSER: ${{ matrix.engine }}
       PROBE_EVIDENCE_DIR: sales-sheets-evidence
     steps:
@@ -50,6 +54,7 @@ jobs:
           node scripts/probe-sales-sheets.mjs
           FEEL_URL=http://127.0.0.1:5594 EVIDENCE_DIR=sales-sheets-evidence node scripts/probe-sales-home-details.mjs
           FEEL_URL=http://127.0.0.1:5594 EVIDENCE_DIR=sales-sheets-evidence node scripts/probe-sales-home-details-integrated.mjs
+          FEEL_URL=http://127.0.0.1:5594 node scripts/probe-sales-home-month.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

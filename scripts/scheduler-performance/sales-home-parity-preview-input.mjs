@@ -3,27 +3,38 @@ import { createHash } from "node:crypto";
 
 const sha = (value) => createHash("sha256").update(value).digest("hex");
 const before = "473132cbd8edb86f1633a9f0131162fb8eddca4021f0c19ffbadc439e14cc6fc";
-const candidate = "2798cc95a775687bb92b222c15d9cfbc07ab245f6b9d96879af4d28d033f0c56";
+const candidate = "d3d32f4ad96f0a9da62459eeb1f9303a727025c1fe69ee2e60d88c08ed6aa151";
 const slots = [
   [
     0,
-    1,
+    2,
     [
+      "import { useSalesHomeMonth } from \"./sales-home-month.mjs\";\n",
       "import { SalesModeThumb } from \"./SalesModeThumb.jsx\";\n"
     ],
     []
   ],
   [
-    10,
     11,
+    12,
     [
       "import { SalesActivitySheet, SalesPaceSelection } from \"./SalesHomeDetails.jsx\";\n"
     ],
     []
   ],
   [
-    524,
-    526,
+    56,
+    57,
+    [
+      "import { DELIVERED_UNIT_FIELDS, deliveredUnits } from \"../api/_delivered-units.mjs\";\n"
+    ],
+    [
+      "import { deliveredUnits } from \"../api/_delivered-units.mjs\";\n"
+    ]
+  ],
+  [
+    525,
+    527,
     [
       "  salesVideo: [\"0000000\",\"0000000\",\"0100111\",\"0000101\",\"0000111\",\"0111100\",\"0000000\"],\n",
       "  salesHandset: [\"0110000\",\"1110000\",\"1100000\",\"0110000\",\"0011011\",\"0001111\",\"0000110\"],\n"
@@ -31,8 +42,8 @@ const slots = [
     []
   ],
   [
-    8571,
     8572,
+    8573,
     [
       "  const GLYPH = { home: \"home\", floor: \"door\", line: \"salesHandset\" };\n"
     ],
@@ -41,8 +52,8 @@ const slots = [
     ]
   ],
   [
-    8628,
     8629,
+    8630,
     [
       "    if (tabs.length < 2 || cross || target?.closest?.(\"[data-sales-pace-scrub]\")) return;\n"
     ],
@@ -51,8 +62,8 @@ const slots = [
     ]
   ],
   [
-    11008,
-    11008,
+    11009,
+    11009,
     [],
     [
       "      <div className=\"mc-cline-note\">\n",
@@ -62,17 +73,26 @@ const slots = [
   ],
   [
     11093,
-    11094,
+    11095,
     [
-      "                    monthStats, boardThr, goals, off, scheduleOff, scheduleAccount, days, detailScope, detailReport, detailBoard, offToday, offState, activityNow, onOffAnswer, onHelp, onYou = null,\n"
+      "const readSalesHomeBoard = (store) => loadShared(`lpc:board:${store}:v1`, null);\n",
+      "\n"
+    ],
+    []
+  ],
+  [
+    11096,
+    11097,
+    [
+      "                    homeMonth, off, scheduleOff, scheduleAccount, days, detailScope, detailReport, offToday, offState, activityNow, onOffAnswer, onHelp, onYou = null,\n"
     ],
     [
       "                    monthStats, boardThr, goals, off, scheduleOff, scheduleAccount, days, offToday, offState, activityNow, onOffAnswer, onHelp, onYou = null,\n"
     ]
   ],
   [
-    11097,
-    11113,
+    11100,
+    11116,
     [
       "  const closingTrigger = useRef(null);\n",
       "  const closingScope = useRef(null);\n",
@@ -94,8 +114,8 @@ const slots = [
     []
   ],
   [
-    11148,
-    11149,
+    11151,
+    11152,
     [
       "  const [openCh, setOpenCh] = useState(\"internet\");\n"
     ],
@@ -104,18 +124,71 @@ const slots = [
     ]
   ],
   [
-    11220,
-    11223,
+    11213,
+    11221,
     [
-      "  const monthlyMix = detailBoard?.store === store && detailBoard.month === date.slice(0, 7)\n",
-      "    ? { scope: detailScope, month: detailBoard.month, newUnits: ms?.newUnits, usedUnits: ms?.usedUnits }\n",
-      "    : null;\n"
+      "  const monthStats = homeMonth?.stats;\n",
+      "  const boardThr = homeMonth?.thresholds;\n",
+      "  const reportName = norm(homeMonth?.associateName || meFull);\n",
+      "  const reportAlias = reportName === norm(meFull) ? norm(meLabel) : \"\";\n",
+      "  const ms = monthStats?.[reportName] || monthStats?.[reportAlias] || null;\n",
+      "  const hasDelivered = (row) => row && DELIVERED_UNIT_FIELDS.some((field) =>\n",
+      "    row[field] != null && row[field] !== \"\" && Number.isFinite(Number(row[field])));\n",
+      "  const units = hasDelivered(ms) ? deliveredUnits(ms) : null;\n"
     ],
-    []
+    [
+      "  const ms = (monthStats && (monthStats[norm(meFull)] || monthStats[norm(meLabel)])) || null;\n",
+      "  const units = ms\n",
+      "    ? deliveredUnits(ms)\n",
+      "    : null;\n"
+    ]
   ],
   [
-    11369,
-    11370,
+    11226,
+    11230,
+    [
+      "  const goal = homeMonth?.goals?.[reportName] ?? homeMonth?.goals?.[reportAlias] ?? null;\n",
+      "  const monthlyMix = homeMonth\n",
+      "    ? { scope: detailScope, month: homeMonth.month, newUnits: ms?.newUnits, usedUnits: ms?.usedUnits }\n",
+      "    : null;\n"
+    ],
+    [
+      "  const goal = (goals && (goals[norm(meFull)] ?? goals[norm(meLabel)])) ?? null;\n"
+    ]
+  ],
+  [
+    11356,
+    11357,
+    [
+      "    const all = Object.entries(monthStats).filter(([, row]) => hasDelivered(row)).map(([k, s2]) => ({\n"
+    ],
+    [
+      "    const all = Object.entries(monthStats).map(([k, s2]) => ({\n"
+    ]
+  ],
+  [
+    11358,
+    11359,
+    [
+      "    })).filter((r) => r.units > 0 || r.k === reportName || r.k === reportAlias);\n"
+    ],
+    [
+      "    })).filter((r) => r.units > 0 || r.k === norm(meFull) || r.k === norm(meLabel));\n"
+    ]
+  ],
+  [
+    11364,
+    11365,
+    [
+      "    const meIdx = all.findIndex((r) => r.k === reportName || r.k === reportAlias);\n"
+    ],
+    [
+      "    const meIdx = all.findIndex((r) => r.k === norm(meFull) || r.k === norm(meLabel));\n"
+    ]
+  ],
+  [
+    11376,
+    11377,
     [
       "  const closing = ms && monthlyMix ? [\n"
     ],
@@ -124,8 +197,8 @@ const slots = [
     ]
   ],
   [
-    11373,
-    11375,
+    11380,
+    11382,
     [
       "  ].filter((c) => c.pct != null || c.u != null || c.leads != null) : [];\n",
       "  const selectedClosing = closing.find(c => c.k === openCh) ?? closing[0];\n"
@@ -136,8 +209,8 @@ const slots = [
     ]
   ],
   [
-    11384,
-    11384,
+    11391,
+    11391,
     [],
     [
       "  const CL_NOUN = { internet: \"leads\", phone: \"calls\", showroom: \"ups\" };\n",
@@ -151,8 +224,8 @@ const slots = [
     ]
   ],
   [
-    11422,
-    11436,
+    11429,
+    11443,
     [
       "      {homeMode === \"position\" ? (() => {\n",
       "        const mine = board?.all[board.meIdx];\n",
@@ -174,8 +247,8 @@ const slots = [
     ]
   ],
   [
-    11437,
-    11439,
+    11444,
+    11446,
     [
       "          <b>{calendarMonthLabelForHome} Pace</b>\n",
       "          {units != null && <span><strong>{units}</strong>{goal != null ? ` of ${goal} goal` : \" sold\"}</span>}\n"
@@ -186,8 +259,8 @@ const slots = [
     ]
   ],
   [
-    11440,
-    11444,
+    11447,
+    11451,
     [
       "          <SalesPaceSelection scope={detailScope} businessDay={date} report={detailReport}\n",
       "            monthly={monthlyMix}\n",
@@ -206,8 +279,8 @@ const slots = [
     ]
   ],
   [
-    11445,
-    11447,
+    11452,
+    11454,
     [
       "              <svg viewBox={`-25 0 ${trail.W + 36} ${trail.H + 15}`} role=\"img\" aria-label={units == null ? \"No monthly total\" : `Monthly sales: ${units} sold${goal != null ? ` of ${goal}` : \"\"}${paceLabel ? `, ${paceLabel.toLowerCase()}` : \"\"}`}>\n",
       "                {units != null && <>\n"
@@ -217,16 +290,16 @@ const slots = [
     ]
   ],
   [
-    11465,
-    11466,
+    11472,
+    11473,
     [
       "                </>}\n"
     ],
     []
   ],
   [
-    11468,
-    11470,
+    11475,
+    11477,
     [
       "          </SalesPaceSelection>\n",
       "      </div>}\n"
@@ -243,8 +316,8 @@ const slots = [
     ]
   ],
   [
-    11471,
-    11477,
+    11478,
+    11484,
     [
       "        <button type=\"button\" className=\"sh-rates\" ref={closingTrigger} onClick={() => {\n",
       "          closingScope.current = detailScope;\n",
@@ -258,16 +331,16 @@ const slots = [
     ]
   ],
   [
-    11482,
-    11483,
+    11489,
+    11490,
     [
       "        <SalesModeThumb position={homeMode === \"position\"} reducedMotion={!!homeMotion?.effective} />\n"
     ],
     []
   ],
   [
-    11490,
     11497,
+    11504,
     [
       "          <button type=\"button\" className={\"mc-row\" + (r2.met ? \" met\" : \"\")}\n",
       "            data-activity-goal={r2.goal} key={r2.label}\n",
@@ -283,8 +356,8 @@ const slots = [
     ]
   ],
   [
-    11507,
-    11508,
+    11514,
+    11515,
     [
       "          </button>\n"
     ],
@@ -293,8 +366,8 @@ const slots = [
     ]
   ],
   [
-    11511,
-    11520,
+    11518,
+    11527,
     [
       "      {activeActivity && <SalesActivitySheet key={`${detailScope}:${date}`} activity={activeActivity.name}\n",
       "        opener={activeActivity.opener} scope={detailScope} reduceMotion={salesMotion?.effective}\n",
@@ -309,8 +382,8 @@ const slots = [
     []
   ],
   [
-    11546,
-    11547,
+    11553,
+    11554,
     [
       "                      <PixIcon glyph={label === \"Calls\" ? \"salesHandset\" : \"salesVideo\"} size={18} />\n"
     ],
@@ -319,8 +392,8 @@ const slots = [
     ]
   ],
   [
-    11609,
-    11628,
+    11616,
+    11635,
     [
       "      {sheet === \"closing\" && !still && closingScope.current === detailScope && (\n",
       "        <Overlay><div className=\"mc-ov mc-sales-paper\" onClick={(e) => { if (e.target === e.currentTarget) closeClosing(); }}>\n",
@@ -349,8 +422,8 @@ const slots = [
     ]
   ],
   [
-    11629,
-    11631,
+    11636,
+    11638,
     [
       "              <b>Closing rates</b>\n",
       "              <button type=\"button\" className=\"mc-x x-close\" autoFocus onClick={closeClosing} aria-label=\"Close\"><PixIcon glyph=\"close\" size={15} /></button>\n"
@@ -361,8 +434,8 @@ const slots = [
     ]
   ],
   [
-    11640,
-    11643,
+    11647,
+    11650,
     [
       "                      className={\"mc-cl\" + (selectedClosing?.k === c.k ? \" on\" : \"\")}\n",
       "                      aria-pressed={selectedClosing?.k === c.k} data-grade={gradeOf(c)}\n",
@@ -375,8 +448,8 @@ const slots = [
     ]
   ],
   [
-    11649,
-    11649,
+    11656,
+    11656,
     [],
     [
       "                      {prev[c.k] != null && c.pct != null && (\n",
@@ -387,8 +460,8 @@ const slots = [
     ]
   ],
   [
-    11670,
     11677,
+    11684,
     [
       "                {selectedClosing && (\n",
       "                  <section className={`sh-closing-trend sh-closing-trend-${selectedClosing.k}`} aria-label={`${selectedClosing.label} closing trend`}>\n",
@@ -409,8 +482,8 @@ const slots = [
     ]
   ],
   [
-    11678,
-    11684,
+    11685,
+    11691,
     [
       "                    {detailReport?.scope !== detailScope ? <p>Loading trend</p>\n",
       "                      : detailReport.status === \"failed\" ? <p>Trend unavailable</p>\n",
@@ -442,33 +515,26 @@ const slots = [
     ]
   ],
   [
-    11770,
-    11772,
+    11777,
+    11780,
     [
       "  const [detailReport, setDetailReport] = useState(null);\n",
-      "  const [detailBoard, setDetailBoard] = useState(null);\n"
+      "  const homeMonth = useSalesHomeMonth({ store, month: date.slice(0, 7), account, associate: meId,\n",
+      "    active: active && tab === \"corner\", read: readSalesHomeBoard });\n"
     ],
     []
   ],
   [
-    11830,
-    11831,
-    [
-      "        setDetailBoard(b.months?.[b.ym]?.stats ? { store, month: b.ym } : null);\n"
-    ],
-    []
-  ],
-  [
-    11987,
-    11988,
+    11994,
+    11995,
     [
       "  const detailScope = JSON.stringify([account, meId, store, date.slice(0, 7), meFull, meLabel]);\n"
     ],
     []
   ],
   [
-    11991,
-    12004,
+    11998,
+    12011,
     [
       "    let timer;\n",
       "    const read = async () => {\n",
@@ -491,30 +557,34 @@ const slots = [
     ]
   ],
   [
-    12750,
-    12752,
+    12756,
+    12759,
     [
-      "        goals={boardExtra.goals} off={boardExtra.off} scheduleOff={myOff} scheduleAccount={ownOn && import.meta.env.VITE_SALES_TIMED_WEEK === \"1\" ? account : null} days={days} detailScope={detailScope}\n",
-      "        detailReport={detailReport?.through === date ? detailReport : null} detailBoard={detailBoard}\n"
+      "        mine={mine} mineAt={mineAt} std={std} cfg={cfg} homeMonth={homeMonth}\n",
+      "        off={boardExtra.off} scheduleOff={myOff} scheduleAccount={ownOn && import.meta.env.VITE_SALES_TIMED_WEEK === \"1\" ? account : null} days={days} detailScope={detailScope}\n",
+      "        detailReport={detailReport?.through === date ? detailReport : null}\n"
     ],
     [
+      "        mine={mine} mineAt={mineAt} std={std} cfg={cfg} monthStats={monthStats} boardThr={boardThr}\n",
       "        goals={boardExtra.goals} off={boardExtra.off} scheduleOff={myOff} scheduleAccount={ownOn && import.meta.env.VITE_SALES_TIMED_WEEK === \"1\" ? account : null} days={days}\n"
     ]
   ],
   [
-    12880,
-    12882,
+    12886,
+    12889,
     [
-      "        goals={boardExtra.goals} off={boardExtra.off} scheduleOff={myOff} scheduleAccount={ownOn && import.meta.env.VITE_SALES_TIMED_WEEK === \"1\" ? account : null} days={days} detailScope={detailScope}\n",
-      "        detailReport={detailReport?.through === date ? detailReport : null} detailBoard={detailBoard}\n"
+      "        mine={mine} mineAt={mineAt} std={std} cfg={cfg} homeMonth={homeMonth}\n",
+      "        off={boardExtra.off} scheduleOff={myOff} scheduleAccount={ownOn && import.meta.env.VITE_SALES_TIMED_WEEK === \"1\" ? account : null} days={days} detailScope={detailScope}\n",
+      "        detailReport={detailReport?.through === date ? detailReport : null}\n"
     ],
     [
+      "        mine={mine} mineAt={mineAt} std={std} cfg={cfg} monthStats={monthStats} boardThr={boardThr}\n",
       "        goals={boardExtra.goals} off={boardExtra.off} scheduleOff={myOff} scheduleAccount={ownOn && import.meta.env.VITE_SALES_TIMED_WEEK === \"1\" ? account : null} days={days}\n"
     ]
   ],
   [
-    13033,
-    13034,
+    13040,
+    13041,
     [
       "      const t = e.touches && e.touches[0]; if (!t || !activeRef.current || e.target?.closest?.(\"[data-sales-pace-scrub]\")) return;\n"
     ],
