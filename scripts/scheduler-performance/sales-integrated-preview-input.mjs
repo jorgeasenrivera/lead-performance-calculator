@@ -2,6 +2,239 @@ import { createHash } from "node:crypto";
 
 // Restore Week, then Rooms, before the existing Home inverse.
 const stages = [
+  // Undo Phone Line and shared Settings before undoing the Floor presentation.
+  [
+    "442a76de74498c40d1d25990f3d478cbf18d0bda09d317a24318d3eb6508d47d",
+    "8abd3f78768e1913ac4f18d3a2f6a3a2a3ab9c4172c4582a29fe5139e097482b",
+    [
+      [
+        1,
+        2,
+        []
+      ],
+      [
+        9377,
+        9379,
+        [
+          "          <span className=\"sales-phone-exit-face sales-phone-exit-face-front\"><PixIcon glyph=\"handset\" size={70} /></span>\n",
+          "          <span className=\"sales-phone-exit-face sales-phone-exit-face-back\"><PixIcon glyph=\"handset\" size={70} /></span>\n"
+        ]
+      ],
+      [
+        9524,
+        9531,
+        [
+          "function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {\n"
+        ]
+      ],
+      [
+        9603,
+        9621,
+        []
+      ],
+      [
+        9668,
+        9669,
+        [
+          "      {confirming && <SalesRoomConfirm tone=\"phone\" glyph={confirming === \"leave\" ? \"handset\" : \"clock\"}\n",
+          "        title={confirming === \"leave\" ? \"Leave this desk?\" : confirming === \"lunch\" ? \"Going to lunch?\" : \"Stepping away?\"}\n",
+          "        action={confirming === \"leave\" ? \"Leave the desk\" : confirming === \"lunch\" ? \"Confirm lunch\" : \"Confirm away\"}\n",
+          "        onClose={() => setRoomConfirm(null)}\n",
+          "        onConfirm={() => { setRoomConfirm(null); pick(confirming); }} />}\n"
+        ]
+      ],
+      [
+        9671,
+        9783,
+        []
+      ],
+      [
+        9788,
+        9815,
+        []
+      ],
+      [
+        10041,
+        10050,
+        []
+      ],
+      [
+        10177,
+        10190,
+        []
+      ],
+      [
+        10215,
+        10226,
+        [
+          "    content = (\n"
+        ]
+      ],
+      [
+        10227,
+        10228,
+        [
+          "        {account && variant.kind === \"line\" && <SalesRoomToolbar tone=\"phone\" title=\"Phone Line\" icon={<PixIcon glyph=\"phone\" size={20} />} />}\n"
+        ]
+      ],
+      [
+        10283,
+        10308,
+        [
+          "    content = roomOn ? (\n"
+        ]
+      ],
+      [
+        10320,
+        10321,
+        [
+          "        {mark}\n"
+        ]
+      ],
+      [
+        10387,
+        10391,
+        []
+      ],
+      [
+        10400,
+        10427,
+        []
+      ],
+      [
+        12940,
+        12946,
+        []
+      ],
+      [
+        13554,
+        13559,
+        [
+          "      {inShell && helpOpen && (\n",
+          "        <Overlay><div className=\"mc-ov mc-sales-paper\" onClick={(e) => { if (e.target === e.currentTarget && !badgeEditorAccount) setHelpOpen(false); }}>\n",
+          "          <div className=\"mc-sheet mc-you\" role=\"dialog\" aria-label=\"Settings\">\n",
+          "            <div className=\"mc-sheet-head\"><b>Settings</b>\n",
+          "              <button type=\"button\" className=\"mc-x x-close\" onClick={() => setHelpOpen(false)} aria-label=\"Close\"><PixIcon glyph=\"close\" size={14} /></button></div>\n",
+          "            <div className=\"mc-you-hero\">\n",
+          "              {salesBadge ?\n",
+          "                <span className=\"mc-set-av\"><SalesOwnBadge initials={initialsOf(meFull || meLabel)} /></span> :\n",
+          "                <span className=\"mc-set-av\" style={{ background: `hsl(${(String(meFull || meLabel).split(\"\").reduce((h2, c2) => (h2 * 31 + c2.charCodeAt(0)) % 360, 0))} 62% 46%)` }}>{String(meLabel || meFull).trim().split(/\\s+/).map((w) => w[0]).join(\"\").toUpperCase().slice(0, 2)}</span>}\n",
+          "              <span className=\"mc-you-who\"><b>{meFull || meLabel}</b><span className=\"hint\">{(row && row.storeName) || \"\"}{myGoal != null ? ` \\u00b7 goal ${myGoal}` : \"\"}</span></span>\n",
+          "              <span className=\"mc-you-live\">{account ? \"LINKED\" : \"QR\"}</span>\n",
+          "            </div>\n",
+          "\n",
+          "            {salesBadge && <>\n",
+          "              <div className=\"mc-cap\">YOUR BADGE</div>\n",
+          "              <div className=\"mc-card mc-you-card\">\n",
+          "                <button ref={badgeEntry} type=\"button\" className=\"mc-set-row\" aria-haspopup=\"dialog\"\n",
+          "                  onClick={() => setBadgeEditorAccount(salesBadge.accountId)}>\n",
+          "                  <span className=\"ic\"><SalesOwnBadge initials={initialsOf(meFull || meLabel)} /></span>\n",
+          "                  <span>Customize your badge</span><span className=\"on\"><PixIcon glyph=\"arrow\" size={11} /></span>\n",
+          "                </button>\n",
+          "              </div>\n",
+          "            </>}\n",
+          "            <div className=\"mc-cap\">THIS PHONE</div>\n",
+          "            <div className=\"mc-card mc-you-card\">\n",
+          "              <div className=\"mc-set-row stack\">\n",
+          "                <span className=\"ic\"><PixIcon glyph=\"search\" size={16} /></span>\n",
+          "                <span>Text size</span>\n",
+          "                <span className=\"mc-seg3 txt wide\" role=\"radiogroup\" aria-label=\"Text size\">\n",
+          "                  {TEXT_SIZES.map(([k, l]) => (\n",
+          "                    <button key={k} type=\"button\" role=\"radio\" aria-checked={textSize === k} aria-label={l} className={textSize === k ? \"on\" : \"\"}\n",
+          "                      onClick={() => { try { localStorage.setItem(\"lpcf:pref:text\", k); } catch (e) {} setTextSize(k); buzz(8); }}>{l}</button>\n",
+          "                  ))}\n",
+          "                </span>\n",
+          "              </div>\n",
+          "              {(() => {\n",
+          "                const rooms = roomListOf(cfg, store);\n",
+          "                const choices = OPEN_TO.filter(([k]) => k === \"last\" || (k === \"line\" ? rooms.includes(\"line\") : rooms.includes(\"floor\")));\n",
+          "                if (choices.length < 3) return null;\n",
+          "                const cur = openToOf(store);\n",
+          "                return (\n",
+          "                  <div className=\"mc-set-row stack\">\n",
+          "                    <span className=\"ic\"><PixIcon glyph=\"door\" size={16} /></span>\n",
+          "                    <span>Opens to</span>\n",
+          "                    <span className=\"mc-seg3 wide\" role=\"radiogroup\" aria-label=\"Opens to\">\n",
+          "                      {choices.map(([k, l]) => (\n",
+          "                        <button key={k} type=\"button\" role=\"radio\" aria-checked={cur === k} className={cur === k ? \"on\" : \"\"}\n",
+          "                          onClick={() => { try { localStorage.setItem(`lpcf:pref:open:${store}`, k); } catch (e) {} buzz(8); prefTick((n) => n + 1); }}>{({ last: \"Last used\", home: \"Home\", floor: \"Live Floor\", line: \"Phone Line\" })[k] || l}</button>\n",
+          "                      ))}\n",
+          "                    </span>\n",
+          "                  </div>\n",
+          "                );\n",
+          "              })()}\n",
+          "            </div>\n",
+          "            <div className=\"mc-cap\">ALERTS AND MOTION</div>\n",
+          "            <div className=\"mc-card mc-you-card\">\n",
+          "              {[[\"lpcf:pref:buzz\", \"tap\", \"Haptics\"],\n",
+          "                [\"lpcf:pref:notif\", \"bolt\", \"Notifications\"],\n",
+          "                [\"lpcf:pref:streak\", \"flame\", \"Streak warnings\"],\n",
+          "                [\"lpcf:pref:mile\", \"trophy\", \"Milestone moments\"]].map(([k, g, l]) => (\n",
+          "                <button type=\"button\" className=\"mc-set-row\" key={k} role=\"switch\" aria-checked={prefOn(k)} onClick={() => flipPref(k)}>\n",
+          "                  <span className=\"ic\"><PixIcon glyph={g} size={16} /></span>\n",
+          "                  <span>{l}</span>\n",
+          "                  <span className={\"mc-sw\" + (prefOn(k) ? \" on\" : \"\")} aria-hidden=\"true\" />\n",
+          "                </button>\n",
+          "              ))}\n",
+          "              {salesMotion?.available && <button type=\"button\" className=\"mc-set-row\" role=\"switch\"\n",
+          "                aria-checked={salesMotion.enabled} onClick={salesMotion.toggle}>\n",
+          "                <span className=\"ic\"><PixIcon glyph=\"tap\" size={16} /></span>\n",
+          "                <span>Reduce Motion</span>\n",
+          "                <span className={\"mc-sw\" + (salesMotion.enabled ? \" on\" : \"\")} aria-hidden=\"true\" />\n",
+          "              </button>}\n",
+          "            </div>\n",
+          "\n",
+          "            <div className=\"mc-cap\">HELP</div>\n",
+          "            <div className=\"mc-card mc-you-card\">\n",
+          "              <button type=\"button\" className=\"mc-set-row\" onClick={() => { setHelpOpen(false); setHelpPanel(true); }}>\n",
+          "                <span className=\"ic\"><PixIcon glyph=\"doc\" size={16} /></span>\n",
+          "                <span>Something looks wrong<span className=\"hint\">Send a number or a ticket back with a note</span></span><span className=\"on\"><PixIcon glyph=\"arrow\" size={11} /></span></button>\n",
+          "              <button type=\"button\" className=\"mc-set-row\" onClick={() => { setHelpOpen(false); setHelpPanel(true); }}>\n",
+          "                <span className=\"ic\"><PixIcon glyph=\"user\" size={16} /></span>\n",
+          "                <span>Message {((cfg && cfg.support && cfg.support.name) || \"Jorge\").split(\" \")[0]}</span><span className=\"on\"><PixIcon glyph=\"arrow\" size={11} /></span></button>\n",
+          "              {!inNative && (\n",
+          "                <button type=\"button\" className=\"mc-set-row\" onClick={() => { setHelpOpen(false); if (appLink) window.open(appLink, \"_blank\", \"noopener\"); else setAppOpen(true); }}>\n",
+          "                  <span className=\"ic\"><PixIcon glyph=\"phone\" size={16} /></span>\n",
+          "                  <span>Get the Sage app<span className=\"hint\">{appLink ? (isIOS ? \"On the App Store\" : \"On Google Play\") : \"Coming to your phone\"}</span></span><span className=\"on\"><PixIcon glyph=\"arrow\" size={11} /></span></button>\n",
+          "              )}\n",
+          "            </div>\n",
+          "            {onSignOut && <>\n",
+          "              <div className=\"mc-cap\">ACCOUNT</div>\n",
+          "              <div className=\"mc-card mc-you-card\"><button type=\"button\" className=\"mc-set-row\" onClick={() => { setHelpOpen(false); setAcctOpen(true); }}>\n",
+          "                <span className=\"ic\"><PixIcon glyph=\"home\" size={16} /></span>\n",
+          "                <span>Your account<span className=\"hint\">{account ? \"Linked to your name on this floor\" : \"Signed in on this phone\"}</span></span><span className=\"on\"><PixIcon glyph=\"arrow\" size={11} /></span></button></div>\n",
+          "            </>}\n",
+          "\n",
+          "            <div className=\"mc-cap\">ROOMS AND SIGN OUT</div>\n",
+          "            <div className=\"mc-card mc-you-card\">\n",
+          "              {me && <button type=\"button\" className=\"mc-set-row mc-set-out\" onClick={() => { setHelpOpen(false); startTicket(); }}>\n",
+          "                <span className=\"ic\"><PixIcon glyph=\"door\" size={16} /></span>\n",
+          "                <span>Leave the floor<span className=\"hint\">Done for the day</span></span><span className=\"on\"><PixIcon glyph=\"arrow\" size={11} /></span></button>}\n",
+          "              {onSignOut && <button type=\"button\" className=\"mc-set-row\" onClick={() => { setHelpOpen(false); onSignOut(); }}>\n",
+          "                <span className=\"ic\"><PixIcon glyph=\"swap\" size={16} /></span>\n",
+          "                <span>Sign out<span className=\"hint\">Somebody else's phone, or the wrong name</span></span><span className=\"on\"><PixIcon glyph=\"arrow\" size={11} /></span></button>}\n",
+          "            </div>\n",
+          "          </div>\n",
+          "        </div></Overlay>\n",
+          "      )}\n"
+        ]
+      ],
+      [
+        19131,
+        19132,
+        [
+          ".sales-phone-exit-face-front .pix{animation:sales-phone-exit-align var(--exit-time) both}\n"
+        ]
+      ],
+      [
+        19133,
+        19134,
+        [
+          ".sales-phone-exit-face-back .pix{color:#c1edff;transform:scaleY(-1)rotate(-46deg)}\n"
+        ]
+      ]
+    ]
+  ],
   // Undo the authenticated Live Floor presentation before the calendar stages.
   [
     "8abd3f78768e1913ac4f18d3a2f6a3a2a3ab9c4172c4582a29fe5139e097482b",

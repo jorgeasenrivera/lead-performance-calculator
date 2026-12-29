@@ -77,7 +77,7 @@ for(const [width, state] of [[320,"waiting"],[390,"guest"],[390,"waiting"]]) {
         const save=p.waitForResponse(r=>mutations(r.request())&&r.url().includes("/rest/v1/floor_public"));
         await d.getByRole("button",{name:action,exact:true}).click();
         assert.ok((await save).ok());
-        await p.getByText("Out of the line",{exact:true}).waitFor();
+        await p.getByText("You're away",{exact:true}).waitFor();
         assert.equal(await k.getAttribute("aria-checked"),"true");
         assert.ok(await sameButton.evaluate(e=>e.isConnected),"availability changes keep the segmented control mounted");
       }else{
@@ -88,7 +88,7 @@ for(const [width, state] of [[320,"waiting"],[390,"guest"],[390,"waiting"]]) {
     }
   }
   await p.getByRole("tab",{name:"Phone Line"}).click();
-  const desk=p.getByRole("radio",{name:"Leave the desk",exact:true});
+  const desk=p.getByRole("button",{name:"Leave the desk",exact:true});
   await desk.waitFor();
   const before=writes.length;
   await desk.click();
@@ -99,7 +99,7 @@ for(const [width, state] of [[320,"waiting"],[390,"guest"],[390,"waiting"]]) {
   await d.getByRole("button",{name:"Go back"}).click();
   await d.waitFor({state:"hidden"});
   assert.equal(writes.length,before);
-  assert.match(await p.locator(".sfl-title").innerText(),/At desk/);
+  assert.match(await p.locator(".v108-phone-line .service-status h2").innerText(),/At desk/);
   if(width===390 && state==="waiting"){
     await desk.click();await d.waitFor();
     const save=p.waitForResponse(r=>mutations(r.request())&&r.url().includes("/rest/v1/queue_public"));

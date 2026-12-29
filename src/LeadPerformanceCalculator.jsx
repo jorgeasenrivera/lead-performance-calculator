@@ -1,4 +1,5 @@
 import { SalesLiveFloor, floorPresenceIcon } from "./SalesLiveFloor.jsx";
+import { PhoneMyDaySheet, PhoneRoomClock, SalesPhoneLine } from "./SalesPhoneLine.jsx";
 import { currentSalesHomeMonth, salesHomeMonthScope, salesHomeMonthSnapshot } from "./sales-home-month.mjs";
 import { SalesModeThumb } from "./SalesModeThumb.jsx";
 import { SalesNextUp } from "./SalesNextUp.jsx";
@@ -9374,8 +9375,8 @@ function SalesDepartureDone({ tone, forDay, badge, origin, onDone }) {
       {phone ? <span className="sales-phone-exit-cradle">
         <span className="sales-phone-exit-bed" />
         <span className="sales-phone-exit-receiver"><span className="sales-phone-exit-turn">
-          <span className="sales-phone-exit-face sales-phone-exit-face-front"><PixIcon glyph="handset" size={70} /></span>
-          <span className="sales-phone-exit-face sales-phone-exit-face-back"><PixIcon glyph="handset" size={70} /></span>
+          <span className="sales-phone-exit-face sales-phone-exit-face-front"><PhoneScenePix glyph="handset" size={70} /></span>
+          <span className="sales-phone-exit-face sales-phone-exit-face-back"><PhoneScenePix glyph="handset" size={70} /></span>
         </span></span>
         <span className="sales-phone-exit-seats"><i /><i /></span>
         <span className="sales-phone-exit-base"><i /></span>
@@ -9521,7 +9522,13 @@ function useSalesBothDeparture(scopeRef, open, person, onDone) {
   return { available: !!start, checking: open && !fresh && !!account && person === account, pending, failure, run };
 }
 
-function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
+function PhoneScenePix({ glyph, size }) {
+  return <i aria-hidden="true" className="room-cue-pix" style={{
+    "--room-cue-pix": `url(/sage/${glyph}.png)`, "--room-cue-size": `${size}px`,
+  }} />;
+}
+
+function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease, phoneVisual }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -9594,6 +9601,24 @@ function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
     else onFlag(k);
   };
 
+  const confirmation = confirming && <SalesRoomConfirm tone="phone" glyph={confirming === "leave" ? "handset" : "clock"}
+    title={confirming === "leave" ? "Leave this desk?" : confirming === "lunch" ? "Going to lunch?" : "Stepping away?"}
+    action={confirming === "leave" ? "Leave the desk" : confirming === "lunch" ? "Confirm lunch" : "Confirm away"}
+    onClose={() => setRoomConfirm(null)}
+    onConfirm={() => { setRoomConfirm(null); pick(confirming); }} />;
+  function review(action) { setRoomConfirm({ action, key: roomKey }); }
+  if (phoneVisual) return <>
+    <SalesPhoneLine {...phoneVisual} available joined seats={board.seats} ownId={meId}
+      status={st} Pix={PhoneScenePix} badge={<SalesOwnBadge initials={sfInitials(me.label || me.name)} />}
+      onLunch={() => review("lunch")} onAway={() => review("away")} onReturn={() => pick("waiting")} onRelease={() => review("leave")}
+      clocks={<div className="room-clock-strip" aria-label="Elapsed time">
+        <PhoneRoomClock label={mine ? "Since joining" : "On the line"} start={Date.parse(me.joinedAt)} now={now} primary={!mine} />
+        {mine && <PhoneRoomClock label="At the desk" start={seatAt} now={now} primary />}
+      </div>}
+    />
+    {confirmation}
+  </>;
+
   return (
     <>
       <div className={"sfl-top" + (kind === "seat" ? " sfl-seated" : "")}>
@@ -9641,18 +9666,153 @@ function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
         ? <SfTiles value={null} options={options} onPick={(action) => setRoomConfirm({ action, key: roomKey })} />
         : <SfStatusSelect value={st} variant={LEAD_VARIANTS.line} flags={LINE_SELF_FLAGS} deferPause
           onPick={(action) => action === "waiting" ? pick(action) : setRoomConfirm({ action, key: roomKey })} />}
-      {confirming && <SalesRoomConfirm tone="phone" glyph={confirming === "leave" ? "handset" : "clock"}
-        title={confirming === "leave" ? "Leave this desk?" : confirming === "lunch" ? "Going to lunch?" : "Stepping away?"}
-        action={confirming === "leave" ? "Leave the desk" : confirming === "lunch" ? "Confirm lunch" : "Confirm away"}
-        onClose={() => setRoomConfirm(null)}
-        onConfirm={() => { setRoomConfirm(null); pick(confirming); }} />}
+      {confirmation}
     </>
   );
+}
+
+function AssociateSettings({
+  salesBadge, badgeEditorAccount, setHelpOpen, meFull, meLabel, row, myGoal, account,
+  badgeEntry, setBadgeEditorAccount, textSize, setTextSize, cfg, store, prefTick, prefOn, flipPref,
+  salesMotion, setHelpPanel, inNative, appLink, isIOS, setAppOpen, onSignOut, setAcctOpen, me, startTicket
+}) {
+  return <Overlay><div className="mc-ov mc-sales-paper" onClick={(e) => { if (e.target === e.currentTarget && !badgeEditorAccount) setHelpOpen(false); }}>
+    <div className="mc-sheet mc-you" role="dialog" aria-label="Settings">
+      <div className="mc-sheet-head"><b>Settings</b>
+        <button type="button" className="mc-x x-close" onClick={() => setHelpOpen(false)} aria-label="Close"><PixIcon glyph="close" size={14} /></button></div>
+      <div className="mc-you-hero">
+        {salesBadge ?
+          <span className="mc-set-av"><SalesOwnBadge initials={initialsOf(meFull || meLabel)} /></span> :
+          <span className="mc-set-av" style={{ background: `hsl(${(String(meFull || meLabel).split("").reduce((h2, c2) => (h2 * 31 + c2.charCodeAt(0)) % 360, 0))} 62% 46%)` }}>{String(meLabel || meFull).trim().split(/\s+/).map((w) => w[0]).join("").toUpperCase().slice(0, 2)}</span>}
+        <span className="mc-you-who"><b>{meFull || meLabel}</b><span className="hint">{(row && row.storeName) || ""}{myGoal != null ? ` \u00b7 goal ${myGoal}` : ""}</span></span>
+        <span className="mc-you-live">{account ? "LINKED" : "QR"}</span>
+      </div>
+
+      {salesBadge && <>
+        <div className="mc-cap">YOUR BADGE</div>
+        <div className="mc-card mc-you-card">
+          <button ref={badgeEntry} type="button" className="mc-set-row" aria-haspopup="dialog"
+            onClick={() => setBadgeEditorAccount(salesBadge.accountId)}>
+            <span className="ic"><SalesOwnBadge initials={initialsOf(meFull || meLabel)} /></span>
+            <span>Customize your badge</span><span className="on"><PixIcon glyph="arrow" size={11} /></span>
+          </button>
+        </div>
+      </>}
+      <div className="mc-cap">THIS PHONE</div>
+      <div className="mc-card mc-you-card">
+        <div className="mc-set-row stack">
+          <span className="ic"><PixIcon glyph="search" size={16} /></span>
+          <span>Text size</span>
+          <span className="mc-seg3 txt wide" role="radiogroup" aria-label="Text size">
+            {TEXT_SIZES.map(([k, l]) => (
+              <button key={k} type="button" role="radio" aria-checked={textSize === k} aria-label={l} className={textSize === k ? "on" : ""}
+                onClick={() => { try { localStorage.setItem("lpcf:pref:text", k); } catch (e) {} setTextSize(k); buzz(8); }}>{l}</button>
+            ))}
+          </span>
+        </div>
+        {(() => {
+          const rooms = roomListOf(cfg, store);
+          const choices = OPEN_TO.filter(([k]) => k === "last" || (k === "line" ? rooms.includes("line") : rooms.includes("floor")));
+          if (choices.length < 3) return null;
+          const cur = openToOf(store);
+          return (
+            <div className="mc-set-row stack">
+              <span className="ic"><PixIcon glyph="door" size={16} /></span>
+              <span>Opens to</span>
+              <span className="mc-seg3 wide" role="radiogroup" aria-label="Opens to">
+                {choices.map(([k, l]) => (
+                  <button key={k} type="button" role="radio" aria-checked={cur === k} className={cur === k ? "on" : ""}
+                    onClick={() => { try { localStorage.setItem(`lpcf:pref:open:${store}`, k); } catch (e) {} buzz(8); prefTick((n) => n + 1); }}>{({ last: "Last used", home: "Home", floor: "Live Floor", line: "Phone Line" })[k] || l}</button>
+                ))}
+              </span>
+            </div>
+          );
+        })()}
+      </div>
+      <div className="mc-cap">ALERTS AND MOTION</div>
+      <div className="mc-card mc-you-card">
+        {[["lpcf:pref:buzz", "tap", "Haptics"],
+          ["lpcf:pref:notif", "bolt", "Notifications"],
+          ["lpcf:pref:streak", "flame", "Streak warnings"],
+          ["lpcf:pref:mile", "trophy", "Milestone moments"]].map(([k, g, l]) => (
+          <button type="button" className="mc-set-row" key={k} role="switch" aria-checked={prefOn(k)} onClick={() => flipPref(k)}>
+            <span className="ic"><PixIcon glyph={g} size={16} /></span>
+            <span>{l}</span>
+            <span className={"mc-sw" + (prefOn(k) ? " on" : "")} aria-hidden="true" />
+          </button>
+        ))}
+        {salesMotion?.available && <button type="button" className="mc-set-row" role="switch"
+          aria-checked={salesMotion.enabled} onClick={salesMotion.toggle}>
+          <span className="ic"><PixIcon glyph="tap" size={16} /></span>
+          <span>Reduce Motion</span>
+          <span className={"mc-sw" + (salesMotion.enabled ? " on" : "")} aria-hidden="true" />
+        </button>}
+      </div>
+
+      <div className="mc-cap">HELP</div>
+      <div className="mc-card mc-you-card">
+        <button type="button" className="mc-set-row" onClick={() => { setHelpOpen(false); setHelpPanel(true); }}>
+          <span className="ic"><PixIcon glyph="doc" size={16} /></span>
+          <span>Something looks wrong<span className="hint">Send a number or a ticket back with a note</span></span><span className="on"><PixIcon glyph="arrow" size={11} /></span></button>
+        <button type="button" className="mc-set-row" onClick={() => { setHelpOpen(false); setHelpPanel(true); }}>
+          <span className="ic"><PixIcon glyph="user" size={16} /></span>
+          <span>Message {((cfg && cfg.support && cfg.support.name) || "Jorge").split(" ")[0]}</span><span className="on"><PixIcon glyph="arrow" size={11} /></span></button>
+        {!inNative && (
+          <button type="button" className="mc-set-row" onClick={() => { setHelpOpen(false); if (appLink) window.open(appLink, "_blank", "noopener"); else setAppOpen(true); }}>
+            <span className="ic"><PixIcon glyph="phone" size={16} /></span>
+            <span>Get the Sage app<span className="hint">{appLink ? (isIOS ? "On the App Store" : "On Google Play") : "Coming to your phone"}</span></span><span className="on"><PixIcon glyph="arrow" size={11} /></span></button>
+        )}
+      </div>
+      {onSignOut && <>
+        <div className="mc-cap">ACCOUNT</div>
+        <div className="mc-card mc-you-card"><button type="button" className="mc-set-row" onClick={() => { setHelpOpen(false); setAcctOpen(true); }}>
+          <span className="ic"><PixIcon glyph="home" size={16} /></span>
+          <span>Your account<span className="hint">{account ? "Linked to your name on this floor" : "Signed in on this phone"}</span></span><span className="on"><PixIcon glyph="arrow" size={11} /></span></button></div>
+      </>}
+
+      <div className="mc-cap">ROOMS AND SIGN OUT</div>
+      <div className="mc-card mc-you-card">
+        {me && startTicket && <button type="button" className="mc-set-row mc-set-out" onClick={() => { setHelpOpen(false); startTicket(); }}>
+          <span className="ic"><PixIcon glyph="door" size={16} /></span>
+          <span>Leave the floor<span className="hint">Done for the day</span></span><span className="on"><PixIcon glyph="arrow" size={11} /></span></button>}
+        {onSignOut && <button type="button" className="mc-set-row" onClick={() => { setHelpOpen(false); onSignOut(); }}>
+          <span className="ic"><PixIcon glyph="swap" size={16} /></span>
+          <span>Sign out<span className="hint">Somebody else's phone, or the wrong name</span></span><span className="on"><PixIcon glyph="arrow" size={11} /></span></button>}
+      </div>
+    </div>
+  </div></Overlay>;
 }
 
 function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = false,
   account = null, onSignOut = null, rooms = null, onRoom = null, active = true , onReady = null, dualDeparture = null }) {
   const salesMotion = React.useContext(SalesMotion);
+  const salesBadge = useSalesBadge();
+  const [phoneSettings, setPhoneSettings] = useState(false);
+  const [badgeEditorAccount, setBadgeEditorAccount] = useState(null);
+  const [acctOpen, setAcctOpen] = useState(false);
+  const [settingsHelp, setSettingsHelp] = useState(false);
+  const [settingsApp, setSettingsApp] = useState(false);
+  const [, prefTick] = useState(0);
+  const badgeEntry = useRef(null);
+  const profileOpener = useRef(null);
+  const setHelpOpen = (open) => {
+    setPhoneSettings(open);
+    if (!open) requestAnimationFrame(() => profileOpener.current?.focus({ preventScroll: true }));
+  };
+  const closeBadgeEditor = () => {
+    setBadgeEditorAccount(null);
+    requestAnimationFrame(() => badgeEntry.current?.focus({ preventScroll: true }));
+  };
+  useEffect(() => {
+    if (active) return;
+    setPhoneSettings(false);
+    setBadgeEditorAccount(null);
+    setSettingsHelp(false);
+    setSettingsApp(false);
+    setAcctOpen(false);
+  }, [active, account, store]);
+  const [phoneDay, setPhoneDay] = useState(false);
+  const [phoneEntryPending, setPhoneEntryPending] = useState(false);
   const [row, setRow] = useState(undefined);
   const [leaveChoice, setLeaveChoice] = useState(false);
   const [leftLine, setLeftLine] = useState(null);
@@ -9879,6 +10039,15 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
   }, [liveKey, shownKey, screen]);
   useEffect(() => () => { clearTimeout(wipeT.current.swap); clearTimeout(wipeT.current.end); }, []);
 
+  useEffect(() => {
+    if (!active) { setPhoneDay(false); setPhoneEntryPending(false); }
+  }, [active]);
+  useEffect(() => {
+    if (!phoneEntryPending || !me) return;
+    const timer = setTimeout(() => setPhoneEntryPending(false), 1000);
+    return () => clearTimeout(timer);
+  }, [phoneEntryPending, me?.joinedAt]);
+
   /* Getting on is the screen changing under the finger, not a wait for the
      row: you are on the line at once and the write lands behind that. */
   function joinAs(person) {
@@ -10006,6 +10175,19 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
       cap={line.length ? `${line.length} ${variant.count}` : "nobody yet"} />
   );
 
+  const phoneToolbar = account && variant.kind === "line" ? <SalesRoomToolbar tone="phone" title="Phone Line"
+    icon={<PhoneScenePix glyph="handset" size={20} />}
+    badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />}
+    onProfile={event => { profileOpener.current = event.currentTarget; buzz(8); setHelpOpen(true); }} /> : null;
+  const phoneTextSize = textSizeOf();
+  const phoneIsIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+  const phoneAppLink = phoneIsIOS ? APP_STORE_LINKS.ios : APP_STORE_LINKS.android;
+  const prefOn = key => { try { return localStorage.getItem(key) !== "0"; } catch { return true; } };
+  const flipPref = key => {
+    try { localStorage.setItem(key, prefOn(key) ? "0" : "1"); } catch {}
+    buzz(8); prefTick(value => value + 1);
+  };
+
   let content;
 
   if (eff === "loading") {
@@ -10031,9 +10213,19 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
     const onCount = line.filter((p) => p.status === "waiting").length;
     const roomOn = open && roomInUse(cfg, store, row);
     const seats = roomOn ? stationLine(stationPlanOf(cfg, store), row, { now: Date.now(), offers: stationModeOf(cfg, store) === "rotation" }).seats : [];
-    content = (
+    content = account && variant.kind === "line" ? (
+      <div className="sf-live">
+        <SalesPhoneLine available={open} queueOnly={!roomOn} seats={seats} ownId={meId} Pix={PhoneScenePix}
+          reduced={!!salesMotion?.effective} joinDisabled={!meEntry}
+          toolbar={phoneToolbar}
+          badge={meEntry && <SalesOwnBadge initials={initialsOf(meEntry.label || meEntry.name)} />}
+          unavailableMessage={!open ? (opensAt ? `Opens at ${clockLabel(opensAt)}` : "The desk opens the Phone Line to start the day.")
+            : !meEntry ? "Your name is not on today’s roster. Ask the desk." : undefined}
+          onJoin={() => { if (meEntry && open) { setPhoneEntryPending(true); buzz(10); joinAs({ id: meEntry.id, label: meEntry.label || meEntry.name || "" }); } }} />
+      </div>
+    ) : (
       <div className="sf-live mcf sf-off mcf-home">
-        {account && variant.kind === "line" && <SalesRoomToolbar tone="phone" title="Phone Line" icon={<PixIcon glyph="phone" size={20} />} />}
+        {phoneToolbar}
         <div className="mcf-top">
           <div className="mcf-cap">{open ? (onCount ? `${onCount} ON THE LINE` : "NOBODY ON YET") : (opensAt ? `OPENS AT ${clockLabel(opensAt)}` : "LINE NOT OPEN")}</div>
           {roomOn ? <SfDeskRow seats={seats} meId={meId} /> : open ? <McTrack line={line} meId={null} roster={(row && row.roster) || []} /> : null}
@@ -10089,7 +10281,31 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
     /* A phone line with a room behind it is the room's screen: the desks, the
        cord, the desk that is yours. Without one it is the queue it always was. */
     const roomOn = variant.kind === "line" && roomInUse(cfg, store, row);
-    content = roomOn ? (
+    content = roomOn && account ? (
+      <div className="sf-live">
+        {nudge}
+        <SfLineLive cfg={cfg} store={store} row={row} meId={meId} me={me} onFlag={setFlag} onRelease={releaseSeat}
+          phoneVisual={{
+            toolbar: phoneToolbar,
+            reduced: !!salesMotion?.effective,
+            joining: phoneEntryPending,
+            onMyDay: () => { buzz(10); setPhoneDay(true); },
+            onLeave: () => { setLeaveNotice(""); setLeaveChoice(true); },
+          }} />
+      </div>
+    ) : account && variant.kind === "line" ? (
+      <div className="sf-live">
+        {nudge}
+        <SalesPhoneLine available joined queueOnly queuePosition={availableAhead + 1} seats={[]} ownId={meId}
+          status={st} Pix={PhoneScenePix} toolbar={phoneToolbar} badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />}
+          reduced={!!salesMotion?.effective} joining={phoneEntryPending}
+          clocks={<PhoneRoomClock label="On the line" start={Date.parse(me.joinedAt)} now={Date.now()} primary />}
+          onLunch={() => setFlag("lunch")} onAway={() => setFlag("away")} onReturn={() => setFlag("waiting")}
+          onAcknowledge={isNext && !tookIt ? () => { buzz("taken"); setTookIt(true); setFlag("customer"); } : undefined}
+          onMyDay={() => { buzz(10); setPhoneDay(true); }}
+          onLeave={() => { setLeaveNotice(""); setLeaveChoice(true); }} />
+      </div>
+    ) : roomOn ? (
       <div className={"sf-live sfl" + (st !== "waiting" ? " sf-off" : "")}>
         {account && <SalesRoomToolbar tone="phone" title="Phone Line" icon={<PixIcon glyph="phone" size={20} />} />}
         {/* No mark up here: the floor's screen has none, and the bar at the
@@ -10102,7 +10318,7 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
       </div>
     ) : (
       <div className={"sf-live" + (st !== "waiting" ? " sf-off" : "")}>
-        {mark}
+        {phoneToolbar || mark}
         {nudge}
         <div className="sf-poswrap">
           <div className="sf-aura" />
@@ -10169,6 +10385,10 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
     );
   }
 
+  const phoneDaySeat = active && phoneDay ? stationOf(row, meId) : null;
+  const phoneDayLastSit = active && phoneDay ? sitsFor(row, meId)
+    .filter(sit => sit.out).sort((a, b) => Date.parse(b.out) - Date.parse(a.out))[0] : null;
+
   return (
     <div className={`q-page sf ${variant.sf}`} ref={pageRef}>
       {active && leaveChoice && (me || bothDeparture?.pending || bothDeparture?.failure) && <SalesDepartureChoice tone="phone" onClose={() => setLeaveChoice(false)} onChoose={finishLineExit} dual={bothDeparture} />}
@@ -10178,6 +10398,33 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
       <SageCurtain wiping={wiping} hold={held} />
       {/* Everyone gets a way out of a problem, including the people with no account. */}
       <HelpButton config={cfg} who={meLabel} store={store} context={`${variant.label} sign-in, ${store}, ${date}`} dark />
+      {active && phoneSettings && <AssociateSettings
+        {...{ salesBadge, badgeEditorAccount, setHelpOpen, meFull, meLabel, row, account, badgeEntry, setBadgeEditorAccount,
+          cfg, store, prefTick, prefOn, flipPref, salesMotion, onSignOut, setAcctOpen }}
+        textSize={phoneTextSize} setTextSize={value => {
+          applyTextSize(value);
+          window.dispatchEvent(new Event("sage-sales-text-size"));
+          prefTick(tick => tick + 1);
+        }}
+        setHelpPanel={setSettingsHelp} inNative={!!window.ReactNativeWebView} appLink={phoneAppLink}
+        isIOS={phoneIsIOS} setAppOpen={setSettingsApp} />}
+      {active && phoneSettings && salesBadge && badgeEditorAccount === salesBadge.accountId && <SalesBadgePicker
+        accountId={salesBadge.accountId} initials={initialsOf(meFull || meLabel)}
+        onClose={closeBadgeEditor} onBack={closeBadgeEditor} onSaved={salesBadge.apply} />}
+      {active && acctOpen && <AccountSheet name={meFull || meLabel} onClose={() => setAcctOpen(false)}
+        onDeleted={() => { setAcctOpen(false); onSignOut(); }} />}
+      {active && settingsHelp && <HelpPanel config={cfg} who={meLabel || meFull} store={store}
+        context={`Phone Line, ${store}, ${date}`} dark onClose={() => setSettingsHelp(false)} />}
+      {active && settingsApp && <Overlay><div className="mc-ov"><div className="mc-sheet" role="dialog" aria-label="Get the Sage app">
+        <div className="mc-sheet-head"><b>Get the Sage app</b><button type="button" className="mc-x x-close"
+          onClick={() => setSettingsApp(false)} aria-label="Close"><PixIcon glyph="close" size={14} /></button></div>
+        <p className="mc-steps-p">The Sage app is coming to your phone.</p>
+      </div></div></Overlay>}
+      {active && phoneDay && me && <PhoneMyDaySheet joinedAt={me.joinedAt}
+        currentDesk={phoneDaySeat == null ? null : { n: phoneDaySeat, at: row?.stations?.[phoneDaySeat]?.at }}
+        lastSit={phoneDayLastSit} reduced={!!salesMotion?.effective}
+        activityDetails={phoneDaySeat != null || phoneDayLastSit ? <MyStationDay row={row} meId={meId} store={store} date={date} /> : null}
+        onClose={() => setPhoneDay(false)} onActivity={() => { setPhoneDay(false); setMyDay(true); }} />}
       {myDay && (
         <MyDay store={store} date={date} meId={meId} meName={meFull || meLabel} stats={mine} std={std} variant={variant}
           config={cfg} updatedAt={mineAt} monthStats={monthStats} thresholds={boardThr}
@@ -12691,6 +12938,12 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   const departureOwnsScreen = active && (leaveChoice || checkoutOpen || floorExitPending || !!leftFloor);
   const [textSize, setTextSize] = useState(textSizeOf);
   useEffect(() => { applyTextSize(textSize); }, [textSize]);
+  useEffect(() => {
+    if (!account) return;
+    const refreshSize = () => setTextSize(textSizeOf());
+    window.addEventListener("sage-sales-text-size", refreshSize);
+    return () => window.removeEventListener("sage-sales-text-size", refreshSize);
+  }, [account]);
   const [, prefTick] = useState(0);
   const prefOn = (k) => { try { return localStorage.getItem(k) !== "0"; } catch (e) { return true; } };
   const flipPref = (k) => { try { localStorage.setItem(k, prefOn(k) ? "0" : "1"); } catch (e) {} buzz(8); prefTick((n) => n + 1); };
@@ -13299,113 +13552,11 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
       {/* The person's own sheet, in the corner's clothes: their card as the
           hero, then this phone, then reach, then the day. It was a list of
           hairlines that read as a different app from the cards above it. */}
-      {inShell && helpOpen && (
-        <Overlay><div className="mc-ov mc-sales-paper" onClick={(e) => { if (e.target === e.currentTarget && !badgeEditorAccount) setHelpOpen(false); }}>
-          <div className="mc-sheet mc-you" role="dialog" aria-label="Settings">
-            <div className="mc-sheet-head"><b>Settings</b>
-              <button type="button" className="mc-x x-close" onClick={() => setHelpOpen(false)} aria-label="Close"><PixIcon glyph="close" size={14} /></button></div>
-            <div className="mc-you-hero">
-              {salesBadge ?
-                <span className="mc-set-av"><SalesOwnBadge initials={initialsOf(meFull || meLabel)} /></span> :
-                <span className="mc-set-av" style={{ background: `hsl(${(String(meFull || meLabel).split("").reduce((h2, c2) => (h2 * 31 + c2.charCodeAt(0)) % 360, 0))} 62% 46%)` }}>{String(meLabel || meFull).trim().split(/\s+/).map((w) => w[0]).join("").toUpperCase().slice(0, 2)}</span>}
-              <span className="mc-you-who"><b>{meFull || meLabel}</b><span className="hint">{(row && row.storeName) || ""}{myGoal != null ? ` \u00b7 goal ${myGoal}` : ""}</span></span>
-              <span className="mc-you-live">{account ? "LINKED" : "QR"}</span>
-            </div>
-
-            {salesBadge && <>
-              <div className="mc-cap">YOUR BADGE</div>
-              <div className="mc-card mc-you-card">
-                <button ref={badgeEntry} type="button" className="mc-set-row" aria-haspopup="dialog"
-                  onClick={() => setBadgeEditorAccount(salesBadge.accountId)}>
-                  <span className="ic"><SalesOwnBadge initials={initialsOf(meFull || meLabel)} /></span>
-                  <span>Customize your badge</span><span className="on"><PixIcon glyph="arrow" size={11} /></span>
-                </button>
-              </div>
-            </>}
-            <div className="mc-cap">THIS PHONE</div>
-            <div className="mc-card mc-you-card">
-              <div className="mc-set-row stack">
-                <span className="ic"><PixIcon glyph="search" size={16} /></span>
-                <span>Text size</span>
-                <span className="mc-seg3 txt wide" role="radiogroup" aria-label="Text size">
-                  {TEXT_SIZES.map(([k, l]) => (
-                    <button key={k} type="button" role="radio" aria-checked={textSize === k} aria-label={l} className={textSize === k ? "on" : ""}
-                      onClick={() => { try { localStorage.setItem("lpcf:pref:text", k); } catch (e) {} setTextSize(k); buzz(8); }}>{l}</button>
-                  ))}
-                </span>
-              </div>
-              {(() => {
-                const rooms = roomListOf(cfg, store);
-                const choices = OPEN_TO.filter(([k]) => k === "last" || (k === "line" ? rooms.includes("line") : rooms.includes("floor")));
-                if (choices.length < 3) return null;
-                const cur = openToOf(store);
-                return (
-                  <div className="mc-set-row stack">
-                    <span className="ic"><PixIcon glyph="door" size={16} /></span>
-                    <span>Opens to</span>
-                    <span className="mc-seg3 wide" role="radiogroup" aria-label="Opens to">
-                      {choices.map(([k, l]) => (
-                        <button key={k} type="button" role="radio" aria-checked={cur === k} className={cur === k ? "on" : ""}
-                          onClick={() => { try { localStorage.setItem(`lpcf:pref:open:${store}`, k); } catch (e) {} buzz(8); prefTick((n) => n + 1); }}>{({ last: "Last used", home: "Home", floor: "Live Floor", line: "Phone Line" })[k] || l}</button>
-                      ))}
-                    </span>
-                  </div>
-                );
-              })()}
-            </div>
-            <div className="mc-cap">ALERTS AND MOTION</div>
-            <div className="mc-card mc-you-card">
-              {[["lpcf:pref:buzz", "tap", "Haptics"],
-                ["lpcf:pref:notif", "bolt", "Notifications"],
-                ["lpcf:pref:streak", "flame", "Streak warnings"],
-                ["lpcf:pref:mile", "trophy", "Milestone moments"]].map(([k, g, l]) => (
-                <button type="button" className="mc-set-row" key={k} role="switch" aria-checked={prefOn(k)} onClick={() => flipPref(k)}>
-                  <span className="ic"><PixIcon glyph={g} size={16} /></span>
-                  <span>{l}</span>
-                  <span className={"mc-sw" + (prefOn(k) ? " on" : "")} aria-hidden="true" />
-                </button>
-              ))}
-              {salesMotion?.available && <button type="button" className="mc-set-row" role="switch"
-                aria-checked={salesMotion.enabled} onClick={salesMotion.toggle}>
-                <span className="ic"><PixIcon glyph="tap" size={16} /></span>
-                <span>Reduce Motion</span>
-                <span className={"mc-sw" + (salesMotion.enabled ? " on" : "")} aria-hidden="true" />
-              </button>}
-            </div>
-
-            <div className="mc-cap">HELP</div>
-            <div className="mc-card mc-you-card">
-              <button type="button" className="mc-set-row" onClick={() => { setHelpOpen(false); setHelpPanel(true); }}>
-                <span className="ic"><PixIcon glyph="doc" size={16} /></span>
-                <span>Something looks wrong<span className="hint">Send a number or a ticket back with a note</span></span><span className="on"><PixIcon glyph="arrow" size={11} /></span></button>
-              <button type="button" className="mc-set-row" onClick={() => { setHelpOpen(false); setHelpPanel(true); }}>
-                <span className="ic"><PixIcon glyph="user" size={16} /></span>
-                <span>Message {((cfg && cfg.support && cfg.support.name) || "Jorge").split(" ")[0]}</span><span className="on"><PixIcon glyph="arrow" size={11} /></span></button>
-              {!inNative && (
-                <button type="button" className="mc-set-row" onClick={() => { setHelpOpen(false); if (appLink) window.open(appLink, "_blank", "noopener"); else setAppOpen(true); }}>
-                  <span className="ic"><PixIcon glyph="phone" size={16} /></span>
-                  <span>Get the Sage app<span className="hint">{appLink ? (isIOS ? "On the App Store" : "On Google Play") : "Coming to your phone"}</span></span><span className="on"><PixIcon glyph="arrow" size={11} /></span></button>
-              )}
-            </div>
-            {onSignOut && <>
-              <div className="mc-cap">ACCOUNT</div>
-              <div className="mc-card mc-you-card"><button type="button" className="mc-set-row" onClick={() => { setHelpOpen(false); setAcctOpen(true); }}>
-                <span className="ic"><PixIcon glyph="home" size={16} /></span>
-                <span>Your account<span className="hint">{account ? "Linked to your name on this floor" : "Signed in on this phone"}</span></span><span className="on"><PixIcon glyph="arrow" size={11} /></span></button></div>
-            </>}
-
-            <div className="mc-cap">ROOMS AND SIGN OUT</div>
-            <div className="mc-card mc-you-card">
-              {me && <button type="button" className="mc-set-row mc-set-out" onClick={() => { setHelpOpen(false); startTicket(); }}>
-                <span className="ic"><PixIcon glyph="door" size={16} /></span>
-                <span>Leave the floor<span className="hint">Done for the day</span></span><span className="on"><PixIcon glyph="arrow" size={11} /></span></button>}
-              {onSignOut && <button type="button" className="mc-set-row" onClick={() => { setHelpOpen(false); onSignOut(); }}>
-                <span className="ic"><PixIcon glyph="swap" size={16} /></span>
-                <span>Sign out<span className="hint">Somebody else's phone, or the wrong name</span></span><span className="on"><PixIcon glyph="arrow" size={11} /></span></button>}
-            </div>
-          </div>
-        </div></Overlay>
-      )}
+      {inShell && helpOpen && <AssociateSettings {...{
+        salesBadge, badgeEditorAccount, setHelpOpen, meFull, meLabel, row, myGoal, account,
+        badgeEntry, setBadgeEditorAccount, textSize, setTextSize, cfg, store, prefTick, prefOn, flipPref,
+        salesMotion, setHelpPanel, inNative, appLink, isIOS, setAppOpen, onSignOut, setAcctOpen, me, startTicket
+      }} />}
       {helpOpen && salesBadge && badgeEditorAccount === salesBadge.accountId &&
         <SalesBadgePicker accountId={salesBadge.accountId} initials={initialsOf(meFull || meLabel)}
           onClose={closeBadgeEditor} onBack={closeBadgeEditor} onSaved={salesBadge.apply} />}
@@ -18978,9 +19129,9 @@ html.net-off .q-page.sf{ --glow:rgba(140,150,160,.35); --a1:#7A8794; --a2:#8C97A
 .sales-phone-exit-turn{width:70px;height:70px;transform-style:preserve-3d;animation:sales-phone-exit-turn var(--exit-time) both;position:relative}
 .sales-phone-exit-face{backface-visibility:hidden;place-items:center;display:grid;position:absolute;inset:0}
 .sales-phone-exit-face-front{color:#91b9cf;transform:translateZ(1px)}
-.sales-phone-exit-face-front .pix{animation:sales-phone-exit-align var(--exit-time) both}
+.sales-phone-exit-face-front .room-cue-pix{animation:sales-phone-exit-align var(--exit-time) both}
 .sales-phone-exit-face-back{transform:rotateX(180deg)translateZ(1px)}
-.sales-phone-exit-face-back .pix{color:#c1edff;transform:scaleY(-1)rotate(-46deg)}
+.sales-phone-exit-face-back .room-cue-pix{color:#c1edff;transform:scaleY(-1)rotate(-46deg)}
 .sales-phone-exit-base{background:linear-gradient(#315b75,#24475e 63%,#18374d 64%);border:1px solid #7ea7bf;border-radius:6px;height:21px;position:absolute;top:97px;left:0;right:0;box-shadow:0 6px #081b2c,0 13px 17px #050f1c86}
 .sales-phone-exit-base i{width:6px;height:4px;animation:sales-phone-exit-lamp var(--exit-time) both;background:#c0f1ff;border-radius:1px;position:absolute;top:6px;left:50%;translate:-50%;box-shadow:0 0 7px #9edeff}
 .sales-phone-exit-seats{position:absolute;top:89px;left:0;right:0}
