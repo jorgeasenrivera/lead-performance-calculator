@@ -86,6 +86,18 @@ try {
       assert.equal(await p.getByRole("button",{name:"Coaching"}).evaluate(el=>document.activeElement===el),true);
       await rail.click();
       await p.getByRole("tab",{name:"Live Floor"}).and(p.locator("[aria-selected=true]")).waitFor();
+      if(text==="Normal") {
+        const dock = p.locator(".sales-room-dock");
+        assert.ok(Math.abs((await dock.boundingBox()).width-candidate[".ar-bar"].width)<1);
+        const wash = p.locator(".sales-room-phone-wash");
+        await p.waitForFunction(()=>getComputedStyle(document.querySelector(".sales-room-phone-wash")).opacity==="0");
+        await p.screenshot({path:file+"-floor.png",animations:"disabled"});
+        await p.getByRole("tab",{name:"Phone Line"}).click();
+        await p.waitForFunction(()=>getComputedStyle(document.querySelector(".sales-room-phone-wash")).opacity==="1");
+        assert.ok(Math.abs((await dock.boundingBox()).width-candidate[".ar-bar"].width)<1);
+        assert.equal(await wash.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(19, 45, 60)");
+        await p.screenshot({path:file+"-phone.png",animations:"disabled"});
+      }
       await p.getByRole("tab",{name:"Home"}).click();
       await p.getByRole("button",{name:"Open schedule for today"}).click();
       await p.getByRole("button",{name:"Next month"}).waitFor();

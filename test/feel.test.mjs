@@ -84,7 +84,7 @@ test("every control gives under the finger, and the tick is at touch-down", () =
 });
 
 test("the bar at the foot rises once the first room is there, and the boot is under the curtain", () => {
-  assert.ok(/className=\{"ar-bar" \+ \(active === "home" \? " sh-home-dock" : ""\) \+ \(ready \? " up" : ""\) \+ \(drag \? " ar-thumb" : ""\)\}/.test(core), "the bar waits for ready");
+  assert.ok(/className=\{"ar-bar sales-room-dock" \+ \(ready \? " up" : ""\) \+ \(drag \? " ar-thumb" : ""\)\}/.test(core), "the bar waits for ready");
   assert.equal(core.split("onReady={onReady}").length - 1, 2, "both rooms report when their curtain lets go");
   assert.ok(/\.ar-bar\.up\{ transform:translateX\(-50%\); \}/.test(core) && /\.ar-bar\{[^}]*transition:transform var\(--t-settle\) var\(--spring\)/.test(core), "it rises on the settle token");
   assert.ok(/bootHeld \|\| \(phoneBoot && bootRooms\) \? <LoadingScreen \/>/.test(core), "a phone that lives in the rooms boots under the curtain");
@@ -1056,13 +1056,13 @@ test("the Board's wall does not go white on a deploy", () => {
 });
 
 test("the ground arrives at the room's own ground, with no step at the end of a travel", () => {
-  /* Jorge, 18 September: the background is a colour for a moment, then it
-     switches. His recording of 19 September, read to the frame: the blend
-     climbs for 300 ms, holds, drops in one frame. The leaving light stayed at
-     full under the arriving one; it goes as the other comes now. */
-  assert.ok(/const kk = k \* k \* \(3 - 2 \* k\);\n\s*drawBlob\(ctx, gA, gA\.c \|\| A\[g\.k\], w, h, dx, Math\.sqrt\(1 - kk\)\);\n\s*drawBlob\(ctx, gB, gB\.c \|\| B\[g\.k\], w, h, dx, Math\.sqrt\(kk\)\);/.test(core),
-    "the leaving light fades out as the arriving one fades in, on the same curve, in square roots so the pair never thins");
-  assert.ok(!/drawBlob\(ctx, gA, gA\.c \|\| A\[g\.k\], w, h, dx, 1\);/.test(core), "and the leaving light is no longer held at full");
+  const homeCss = fs.readFileSync(new URL("../src/sales-home-week.css", import.meta.url), "utf8");
+  assert.match(core, /phone < 0 \? 0 : Math\.max\(0, 1 - Math\.abs\(pos - phone\)\)/,
+    "the shared wash follows actual tab position and returns to forest outside Phone");
+  assert.match(core, /gndRef\.current\?\.style\.setProperty\("--sales-phone-wash", String\(wash\)\)/);
+  assert.match(homeCss, /\.sales-room-phone-wash \{[^}]*opacity: var\(--sales-phone-wash,0\)/);
+  assert.match(homeCss, /linear-gradient\(155deg,#235065,#183844 58%,#0e2633\)/);
+  assert.doesNotMatch(core, /<canvas className="ar-gnd"/, "the shared forest is not covered by the retired dotted canvas");
   assert.ok(/groundStep: 24,/.test(feel) && /row\("ground: biggest change between two frames of the blend", stepMax, BAR\.groundStep\);/.test(feel),
     "the feel harness reads the ground on every frame of a tap and holds the biggest change between two frames to a blend's size");
 });

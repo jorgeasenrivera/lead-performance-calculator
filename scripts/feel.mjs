@@ -550,18 +550,36 @@ async function run(b) {
        before the tap). Go Home here too, so both engines tap from Home. */
     await p.locator('.ar-tab[aria-label="Home"]').click(); await paneOn("home"); await p.waitForTimeout(800);
   }
-  /* the ground through a tap: no step. The canvas behind the rooms is read at
-     one point on every frame for 700 ms after the tap, and the biggest change
-     between two frames after the first 80 ms is the row. A blend moves a few
-     points a frame; the step Jorge recorded on 19 September was 30 in one.
-     Every sample also carries how many times the app had painted the ground and
-     when it last did (C88): each paint begins with one setTransform on that
-     canvas, so counting those is the blend's own clock. See groundStep. */
-  await p.evaluate(() => { window.__gnd = []; const c = document.querySelector(".ar-gnd"); const g = c.getContext("2d"); const t0 = performance.now();
-    const seen = { n: 0, at: t0 }; const proto = CanvasRenderingContext2D.prototype; const was = proto.setTransform;
-    proto.setTransform = function (...a) { if (this.canvas === c) { seen.n++; seen.at = performance.now(); } return was.apply(this, a); };
-    const tick = () => { const d = g.getImageData(Math.round(c.width * 0.95), Math.round(c.height * 0.84), 1, 1).data; window.__gnd.push([performance.now() - t0, d[0], d[1], d[2], seen.n, seen.at]); if (performance.now() - t0 < 700) requestAnimationFrame(tick); else proto.setTransform = was; }; requestAnimationFrame(tick); });
-  await p.locator('.ar-tab[aria-label="Live Floor"]').click(); await paneOn("floor"); await p.waitForTimeout(900);
+  // Home and Floor share the forest. Sample the real Phone opacity during the
+  // Floor-to-Phone blend, using the layers' computed base colors for the
+  // same per-frame channel-delta bar. Count style paints independently.
+  await p.locator('.ar-tab[aria-label="Live Floor"]').click();
+  await paneOn("floor");
+  await p.evaluate(() => {
+    window.__gnd = [];
+    const ground = document.querySelector(".sales-room-ground");
+    const wash = ground.querySelector(".sales-room-phone-wash");
+    const rgb = el => getComputedStyle(el).backgroundColor.match(/[\d.]+/g).slice(0,3).map(Number);
+    const forest = rgb(ground), phone = rgb(wash);
+    const t0 = performance.now();
+    const seen = { n: 0, at: t0 };
+    const observer = new MutationObserver(() => { seen.n++; seen.at = performance.now(); });
+    observer.observe(ground, { attributes: true, attributeFilter: ["style"] });
+    const tick = () => {
+      const at = performance.now() - t0;
+      const opacity = Number(getComputedStyle(wash).opacity);
+      const blended = forest.map((value,index) => Math.round(value + (phone[index] - value) * opacity));
+      window.__gnd.push([at, ...blended, seen.n, seen.at]);
+      if (at < 700) requestAnimationFrame(tick);
+      else observer.disconnect();
+    };
+    requestAnimationFrame(tick);
+  });
+  await p.locator('.ar-tab[aria-label*="Phone"]').click();
+  await p.waitForSelector(".sfl-title, .mcf-home", { timeout: 30000 });
+  await p.waitForTimeout(900);
+  await p.locator('.ar-tab[aria-label="Live Floor"]').click();
+  await paneOn("floor");
   const gnd = await p.evaluate(() => window.__gnd || []);
   /* Per frame of the blend, not per read: a loaded runner drops frames, and two
      samples 150 ms apart span a fifth of the blend, which read as a step on
