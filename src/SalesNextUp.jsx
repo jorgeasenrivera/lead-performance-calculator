@@ -1,4 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useSalesBadge } from "./SalesBadgePicker.jsx";
+import { badgeColors } from "./sales-badge-choice.mjs";
 import "./sales-next-up.css";
 
 // The reference exposes 2.16s for the overall reveal, but not the badge’s JS timing.
@@ -29,6 +31,9 @@ const particles = [
 ];
 
 export function SalesNextUp({ scope, position, eligible, visible, blocked, reduced, disabled, buttonRef, badge, Icon, onGrab, roomRef, pane }) {
+  const choice = useSalesBadge()?.choice;
+  const fill = badgeColors[choice?.color];
+  const customColor = fill && choice.color !== "Yellow";
   const previous = useRef(null);
   const flyingBadge = useRef(null);
   const [reveal, setReveal] = useState(null);
@@ -105,7 +110,8 @@ export function SalesNextUp({ scope, position, eligible, visible, blocked, reduc
   }, [reveal, scope, eligible, visible, blocked, reduced, pane, roomRef]);
 
   if (!eligible || !visible) return null;
-  return <div className="sales-next-up-viewport">
+  return <div className="sales-next-up-viewport" data-custom-badge={customColor ? "true" : undefined}
+    style={customColor ? { "--badge-fill": fill } : undefined}>
     {reveal?.scope === scope && reveal.pane === pane && !reduced && !blocked && <div className="next-up-takeover" data-look="iris" data-round-trip="true" aria-hidden="true" inert="">
       <div className="next-iris-backdrop" />
       {particles.map(([glyph, x, y, delay, size, dx, dy], index) => <i key={index}

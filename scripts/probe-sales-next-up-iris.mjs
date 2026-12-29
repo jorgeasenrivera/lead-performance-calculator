@@ -9,6 +9,7 @@ const stamp = new Date(Date.now() - 60000).toISOString();
 const nextStamp = new Date(Date.now() - 30000).toISOString();
 const actor = {id,label:"Dev Okonjo",name:"Dev Okonjo",status:"waiting",joinedAt:stamp,statusAt:stamp};
 const ahead = {id:"fixture-iris-other",label:"Fixture Other",status:"waiting",joinedAt:stamp,statusAt:stamp};
+const customBadge = process.env.FEEL_IRIS_BADGE === "teal-rocket";
 const engine = process.env.FEEL_BROWSER === "webkit" ? webkit : chromium;
 const executablePath = engine === webkit ? process.env.FEEL_WEBKIT : process.env.FEEL_CHROME;
 const browser = await engine.launch({ executablePath });
@@ -18,14 +19,16 @@ const browser = await engine.launch({ executablePath });
    const page=await browser.newPage({viewport,isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:mode==="reduce"?"reduce":"no-preference"});
    const errors=[];
    page.on("pageerror",e=>errors.push(e.message));
-   await page.addInitScript(largest => {
+   await page.addInitScript(({ largest, customBadge }) => {
      localStorage.setItem("lpcf:pref:mile", "0");
+     if (customBadge) localStorage.setItem("sage:sales:badge:v1:00000000-0000-4000-8000-000000000001",
+       JSON.stringify({ color: "Teal", icon: "Rocket" }));
      if (!largest) return;
      localStorage.setItem("lpcf:pref:text", "1.3");
      function setInset() { document.documentElement.style.setProperty("--shell-inset-bottom", "34px"); }
      if (document.documentElement) setInset();
      else document.addEventListener("DOMContentLoaded", setInset, { once: true });
-   }, mode === "reduce");
+   }, { largest: mode === "reduce", customBadge });
    let advance=false,writes=0;
    await page.route("**/*",async route=>{
     const req=route.request(),url=new URL(req.url());
@@ -77,6 +80,8 @@ const browser = await engine.launch({ executablePath });
    }
    advance=true;
    await grab.waitFor({timeout:40000});
+   const grabStyle = await grab.evaluate(button => getComputedStyle(button).backgroundImage);
+   assert(grabStyle.includes(customBadge ? "rgb(136, 227, 220)" : "rgb(241, 215, 137)"), grabStyle);
    if (mode!=="reduce") {
     const state=await page.evaluate(async()=>{
       const timeout = new Promise((_,reject)=>setTimeout(()=>{
@@ -91,6 +96,25 @@ const browser = await engine.launch({ executablePath });
     assert.equal(state.hidden,"hidden");
     assert.equal(state.one,1);
     assert.equal(await overlay.getAttribute("inert"),"");
+    if (customBadge) {
+      const palette = await overlay.evaluate(root => {
+        const css = selector => getComputedStyle(root.querySelector(selector));
+        const badge = css(".next-up-badge");
+        const mark = css(".next-up-badge .sbp-mark i");
+        return {
+          fill: badge.backgroundColor, rim: badge.borderTopColor,
+          mark: mark.maskImage || mark.webkitMaskImage,
+          backdrop: css(".next-iris-backdrop").backgroundImage,
+          wordmark: css(".next-up-wordmark strong").color,
+          particles: [...root.querySelectorAll(".next-iris-pix")].map(item => getComputedStyle(item).color),
+        };
+      });
+      assert.equal(palette.fill, "rgb(136, 227, 220)");
+      assert.match(palette.mark, /badge-rocket\.png/);
+      assert(!palette.backdrop.includes("rgb(37, 54, 74)"), palette.backdrop);
+      assert.equal(palette.wordmark, palette.rim);
+      assert(palette.particles.includes(palette.fill) && palette.particles.includes(palette.rim));
+    }
     if (mode==="nav") {
       await page.getByRole("tab",{name:"Live Floor",exact:true}).click();
       await overlay.waitFor({state:"detached"});
@@ -125,6 +149,14 @@ const browser = await engine.launch({ executablePath });
     }
    } else assert.equal(await overlay.count(),0);
    assert.equal(await page.locator('[data-iris-lifted="true"]').count(),0);
+   if (customBadge) {
+     const restored = await marker.locator(".sbp-mark i").evaluate(el => {
+       const style = getComputedStyle(el);
+       return { mark: style.maskImage || style.webkitMaskImage, fill: getComputedStyle(el.parentElement).backgroundColor };
+     });
+     assert.equal(restored.fill, "rgb(136, 227, 220)");
+     assert.match(restored.mark, /badge-rocket\.png/);
+   }
    if (mode === "reduce") {
      const clearance = await grab.evaluate(button => {
        const dock = document.querySelector(".sales-room-dock").getBoundingClientRect();

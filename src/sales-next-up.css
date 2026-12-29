@@ -6,6 +6,16 @@
   pointer-events: none;
 }
 .sales-next-up-viewport .grab-next { pointer-events: auto; }
+.sales-next-up-viewport[data-custom-badge="true"] {
+  --badge-rim: color-mix(in srgb, var(--badge-fill) 65%, white);
+  --badge-ink: color-mix(in srgb, var(--badge-fill) 16%, #102f24);
+  --badge-night: color-mix(in srgb, var(--badge-fill) 24%, #06080d);
+}
+/* Move the Floor console above Grab without changing its existing exit action. */
+.lpc .ar-room[data-room="floor"]:has(> .sales-next-up-viewport .grab-next:not([hidden])) .sf-pane-floor .sf-live.mcf {
+  padding-bottom: calc(155px + var(--sab, 0px));
+}
+
 .next-up-takeover {
   z-index: 9;
   pointer-events: none;

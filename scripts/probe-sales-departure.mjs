@@ -54,7 +54,10 @@ try {
     });
     p.setDefaultTimeout(16000);
     await p.clock.setFixedTime(new Date("2026-12-18T16:00:00Z"));
-    await p.addInitScript(()=>localStorage.setItem("lpc:last-view","sage-demo"));
+    await p.addInitScript(()=>{
+      localStorage.setItem("lpc:last-view","sage-demo");
+      localStorage.setItem("lpcf:pref:mile","0");
+    });
     await p.goto(url);
     await p.locator('input[type=email],input[autocomplete=username]').fill("demo@sageonline.app");
     await p.locator('input[type=password]').fill("x");
