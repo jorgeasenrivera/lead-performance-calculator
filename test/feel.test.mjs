@@ -18,6 +18,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 
 const core = fs.readFileSync(new URL("../src/LeadPerformanceCalculator.jsx", import.meta.url), "utf8");
+const badgePicker = fs.readFileSync(new URL("../src/SalesBadgePicker.jsx", import.meta.url), "utf8");
 const mgr = fs.readFileSync(new URL("../src/Manager.jsx", import.meta.url), "utf8");
 const tv = fs.readFileSync(new URL("../src/leaderboard-template.mjs", import.meta.url), "utf8");
 const stn = fs.readFileSync(new URL("../api/_stations.mjs", import.meta.url), "utf8");
@@ -312,8 +313,8 @@ test("C29 and C74: Home and Live Floor are two pages of the floor page's own scr
     "the ground is painted once a frame and the pill moved at once from the report, without a render, and the pill has no easing while the panes move");
   assert.ok(/if \(onSlide\) \{ onSlide\(idx\); onSlide\(null\); \}\n\s*const next = idx === 0/.test(core), "and gets it back when the scroller settles, on the settled page, for the next tap of a tab");
   assert.ok(/drag && drag\.dx\n\s*\? tabs\.indexOf\(active\) \+ Math\.max\(-1, Math\.min\(1, -drag\.dx/.test(core), "the pill follows a live drag toward the line before the scroller's report (C76: it stood still on that drag since C74)");
-  assert.match(core, /<div className="sh-home-header">[^]*?className="mc-me" onClick=\{onYou\}/,
-    "the profile travels in the Home header and still opens You and help");
+  assert.match(fn(core, "MyCorner"), /<div className="sh-home-header">[^]*?\{onYou && <SalesProfileButton initials=\{initialsOf\(meFull \|\| meLabel \|\| ""\)\} onClick=\{onYou\} \/>\}\s*<\/div>/,
+    "the profile travels in the Home header and receives its You and help handler");
   assert.ok(/if \(roomOfTab\(was\) === "floor" && roomOfTab\(active\) === "floor" && slideRef\.current != null &&\s*from <= tabs\.indexOf\("floor"\)\) return undefined;/.test(core),
     "the ground's tap ramp stands aside between Home and Live Floor, where the scroller drives");
   /* S2, S4 as before; A2 and A3 from the third recording. */
@@ -491,8 +492,8 @@ test("consistency pass, items 2, 3, 5, 6 and 8: one primary, one status control,
      carried two rows that opened the same help panel, so the question mark was a
      second door to a room you were already in. One door now, and it says so. */
   assert.ok(/onHelp=\{\(\) => \{ buzz\(8\); setHelpPanel\(true\); \}\} onYou=\{\(\) => \{ buzz\(8\); setHelpOpen\(true\); \}\}/.test(core)
-    && /className="mc-me" onClick=\{onYou\} aria-label="You and help"/.test(core),
-    "the initials are the one way in, and the label says both of the things behind them");
+    && /<button type="button" className="mc-me owned-badge" onClick=\{onClick\}\s*aria-label="You and help"/.test(fn(badgePicker, "SalesProfileButton")),
+    "the profile button forwards the click and keeps the You and help accessible name");
 });
 
 test("consistency pass, items 10 and 11: the app asks in its own voice, and a seat is one tap", () => {
