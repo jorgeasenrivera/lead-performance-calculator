@@ -1,3 +1,4 @@
+import { SalesRoomToolbar, SalesRoomEntryArt, SalesGuestRail, SalesPhoneWaitingRail } from "./SalesRoomStage.jsx";
 import { useSalesHomeRail } from "./sales-home-rail.mjs";
 import { SalesBadgePicker, SalesBadgeProvider, SalesOwnBadge, SalesProfileButton, useSalesBadge } from "./SalesBadgePicker.jsx";
 import { salesMotionKey, readSalesMotion, writeSalesMotion, reduceSalesMotion } from "./sales-motion-preference.mjs";
@@ -8430,7 +8431,12 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
   const [cross, setCross] = useState(null);
   const crossTimer = useRef(null);
   const flight = useRef(null);
-  const markOf = (r) => document.querySelector(`.ar-room[data-room="${r}"] ` + (r === "line" ? ".sfc-you" : ".mcf-you"));
+  const markOf = (r) => {
+    const room = document.querySelector(`.ar-room[data-room="${r}"]`);
+    return r === "line"
+      ? room?.querySelector("[data-room-rail-self]") || room?.querySelector(".sfc-you")
+      : room?.querySelector(".mcf-you");
+  };
   const crossRooms = (from, to, dx) => {
     const reduce = systemOrSalesMotion(motionEnabled);
     if (reduce) return;
@@ -9589,7 +9595,10 @@ function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
           ) : (
             <>
               <div className={"sfl-stage" + (cordUp ? (land === "done" ? " drop" : "") : " off")}>
-                {cordUp && (
+                {kind === "cord" ? (
+                  <SalesPhoneWaitingRail ahead={ahead} behind={behind} self={me} initials={sfInitials}
+                    selfBadge={<SalesOwnBadge initials={sfInitials(me.label || me.name)} />} />
+                ) : cordUp && (
                   <SfCord ahead={ahead} behind={behind} pos={ahead.length + 1}
                     landed={kind === "offer"} lit={land === "lit" || land === "done"} />
                 )}
@@ -9635,6 +9644,7 @@ function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
 
 function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = false,
   account = null, onSignOut = null, rooms = null, onRoom = null, active = true , onReady = null, dualDeparture = null }) {
+  const salesMotion = React.useContext(SalesMotion);
   const [row, setRow] = useState(undefined);
   const [leaveChoice, setLeaveChoice] = useState(false);
   const [leftLine, setLeftLine] = useState(null);
@@ -10015,9 +10025,14 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
     const seats = roomOn ? stationLine(stationPlanOf(cfg, store), row, { now: Date.now(), offers: stationModeOf(cfg, store) === "rotation" }).seats : [];
     content = (
       <div className="sf-live mcf sf-off mcf-home">
+        {account && variant.kind === "line" && <SalesRoomToolbar tone="phone" title="Phone Line" icon={<PixIcon glyph="phone" size={20} />} />}
         <div className="mcf-top">
           <div className="mcf-cap">{open ? (onCount ? `${onCount} ON THE LINE` : "NOBODY ON YET") : (opensAt ? `OPENS AT ${clockLabel(opensAt)}` : "LINE NOT OPEN")}</div>
           {roomOn ? <SfDeskRow seats={seats} meId={meId} /> : open ? <McTrack line={line} meId={null} roster={(row && row.roster) || []} /> : null}
+          {open && account && meEntry && variant.kind === "line" && (
+            <SalesRoomEntryArt tone="phone" reduced={Boolean(salesMotion?.effective)}
+              badge={<SalesOwnBadge initials={initialsOf(meEntry.label || meEntry.name)} />} />
+          )}
           <div className="mcf-title">{open ? (who ? `Morning, ${who}` : "Morning") : "The line isn't open yet"}</div>
           <div className="mcf-sub">{open
             ? (onCount ? "Get on and take your place in the line." : "You would be first.")
@@ -10068,6 +10083,7 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
     const roomOn = variant.kind === "line" && roomInUse(cfg, store, row);
     content = roomOn ? (
       <div className={"sf-live sfl" + (st !== "waiting" ? " sf-off" : "")}>
+        {account && <SalesRoomToolbar tone="phone" title="Phone Line" icon={<PixIcon glyph="phone" size={20} />} />}
         {/* No mark up here: the floor's screen has none, and the bar at the
             foot already says which room this is. */}
         {nudge}
@@ -12671,9 +12687,16 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     const onCount = line.filter((p) => p.status === "waiting").length;
     content = (
       <div className="sf-live mcf sf-off mcf-home">
+        {account && <SalesRoomToolbar tone="floor" title="Live Floor" icon={<PixIcon glyph="door" size={20} />}
+          badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />}
+          onProfile={() => { buzz(8); setHelpOpen(true); }} />}
         <div className="mcf-top">
           <div className="mcf-cap">{open ? (onCount ? `${onCount} ON THE FLOOR` : "NOBODY ON YET") : (opensAt ? `OPENS AT ${clockLabel(opensAt)}` : "FLOOR NOT OPEN")}</div>
           {open && <McTrack line={line} meId={null} roster={(row && row.roster) || []} />}
+          {open && accountPerson && (
+            <SalesRoomEntryArt tone="floor" reduced={Boolean(salesMotion?.effective)} outside={Boolean(doorNote && !doorNote.allow)}
+              badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />} />
+          )}
           <div className="mcf-title">{open ? (who ? `Morning, ${who}` : "Morning") : "The floor isn't open yet"}</div>
           <div className="mcf-sub">{open
             ? (onCount ? "Get on and take your place in the line." : "You would be first.")
@@ -12727,6 +12750,12 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     up = isNext && !tookIt && !checkoutOpen && !floorExitPending && !leftFloor;
     content = (
       <div className={"sf-live mcf" + (st !== "waiting" ? " sf-off" : "")}>
+        {account && st === "customer" && <SalesGuestRail>
+          <McTrack line={line} meId={null} roster={roster} />
+        </SalesGuestRail>}
+        {account && <SalesRoomToolbar tone="floor" title="Live Floor" icon={<PixIcon glyph="door" size={20} />}
+          badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />}
+          onProfile={() => { buzz(8); setHelpOpen(true); }} />}
         {nudgeOn && (
           <div className="sf-nudge"><PixIcon glyph="nudge" size={13} /> The desk is asking for you on the floor</div>
         )}
