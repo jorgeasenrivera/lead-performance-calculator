@@ -1,3 +1,4 @@
+import { SalesBadgePicker, SalesBadgeProvider, SalesOwnBadge, useSalesBadge } from "./SalesBadgePicker.jsx";
 import { salesMotionKey, readSalesMotion, writeSalesMotion, reduceSalesMotion } from "./sales-motion-preference.mjs";
 import "./milestone-award.css";
 import "./sales-sheets-parity.css";
@@ -22,10 +23,9 @@ let _papa = null;
 const loadPapa = async () => (_papa || (_papa = import("papaparse").then((m) => m.default || m)));
 import { createClient } from "@supabase/supabase-js";
 import { SalesHomeWeek } from "./SalesHomeWeek.jsx";
-import { SalesCalendarWeek, useSalesCalendarPublished, watchMonthSpread } from "./SalesCalendarWeek.jsx";
-import { shiftTime, timedWeekDates } from "./sales-timed-week.mjs";
-import { selectedScheduleAnswer } from "./sales-week-published.mjs";
-import { monthCells, reportDay } from "./sales-home-week.mjs";
+import { SalesCalendar } from "./SalesCalendar.jsx";
+import { useSalesCalendarPublished, watchMonthSpread } from "./SalesCalendarWeek.jsx";
+import { timedWeekDates } from "./sales-timed-week.mjs";
 import { createReportedAuthAdapter } from "./reported-auth.mjs";
 import { acceptLoad, adoptCached, beginLoad, inheritLoadedUnder, invalidateReportedSession, mayLeave, reportedAuthFor, retireSchedulerViews } from "./scheduler-load-context.mjs";
 /* The mark. One drawing on the same 9x9 grid PixIcon uses, so the identity and
@@ -9070,6 +9070,7 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
   useLayoutEffect(() => { const ind = indRef.current; if (ind && ind.style.transform !== pillX) ind.style.transform = pillX; }, [pillX, room]);
 
   return (
+    <SalesBadgeProvider accountId={motionAccount}>
     <SalesMotion.Provider value={motion}>
       {(net.offline || back) && (
         <div className={"ar-net" + (back ? " back" : "")} role="status">
@@ -9146,6 +9147,7 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
         </div>
       )}
     </SalesMotion.Provider>
+    </SalesBadgeProvider>
   );
 }
 
@@ -9664,7 +9666,7 @@ function SalesDepartureDone({ tone, forDay, badge, origin, onDone }) {
         <span className="sales-floor-exit-track" />
         <span className="sales-floor-exit-threshold" />
         <span className="sales-floor-exit-door"><span className="sales-floor-exit-leaf" /></span>
-        <span ref={mark} className="sales-floor-exit-badge">{badge}</span>
+        <span ref={mark} className="sales-floor-exit-badge"><SalesOwnBadge initials={badge} /></span>
       </>}
     </div>
     <div className="sales-floor-exit-receipt">
@@ -9894,7 +9896,7 @@ function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
                   <div className="sfl-num">
                     {kind === "seat" ? (
                       <div className="sfr-pair" aria-hidden="true">
-                        <span className="sfr-person">{sfInitials(me.label || me.name)}</span>
+                        <span className="sfr-person"><SalesOwnBadge initials={sfInitials(me.label || me.name)} /></span>
                         <i />
                         <span className="sfr-object"><PixIcon glyph="handset" size={33} /></span>
                       </div>
@@ -10407,6 +10409,7 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
               <span className="sf-shock d2" />
               <DmNumber value={1} up />
             </div>
+            <SalesOwnBadge initials={initialsOf(meFull || meLabel)} standalone />
             <h2>You're up</h2>
             <p>{variant.upSub}</p>
             <button className="sf-go" onClick={() => { buzz("taken"); setTookIt(true); setFlag("customer"); }}>Got it</button>
@@ -11151,7 +11154,7 @@ function McTrack({ line, meId, roster }) {
       {behind.map((p2, k) => (
         <span key={p2.id} data-id={p2.id} className="mcf-pip bh" style={{ "--p": behindL(k), transitionDelay: `${(ahead.length + 1 + k) * 40}ms` }}>{labelOf(p2.id)}</span>
       ))}
-      {meIdx >= 0 && <span data-id={meId} className="mcf-you" style={{ "--p": youL, transitionDelay: `${ahead.length * 40}ms` }}>{labelOf(meId)}</span>}
+      {meIdx >= 0 && <span data-id={meId} className="mcf-you" style={{ "--p": youL, transitionDelay: `${ahead.length * 40}ms` }}><SalesOwnBadge initials={labelOf(meId)} /></span>}
     </div>
   );
 }
@@ -11530,7 +11533,6 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   }
 
   const calendarFocus = pickDay || date;
-  const calendarMonthLabel = new Date(calendarFocus + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
   const calendarMonthLabelForHome = new Date(date + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
   // Published shifts can change the calendar without changing report grades or pace.
   const calendarOff = new Set(scheduleOff ?? offMine);
@@ -11658,7 +11660,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
       {/* The initials sit beside the spine, on the same axis; they were fixed
           to the screen and the pane left them behind on every travel
           (Jorge, 19 September). In the pane they ride with it. */}
-      {onYou && <button type="button" className="mc-me" onClick={onYou} aria-label="You and help">{initialsOf(meFull || meLabel || "")}</button>}
+      {onYou && <button type="button" className="mc-me" onClick={onYou} aria-label="You and help"><SalesOwnBadge initials={initialsOf(meFull || meLabel || "")} /></button>}
     </>
   );
   return (
@@ -11728,7 +11730,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                   background: mine2 ? undefined
                     : (p.status && p.status !== "waiting"
                         ? `hsl(${hueFromName(lbl)} 20% 33%)`      // off the line: quieter, still solid
-                        : `hsl(${hueFromName(lbl)} 62% 46%)`) }}>{initialsOf(lbl)}</i>;
+                        : `hsl(${hueFromName(lbl)} 62% 46%)`) }}>{mine2 ? <SalesOwnBadge initials={initialsOf(lbl)} /> : initialsOf(lbl)}</i>;
             })}
           </span>
         </button>
@@ -11855,11 +11857,21 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
             trigger={boardEntry.current?.trigger} close={() => setSheet(null)} />
         </Overlay>
       )}
-      {sheet && sheet !== "board" && (
+      {sheet === "sched" && (
+        <Overlay><div>
+          <SalesCalendar day={calendarFocus} today={date} select={setPickDay} view={scheduleView}
+            setView={setScheduleView} close={() => setSheet(null)} published={calendarPublished}
+            canWeek={!!scheduleAccount} monthGrid={monthGrid} browseMonth={browseCalendarMonth}
+            legacy={offMine} fallback={calendarOff} byDay={byDay} zone={STORE_TZ}
+            dealership={cfg?.stores?.find(s => s.id === store)}
+            grade={row => pointsForDay(row, std)} Icon={PixIcon} Digits={LedNumber} buzz={buzz} />
+        </div></Overlay>
+      )}
+      {sheet && sheet !== "board" && sheet !== "sched" && (
         <Overlay><div className={"mc-ov" + (sheet === "closing" ? " mc-sales-paper" : "")} onClick={(e) => { if (e.target === e.currentTarget) setSheet(null); }}>
           <div className="mc-sheet" role={sheet === "closing" ? "dialog" : undefined} aria-label={sheet === "closing" ? "Closing rates" : undefined}>
             <div className="mc-sheet-head">
-              <b>{sheet === "closing" ? "Closing rates" : sheet === "sched" ? "Schedule" : "The board"}</b>
+              <b>{sheet === "closing" ? "Closing rates" : "The board"}</b>
               <button type="button" className="mc-x x-close" onClick={() => { setSheet(null); setOpenCh(null); }} aria-label="Close"><PixIcon glyph="close" size={14} /></button>
             </div>
             {sheet === "closing" && (
@@ -11935,61 +11947,6 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                 )}
               </>
             )}
-            {sheet === "sched" && (
-              <>
-                {scheduleAccount && <div className="stw-view-controls" role="group" aria-label="Schedule view">
-                  <button type="button" aria-pressed={scheduleView === "week"} onClick={() => setScheduleView("week")}>Week</button>
-                  <button type="button" aria-pressed={scheduleView !== "week"} onClick={() => setScheduleView("month")}>Month</button>
-                </div>}
-                {scheduleView === "week" && scheduleAccount
-                  ? <SalesCalendarWeek day={calendarFocus} publishedDays={calendarPublished.publishedDays}
-                      selectDay={setPickDay} closeWeek={() => { buzz("tick", true); setScheduleView("month"); }} />
-                  : <>
-                <div className="sh-month-nav">
-                  <button type="button" aria-label="Previous month" onClick={() => browseCalendarMonth(-1)}>‹</button>
-                  <b aria-live="polite">{calendarMonthLabel} {calendarFocus.slice(0, 4)}</b>
-                  <button type="button" aria-label="Next month" onClick={() => browseCalendarMonth(1)}>›</button>
-                </div>
-                <div className="mc-sc sh-calendar" ref={monthGrid}>
-                  {"SMTWTFS".split("").map((c, i) => <b key={"w" + i}>{c}</b>)}
-                  {monthCells(calendarFocus).map((key, i) => key === null
-                    ? <span key={"p" + i} />
-                    : <button type="button" key={key} data-week-anchor={key} onClick={() => setPickDay(key)}
-                        aria-current={key === date ? "date" : undefined} aria-pressed={key === calendarFocus}
-                        aria-label={new Date(key + "T12:00:00Z").toLocaleDateString("en-US", { dateStyle: "full", timeZone: "UTC" })}>{Number(key.slice(-2))}</button>)}
-                </div>
-                <div className="mc-scd" aria-live="polite">
-                  {(() => {
-                    const r = byDay[calendarFocus];
-                    const lbl = `${calendarMonthLabel} ${Number(calendarFocus.slice(-2))}`;
-                    const selectedShift = selectedScheduleAnswer({ day: calendarFocus, ...calendarPublished,
-                      legacyOff: offMine.includes(calendarFocus), fallbackOff: calendarOff.has(calendarFocus) });
-                    const { status } = selectedShift;
-                    const working = status === "working";
-                    const state = reportDay({ key: calendarFocus, today: date, row: r, off: selectedShift.off });
-                    const hours = working && <div className="mc-scr"><span>{lbl}</span><i /><span>{selectedShift.times.map(([a,b]) => `${shiftTime(a)} to ${shiftTime(b)}`).join(" · ")}</span></div>;
-                    if (status === "closed") return <div className="mc-scr"><span>{lbl}</span><i /><span>STORE CLOSED</span></div>;
-                    if (state === "off") return <div className="mc-scr"><span>{lbl}</span><i /><span>DAY OFF</span></div>;
-                    if (state === "unknown") return hours || <div className="mc-scr"><span>{lbl}</span><i /><span>NO SHIFT DATA</span></div>;
-                    if (state === "no-report") return <>{hours}<div className="mc-scr"><span>{lbl}</span><i /><span>NOT REPORTED</span></div></>;
-                    const pd = pointsForDay(r, std);
-                    return (
-                      <>
-                        {hours}
-                        <div className="mc-scr"><span>{lbl}</span><i /><span>{pd.noData ? "\u00b7" : pd.points === 0 ? "CLEAN" : "+" + pd.points}</span></div>
-                        <div className="mc-scr"><span>UNITS</span><i /><span>{r.units ?? "·"}</span></div>
-                        <div className="mc-scr"><span>{"CALLS \u00b7 VIDEOS"}</span><i /><span>{`${r.calls || 0} \u00b7 ${r.video || 0}`}</span></div>
-                        <div className="mc-scr"><span>TASKS</span><i /><span>{r.tasks || 0}{r.tasksPosted ? " / " + r.tasksPosted : ""}</span></div>
-                        <div className="mc-scr"><span>ROCKED</span><i /><span>{r.rocked === true ? "YES" : r.rocked === false ? "NO" : "\u00b7"}</span></div>
-                        {pd.missed.length > 0 && <span className="mc-scd-hint">Slipped on {pd.missed.join(", ")}. That is where the {pd.points === 1 ? "point" : "points"} came from.</span>}
-                      </>
-                    );
-                  })()}
-                </div>
-                  </>}
-              </>
-            )}
-
           </div>
         </div></Overlay>
       )}
@@ -12077,6 +12034,13 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   const [ticket, setTicket] = useState(null);       // null | "printing" | "sending" | "sent" | "failed"
   const [mile, setMile] = useState(null);           // the unit count that just landed
   const [helpOpen, setHelpOpen] = useState(false);
+  const salesBadge = useSalesBadge();
+  const [badgeEditorAccount, setBadgeEditorAccount] = useState(null);
+  const badgeEntry = useRef(null);
+  const closeBadgeEditor = () => {
+    setBadgeEditorAccount(null);
+    requestAnimationFrame(() => badgeEntry.current?.focus());
+  };
   const [helpPanel, setHelpPanel] = useState(false);
   const [acctOpen, setAcctOpen] = useState(false);
   const [offState, setOffState] = useState(() => { try { return localStorage.getItem(`lpcf:offday:${store}:${date}`) || ""; } catch { return ""; } });
@@ -13085,7 +13049,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
           <div className="mcf-top">
             {st === "customer" ? <>
               <div className="sfr-pair" aria-hidden="true">
-                <span className="sfr-person">{sfInitials(meFull || meLabel)}</span>
+                <span className="sfr-person"><SalesOwnBadge initials={sfInitials(meFull || meLabel)} /></span>
                 <i />
                 <span className="sfr-object"><PixIcon glyph="user" size={31} /></span>
               </div>
@@ -13143,6 +13107,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
               <span className="sf-shock d2" />
               <DmNumber value={1} up />
             </div>
+            <SalesOwnBadge initials={initialsOf(meFull || meLabel)} standalone />
             <h2>You're up</h2>
             <p>Head to the door. The next one is yours.</p>
             <button className="sf-go" disabled={guestBusy} onClick={() => setGuestReview(guestKey)}>I've got it</button>
@@ -13479,16 +13444,28 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
           hero, then this phone, then reach, then the day. It was a list of
           hairlines that read as a different app from the cards above it. */}
       {inShell && helpOpen && (
-        <Overlay><div className="mc-ov mc-sales-paper" onClick={(e) => { if (e.target === e.currentTarget) setHelpOpen(false); }}>
+        <Overlay><div className="mc-ov mc-sales-paper" onClick={(e) => { if (e.target === e.currentTarget && !badgeEditorAccount) setHelpOpen(false); }}>
           <div className="mc-sheet mc-you" role="dialog" aria-label="Settings">
             <div className="mc-sheet-head"><b>Settings</b>
               <button type="button" className="mc-x x-close" onClick={() => setHelpOpen(false)} aria-label="Close"><PixIcon glyph="close" size={14} /></button></div>
             <div className="mc-you-hero">
-              <span className="mc-set-av" style={{ background: `hsl(${(String(meFull || meLabel).split("").reduce((h2, c2) => (h2 * 31 + c2.charCodeAt(0)) % 360, 0))} 62% 46%)` }}>{String(meLabel || meFull).trim().split(/\s+/).map((w) => w[0]).join("").toUpperCase().slice(0, 2)}</span>
+              {salesBadge ?
+                <span className="mc-set-av"><SalesOwnBadge initials={initialsOf(meFull || meLabel)} /></span> :
+                <span className="mc-set-av" style={{ background: `hsl(${(String(meFull || meLabel).split("").reduce((h2, c2) => (h2 * 31 + c2.charCodeAt(0)) % 360, 0))} 62% 46%)` }}>{String(meLabel || meFull).trim().split(/\s+/).map((w) => w[0]).join("").toUpperCase().slice(0, 2)}</span>}
               <span className="mc-you-who"><b>{meFull || meLabel}</b><span className="hint">{(row && row.storeName) || ""}{myGoal != null ? ` \u00b7 goal ${myGoal}` : ""}</span></span>
               <span className="mc-you-live">{account ? "LINKED" : "QR"}</span>
             </div>
 
+            {salesBadge && <>
+              <div className="mc-cap">YOUR BADGE</div>
+              <div className="mc-card mc-you-card">
+                <button ref={badgeEntry} type="button" className="mc-set-row" aria-haspopup="dialog"
+                  onClick={() => setBadgeEditorAccount(salesBadge.accountId)}>
+                  <span className="ic"><SalesOwnBadge initials={initialsOf(meFull || meLabel)} /></span>
+                  <span>Customize your badge</span><span className="on"><PixIcon glyph="arrow" size={11} /></span>
+                </button>
+              </div>
+            </>}
             <div className="mc-cap">THIS PHONE</div>
             <div className="mc-card mc-you-card">
               <div className="mc-set-row stack">
@@ -13540,7 +13517,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
               </button>}
             </div>
 
-            <div className="mc-cap">REACH</div>
+            <div className="mc-cap">HELP</div>
             <div className="mc-card mc-you-card">
               <button type="button" className="mc-set-row" onClick={() => { setHelpOpen(false); setHelpPanel(true); }}>
                 <span className="ic"><PixIcon glyph="doc" size={16} /></span>
@@ -13553,14 +13530,15 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
                   <span className="ic"><PixIcon glyph="phone" size={16} /></span>
                   <span>Get the Sage app<span className="hint">{appLink ? (isIOS ? "On the App Store" : "On Google Play") : "Coming to your phone"}</span></span><span className="on"><PixIcon glyph="arrow" size={11} /></span></button>
               )}
-              {/* The QR sign-in went on 28 September (C99), so the hint no longer
-                  offers it; the row opens the account page (C91). */}
-              {onSignOut && <button type="button" className="mc-set-row" onClick={() => { setHelpOpen(false); setAcctOpen(true); }}>
-                <span className="ic"><PixIcon glyph="home" size={16} /></span>
-                <span>Your account<span className="hint">{account ? "Linked to your name on this floor" : "Signed in on this phone"}</span></span><span className="on"><PixIcon glyph="arrow" size={11} /></span></button>}
             </div>
+            {onSignOut && <>
+              <div className="mc-cap">ACCOUNT</div>
+              <div className="mc-card mc-you-card"><button type="button" className="mc-set-row" onClick={() => { setHelpOpen(false); setAcctOpen(true); }}>
+                <span className="ic"><PixIcon glyph="home" size={16} /></span>
+                <span>Your account<span className="hint">{account ? "Linked to your name on this floor" : "Signed in on this phone"}</span></span><span className="on"><PixIcon glyph="arrow" size={11} /></span></button></div>
+            </>}
 
-            <div className="mc-cap">THE DAY</div>
+            <div className="mc-cap">ROOMS AND SIGN OUT</div>
             <div className="mc-card mc-you-card">
               {me && <button type="button" className="mc-set-row mc-set-out" onClick={() => { setHelpOpen(false); startTicket(); }}>
                 <span className="ic"><PixIcon glyph="door" size={16} /></span>
@@ -13572,6 +13550,9 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
           </div>
         </div></Overlay>
       )}
+      {helpOpen && salesBadge && badgeEditorAccount === salesBadge.accountId &&
+        <SalesBadgePicker accountId={salesBadge.accountId} initials={initialsOf(meFull || meLabel)}
+          onClose={closeBadgeEditor} onBack={closeBadgeEditor} onSaved={salesBadge.apply} />}
       {acctOpen && <AccountSheet name={meFull || meLabel} onClose={() => setAcctOpen(false)} onDeleted={() => { setAcctOpen(false); onSignOut(); }} />}
       {helpPanel && <HelpPanel config={cfg} who={meLabel || meFull} store={store} context={`My Corner, ${store}, ${date}`} dark
         figures={mine ? [{ label: "Calls today", value: mine.calls }, { label: "Videos today", value: mine.video }, { label: "Tasks today", value: mine.tasks }, { label: "Units this month", value: myUnits }] : []}

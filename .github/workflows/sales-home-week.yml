@@ -6,6 +6,11 @@ on:
       - 'src/sales-home-week.*'
       - 'src/LeadPerformanceCalculator.jsx'
       - 'src/SalesCalendarWeek.jsx'
+      - 'src/SalesCalendar.jsx'
+      - 'src/sales-calendar*'
+      - 'scripts/probe-sales-calendar-*.mjs'
+      - 'scripts/sales-calendar-motion-check.mjs'
+      - 'scripts/probe-sales-timed-week.mjs'
       - 'src/SalesTimedWeek.jsx'
       - 'src/sales-week-published.mjs'
       - 'src/sales-timed-week.*'
@@ -54,6 +59,8 @@ jobs:
       - name: Exercise published cross-month Sales schedule
         shell: bash
         env:
+          # The unchanged Pace assertion uses the mock's 15-sold December fixture.
+          SAGE_MOCK_SEED_AT: 2026-12-29T16:00:00Z
           VITE_SCHEDULER_CALENDAR: '1'
           VITE_SALES_TIMED_WEEK: '1'
         run: |
@@ -67,6 +74,9 @@ jobs:
             sleep 1
           done
           node scripts/probe-sales-schedule-month-week.mjs
+          node scripts/probe-sales-timed-week.mjs
+          node scripts/probe-sales-calendar-page.mjs
+          node scripts/probe-sales-calendar-motion.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
