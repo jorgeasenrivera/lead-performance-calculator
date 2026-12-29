@@ -70,7 +70,7 @@ async function checkMonthSpread(page, reduced, heading) {
     window.trustedMoves = 0;
     window.ReactNativeWebView = {postMessage(raw){
       const message = JSON.parse(raw);
-      if (message.type==="buzz") window.spreadTicks.push(message.payload.name);
+      if (message.type==="buzz") window.spreadTicks.push(message.payload.name ?? message.payload);
     }};
     document.querySelector(".sc-main").addEventListener("touchmove",e=>{
       if (e.isTrusted && e.touches.length===2) window.trustedMoves++;
@@ -116,6 +116,37 @@ async function checkMonthSpread(page, reduced, heading) {
   assert.equal(await page.locator(".stw-week-head [aria-pressed=true]").getAttribute("aria-label"),heading ? "Fri, Dec 18" : "Tue, Dec 29");
   assert.deepEqual(await page.evaluate(()=>window.spreadTicks),["tick"]);
   assert.equal(await thumb(),0);
+  // A held spread on a real button used to trigger both the app's delayed
+  // pointer-down buzz and a Week tick. Count numeric and named buzzes alike.
+  await page.getByRole("button",{name:"Month",exact:true}).click();
+  await page.locator(".sc-rest .sc-days").waitFor();
+  const today = page.getByRole("button",{name:"Today",exact:true});
+  const reset = () => page.evaluate(()=>{window.spreadTicks=[]; window.trustedMoves=0;});
+  const ticks = () => page.evaluate(()=>window.spreadTicks);
+  await page.getByRole("button",{name:"Next month",exact:true}).click();
+  await page.locator(".sc-tools h1").filter({hasText:"January"}).waitFor();
+  await reset();
+  await today.tap();
+  await page.locator('.sc-days [data-week-anchor="2026-12-18"][aria-pressed=true]').waitFor();
+  assert.deepEqual(await ticks(),["tick"],"a normal Today tap acts and ticks once");
+  for (const cancel of [true,false]) {
+    await reset();
+    const box = await today.boundingBox();
+    const x = Math.round(box.x+box.width/2), y = Math.round(box.y+box.height/2);
+    const points = span => [{x:x-span,y,id:1},{x:x+span,y,id:2}];
+    assert.ok(await page.evaluate(points=>points.every(({x,y})=>
+      document.elementFromPoint(x,y)?.closest("button")?.textContent==="Today"),points(10)));
+    await send("touchStart",points(10));
+    await page.waitForTimeout(140);
+    assert.deepEqual(await ticks(),[],"no touch-down buzz on a held Today spread");
+    for (const span of [15,20,25,30]) await send("touchMove",points(span));
+    assert.ok(await page.evaluate(()=>window.trustedMoves>0));
+    assert.deepEqual(await ticks(),[]);
+    await send(cancel?"touchCancel":"touchEnd",engine===webkit?points(30):[]);
+    await page.locator(cancel?".sc-rest .sc-days":".sc-rest .stw-week-scroll").waitFor();
+    assert.deepEqual(await ticks(),cancel?[]:["tick"]);
+  }
+  assert.equal(await page.locator(".stw-week-head [aria-pressed=true]").getAttribute("aria-label"),"Fri, Dec 18");
   await page.evaluate(()=>{delete window.ReactNativeWebView;});
   if (engine===chromium) await session.detach();
 }

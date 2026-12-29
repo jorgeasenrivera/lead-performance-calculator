@@ -94,6 +94,19 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
   const week = canWeek && view==="week";
   const mode = week ? "week" : "month";
   const spread = useRef(null);
+  // A second contact can turn any Month press into a spread. Defer the
+  // global press tick until a real tap resolves. WebKit may deliver its
+  // click as a MouseEvent without pointerType, so retain the touch target.
+  const deferPress = canWeek && !week && !detail;
+  const touchButton = useRef(null);
+  const rememberPress = event => {
+    touchButton.current = event.pointerType==="touch" ? event.target.closest("button") : null;
+  };
+  const finishPress = event => {
+    const button = touchButton.current;
+    touchButton.current = null;
+    if (button && event.detail && button===event.target.closest("button")) buzz("tick",true);
+  };
   const [preview, setPreview] = useState(null);
   const target = preview && canWeek ? "week" : mode;
   const weekDay = canWeek && preview || day;
@@ -202,8 +215,7 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
   const title = week ? short(days[0])+" – "+short(days[6]) : format(day,{month:"long",year:"numeric"});
   const month = (mode==="month" || base==="month") && <div className="sc-month">
     <div className="sc-labels" aria-hidden="true">{["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(label=><b key={label}>{label}</b>)}</div>
-    {/* A pending global button press would tick before a spread resolves. */}
-    <div className="sc-days" data-nopress={canWeek || undefined} style={{"--rows":rows}}>
+    <div className="sc-days" style={{"--rows":rows}}>
       {Array.from({length:rows*7},(_,i)=>{
         const key = offsetDay(start,i);
         const item = get(key);
@@ -211,7 +223,7 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
         return <button key={key} type="button" data-week-anchor={key} className={other?"sc-other":""}
           aria-pressed={day===key} aria-current={today===key?"date":undefined}
           aria-label={[format(key,{dateStyle:"full"}),!other && item.shift,item.row && "Activity on file"].filter(Boolean).join(", ")}
-          onClick={e=>{if(canWeek && e.nativeEvent.pointerType==="touch") buzz("tick",true); select(key); setDetail(true);}}>
+          onClick={()=>{select(key); setDetail(true);}}>
           <span className="sc-date"><b>{Number(key.slice(-2))}</b>
             {item.row && <i className="sc-diamond"/>}
           </span>
@@ -226,7 +238,10 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
     {card}
   </div>;
   return <dialog className="sc-page" aria-label="Schedule" ref={page} onCancel={close}>
-    <main className="sc-main" data-spread={canWeek && !week || undefined}>
+    <main className="sc-main" data-spread={canWeek && !week || undefined}
+      data-nopress={deferPress || undefined}
+      onPointerDownCapture={deferPress ? rememberPress : undefined}
+      onClick={deferPress ? finishPress : undefined}>
       <button type="button" className="sc-home" aria-label="Home" onClick={close}><span aria-hidden="true">‹</span> Home</button>
       {canWeek && <div className="sc-segments" role="group" aria-label="Schedule view">
         <i style={{transform:week?"translateX(0)":"translateX(100%)"}}/>
