@@ -25,6 +25,7 @@ try {
     for (const name of ["Close the round-up","Back to work"])
       await page.addLocatorHandler(button(name),item=>item.click());
     await page.locator(".sh-pace-title").filter({hasText:/sold/}).waitFor();
+    let defaultTitleSize;
     for (const mode of ["default","os","app"]) {
       const reduced = mode!=="default";
       const stack = page.locator(".lpc > [data-sales-motion-root]");
@@ -33,6 +34,7 @@ try {
         await stack.waitFor({state:"detached"});
         await button("You and help").click();
         const settings = page.getByRole("dialog",{name:"Settings"});
+        await settings.getByRole("radio",{name:"Largest",exact:true}).click();
         const toggle = settings.getByRole("switch",{name:"Reduce Motion"});
         assert.equal(await toggle.getAttribute("aria-checked"),"false");
         await toggle.click();
@@ -44,6 +46,9 @@ try {
       await page.locator(".sc-rest .sc-days").waitFor();
       assert.equal(await page.locator("[data-sales-reduce-motion] .sc-page").count(),Number(reduced));
       assert.equal(await page.evaluate(()=>matchMedia("(prefers-reduced-motion: reduce)").matches),mode==="os");
+      const titleSize = await page.locator(".sc-tools h1").evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
+      if (mode==="default") defaultTitleSize = titleSize;
+      if (mode==="app") assert.ok(titleSize>defaultTitleSize,"Largest increases calendar title size");
       await checkCalendarMotion(page,reduced);
       await button("Home").click();
       await page.locator(".sc-page").waitFor({state:"detached"});
