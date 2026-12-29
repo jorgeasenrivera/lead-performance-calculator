@@ -7599,7 +7599,7 @@ function CheckOutPhone({ store, data, std, outreach, day, setDay, activityDays, 
           </div>
         </details>
         <button type="button" className="co-ar-rocked" onClick={() => cycleQualified(k)} aria-pressed={r.qual === "yes"} aria-label={`RockEd qualified for ${r.a.name}`}>
-          <span className="co-rqp co-rocked-rocket"><img src="/pix/rocked-mark.svg" width="24" height="24" alt="" />{r.qual === "yes" && <span aria-hidden="true">✓</span>}</span>
+          <span className="co-rqp co-rocked-rocket"><PixIcon glyph="star" size={24} />{r.qual === "yes" && <span aria-hidden="true">✓</span>}</span>
         </button>
       </div>
     );
@@ -7821,7 +7821,7 @@ function CheckOutPhone({ store, data, std, outreach, day, setDay, activityDays, 
         </div>
         <div className="co-std">
           <button type="button" onClick={() => setPop({ k: "min" })}><b>{atMin}<small>/{withData.length}</small></b><span><PixIcon glyph="check" size={9} />At minimums</span></button>
-          <button type="button" onClick={() => setPop({ k: "rock" })}><b>{qualToday}</b><span className="co-case"><PixIcon glyph="book" size={9} />RockEd</span></button>
+          <button type="button" onClick={() => setPop({ k: "rock" })}><b>{qualToday}</b><span className="co-case"><PixIcon glyph="star" size={9} />RockEd</span></button>
           <button type="button" onClick={() => setPop({ k: "clean" })}><b>{rockedCount}</b><span><PixIcon glyph="sparkle" size={9} />Clean sheets</span></button>
           <button type="button" className={noShowSuspects.length ? "co-alert" : ""} onClick={() => setPop({ k: "asks" })}><b>{noShowSuspects.length}</b><span><PixIcon glyph="minus" size={9} />No log</span></button>
         </div>
@@ -8152,7 +8152,7 @@ function CheckOutTracker({ config, store, data, onChange, query = "", onCoach = 
             <div className="da-krow"><span className="da-knum">{fmtNum(tNow.v)}</span>{kpiChip(dVideos)}</div></div>
           <div className="da-kpi"><div className="da-kcap"><PixIcon glyph="check" size={10} /> <SignalCopy full={"Hit their minimums"} short={"At minimums"} /></div>
             <div className="da-krow"><span className="da-knum">{atMin}<span className="da-ksub">/{withData.length}</span></span></div></div>
-          <div className="da-kpi"><div className="da-kcap"><PixIcon glyph="trophy" size={10} /> <span style={{ textTransform: "none" }}>RockEd</span></div>
+          <div className="da-kpi"><div className="da-kcap"><PixIcon glyph="star" size={10} /> <span style={{ textTransform: "none" }}>RockEd</span></div>
             <div className="da-krow"><span className="da-knum">{qualToday}</span><span className="da-ksub">done today</span></div></div>
           {noShowSuspects.length > 0
             ? <div className="da-kpi"><div className="da-kcap"><PixIcon glyph="warn" size={10} /> Unanswered</div>
