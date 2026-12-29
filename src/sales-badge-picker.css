@@ -1,0 +1,44 @@
+.sbp {
+  box-sizing: border-box;
+  width: min(100%, 32rem);
+  max-width: 100%;
+  max-height: 94dvh;
+  margin: auto auto 0;
+  padding: 1rem 1rem max(1rem, env(safe-area-inset-bottom));
+  border: 0;
+  border-radius: 1.5rem 1.5rem 0 0;
+  background: #f7f4e9;
+  color: #1c3d2d;
+  font: inherit;
+  overflow: auto;
+}
+.sbp::backdrop { background: rgb(16 38 28 / 55%); }
+.sbp header, .sbp-preview, .sbp-podium li { display: flex; align-items: center; gap: .75rem; }
+.sbp header, .sbp-podium li { justify-content: space-between; }
+.sbp h2 { margin: .5rem 0 1rem; font-size: 1.5rem; }
+.sbp button {
+  font: inherit;
+  color: inherit;
+  min-height: 44px;
+  border: 1px solid #1c3d2d35;
+  border-radius: .75rem;
+  background: #f7f4e9;
+  cursor: pointer;
+}
+.sbp header button { border-color: transparent; padding: 0 .65rem; }
+.sbp button:focus-visible { outline: 2px solid #1c3d2d; outline-offset: 2px; }
+.sbp button[aria-pressed="true"] { background: #e0ebd9; border-color: #1c3d2d; }
+.sbp-preview { background: #1c3d2d; color: #f7f4e9; padding: 1rem; border-radius: 1rem; }
+.sbp-mark, .sbp-swatch { display: inline-grid; place-items: center; border-radius: 50%; }
+.sbp-mark { width: 2rem; height: 2rem; color: #1c3d2d; font-weight: 800; }
+.sbp-preview .sbp-mark { width: 3rem; height: 3rem; }
+.sbp-mark i { display: block; width: 65%; height: 65%; background: currentColor; mask: center / contain no-repeat; }
+.sbp-swatch { width: 1.2rem; height: 1.2rem; }
+.sbp-switch, .sbp-grid { display: grid; gap: .4rem; margin-top: .75rem; }
+.sbp-switch { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sbp-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sbp-grid button { display: grid; justify-items: center; align-content: center; gap: .25rem; padding: .35rem .15rem; font-size: .78rem; }
+.sbp .sbp-save { width: 100%; margin-top: 1rem; background: #1c3d2d; color: #f7f4e9; }
+.sbp-save:disabled { opacity: .55; cursor: default; }
+.sbp-podium { list-style: none; padding: 0; }
+.sbp-podium li { padding: .75rem 0; border-bottom: 1px solid #1c3d2d35; }
