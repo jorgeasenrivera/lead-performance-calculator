@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSalesBadge } from "./SalesBadgePicker.jsx";
-import { badgeColors, badgeMask } from "./sales-badge-choice.mjs";
+import { badgeMask, badgePalettes } from "./sales-badge-choice.mjs";
 import "./sales-next-up.css";
 
 // The reference exposes 2.16s for the overall reveal, but not the badge’s JS timing.
@@ -32,8 +32,7 @@ const particles = [
 
 export function SalesNextUp({ scope, position, eligible, visible, blocked, reduced, disabled, buttonRef, badge, Icon, onGrab, roomRef, pane }) {
   const choice = useSalesBadge()?.choice;
-  const fill = badgeColors[choice?.color];
-  const customColor = fill && choice.color !== "Yellow";
+  const palette = badgePalettes[choice?.color] ?? badgePalettes.Yellow;
   const previous = useRef(null);
   const flyingBadge = useRef(null);
   const queueName = useRef(null);
@@ -116,10 +115,10 @@ export function SalesNextUp({ scope, position, eligible, visible, blocked, reduc
   if (!eligible || !visible) return null;
   const revealing = reveal != null && reveal.scope === scope && reveal.pane === pane && !reduced && !blocked;
   const particleMask = badgeMask(choice?.icon);
-  return <div className="sales-next-up-viewport" data-custom-badge={customColor ? "true" : undefined}
-    data-badge-color={choice?.color} data-revealing={revealing ? "true" : undefined}
+  return <div className="sales-next-up-viewport" data-revealing={revealing ? "true" : undefined}
     data-reduced-motion={reduced ? "true" : undefined}
-    style={customColor ? { "--badge-fill": fill } : undefined}>
+    style={{ "--badge-fill": palette.fill, "--badge-rim": palette.rim,
+      "--badge-ink": palette.ink, "--badge-night": palette.night }}>
     {revealing && <div className="next-up-takeover" data-look="iris" data-round-trip="true" aria-hidden="true" inert="">
       <div className="next-iris-backdrop" />
       {particles.map(([glyph, x, y, delay, size, dx, dy], index) => <i key={index}

@@ -9,7 +9,14 @@ const stamp = new Date(Date.now() - 60000).toISOString();
 const nextStamp = new Date(Date.now() - 30000).toISOString();
 const actor = {id,label:"Dev Okonjo",name:"Dev Okonjo",status:"waiting",joinedAt:stamp,statusAt:stamp};
 const ahead = {id:"fixture-iris-other",label:"Fixture Other",status:"waiting",joinedAt:stamp,statusAt:stamp};
-const customBadge = process.env.FEEL_IRIS_BADGE === "teal-rocket";
+const sample = process.env.FEEL_IRIS_BADGE;
+const samples = {
+  "teal-rocket": { color: "Teal", icon: "Rocket", fill: "rgb(136, 227, 220)",
+    rim: "rgb(220, 255, 248)", ink: "rgb(16, 57, 50)", night: "rgb(17, 47, 50)" },
+  "purple-dice": { color: "Purple", icon: "Dice", fill: "rgb(222, 192, 244)",
+    rim: "rgb(246, 229, 255)", ink: "rgb(63, 33, 90)", night: "rgb(50, 32, 67)" },
+};
+const customBadge = Object.hasOwn(samples, sample) ? samples[sample] : null;
 const engine = process.env.FEEL_BROWSER === "webkit" ? webkit : chromium;
 const executablePath = engine === webkit ? process.env.FEEL_WEBKIT : process.env.FEEL_CHROME;
 const browser = await engine.launch({ executablePath });
@@ -22,7 +29,7 @@ const browser = await engine.launch({ executablePath });
    await page.addInitScript(({ largest, customBadge }) => {
      localStorage.setItem("lpcf:pref:mile", "0");
      if (customBadge) localStorage.setItem("sage:sales:badge:v1:00000000-0000-4000-8000-000000000001",
-       JSON.stringify({ color: "Teal", icon: "Rocket" }));
+       JSON.stringify({ color: customBadge.color, icon: customBadge.icon }));
      if (!largest) return;
      localStorage.setItem("lpcf:pref:text", "1.3");
      function setInset() { document.documentElement.style.setProperty("--shell-inset-bottom", "34px"); }
@@ -82,7 +89,7 @@ const browser = await engine.launch({ executablePath });
    advance=true;
    await grab.waitFor({timeout:40000});
    const grabStyle = await grab.evaluate(button => getComputedStyle(button).backgroundImage);
-   assert(grabStyle.includes(customBadge ? "rgb(136, 227, 220)" : "rgb(241, 215, 137)"), grabStyle);
+   assert(grabStyle.includes(customBadge?.fill ?? "rgb(241, 215, 137)"), grabStyle);
    if (mode!=="reduce") {
     const state=await page.evaluate(async()=>{
       const timeout = new Promise((_,reject)=>setTimeout(()=>{
@@ -119,18 +126,23 @@ const browser = await engine.launch({ executablePath });
           particles: [...root.querySelectorAll(".next-iris-pix")].map(item => getComputedStyle(item).color),
         };
       });
-      assert.equal(palette.fill, "rgb(136, 227, 220)");
-      assert.match(palette.mark, /badge-rocket\.png/);
-      assert.match(palette.backdrop, /rgb\(17, 47, 50\)/);
-      assert.match(palette.backdrop, /color\(srgb 0\.0511373? 0\.120471 0\.13051\) 40%/);
-      assert.equal(palette.rim, "rgb(220, 255, 248)");
-      assert.equal(palette.ink, "rgb(16, 57, 50)");
-      assert.match(grabStyle, /162deg, rgb\(220, 255, 248\), rgb\(136, 227, 220\) 69%/);
-      assert.match(palette.particleMask, /badge-rocket\.png/);
+      const mask = `badge-${customBadge.icon.toLowerCase()}.png`;
+      assert.equal(palette.fill, customBadge.fill);
+      assert(palette.mark.includes(mask), palette.mark);
+      assert(palette.backdrop.includes(customBadge.night), palette.backdrop);
+      if (sample === "teal-rocket") {
+        assert.match(palette.backdrop, /color\(srgb 0\.0511373? 0\.120471 0\.13051\) 40%/);
+      }
+      assert.equal(palette.rim, customBadge.rim);
+      assert.equal(palette.ink, customBadge.ink);
+      assert(grabStyle.includes(`162deg, ${customBadge.rim}, ${customBadge.fill} 69%`), grabStyle);
+      assert(palette.particleMask.includes(mask), palette.particleMask);
       assert.equal(palette.particleSize, "23px");
       assert.equal(palette.wordmark, palette.rim);
       assert(palette.particles.includes(palette.fill) && palette.particles.includes(palette.rim));
     } else {
+      const backdrop = await overlay.locator(".next-iris-backdrop").evaluate(el => getComputedStyle(el).backgroundImage);
+      assert(backdrop.includes("rgb(53, 40, 25)"), backdrop);
       assert.equal(await overlay.locator(".next-iris-owned-pix").count(), 0);
       assert.equal(await overlay.locator(".next-iris-pix").first().locator("svg").count(), 1);
     }
@@ -174,8 +186,8 @@ const browser = await engine.launch({ executablePath });
        const style = getComputedStyle(el);
        return { mark: style.maskImage || style.webkitMaskImage, fill: getComputedStyle(el.parentElement).backgroundColor };
      });
-     assert.equal(restored.fill, "rgb(136, 227, 220)");
-     assert.match(restored.mark, /badge-rocket\.png/);
+     assert.equal(restored.fill, customBadge.fill);
+     assert(restored.mark.includes(`badge-${customBadge.icon.toLowerCase()}.png`), restored.mark);
    }
    if (mode === "reduce") {
      const clearance = await grab.evaluate(button => {
