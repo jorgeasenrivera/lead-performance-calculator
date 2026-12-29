@@ -6,6 +6,11 @@ export const badgeIcons = Object.freeze(['Initials', 'Bolt', 'Comet', 'Rocket', 
 export const defaultBadge = Object.freeze({ color: 'Yellow', icon: 'Initials' });
 const key = accountId => typeof accountId === 'string' && accountId.trim()
   ? 'sage:sales:badge:v1:' + encodeURIComponent(accountId) : null;
+export function badgeMask(icon) {
+  if (!badgeIcons.includes(icon) || icon === 'Initials') return undefined;
+  const slug = icon === 'Bolt' ? 'bolt-mark' : icon.toLowerCase();
+  return `url("/sales-badge-masks/badge-${slug}.png")`;
+}
 const valid = value => value && Object.hasOwn(badgeColors, value.color) && badgeIcons.includes(value.icon);
 export function readBadge(accountId, storage) {
   const id = key(accountId);

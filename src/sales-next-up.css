@@ -11,6 +11,12 @@
   --badge-ink: color-mix(in srgb, var(--badge-fill) 16%, #102f24);
   --badge-night: color-mix(in srgb, var(--badge-fill) 24%, #06080d);
 }
+.sales-next-up-viewport[data-badge-color="Teal"] {
+  --badge-rim: #dcfff8;
+  --badge-ink: #103932;
+  --badge-night: #112f32;
+  --badge-night-shade: color(srgb 0.0511373 0.120471 0.13051);
+}
 /* Move the Floor console above Grab without changing its existing exit action. */
 .lpc .ar-room[data-room="floor"]:has(> .sales-next-up-viewport .grab-next:not([hidden])) .sf-pane-floor .sf-live.mcf {
   padding-bottom: calc(155px + var(--sab, 0px));
@@ -28,7 +34,7 @@
   overflow: hidden;
 }
 .next-iris-backdrop {
-  background: radial-gradient(ellipse at 50% 44%, var(--badge-night, #25364a), color-mix(in srgb, var(--badge-night, #25364a) 56%, #080a0c) 40%, #06080d 75%);
+  background: radial-gradient(at 50% 44%, var(--badge-night, #25364a), var(--badge-night-shade, color-mix(in srgb, var(--badge-night, #25364a) 56%, #080a0c)) 40%, #06080d 75%);
   position: absolute;
   inset: 0;
 }
@@ -40,6 +46,12 @@
   display: grid;
   position: absolute;
   transform: translate(-50%,-50%);
+}
+.next-iris-owned-pix {
+  width: var(--next-iris-size);
+  height: var(--next-iris-size);
+  background: currentColor;
+  mask: var(--next-iris-mask) center / contain no-repeat;
 }
 .next-iris-pix:nth-child(3n) { color: var(--badge-rim, #fff0bb); }
 .next-up-board {
@@ -145,6 +157,14 @@ button.grab-next {
   position: absolute;
 }
 button.grab-next[hidden] { display: none; }
+.sales-next-up-viewport[data-revealing="true"] .grab-next {
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+}
+.sales-next-up-viewport:not([data-reduced-motion="true"]) .grab-next {
+  transition: opacity .18s ease-out, transform .18s ease-out;
+}
 .grab-next strong { letter-spacing: -.046em; font: 800 calc(clamp(19px,5.6vw,26px) * var(--sftxt, 1))/1.05 "Plus Jakarta Sans", system-ui, sans-serif; }
 .grab-next-stamp, .grab-next-arrow { place-items: center; display: grid; }
 .grab-next-stamp {

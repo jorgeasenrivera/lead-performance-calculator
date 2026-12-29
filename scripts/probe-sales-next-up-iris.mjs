@@ -97,6 +97,12 @@ const browser = await engine.launch({ executablePath });
     assert.equal(state.hidden,"hidden");
     assert.equal(state.one,1);
     assert.equal(await overlay.getAttribute("inert"),"");
+    assert.equal(await badge.locator(".next-iris-queue-name").textContent(), "");
+    await page.waitForFunction(() => {
+      const button = document.querySelector(".grab-next");
+      const style = getComputedStyle(button);
+      return button.disabled && style.opacity === "0" && new DOMMatrix(style.transform).m42 === 8;
+    });
     if (customBadge) {
       const palette = await overlay.evaluate(root => {
         const css = selector => getComputedStyle(root.querySelector(selector));
@@ -106,15 +112,27 @@ const browser = await engine.launch({ executablePath });
           fill: badge.backgroundColor, rim: badge.borderTopColor,
           mark: mark.maskImage || mark.webkitMaskImage,
           backdrop: css(".next-iris-backdrop").backgroundImage,
+          particleMask: css(".next-iris-owned-pix").maskImage,
+          particleSize: css(".next-iris-owned-pix").width,
+          ink: getComputedStyle(document.querySelector(".grab-next")).color,
           wordmark: css(".next-up-wordmark strong").color,
           particles: [...root.querySelectorAll(".next-iris-pix")].map(item => getComputedStyle(item).color),
         };
       });
       assert.equal(palette.fill, "rgb(136, 227, 220)");
       assert.match(palette.mark, /badge-rocket\.png/);
-      assert(!palette.backdrop.includes("rgb(37, 54, 74)"), palette.backdrop);
+      assert.match(palette.backdrop, /rgb\(17, 47, 50\)/);
+      assert.match(palette.backdrop, /color\(srgb 0\.0511373 0\.120471 0\.13051\) 40%/);
+      assert.equal(palette.rim, "rgb(220, 255, 248)");
+      assert.equal(palette.ink, "rgb(16, 57, 50)");
+      assert.match(grabStyle, /162deg, rgb\(220, 255, 248\), rgb\(136, 227, 220\) 69%/);
+      assert.match(palette.particleMask, /badge-rocket\.png/);
+      assert.equal(palette.particleSize, "23px");
       assert.equal(palette.wordmark, palette.rim);
       assert(palette.particles.includes(palette.fill) && palette.particles.includes(palette.rim));
+    } else {
+      assert.equal(await overlay.locator(".next-iris-owned-pix").count(), 0);
+      assert.equal(await overlay.locator(".next-iris-pix").first().locator("svg").count(), 1);
     }
     if (mode==="nav") {
       await page.getByRole("tab",{name:"Live Floor",exact:true}).click();
@@ -124,6 +142,7 @@ const browser = await engine.launch({ executablePath });
     } else {
       await badge.evaluate(el=>el.getAnimations()[0].play());
       await badge.locator('xpath=self::*[@data-iris-arrived="true"]').waitFor();
+      assert.equal(await badge.locator(".next-iris-queue-name").textContent(), "You");
       const center=await badge.boundingBox();
       assert.equal(center.width,83);
       assert.equal(center.height,83);
@@ -172,6 +191,11 @@ const browser = await engine.launch({ executablePath });
      });
      assert(clearance.gap >= 3 && clearance.labelFits && clearance.fontSize >= 24, JSON.stringify(clearance));
    }
+   await page.waitForFunction(() => {
+     const button = document.querySelector(".grab-next");
+     const style = getComputedStyle(button);
+     return !button.disabled && style.opacity === "1" && style.transform === "none";
+   });
    await grab.click();
    await page.getByRole("dialog",{name:"Take this guest?"}).waitFor();
    await page.keyboard.press("Escape");
