@@ -1,4 +1,4 @@
-import { useSalesHomeMonth } from "./sales-home-month.mjs";
+import { currentSalesHomeMonth, salesHomeMonthScope, salesHomeMonthSnapshot } from "./sales-home-month.mjs";
 import { SalesModeThumb } from "./SalesModeThumb.jsx";
 import { useSalesHomeRail } from "./sales-home-rail.mjs";
 import { SalesBadgePicker, SalesBadgeProvider, SalesOwnBadge, SalesProfileButton, useSalesBadge } from "./SalesBadgePicker.jsx";
@@ -11091,8 +11091,6 @@ function CornerMilestone({ mile, goalMade, units, daysLeft, onClose }) {
   );
 }
 
-const readSalesHomeBoard = (store) => loadShared(`lpc:board:${store}:v1`, null);
-
 function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, cfg,
                     homeMonth, off, scheduleOff, scheduleAccount, days, detailScope, detailReport, offToday, offState, activityNow, onOffAnswer, onHelp, onYou = null,
                     line, toFloor, upsToday = 0, roster = [], still = false }) {
@@ -11213,9 +11211,8 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   // The month, from the row the wall already publishes for this store.
   const monthStats = homeMonth?.stats;
   const boardThr = homeMonth?.thresholds;
-  const reportName = norm(homeMonth?.associateName || meFull);
-  const reportAlias = reportName === norm(meFull) ? norm(meLabel) : "";
-  const ms = monthStats?.[reportName] || monthStats?.[reportAlias] || null;
+  const reportKey = homeMonth?.reportKey;
+  const ms = reportKey ? monthStats?.[reportKey] ?? null : null;
   const hasDelivered = (row) => row && DELIVERED_UNIT_FIELDS.some((field) =>
     row[field] != null && row[field] !== "" && Number.isFinite(Number(row[field])));
   const units = hasDelivered(ms) ? deliveredUnits(ms) : null;
@@ -11224,7 +11221,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   /* A projection off one or two days is a coin toss dressed as a number; the
      bar waits until the month has enough days to mean something. */
   const pace = units != null && dayN >= 3 ? Math.round((units / dayN) * daysInMonth * 10) / 10 : null;
-  const goal = homeMonth?.goals?.[reportName] ?? homeMonth?.goals?.[reportAlias] ?? null;
+  const goal = reportKey ? homeMonth.goals?.[reportKey] ?? null : null;
   const monthlyMix = homeMonth
     ? { scope: detailScope, month: homeMonth.month, newUnits: ms?.newUnits, usedUnits: ms?.usedUnits }
     : null;
@@ -11353,16 +11350,16 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   })();
 
   const board = (() => {
-    if (!monthStats) return null;
+    if (!monthStats || !reportKey) return null;
     const all = Object.entries(monthStats).filter(([, row]) => hasDelivered(row)).map(([k, s2]) => ({
       k, units: deliveredUnits(s2),
-    })).filter((r) => r.units > 0 || r.k === reportName || r.k === reportAlias);
+    })).filter((r) => r.units > 0 || r.k === reportKey);
     all.sort((x2, y2) => y2.units - x2.units || x2.k.localeCompare(y2.k));
     /* Ties share a place: two on 8 are both third and the next is fifth, the
        way a board on a wall reads. The alphabet only orders the rows (B4). */
     let last = null, rk = 0;
     all.forEach((r, i) => { if (r.units !== last) { rk = i + 1; last = r.units; } r.rank = rk; });
-    const meIdx = all.findIndex((r) => r.k === reportName || r.k === reportAlias);
+    const meIdx = all.findIndex((r) => r.k === reportKey);
     return { all, meIdx };
   })();
   const title = (k) => k.split(" ").map((w) => w ? w[0].toUpperCase() + w.slice(1) : w).join(" ");
@@ -11776,8 +11773,10 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
      they are working before the day starts counting; Help is one sheet. */
   const [days, setDays] = useState(null);
   const [detailReport, setDetailReport] = useState(null);
-  const homeMonth = useSalesHomeMonth({ store, month: date.slice(0, 7), account, associate: meId,
-    active: active && tab === "corner", read: readSalesHomeBoard });
+  const [homeMonthSnapshot, setHomeMonthSnapshot] = useState(null);
+  const homeBusinessMonth = date.slice(0, 7);
+  const homeBoardScope = salesHomeMonthScope(store, homeBusinessMonth, account);
+  const homeMonth = currentSalesHomeMonth(homeMonthSnapshot, homeBoardScope, account, meId);
   const ticketPrintDelay = useRef(CHECKOUT_PRINT_MS);
   const [ticket, setTicket] = useState(null);       // null | "printing" | "sending" | "sent" | "failed"
   const [mile, setMile] = useState(null);           // the unit count that just landed
@@ -11835,6 +11834,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     loadShared(`lpc:board:${store}:v1`, null)
       .then((b) => {
         if (dead || !b) return;
+        setHomeMonthSnapshot(salesHomeMonthSnapshot(b, store, homeBusinessMonth, account));
         if (b.months) setMonthStats((b.months[b.ym] || {}).stats || null);
         setBoardThr(b.thresholds || null);
         setBoardExtra({ goals: b.goals || {}, off: b.off || {} });
@@ -11842,7 +11842,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
       })
       .catch(() => {});
     return () => { dead = true; };
-  }, [store]);
+  }, [store, homeBusinessMonth, account]);
   /* My own published schedule for this store and month (SCHEDULER-PHONE-OWN-READ). Only a
      build with the Scheduler on asks, and only for an account. It is read again whenever the
      app comes back to the front, so a schedule republished in the same month shows up then.

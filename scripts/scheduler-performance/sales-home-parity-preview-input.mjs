@@ -3,13 +3,13 @@ import { createHash } from "node:crypto";
 
 const sha = (value) => createHash("sha256").update(value).digest("hex");
 const before = "473132cbd8edb86f1633a9f0131162fb8eddca4021f0c19ffbadc439e14cc6fc";
-const candidate = "d3d32f4ad96f0a9da62459eeb1f9303a727025c1fe69ee2e60d88c08ed6aa151";
+const candidate = "46dba0a0815e90e154f6833506494d9cd06eeab5a6cf4c7c986ad3540ac0719d";
 const slots = [
   [
     0,
     2,
     [
-      "import { useSalesHomeMonth } from \"./sales-home-month.mjs\";\n",
+      "import { currentSalesHomeMonth, salesHomeMonthScope, salesHomeMonthSnapshot } from \"./sales-home-month.mjs\";\n",
       "import { SalesModeThumb } from \"./SalesModeThumb.jsx\";\n"
     ],
     []
@@ -72,17 +72,8 @@ const slots = [
     ]
   ],
   [
-    11093,
+    11094,
     11095,
-    [
-      "const readSalesHomeBoard = (store) => loadShared(`lpc:board:${store}:v1`, null);\n",
-      "\n"
-    ],
-    []
-  ],
-  [
-    11096,
-    11097,
     [
       "                    homeMonth, off, scheduleOff, scheduleAccount, days, detailScope, detailReport, offToday, offState, activityNow, onOffAnswer, onHelp, onYou = null,\n"
     ],
@@ -91,8 +82,8 @@ const slots = [
     ]
   ],
   [
-    11100,
-    11116,
+    11098,
+    11114,
     [
       "  const closingTrigger = useRef(null);\n",
       "  const closingScope = useRef(null);\n",
@@ -114,8 +105,8 @@ const slots = [
     []
   ],
   [
-    11151,
-    11152,
+    11149,
+    11150,
     [
       "  const [openCh, setOpenCh] = useState(\"internet\");\n"
     ],
@@ -124,14 +115,13 @@ const slots = [
     ]
   ],
   [
-    11213,
-    11221,
+    11211,
+    11218,
     [
       "  const monthStats = homeMonth?.stats;\n",
       "  const boardThr = homeMonth?.thresholds;\n",
-      "  const reportName = norm(homeMonth?.associateName || meFull);\n",
-      "  const reportAlias = reportName === norm(meFull) ? norm(meLabel) : \"\";\n",
-      "  const ms = monthStats?.[reportName] || monthStats?.[reportAlias] || null;\n",
+      "  const reportKey = homeMonth?.reportKey;\n",
+      "  const ms = reportKey ? monthStats?.[reportKey] ?? null : null;\n",
       "  const hasDelivered = (row) => row && DELIVERED_UNIT_FIELDS.some((field) =>\n",
       "    row[field] != null && row[field] !== \"\" && Number.isFinite(Number(row[field])));\n",
       "  const units = hasDelivered(ms) ? deliveredUnits(ms) : null;\n"
@@ -144,10 +134,10 @@ const slots = [
     ]
   ],
   [
-    11226,
-    11230,
+    11223,
+    11227,
     [
-      "  const goal = homeMonth?.goals?.[reportName] ?? homeMonth?.goals?.[reportAlias] ?? null;\n",
+      "  const goal = reportKey ? homeMonth.goals?.[reportKey] ?? null : null;\n",
       "  const monthlyMix = homeMonth\n",
       "    ? { scope: detailScope, month: homeMonth.month, newUnits: ms?.newUnits, usedUnits: ms?.usedUnits }\n",
       "    : null;\n"
@@ -157,38 +147,40 @@ const slots = [
     ]
   ],
   [
-    11356,
-    11357,
+    11352,
+    11354,
     [
+      "    if (!monthStats || !reportKey) return null;\n",
       "    const all = Object.entries(monthStats).filter(([, row]) => hasDelivered(row)).map(([k, s2]) => ({\n"
     ],
     [
+      "    if (!monthStats) return null;\n",
       "    const all = Object.entries(monthStats).map(([k, s2]) => ({\n"
     ]
   ],
   [
-    11358,
-    11359,
+    11355,
+    11356,
     [
-      "    })).filter((r) => r.units > 0 || r.k === reportName || r.k === reportAlias);\n"
+      "    })).filter((r) => r.units > 0 || r.k === reportKey);\n"
     ],
     [
       "    })).filter((r) => r.units > 0 || r.k === norm(meFull) || r.k === norm(meLabel));\n"
     ]
   ],
   [
-    11364,
-    11365,
+    11361,
+    11362,
     [
-      "    const meIdx = all.findIndex((r) => r.k === reportName || r.k === reportAlias);\n"
+      "    const meIdx = all.findIndex((r) => r.k === reportKey);\n"
     ],
     [
       "    const meIdx = all.findIndex((r) => r.k === norm(meFull) || r.k === norm(meLabel));\n"
     ]
   ],
   [
-    11376,
-    11377,
+    11373,
+    11374,
     [
       "  const closing = ms && monthlyMix ? [\n"
     ],
@@ -197,8 +189,8 @@ const slots = [
     ]
   ],
   [
-    11380,
-    11382,
+    11377,
+    11379,
     [
       "  ].filter((c) => c.pct != null || c.u != null || c.leads != null) : [];\n",
       "  const selectedClosing = closing.find(c => c.k === openCh) ?? closing[0];\n"
@@ -209,8 +201,8 @@ const slots = [
     ]
   ],
   [
-    11391,
-    11391,
+    11388,
+    11388,
     [],
     [
       "  const CL_NOUN = { internet: \"leads\", phone: \"calls\", showroom: \"ups\" };\n",
@@ -224,8 +216,8 @@ const slots = [
     ]
   ],
   [
-    11429,
-    11443,
+    11426,
+    11440,
     [
       "      {homeMode === \"position\" ? (() => {\n",
       "        const mine = board?.all[board.meIdx];\n",
@@ -247,8 +239,8 @@ const slots = [
     ]
   ],
   [
-    11444,
-    11446,
+    11441,
+    11443,
     [
       "          <b>{calendarMonthLabelForHome} Pace</b>\n",
       "          {units != null && <span><strong>{units}</strong>{goal != null ? ` of ${goal} goal` : \" sold\"}</span>}\n"
@@ -259,8 +251,8 @@ const slots = [
     ]
   ],
   [
-    11447,
-    11451,
+    11444,
+    11448,
     [
       "          <SalesPaceSelection scope={detailScope} businessDay={date} report={detailReport}\n",
       "            monthly={monthlyMix}\n",
@@ -279,8 +271,8 @@ const slots = [
     ]
   ],
   [
-    11452,
-    11454,
+    11449,
+    11451,
     [
       "              <svg viewBox={`-25 0 ${trail.W + 36} ${trail.H + 15}`} role=\"img\" aria-label={units == null ? \"No monthly total\" : `Monthly sales: ${units} sold${goal != null ? ` of ${goal}` : \"\"}${paceLabel ? `, ${paceLabel.toLowerCase()}` : \"\"}`}>\n",
       "                {units != null && <>\n"
@@ -290,16 +282,16 @@ const slots = [
     ]
   ],
   [
-    11472,
-    11473,
+    11469,
+    11470,
     [
       "                </>}\n"
     ],
     []
   ],
   [
-    11475,
-    11477,
+    11472,
+    11474,
     [
       "          </SalesPaceSelection>\n",
       "      </div>}\n"
@@ -316,8 +308,8 @@ const slots = [
     ]
   ],
   [
-    11478,
-    11484,
+    11475,
+    11481,
     [
       "        <button type=\"button\" className=\"sh-rates\" ref={closingTrigger} onClick={() => {\n",
       "          closingScope.current = detailScope;\n",
@@ -331,16 +323,16 @@ const slots = [
     ]
   ],
   [
-    11489,
-    11490,
+    11486,
+    11487,
     [
       "        <SalesModeThumb position={homeMode === \"position\"} reducedMotion={!!homeMotion?.effective} />\n"
     ],
     []
   ],
   [
-    11497,
-    11504,
+    11494,
+    11501,
     [
       "          <button type=\"button\" className={\"mc-row\" + (r2.met ? \" met\" : \"\")}\n",
       "            data-activity-goal={r2.goal} key={r2.label}\n",
@@ -356,8 +348,8 @@ const slots = [
     ]
   ],
   [
-    11514,
-    11515,
+    11511,
+    11512,
     [
       "          </button>\n"
     ],
@@ -366,8 +358,8 @@ const slots = [
     ]
   ],
   [
-    11518,
-    11527,
+    11515,
+    11524,
     [
       "      {activeActivity && <SalesActivitySheet key={`${detailScope}:${date}`} activity={activeActivity.name}\n",
       "        opener={activeActivity.opener} scope={detailScope} reduceMotion={salesMotion?.effective}\n",
@@ -382,8 +374,8 @@ const slots = [
     []
   ],
   [
-    11553,
-    11554,
+    11550,
+    11551,
     [
       "                      <PixIcon glyph={label === \"Calls\" ? \"salesHandset\" : \"salesVideo\"} size={18} />\n"
     ],
@@ -392,8 +384,8 @@ const slots = [
     ]
   ],
   [
-    11616,
-    11635,
+    11613,
+    11632,
     [
       "      {sheet === \"closing\" && !still && closingScope.current === detailScope && (\n",
       "        <Overlay><div className=\"mc-ov mc-sales-paper\" onClick={(e) => { if (e.target === e.currentTarget) closeClosing(); }}>\n",
@@ -422,8 +414,8 @@ const slots = [
     ]
   ],
   [
-    11636,
-    11638,
+    11633,
+    11635,
     [
       "              <b>Closing rates</b>\n",
       "              <button type=\"button\" className=\"mc-x x-close\" autoFocus onClick={closeClosing} aria-label=\"Close\"><PixIcon glyph=\"close\" size={15} /></button>\n"
@@ -434,8 +426,8 @@ const slots = [
     ]
   ],
   [
+    11644,
     11647,
-    11650,
     [
       "                      className={\"mc-cl\" + (selectedClosing?.k === c.k ? \" on\" : \"\")}\n",
       "                      aria-pressed={selectedClosing?.k === c.k} data-grade={gradeOf(c)}\n",
@@ -448,8 +440,8 @@ const slots = [
     ]
   ],
   [
-    11656,
-    11656,
+    11653,
+    11653,
     [],
     [
       "                      {prev[c.k] != null && c.pct != null && (\n",
@@ -460,8 +452,8 @@ const slots = [
     ]
   ],
   [
-    11677,
-    11684,
+    11674,
+    11681,
     [
       "                {selectedClosing && (\n",
       "                  <section className={`sh-closing-trend sh-closing-trend-${selectedClosing.k}`} aria-label={`${selectedClosing.label} closing trend`}>\n",
@@ -482,8 +474,8 @@ const slots = [
     ]
   ],
   [
-    11685,
-    11691,
+    11682,
+    11688,
     [
       "                    {detailReport?.scope !== detailScope ? <p>Loading trend</p>\n",
       "                      : detailReport.status === \"failed\" ? <p>Trend unavailable</p>\n",
@@ -515,14 +507,34 @@ const slots = [
     ]
   ],
   [
-    11777,
-    11780,
+    11774,
+    11779,
     [
       "  const [detailReport, setDetailReport] = useState(null);\n",
-      "  const homeMonth = useSalesHomeMonth({ store, month: date.slice(0, 7), account, associate: meId,\n",
-      "    active: active && tab === \"corner\", read: readSalesHomeBoard });\n"
+      "  const [homeMonthSnapshot, setHomeMonthSnapshot] = useState(null);\n",
+      "  const homeBusinessMonth = date.slice(0, 7);\n",
+      "  const homeBoardScope = salesHomeMonthScope(store, homeBusinessMonth, account);\n",
+      "  const homeMonth = currentSalesHomeMonth(homeMonthSnapshot, homeBoardScope, account, meId);\n"
     ],
     []
+  ],
+  [
+    11836,
+    11837,
+    [
+      "        setHomeMonthSnapshot(salesHomeMonthSnapshot(b, store, homeBusinessMonth, account));\n"
+    ],
+    []
+  ],
+  [
+    11844,
+    11845,
+    [
+      "  }, [store, homeBusinessMonth, account]);\n"
+    ],
+    [
+      "  }, [store]);\n"
+    ]
   ],
   [
     11994,

@@ -1,32 +1,38 @@
-import { useEffect, useState } from "react";
+import { norm } from "../api/_report-parsers.mjs";
+import { shortLabel } from "../api/_store-keys.mjs";
 
-export function useSalesHomeMonth({ store, month, account, associate, active, read }) {
-  const scope = JSON.stringify([store, month, account, associate]);
-  const eligible = Boolean(store && month && associate && (!account || account === associate));
-  const [snapshot, setSnapshot] = useState(null);
+export function salesHomeMonthScope(store, month, account) {
+  return JSON.stringify([store, month, account]);
+}
 
-  useEffect(() => {
-    if (!eligible || !active) return;
-    let closed = false;
-    let timer;
-    const refresh = async () => {
-      let board;
-      try { board = await read(store); } catch { /* Leave the current month unavailable until a read succeeds. */ }
-      if (closed) return;
-      const matches = board?.storeId === store && board.ym === month;
-      if (matches) {
-        const named = [board.roster, board.people].flatMap(list => Array.isArray(list) ? list : [])
-          .find(person => person?.id === associate && person.name);
-        setSnapshot({
-          scope, month, associateName: named?.name, stats: board.months?.[month]?.stats ?? null,
-          goals: board.goals ?? null, thresholds: board.thresholds ?? null,
-        });
-      }
-      timer = setTimeout(refresh, matches && Object.keys(board.months?.[month]?.stats ?? {}).length ? 120000 : 5000);
-    };
-    refresh();
-    return () => { closed = true; clearTimeout(timer); };
-  }, [active, associate, eligible, month, read, scope, store]);
+export function salesHomeMonthSnapshot(board, store, month, account) {
+  if (!account || board?.storeId !== store || board.ym !== month) return null;
+  const stats = board.months?.[month]?.stats ?? null;
+  const goals = board.goals ?? null;
+  const people = [board.roster, board.people].flatMap(list => Array.isArray(list) ? list : [])
+    .filter(person => person?.id && typeof person.name === "string" && norm(person.name));
+  const ownNames = new Set(people.filter(person => person.id === account).map(person => norm(person.name)));
+  if (ownNames.size !== 1) return null;
+  const [full] = ownNames;
+  const peers = people.filter(person => person.id !== account);
+  if (peers.some(person => norm(person.name) === full)) return null;
 
-  return eligible && snapshot?.scope === scope ? snapshot : null;
+  // Resolve one published key for the entire screen, including goals and the
+  // rank lookup. Similar-looking keys belonging to another ID never fill gaps.
+  const keys = [...new Set([...Object.keys(stats ?? {}), ...Object.keys(goals ?? {})])];
+  const exact = keys.filter(key => norm(key) === full);
+  let reportKey = exact.length === 1 ? exact[0] : null;
+  if (!exact.length) {
+    const alias = norm(shortLabel(full));
+    const matchesAlias = name => norm(name) === alias || norm(shortLabel(name)) === alias;
+    const aliases = keys.filter(matchesAlias);
+    if (!peers.some(person => matchesAlias(person.name)) && aliases.length === 1 && norm(aliases[0]) === alias)
+      reportKey = aliases[0];
+  }
+  return { scope: salesHomeMonthScope(store, month, account), month, reportKey, stats, goals,
+    thresholds: board.thresholds ?? null };
+}
+
+export function currentSalesHomeMonth(snapshot, scope, account, associate) {
+  return account && account === associate && snapshot?.scope === scope ? snapshot : null;
 }

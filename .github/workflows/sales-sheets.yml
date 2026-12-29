@@ -8,7 +8,6 @@ on:
       - 'scripts/probe-sales-sheets.mjs'
       - 'scripts/probe-sales-home-details*.mjs'
       - 'scripts/probe-sales-home-month.mjs'
-      - 'scripts/sales-browser/home-month-scope.*'
       - 'src/sales-home-month.mjs'
       - 'scripts/sales-browser/home-details.*'
       - 'src/SalesHomeDetails.jsx'
