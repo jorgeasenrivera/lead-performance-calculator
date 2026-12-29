@@ -47,6 +47,7 @@ try {
     const segments=p.locator(".sh-mode");
     assert.equal(await segments.evaluate(el=>getComputedStyle(el,"::before").transitionDuration),"0s");
     await p.emulateMedia({reducedMotion:"no-preference"});
+    await p.locator(".lpc > [data-sales-motion-root]").waitFor({state:"detached"});
     const widthOfThumb = await position.evaluate(el=>el.getBoundingClientRect().width);
     assert.notEqual(await segments.evaluate(el=>getComputedStyle(el,"::before").transitionDuration),"0s");
     await pace.evaluate(el=>el.click());
@@ -66,6 +67,7 @@ try {
     assert.deepEqual(positionStyle,["204px","53px","rgb(246, 219, 160)","flex-start","17px","rgb(242, 221, 173)"]);
     if (matched) {
       await p.emulateMedia({reducedMotion:"no-preference"});
+      await p.locator(".lpc > [data-sales-motion-root]").waitFor({state:"detached"});
       await opener.evaluate(el=>el.addEventListener("click",()=>{
         const rect = el.getBoundingClientRect();
         window.leaderboardTapOrigin = [rect.x + rect.width/2, rect.y + rect.height/2];
@@ -129,6 +131,7 @@ try {
     await lb.waitFor({state:"hidden"});
     assert.equal(await p.getByRole("button",{name:"Position",exact:true}).getAttribute("aria-pressed"),"true");
     await p.emulateMedia({reducedMotion:"no-preference"});
+    await p.locator(".lpc > [data-sales-motion-root]").waitFor({state:"detached"});
     await opener.click();
     await back.waitFor();
     await p.setViewportSize({width:width+12,height:844});
