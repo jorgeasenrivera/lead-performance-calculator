@@ -1,4 +1,5 @@
 import { SalesNextUp } from "./SalesNextUp.jsx";
+import { captureGuestMove, SalesGuestClaim, SalesGuestVisual } from "./SalesGuestClaim.jsx";
 import { SalesRoomToolbar, SalesRoomEntryArt, SalesGuestRail, SalesPhoneWaitingRail } from "./SalesRoomStage.jsx";
 import { useSalesHomeRail } from "./sales-home-rail.mjs";
 import { SalesBadgePicker, SalesBadgeProvider, SalesOwnBadge, SalesProfileButton, useSalesBadge } from "./SalesBadgePicker.jsx";
@@ -10842,7 +10843,7 @@ function SeatBlock({ store, meId, plan, row, commit }) {
    enters from the left and dies at the back of the line, one leaves your dot
    for the front. Their distances are pixels measured off the track, because
    only transform animations stay on the compositor. */
-function McTrack({ line, meId, roster }) {
+function McTrack({ line, meId, roster, showSelfName = false }) {
   const ref = useRef(null);
   const waiting = (line || []).filter((p2) => p2.status === "waiting");
   const meIdx = waiting.findIndex((p2) => p2.id === meId);
@@ -10874,7 +10875,7 @@ function McTrack({ line, meId, roster }) {
       {behind.map((p2, k) => (
         <span key={p2.id} data-id={p2.id} className="mcf-pip bh" style={{ "--p": behindL(k), transitionDelay: `${(ahead.length + 1 + k) * 40}ms` }}>{labelOf(p2.id)}</span>
       ))}
-      {meIdx >= 0 && <span data-id={meId} className="mcf-you" style={{ "--p": youL, transitionDelay: `${ahead.length * 40}ms` }}><SalesOwnBadge initials={labelOf(meId)} /></span>}
+      {meIdx >= 0 && <span data-id={meId} className="mcf-you" style={{ "--p": youL, transitionDelay: `${ahead.length * 40}ms` }}><SalesOwnBadge initials={labelOf(meId)} />{showSelfName && <small data-queue-name aria-hidden="true">You</small>}</span>}
     </div>
   );
 }
@@ -12257,6 +12258,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   const [guestReview, setGuestReview] = useState(null);
   const [guestBusy, setGuestBusy] = useState(false);
   const [guestCue, setGuestCue] = useState(null);
+  const [guestPresentation, setGuestPresentation] = useState(null);
   const [guestNotice, setGuestNotice] = useState("");
   const guestScope = useRef(null);
   const guestGrab = useRef(null);
@@ -12264,6 +12266,8 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   const guestKey = JSON.stringify([pauseKey, me?.joinedAt, me?.statusAt]);
   const guestPane = tab === "floor" || (!!account && tab === "corner");
   const guestScopeKey = JSON.stringify([account, store, date, meId, active, tab]);
+  const guestClaimIdentity = JSON.stringify([account, store, date, meId]);
+  const guestReduced = systemOrSalesMotion(salesMotion?.enabled);
   const releaseGuestWrite = (scope, operation) => {
     if (!operation || scope.pending !== operation) return;
     scope.pending = null;
@@ -12299,6 +12303,16 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     return () => clearTimeout(timer);
   }, [guestCue]);
 
+  useEffect(() => {
+    if (!guestPresentation) return;
+    if (!active || tab !== "floor" || guestPresentation.identity !== guestClaimIdentity) {
+      setGuestPresentation(null);
+      return;
+    }
+    const timer = setTimeout(() => setGuestPresentation(null), 1040);
+    return () => clearTimeout(timer);
+  }, [guestPresentation, active, tab, guestClaimIdentity]);
+
   function closeGuestReview() {
     const scope = guestScope.current;
     setGuestReview(null);
@@ -12323,6 +12337,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     setGuestBusy(true);
     setGuestNotice("");
     const entry = me, at = qNowIso();
+    const move = account ? captureGuestMove(pageRef.current, tab, guestReduced) : null;
     let accepted = false;
     writes.current++;
     try {
@@ -12346,7 +12361,10 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
         setGuestNotice("The line changed. Check your place before taking a guest.");
       } else {
         setTookIt(true);
-        setGuestCue(operation);
+        if (account) {
+          setGuestPresentation({ identity: guestClaimIdentity, at, move });
+          if (tab === "corner") setTab("floor");
+        } else setGuestCue(operation);
         buzz("taken");
       }
     } catch {
@@ -12790,19 +12808,24 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
           <div className="mcf-top">
             <span className={"mcf-count" + (isNext ? " up" : "")}><LedNumber value={isNext ? "UP" : availableAhead} color={isNext ? "#8FD8AF" : "#E9CE96"} cell={10} gap={4} dim="transparent" /></span>
             <div className="mcf-cap">TO THE DOOR</div>
-            <McTrack line={line} meId={meId} roster={(row && row.roster) || []} />
+            <McTrack line={line} meId={meId} roster={(row && row.roster) || []} showSelfName={!!account} />
             <McTimers sinceOn={me.joinedAt} sinceMove={me.movedAt || me.statusAt || me.joinedAt} />
             <div className="mcf-title" key={title}>{title}</div>
           </div>
         ) : (
           <div className="mcf-top">
             {st === "customer" ? <>
-              <div className="sfr-pair" aria-hidden="true">
-                <span className="sfr-person"><SalesOwnBadge initials={sfInitials(meFull || meLabel)} /></span>
-                <i />
-                <span className="sfr-object"><PixIcon glyph="user" size={31} /></span>
-              </div>
-              <div className="mcf-title sfr-guest-title" key={title}>{title}</div>
+              {account ? <SalesGuestVisual badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />}
+                reduced={guestReduced}
+                cue={active && tab === "floor" && guestPresentation?.identity === guestClaimIdentity &&
+                  guestPresentation.at === me.statusAt ? guestPresentation : null} /> : <>
+                <div className="sfr-pair" aria-hidden="true">
+                  <span className="sfr-person"><SalesOwnBadge initials={sfInitials(meFull || meLabel)} /></span>
+                  <i />
+                  <span className="sfr-object"><PixIcon glyph="user" size={31} /></span>
+                </div>
+                <div className="mcf-title sfr-guest-title" key={title}>{title}</div>
+              </>}
               <span className="sfr-sr">{sub}</span>
               <McTimers sinceOn={me.joinedAt} sinceMove={me.statusAt || me.joinedAt} />
             </> : <>
@@ -13094,17 +13117,17 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
         eligible={up && date === today()}
         visible={active && guestPane}
         blocked={guestReview === guestKey || !!leaveChoice || !!ticket || !!confirmingPause || !!lotAsk || helpOpen || helpPanel}
-        reduced={systemOrSalesMotion(salesMotion?.enabled)}
+        reduced={guestReduced}
         disabled={guestBusy}
         buttonRef={guestGrab}
         roomRef={pageRef}
         pane={tab}
         badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />}
-        Icon={PixIcon}
         onGrab={() => { if (up && !guestBusy && date === today()) setGuestReview(guestKey); }}
       />, pageRef.current.parentElement)}
-      {active && guestPane && up && guestReview === guestKey && <SalesRoomConfirm glyph="door"
-        title="Take this guest?" action="Take guest" onClose={closeGuestReview} onConfirm={confirmGuest} />}
+      {active && guestPane && up && guestReview === guestKey && (account ?
+        <SalesGuestClaim reduced={guestReduced} onClose={closeGuestReview} onConfirm={confirmGuest} /> :
+        <SalesRoomConfirm glyph="door" title="Take this guest?" action="Take guest" onClose={closeGuestReview} onConfirm={confirmGuest} />)}
       {active && guestPane && guestCue && <Overlay>
         <div className="sales-guest-accepted" role="status"><span className="mc-video-sr">Guest accepted.</span></div>
       </Overlay>}

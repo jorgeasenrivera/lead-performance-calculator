@@ -1,141 +1,174 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
 import { useSalesBadge } from "./SalesBadgePicker.jsx";
 import { badgeMask, badgePalettes } from "./sales-badge-choice.mjs";
 import "./sales-next-up.css";
 
-// The reference exposes 2.16s for the overall reveal, but not the badge’s JS timing.
-const liftMs = 420;
-const holdMs = 1320;
-const returnMs = 420;
-const flightEasing = "cubic-bezier(.21,.75,.25,1)";
-
-function markerRect(marker) {
-  if (!marker?.isConnected) return null;
-  const box = marker.getBoundingClientRect();
-  const window = marker.ownerDocument.defaultView;
-  if (!window || box.width <= 0 || box.height <= 0 || box.left < 0 || box.top < 0 ||
-      box.right > window.innerWidth || box.bottom > window.innerHeight) return null;
-  return box;
+// v108 Prototype.tsx, 437–538 and 880–948, from the owner-provided source.
+export const ROOM_SWEEP = "cubic-bezier(.22,.71,.22,1)";
+export function RoomCuePix({ glyph, size }) {
+  return <i className="room-cue-pix" aria-hidden="true" style={{
+    "--room-cue-pix": `url(/sage/${glyph}.png)`, "--room-cue-size": `${size}px`,
+  }} />;
 }
 
-function fromMarker(marker, center) {
-  return `translate(${marker.left - center.left}px, ${marker.top - center.top}px) scale(${marker.width / center.width}, ${marker.height / center.height})`;
-}
+const irisReturnAt = 1640;
+const irisReturnDuration = 515;
+const irisDuration = 2240;
 const particles = [
-  ["sparkle", 17, 28, 180, 23, -9, -17],
-  ["bolt", 82, 23, 240, 24, 11, -18],
-  ["star", 87, 45, 290, 26, 12, -13],
-  ["dot", 14, 54, 340, 16, -11, -10],
-  ["sparkle", 76, 73, 390, 19, 10, -16],
-  ["star", 23, 75, 420, 21, -8, -12],
+  ["sparkle", "17%", "28%", "-9px", "-17px", "180ms", 23],
+  ["bolt", "82%", "23%", "11px", "-18px", "240ms", 24],
+  ["star", "87%", "45%", "12px", "-13px", "290ms", 26],
+  ["dot", "14%", "54%", "-11px", "-10px", "340ms", 16],
+  ["sparkle", "76%", "73%", "10px", "-16px", "390ms", 19],
+  ["star", "23%", "75%", "-8px", "-12px", "420ms", 21],
 ];
 
-export function SalesNextUp({ scope, position, eligible, visible, blocked, reduced, disabled, buttonRef, badge, Icon, onGrab, roomRef, pane }) {
+// v108 demo.ts, roomOrigin and irisGeometry.
+export function roomOrigin(from, to, cssWidth, cssHeight) {
+  if (!from.width || !from.height || !to.width || !to.height) return null;
+  return { x: (from.left - to.left) / (to.width / cssWidth || 1),
+    y: (from.top - to.top) / (to.height / cssHeight || 1),
+    sx: from.width / to.width, sy: from.height / to.height };
+}
+function irisGeometry(width, height, x, y) {
+  const cx = Math.min(width, Math.max(0, x)), cy = Math.min(height, Math.max(0, y));
+  return { x: cx, y: cy, r: Math.ceil(Math.hypot(Math.max(cx, width - cx), Math.max(cy, height - cy))) + 2 };
+}
+function isInside(rect, box) {
+  return rect?.width > 0 && rect.height > 0 && rect.top >= box.top &&
+    rect.bottom <= box.bottom && rect.left >= box.left && rect.right <= box.right;
+}
+function railBadge(room, pane) {
+  return room?.querySelector(pane === "corner" ? ".sf-pane-home.on .mc-pip.you" : ".sf-pane-floor.on .mcf-you");
+}
+
+function NextUpTakeover({ pulse, roomRef, finish, badge, particleMask }) {
+  const badgeRef = useRef(null);
+  const stage = useRef(null);
+  const backdrop = useRef(null);
+
+  useLayoutEffect(() => {
+    const target = badgeRef.current, from = pulse.origin, layer = stage.current, reveal = backdrop.current;
+    const original = railBadge(roomRef.current, pulse.pane);
+    if (!target?.animate || !original || !layer || !reveal || !from) return;
+    const hero = target.getBoundingClientRect();
+    function transform(rect) {
+      const m = roomOrigin(rect, hero, target.offsetWidth, target.offsetHeight);
+      return m && `translate3d(${m.x}px,${m.y}px,0) scale(${m.sx},${m.sy})`;
+    }
+    function aperture(rect) {
+      const box = layer.getBoundingClientRect(), scale = box.width / layer.offsetWidth || 1;
+      const { x, y, r } = irisGeometry(layer.offsetWidth, layer.offsetHeight,
+        (rect.left + rect.width / 2 - box.left) / scale, (rect.top + rect.height / 2 - box.top) / scale);
+      return [0, r].map(radius => ({ clipPath: `circle(${radius}px at ${x}px ${y}px)` }));
+    }
+    const start = transform(from);
+    if (!start) return;
+    const moving = [
+      target.animate([{ transform: start }, { transform: "none" }], { duration: 570, easing: ROOM_SWEEP, fill: "both" }),
+      reveal.animate(aperture(from), { duration: 570, easing: "cubic-bezier(.42,.08,.25,1)", fill: "both" }),
+    ];
+    layer.dataset.roundTrip = "true";
+    const name = original.querySelector("[data-queue-name]");
+    const flyingName = target.querySelector(".next-iris-queue-name");
+    if (name && flyingName && name.getBoundingClientRect().width > 0 && getComputedStyle(name).visibility === "visible") {
+      flyingName.textContent = name.textContent;
+      name.dataset.irisLifted = "true";
+    }
+    original.dataset.irisLifted = "true";
+    const end = () => finish(pulse);
+    const scroll = original.closest(".sf-scroll");
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const back = window.setTimeout(() => {
+      const landing = railBadge(roomRef.current, pulse.pane);
+      const rect = landing?.getBoundingClientRect();
+      if (landing !== original || !isInside(rect, layer.getBoundingClientRect())) return end();
+      const last = transform(rect);
+      if (!last) return end();
+      const returning = target.animate([
+        { transform: "none", boxShadow: getComputedStyle(target).boxShadow },
+        { transform: last, boxShadow: "0 0 0 0 transparent" },
+      ], { duration: irisReturnDuration, easing: "cubic-bezier(.46,.04,.21,1)", fill: "both" });
+      moving.push(returning, reveal.animate(aperture(rect).reverse(),
+        { duration: irisReturnDuration, easing: "cubic-bezier(.45,.05,.28,1)", fill: "both" }));
+      layer.querySelectorAll(".next-up-wordmark,.next-iris-emblem,.next-iris-pix").forEach(el =>
+        moving.push(el.animate([{ opacity: getComputedStyle(el).opacity }, { opacity: 0 }],
+          { duration: 230, easing: "ease-out", fill: "forwards" })));
+      returning.addEventListener("finish", end, { once: true });
+      scroll?.addEventListener("scroll", end, { passive: true, once: true });
+    }, irisReturnAt);
+    const fallback = window.setTimeout(end, irisDuration);
+    window.addEventListener("resize", end, { once: true });
+    media.addEventListener("change", end, { once: true });
+    return () => {
+      window.clearTimeout(back);
+      window.clearTimeout(fallback);
+      window.removeEventListener("resize", end);
+      media.removeEventListener("change", end);
+      scroll?.removeEventListener("scroll", end);
+      moving.forEach(animation => animation.cancel());
+      delete original.dataset.irisLifted;
+      if (name) delete name.dataset.irisLifted;
+      if (flyingName) flyingName.textContent = "";
+    };
+  }, [pulse, roomRef, finish]);
+
+  return <div ref={stage} className="next-up-takeover" data-look="iris" aria-hidden="true" inert="">
+    <div className="next-iris-backdrop" ref={backdrop}>
+      {particles.map(([glyph, left, top, drift, lift, delay, size], i) => <span key={i} className="next-iris-pix"
+        style={{ left, top, "--float-x": drift, "--float-y": lift, "--float-delay": delay }}>
+        {particleMask && (i === 0 || i === 4) ? <span className="next-iris-owned-pix"
+          style={{ "--next-iris-mask": particleMask, "--next-iris-size": size + "px" }} /> : <RoomCuePix glyph={glyph} size={size} />}
+      </span>)}
+    </div>
+    <div className="next-up-horizon"><i /><i /><i /></div>
+    <div className="next-up-board">
+      <div className="next-iris-emblem"><i /><i /></div>
+      <div className="next-up-badge owned-badge" ref={badgeRef}>{badge}<span className="next-iris-queue-name" /></div>
+      <div className="next-up-wordmark"><span><RoomCuePix glyph="target" size={16} /> Live Floor</span><strong>You’re up</strong></div>
+    </div>
+  </div>;
+}
+
+export function SalesNextUp({ scope, position, eligible, visible, blocked, reduced, disabled, buttonRef, badge, onGrab, roomRef, pane }) {
   const choice = useSalesBadge()?.choice;
   const palette = badgePalettes[choice?.color] ?? badgePalettes.Yellow;
   const previous = useRef(null);
-  const flyingBadge = useRef(null);
-  const queueName = useRef(null);
-  const [reveal, setReveal] = useState(null);
+  const [pulse, setPulse] = useState(null);
+  const [pressed, setPressed] = useState(false);
+  const viewport = useRef(null);
+  const finish = React.useCallback(finished => setPulse(current => current === finished ? null : current), []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const before = previous.current;
     previous.current = { scope, position, pane };
     if (!eligible || !visible || blocked || reduced || before?.pane !== pane || before?.scope !== scope) {
-      setReveal(null);
+      setPulse(null);
       return;
     }
-    if (scope && before?.scope === scope && before.position === "waiting" && position === "next") {
-      setReveal({ scope, pane });
-    }
-  }, [scope, position, eligible, visible, blocked, reduced, pane]);
-
-  useLayoutEffect(() => {
-    if (reveal == null || reveal.scope !== scope || reveal.pane !== pane || !eligible || !visible || reduced || blocked) return;
-    const room = roomRef?.current;
-    const selector = pane === "corner" ? ".sf-pane-home.on .mc-pip.you" : ".sf-pane-floor.on .mcf-you";
-    const marker = room?.querySelector(selector);
-    const badge = flyingBadge.current;
-    const name = queueName.current;
-    const origin = markerRect(marker);
-    const center = badge?.getBoundingClientRect();
-    const motion = badge?.ownerDocument.defaultView.matchMedia("(prefers-reduced-motion: reduce)");
-    if (!origin || !center?.width || !center.height || !badge.animate || motion?.matches) {
-      setReveal(null);
-      return;
-    }
-
-    const window = badge.ownerDocument.defaultView;
-    let ended = false;
-    let timer;
-    let flight;
-    function stop() {
-      if (ended) return;
-      ended = true;
-      clearTimeout(timer);
-      badge.style.visibility = "hidden";
-      flight?.cancel();
-      marker.removeAttribute("data-iris-lifted");
-      window.removeEventListener("resize", dismiss);
-      window.removeEventListener("scroll", dismiss, true);
-      motion?.removeEventListener("change", dismiss);
-    }
-    function dismiss() {
-      if (ended) return;
-      stop();
-      setReveal(null);
-    }
-
-    badge.style.removeProperty("visibility");
-    marker.setAttribute("data-iris-lifted", "true");
-    window.addEventListener("resize", dismiss);
-    window.addEventListener("scroll", dismiss, true);
-    motion?.addEventListener("change", dismiss);
-    flight = badge.animate([{ transform: fromMarker(origin, center) }, { transform: "none" }],
-      { duration: liftMs, easing: flightEasing, fill: "both" });
-    flight.finished.then(() => {
-      if (ended) return;
-      badge.dataset.irisArrived = "true";
-      if (name) name.textContent = "You";
-      timer = setTimeout(() => {
-        if (ended) return;
-        const destination = room.querySelector(selector) === marker && markerRect(marker);
-        if (!destination) return dismiss();
-        delete badge.dataset.irisArrived;
-        if (name) name.textContent = "";
-        flight.cancel();
-        flight = badge.animate([{ transform: "none" }, { transform: fromMarker(destination, center) }],
-          { duration: returnMs, easing: flightEasing, fill: "both" });
-        flight.finished.then(dismiss, dismiss);
-      }, holdMs);
-    }, dismiss);
-    return stop;
-  }, [reveal, scope, eligible, visible, blocked, reduced, pane, roomRef]);
+    if (before.position === "next" || position !== "next") return;
+    const origin = railBadge(roomRef.current, pane)?.getBoundingClientRect();
+    const frame = viewport.current?.getBoundingClientRect();
+    if (frame && isInside(origin, frame) && typeof Element.prototype.animate === "function") setPulse({ scope, pane, origin });
+  }, [scope, position, eligible, visible, blocked, reduced, pane, roomRef]);
 
   if (!eligible || !visible) return null;
-  const revealing = reveal != null && reveal.scope === scope && reveal.pane === pane && !reduced && !blocked;
-  const particleMask = badgeMask(choice?.icon);
-  return <div className="sales-next-up-viewport" data-revealing={revealing ? "true" : undefined}
-    data-reduced-motion={reduced ? "true" : undefined}
-    style={{ "--badge-fill": palette.fill, "--badge-rim": palette.rim,
-      "--badge-ink": palette.ink, "--badge-night": palette.night }}>
-    {revealing && <div className="next-up-takeover" data-look="iris" data-round-trip="true" aria-hidden="true" inert="">
-      <div className="next-iris-backdrop" />
-      {particles.map(([glyph, x, y, delay, size, dx, dy], index) => <i key={index}
-        className="next-iris-pix" style={{ left: x + "%", top: y + "%", "--float-delay": delay + "ms",
-          "--float-x": dx + "px", "--float-y": dy + "px" }}>{index === 0 && particleMask ? <span className="next-iris-owned-pix"
-            style={{ "--next-iris-mask": particleMask, "--next-iris-size": size + "px" }} /> :
-            <Icon glyph={glyph} size={size} />}</i>)}
-      <div className="next-up-board">
-        <div className="next-iris-emblem"><i /><i /></div>
-        <div className="next-up-badge" ref={flyingBadge}>{badge}<span className="next-iris-queue-name" ref={queueName} /></div>
-        <div className="next-up-wordmark"><span><Icon glyph="target" size={16} />Live Floor</span><strong>You’re up</strong></div>
-      </div>
-    </div>}
-    <button ref={buttonRef} className="grab-next" type="button" hidden={blocked} disabled={disabled || revealing} onClick={onGrab}>
-      <span className="grab-next-stamp"><Icon glyph="take" size={25} /></span>
+  const revealing = pulse?.scope === scope && pulse?.pane === pane && !reduced && !blocked;
+  return <div ref={viewport} className="sales-next-up-viewport" data-reduced-motion={reduced ? "true" : undefined}
+    style={{ "--badge-fill": palette.fill, "--badge-rim": palette.rim, "--badge-ink": palette.ink, "--badge-night": palette.night }}>
+    <button ref={buttonRef} className="grab-next" type="button" hidden={blocked} disabled={disabled}
+      data-pressed={pressed && !reduced && !blocked ? "true" : undefined}
+      onPointerDown={event => { if (event.button === 0) setPressed(true); }}
+      onPointerUp={() => setPressed(false)} onPointerCancel={() => setPressed(false)}
+      onPointerLeave={() => setPressed(false)} onBlur={() => setPressed(false)}
+      onKeyDown={event => { if (event.key === "Enter" || event.key === " ") setPressed(true); }}
+      onKeyUp={() => setPressed(false)}
+      onClick={event => { setPressed(false); onGrab(event.currentTarget); }}>
+      <span className="grab-next-stamp"><RoomCuePix glyph="take" size={25} /></span>
       <strong>Grab the next up</strong>
-      <span className="grab-next-arrow"><Icon glyph="arrow" size={17} /></span>
+      <span className="grab-next-arrow"><RoomCuePix glyph="arrow" size={17} /></span>
     </button>
+    {revealing && <NextUpTakeover pulse={pulse} roomRef={roomRef} finish={finish}
+      badge={badge} particleMask={badgeMask(choice?.icon)} />}
   </div>;
 }

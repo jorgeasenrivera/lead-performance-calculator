@@ -1,3 +1,14 @@
+.room-cue-pix {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: var(--room-cue-size);
+  height: var(--room-cue-size);
+  background: currentColor;
+  -webkit-mask: var(--room-cue-pix) center / contain no-repeat;
+  mask: var(--room-cue-pix) center / contain no-repeat;
+  vertical-align: middle;
+}
+
 /* The room panes scroll horizontally inside their own viewport. */
 .sales-next-up-viewport {
   position: fixed;
@@ -16,7 +27,7 @@
   pointer-events: none;
   color: #e7edff;
   place-items: center;
-  animation: 2.16s both next-iris-hold;
+  animation: next-iris-hold 2.16s ease both;
   display: grid;
   position: absolute;
   inset: 0;
@@ -146,13 +157,17 @@ button.grab-next {
   position: absolute;
 }
 button.grab-next[hidden] { display: none; }
-.sales-next-up-viewport[data-revealing="true"] .grab-next {
-  opacity: 0;
-  transform: translateY(8px);
-  pointer-events: none;
-}
+/* Prototype.tsx 1952–1957, mapped from Motion to equivalent CSS properties. */
 .sales-next-up-viewport:not([data-reduced-motion="true"]) .grab-next {
-  transition: opacity .18s ease-out, transform .18s ease-out;
+  animation: v108-grab-enter .22s cubic-bezier(.22,.78,.24,1) backwards;
+  transition: transform .22s cubic-bezier(.22,.78,.24,1);
+}
+.sales-next-up-viewport:not([data-reduced-motion="true"]) .grab-next[data-pressed="true"]:not(:disabled) {
+  transform: translateY(4px) scale(.985);
+}
+@keyframes v108-grab-enter {
+  from { opacity: 0; translate: 0 8px; }
+  to { opacity: 1; translate: none; }
 }
 .grab-next strong { letter-spacing: -.046em; font: 800 calc(clamp(19px,5.6vw,26px) * var(--sftxt, 1))/1.05 "Plus Jakarta Sans", system-ui, sans-serif; }
 .grab-next-stamp, .grab-next-arrow { place-items: center; display: grid; }
@@ -179,7 +194,13 @@ button.grab-next:focus-visible { outline-offset: 4px; outline: 2px solid #fff9e2
 [data-iris-lifted="true"] { visibility: hidden; }
 .next-up-takeover[data-round-trip="true"] { opacity: 1; animation: none; }
 .next-up-takeover[data-round-trip="true"] .next-up-badge { transform-origin: 0 0; font-size: 25px; }
-.next-up-badge:not([data-iris-arrived="true"]) .next-iris-queue-name { visibility: hidden; }
+.sf-pane-floor .mcf-you [data-queue-name] {
+  position: absolute; top: calc(100% + 3px); left: 50%; transform: translateX(-50%);
+  white-space: nowrap; color: #dfede0;
+}
+.next-iris-queue-name:empty { display: none; }
+.next-up-horizon { display: none; }
+@keyframes next-iris-hold { 0%, 84% { opacity: 1; } 100% { opacity: 0; } }
 
 @keyframes iris-frame {
   from { opacity: 0; scale: .72; }
@@ -197,6 +218,6 @@ button.grab-next:focus-visible { outline-offset: 4px; outline: 2px solid #fff9e2
   }
 }
 @keyframes next-up-wordmark {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from { opacity: 0; transform: translateY(8px) scale(.97); }
+  to { opacity: 1; transform: none; }
 }

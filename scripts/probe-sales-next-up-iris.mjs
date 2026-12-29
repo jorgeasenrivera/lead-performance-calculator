@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+const evidence = process.env.PROBE_EVIDENCE_DIR;
+if (evidence) await mkdir(evidence, { recursive: true });
 const { chromium, webkit } = await import(process.env.FEEL_PLAYWRIGHT || "playwright");
 const mock = process.env.FEEL_MOCK || "http://127.0.0.1:5433";
 assert.match(mock, /^http:\/\/127\.0\.0\.1:\d+$/);
@@ -25,7 +28,7 @@ const browser = await engine.launch({ executablePath });
    const viewport = mode === "reduce" ? { width: 320, height: 568 } : { width: 393, height: 852 };
    const page=await browser.newPage({viewport,isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:mode==="reduce"?"reduce":"no-preference"});
    const errors=[];
-   page.on("pageerror",e=>errors.push(e.message));
+   page.on("pageerror",e=>errors.push({ name:e.name, message:e.message, stack:e.stack }));
    await page.addInitScript(({ largest, customBadge }) => {
      localStorage.setItem("lpcf:pref:mile", "0");
      if (customBadge) localStorage.setItem("sage:sales:badge:v1:00000000-0000-4000-8000-000000000001",
@@ -69,21 +72,35 @@ const browser = await engine.launch({ executablePath });
    assert.equal(await grab.count(),0);
    if (mode!=="reduce") {
     await page.evaluate(() => {
-      window.irisLift = new Promise(resolve => {
-        const animate = Element.prototype.animate;
-        Element.prototype.animate = function (frames, options) {
-          const animation = animate.call(this, frames, options);
-          if (!this.matches(".next-up-badge")) return animation;
-          Element.prototype.animate = animate;
-          const marker = document.querySelector('[data-iris-lifted="true"]');
+      let lift, land;
+      window.irisLift = new Promise(resolve => { lift = resolve; });
+      window.irisLand = new Promise(resolve => { land = resolve; });
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (frames, options) {
+        const animation = animate.call(this, frames, options);
+        if (!this.matches(".next-up-badge")) return animation;
+        const opening = animation.effect.getTiming().duration === 570;
+        const marker = document.querySelector(opening ? ".sf-pane.on .mc-pip.you, .sf-pane.on .mcf-you" : "[data-iris-lifted]");
+        if (!marker) return animation;
+        const markerAtStart = marker.getBoundingClientRect().toJSON();
+        const wasLifted = getComputedStyle(marker).visibility;
+        animation.pause();
+        animation.ready.then(() => {
+          animation.currentTime = opening ? 0 : 515;
           const rect = item => item.getBoundingClientRect().toJSON();
-          animation.pause();
+          const result = { marker:markerAtStart, flying:rect(this), duration:options.duration, easing:options.easing, wasLifted };
+          if (opening) {
+            result.center = { width: this.offsetWidth, height: this.offsetHeight };
+            lift(result);
+          } else {
+            Element.prototype.animate = animate;
+            land(result);
+          }
           animation.currentTime = 0;
-          resolve({ marker: rect(marker), flying: rect(this), hidden: getComputedStyle(marker).visibility,
-            one: document.querySelectorAll('[data-iris-lifted="true"]').length });
-          return animation;
-        };
-      });
+          animation.play();
+        }, error => { if (error.name !== "AbortError") throw error; });
+        return animation;
+      };
     });
    }
    advance=true;
@@ -101,14 +118,22 @@ const browser = await engine.launch({ executablePath });
     });
     const markerAt=state.marker,badgeAt=state.flying;
     for (const key of ["x","y","width","height"]) assert(Math.abs(markerAt[key]-badgeAt[key])<2,`Lift ${key}: marker ${markerAt[key]}, badge ${badgeAt[key]}`);
-    assert.equal(state.hidden,"hidden");
-    assert.equal(state.one,1);
-    assert.equal(await overlay.getAttribute("inert"),"");
-    assert.equal(await badge.locator(".next-iris-queue-name").textContent(), "");
-    await page.waitForFunction(() => {
-      const button = document.querySelector(".grab-next");
-      const style = getComputedStyle(button);
-      return button.disabled && style.opacity === "0" && new DOMMatrix(style.transform).m42 === 8;
+    assert.equal(await page.locator('[data-iris-lifted="true"]').count(), pane === "Home" ? 1 : 2);
+    assert.equal(state.duration, 570);
+    assert.equal(state.easing, "cubic-bezier(.22,.71,.22,1)");
+    assert.equal(state.center.width, 83);
+    assert.equal(state.center.height, 83);
+    assert.equal(await overlay.getAttribute("inert"), "");
+    assert.equal(await badge.locator(".next-iris-queue-name").textContent(), pane === "Home" ? "" : "You");
+    const clip = await overlay.locator(".next-iris-backdrop").evaluate(el => {
+      const effect = el.getAnimations()[0].effect;
+      return { duration:effect.getTiming().duration, values:effect.getKeyframes().map(k=>k.clipPath) };
+    });
+    assert.equal(clip.duration, 570);
+    assert.match(clip.values[0], /^circle\(0px at /);
+    assert.notEqual(clip.values[0], clip.values[1]);
+    if (evidence && mode === "flight") await page.screenshot({
+      path: `${evidence}/iris-${engine.name()}-${pane.replaceAll(" ", "-")}.png`,
     });
     if (customBadge) {
       const palette = await overlay.evaluate(root => {
@@ -152,31 +177,12 @@ const browser = await engine.launch({ executablePath });
       await page.getByRole("tab",{name:"Home",exact:true}).click();
       assert.equal(await overlay.count(),0);
     } else {
-      await badge.evaluate(el=>el.getAnimations()[0].play());
-      await badge.locator('xpath=self::*[@data-iris-arrived="true"]').waitFor();
-      assert.equal(await badge.locator(".next-iris-queue-name").textContent(), "You");
-      const center=await badge.boundingBox();
-      assert.equal(center.width,83);
-      assert.equal(center.height,83);
-      const { target, returning } = await badge.evaluate((el, markerSelector) => new Promise((resolve, reject) => {
-        const observer = new MutationObserver(() => {
-          const animation = el.getAnimations()[0];
-          if (el.hasAttribute("data-iris-arrived") || !animation) return;
-          observer.disconnect();
-          clearTimeout(timeout);
-          animation.pause();
-          animation.currentTime = animation.effect.getTiming().duration;
-          const rect = item => item.getBoundingClientRect().toJSON();
-          resolve({ target: rect(document.querySelector(markerSelector)), returning: rect(el) });
-          animation.play();
-        });
-        const timeout = setTimeout(() => {
-          observer.disconnect();
-          reject(new Error("No Iris return animation"));
-        }, 5000);
-        observer.observe(el, { attributes: true, attributeFilter: ["data-iris-arrived"] });
-      }), pane === "Home" ? ".sf-pane-home.on .mc-pip.you" : ".sf-pane-floor.on .mcf-you");
-      for (const key of ["x","y","width","height"]) assert(Math.abs(target[key]-returning[key])<2,key);
+      const landing = await page.evaluate(() => Promise.race([window.irisLand,
+        new Promise((_,reject) => setTimeout(() => reject(new Error("No Iris return")), 3000))]));
+      assert.equal(landing.duration, 515);
+      assert.equal(landing.easing, "cubic-bezier(.46,.04,.21,1)");
+      for (const key of ["x","y","width","height"]) assert(Math.abs(landing.marker[key]-landing.flying[key])<2,key);
+      console.log(engine.name(), pane, JSON.stringify({ lift:state, clip, landing }));
       await overlay.waitFor({state:"detached"});
     }
    } else assert.equal(await overlay.count(),0);
@@ -206,10 +212,21 @@ const browser = await engine.launch({ executablePath });
    await page.waitForFunction(() => {
      const button = document.querySelector(".grab-next");
      const style = getComputedStyle(button);
-     return !button.disabled && style.opacity === "1" && style.transform === "none";
+     return !button.disabled && style.opacity === "1" && style.transform === "none" && style.translate === "none";
    });
+   if (mode !== "reduce") {
+     await grab.dispatchEvent("pointerdown", { button: 0, pointerType: "touch", isPrimary: true });
+     await page.waitForFunction(() => {
+       const matrix = new DOMMatrix(getComputedStyle(document.querySelector(".grab-next")).transform);
+       return Math.abs(matrix.a - .985) < .002 && Math.abs(matrix.m42 - 4) < .1;
+     });
+     await grab.dispatchEvent("pointerup", { button: 0, pointerType: "touch", isPrimary: true });
+   }
    await grab.click();
-   await page.getByRole("dialog",{name:"Take this guest?"}).waitFor();
+   await page.getByRole("dialog",{name:"Grab the next up?"}).waitFor();
+   if (evidence && mode === "flight") await page.screenshot({
+     path: `${evidence}/grab-confirm-${engine.name()}-${pane.replaceAll(" ", "-")}.png`,
+   });
    await page.keyboard.press("Escape");
    assert.equal(writes,0);
    assert.deepEqual(errors,[]);
