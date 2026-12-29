@@ -2,7 +2,7 @@
   --rank-return-ms:320; --rank-return-easing:var(--ease,ease-out);
   --board-paper:#f7ebca; --board-sand:#eed295;
   position:fixed; inset:0; z-index:160; isolation:isolate; box-sizing:border-box;
-  background:linear-gradient(120deg,#121612 0,#090a09 44%); color:var(--board-paper);
+  background:linear-gradient(115deg,#141713 0%,#080909 39%,#050606 85%); color:var(--board-paper);
   overflow:auto; overscroll-behavior:contain; font-family:var(--font-ui); -webkit-overflow-scrolling:touch;
   animation:rankIris var(--t-settle,.32s) var(--ease,ease-out) both;
 }
@@ -83,3 +83,5 @@
 @media (max-width:350px) {
   .sales-podium.staged .seat-1 { min-height:158px; }
 }
+
+body:has(.lpc > [data-sales-motion-root]) :is(.sales-ranking,.sales-rank-fill) { animation:none; }

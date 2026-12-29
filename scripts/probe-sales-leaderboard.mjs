@@ -46,9 +46,10 @@ try {
     assert.equal(await opener.count(),1);
     const positionStyle = await p.locator(".sh-position").evaluate(el => {
       const rank = getComputedStyle(el.querySelector("strong"));
-      return [getComputedStyle(el).minHeight, rank.fontSize, rank.color];
+      const card = getComputedStyle(el), cta = getComputedStyle(el.querySelector("button"));
+      return [card.minHeight,rank.fontSize,rank.color,card.alignItems,card.borderRadius,cta.backgroundColor];
     });
-    assert.deepEqual(positionStyle,["204px","53px","rgb(246, 219, 160)"]);
+    assert.deepEqual(positionStyle,["204px","53px","rgb(246, 219, 160)","flex-start","17px","rgb(242, 221, 173)"]);
     if (matched) {
       await p.emulateMedia({reducedMotion:"no-preference"});
       await opener.evaluate(el=>el.addEventListener("click",()=>{
@@ -136,6 +137,21 @@ try {
     await lb.waitFor({state:"hidden"});
     assert.equal(await opener.evaluate(el=>document.activeElement===el),true);
     await p.setViewportSize({width,height:844});
+    await p.getByRole("button",{name:"You and help"}).click();
+    const settings=p.getByRole("dialog",{name:"Settings"});
+    await settings.getByRole("switch",{name:"Reduce Motion",exact:true}).click();
+    await p.locator(".lpc > [data-sales-motion-root]").waitFor();
+    await settings.getByRole("button",{name:"Close",exact:true}).click();
+    await opener.click();
+    assert.equal(await lb.evaluate(el=>getComputedStyle(el).animationName),"none");
+    assert.equal(await back.evaluate(el=>{
+      const dialog=el.closest(".sales-ranking");
+      el.click();
+      return dialog.hasAttribute("data-returning");
+    }),false);
+    await lb.waitFor({state:"hidden"});
+    assert.equal(await opener.evaluate(el=>document.activeElement===el),true);
+
     await pace.click();
     assert.equal(await pace.getAttribute("aria-pressed"),"true");
     assert.equal(await opener.count(),0);

@@ -36,7 +36,7 @@ export function SalesLeaderboard({ board, month, title, getInitials, rankNumber,
     const panel = ranking.current;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     if (!panel?.animate || reduced.matches ||
-        panel.closest("[data-sales-reduce-motion], .lpc:has(> [data-sales-motion-root])")) {
+        document.querySelector(".lpc > [data-sales-motion-root]")) {
       close();
       return;
     }
