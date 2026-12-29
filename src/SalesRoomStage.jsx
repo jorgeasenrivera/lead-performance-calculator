@@ -9,7 +9,7 @@ export function SalesRoomToolbar({ tone, title, icon, badge, onProfile }) {
         <h2>{title}</h2>
       </div>
       {onProfile && (
-        <button type="button" className="v108-room-profile" aria-label="You and help" onClick={onProfile}>
+        <button type="button" className="v108-room-profile" aria-label={title + " settings"} onClick={onProfile}>
           {badge}
         </button>
       )}
