@@ -1,3 +1,4 @@
+import { SalesNextUp } from "./SalesNextUp.jsx";
 import { SalesRoomToolbar, SalesRoomEntryArt, SalesGuestRail, SalesPhoneWaitingRail } from "./SalesRoomStage.jsx";
 import { useSalesHomeRail } from "./sales-home-rail.mjs";
 import { SalesBadgePicker, SalesBadgeProvider, SalesOwnBadge, SalesProfileButton, useSalesBadge } from "./SalesBadgePicker.jsx";
@@ -12258,8 +12259,10 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   const [guestCue, setGuestCue] = useState(null);
   const [guestNotice, setGuestNotice] = useState("");
   const guestScope = useRef(null);
+  const guestGrab = useRef(null);
   const guestTurn = useRef(null);
   const guestKey = JSON.stringify([pauseKey, me?.joinedAt, me?.statusAt]);
+  const guestPane = tab === "floor" || (!!account && tab === "corner");
   const guestScopeKey = JSON.stringify([account, store, date, meId, active, tab]);
   const releaseGuestWrite = (scope, operation) => {
     if (!operation || scope.pending !== operation) return;
@@ -12296,9 +12299,20 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     return () => clearTimeout(timer);
   }, [guestCue]);
 
+  function closeGuestReview() {
+    const scope = guestScope.current;
+    setGuestReview(null);
+    requestAnimationFrame(() => {
+      const grab = guestGrab.current;
+      if (guestScope.current === scope && document.activeElement === document.body && grab && !grab.hidden) {
+        grab.focus({ preventScroll: true });
+      }
+    });
+  }
+
   async function confirmGuest() {
     const scope = guestScope.current;
-    if (!scope || scope.key !== guestScopeKey || scope.pending || !active || tab !== "floor" ||
+    if (!scope || scope.key !== guestScopeKey || scope.pending || !active || !guestPane ||
         guestReview !== guestKey || guestTurn.current !== guestKey || !me || date !== today()) return;
     const operation = { scope, turn: guestKey, auth: authEpoch };
     scope.last = scope.pending = operation;
@@ -12637,6 +12651,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   let content;
   let corner = null;
   let up = false;
+  let nextUpPosition = null;
 
   if (eff === "loading") {
     content = (
@@ -12748,6 +12763,9 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     const nudgedMins = me.nudgedAt ? qMinsSince(me.nudgedAt) : null;
     const nudgeOn = nudgedMins != null && nudgedMins < 10;
     up = isNext && !tookIt && !checkoutOpen && !floorExitPending && !leftFloor;
+    if (st === "waiting" && line.some(person => person.id === meId) && writes.current === 0) {
+      nextUpPosition = isNext ? "next" : "waiting";
+    }
     content = (
       <div className={"sf-live mcf" + (st !== "waiting" ? " sf-off" : "")}>
         {account && st === "customer" && <SalesGuestRail>
@@ -12819,14 +12837,14 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
             <AssistBlock meId={meId} meName={meFull || meLabel}
               fence={storeFence} plan={floorPlanOf(cfg, store)} row={row} commit={commit} active={active && (!account || tab === "floor")} />
           )}
-          {!up && <div className="sf-links">
+          {(!up || account) && <div className="sf-links">
             <button type="button" className="sf-link sf-link-quiet" onClick={askFloorExit}>
               <SfIcon name="door" size={14} /><span>Leave the floor</span>
             </button>
           </div>}
         </div>
         <MyStationDay row={row} meId={meId} store={store} date={date} />
-        {up && (
+        {up && !account && (
           <div className={"sf-uptake" + (leaveChoice ? " sf-uptake-quiet" : "")}>
             {/* The ring is wrapped around the number rather than dropped into
                 the column: an absolutely positioned child of a centred flex
@@ -13046,7 +13064,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     return () => { el.removeEventListener("scroll", on); el.removeEventListener("touchstart", down); el.removeEventListener("touchmove", move); el.removeEventListener("touchend", lift); el.removeEventListener("touchcancel", lift); clearTimeout(r.settle); };
   }, [onSlide]);   // eslint-disable-line
   return (
-    <div className={"q-page f-page sf sf-floor sf-panes" + (inShell ? " mc-shell" : "") + (inShell && tab !== "corner" ? " mc-floor" : "") + (up ? " sf-held" : "")} ref={pageRef}>
+    <div className={"q-page f-page sf sf-floor sf-panes" + (inShell ? " mc-shell" : "") + (inShell && tab !== "corner" ? " mc-floor" : "") + (up && !account ? " sf-held" : "")} ref={pageRef}>
       {corner && (
         <div className={"sf-pane sf-pane-home" + (at === 0 ? " on" : "") + (inShell && lightMode ? " mc-light" : "")}
           inert={at === 0 && !checkoutOpen && !floorExitPending ? undefined : ""}>
@@ -13070,12 +13088,25 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
           </div>
         );
       })()}
-      {active && tab === "floor" && up && guestReview === guestKey && <SalesRoomConfirm glyph="door"
-        title="Take this guest?" action="Take guest" onClose={() => setGuestReview(null)} onConfirm={confirmGuest} />}
-      {active && tab === "floor" && guestCue && <Overlay>
+      {account && <SalesNextUp
+        scope={JSON.stringify([meId, store, date, me?.joinedAt])}
+        position={nextUpPosition}
+        eligible={up && date === today()}
+        visible={active && guestPane}
+        blocked={guestReview === guestKey || !!leaveChoice || !!ticket || !!confirmingPause || !!lotAsk || helpOpen || helpPanel}
+        reduced={systemOrSalesMotion(salesMotion?.enabled)}
+        disabled={guestBusy}
+        buttonRef={guestGrab}
+        badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />}
+        Icon={PixIcon}
+        onGrab={() => { if (up && !guestBusy && date === today()) setGuestReview(guestKey); }}
+      />}
+      {active && guestPane && up && guestReview === guestKey && <SalesRoomConfirm glyph="door"
+        title="Take this guest?" action="Take guest" onClose={closeGuestReview} onConfirm={confirmGuest} />}
+      {active && guestPane && guestCue && <Overlay>
         <div className="sales-guest-accepted" role="status"><span className="mc-video-sr">Guest accepted.</span></div>
       </Overlay>}
-      {active && tab === "floor" && guestNotice && <div className="sales-departure-notice" role="alert">{guestNotice}</div>}
+      {active && guestPane && guestNotice && <div className="sales-departure-notice" role="alert">{guestNotice}</div>}
       {eff === "done" && confirmingPause && <SalesRoomConfirm glyph="clock"
         title={confirmingPause === "lunch" ? "Going to lunch?" : "Stepping away?"}
         action={confirmingPause === "lunch" ? "Confirm lunch" : "Confirm away"}

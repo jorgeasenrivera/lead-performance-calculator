@@ -11,7 +11,7 @@ const particles = [
   ["star", 23, 75, 420, 21, -8, -12],
 ];
 
-export function SalesNextUp({ scope, position, eligible, visible, blocked, reduced, disabled, badge, Icon, onGrab }) {
+export function SalesNextUp({ scope, position, eligible, visible, blocked, reduced, disabled, buttonRef, badge, Icon, onGrab }) {
   const previous = useRef(null);
   const [reveal, setReveal] = useState(null);
 
@@ -33,9 +33,9 @@ export function SalesNextUp({ scope, position, eligible, visible, blocked, reduc
     return () => clearTimeout(timer);
   }, [reveal]);
 
-  if (!eligible || !visible || blocked) return null;
+  if (!eligible || !visible) return null;
   return <>
-    {reveal === scope && !reduced && <div className="next-up-takeover" data-look="iris" aria-hidden="true" inert="">
+    {reveal === scope && !reduced && !blocked && <div className="next-up-takeover" data-look="iris" aria-hidden="true" inert="">
       <div className="next-iris-backdrop" />
       {particles.map(([glyph, x, y, delay, size, dx, dy], index) => <i key={index}
         className="next-iris-pix" style={{ left: x + "%", top: y + "%", "--float-delay": delay + "ms",
@@ -46,7 +46,7 @@ export function SalesNextUp({ scope, position, eligible, visible, blocked, reduc
         <div className="next-up-wordmark"><span><Icon glyph="target" size={16} />Live Floor</span><strong>You’re up</strong></div>
       </div>
     </div>}
-    <button className="grab-next" type="button" disabled={disabled} onClick={onGrab}>
+    <button ref={buttonRef} className="grab-next" type="button" hidden={blocked} disabled={disabled} onClick={onGrab}>
       <span className="grab-next-stamp"><Icon glyph="take" size={25} /></span>
       <strong>Grab the next up</strong>
       <span className="grab-next-arrow"><Icon glyph="arrow" size={17} /></span>

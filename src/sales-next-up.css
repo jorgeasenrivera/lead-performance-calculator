@@ -126,6 +126,7 @@ button.grab-next {
   display: grid;
   position: absolute;
 }
+button.grab-next[hidden] { display: none; }
 .grab-next strong { letter-spacing: -.046em; font: 800 clamp(19px,5.6vw,26px)/1.05 "Plus Jakarta Sans", system-ui, sans-serif; }
 .grab-next-stamp, .grab-next-arrow { place-items: center; display: grid; }
 .grab-next-stamp {
