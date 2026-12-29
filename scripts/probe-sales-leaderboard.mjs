@@ -14,7 +14,11 @@ try {
     const p = await c.newPage(), errors = [];
     p.on("pageerror",e=>errors.push(e.message)); p.setDefaultTimeout(18000);
     await p.clock.setFixedTime(new Date("2026-12-18T16:00:00Z"));
-    await p.addInitScript(()=>localStorage.setItem("lpc:last-view","sage-demo"));
+    await p.addInitScript(() => {
+      localStorage.setItem("lpc:last-view", "sage-demo");
+      localStorage.setItem("sage:sales:badge:v1:00000000-0000-4000-8000-000000000001",
+        JSON.stringify({ color: "Green", icon: "Rocket" }));
+    });
     if (matched) await p.route("**/rest/v1/app_data?**",async route => {
       const url = new URL(route.request().url());
       if (route.request().method() !== "GET" || !url.searchParams.get("key")?.includes("lpc:board:sage-demo:v1")) return route.continue();
@@ -98,6 +102,12 @@ try {
     assert.ok(Math.abs(leaderBox.x + leaderBox.width / 2 - width / 2) < 2);
     assert.equal(await lb.locator(".sales-rank-runner").count(),1);
     assert.equal(await lb.locator(".sales-rank-flag").count(),1);
+    for (const selector of [".sales-podium-card.mine .sales-rank-avatar", ".sales-rank-runner"]) {
+      const mark = lb.locator(selector).locator(".sbp-mark");
+      assert.equal(await mark.evaluate(el => getComputedStyle(el).backgroundColor), "rgb(167, 225, 167)");
+      assert.match(await mark.locator("i").evaluate(el => getComputedStyle(el).maskImage), /badge-rocket\.png/);
+    }
+    assert.equal(await lb.locator(".sales-podium-card:not(.mine) .sbp-mark").count(), 0);
     assert.deepEqual((await lb.locator(".sales-rank-list li button > span:first-child").allTextContents()).slice(0,5),matched ? ["1","2","2","4","5"] : ["1","2","2","2","5"]);
     assert.match(await lb.locator(".sales-rank-chase").innerText(),/2 to tie/);
     assert.equal(await lb.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
