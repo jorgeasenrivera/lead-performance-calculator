@@ -120,7 +120,30 @@ const recapHeadingSlots = [
     "    const goalLast = (gRec.byMonth && gRec.byMonth[lmKey] != null) ? gRec.byMonth[lmKey] : (gRec.monthly ?? 0);\n    const base = oyoBaseline(data, norm(a.name), a.id);\n    const out = printMonthEndRecap({ store, a, stats: lmStats, ev: lmEv, mtd: oyoMTD(data, norm(a.name), lmStats, lmKey), goalLast, goalThis, base, ratios: oyoRatios(base), workingDays: personWorkingDaysInMonth(data, a), daily: monthEndDaily(data, a, lmKey), returnHtml: true });\n    css = out.css; head = out.head || \"\";\n    return out.sheet;\n"
   ]
 ];
+// The historical Manager fixture predates the RockEd icon correction.
+const rockedIconCandidate = "56e9d148d98bc028e4b1ed92505078dcb612b4ffb3c0ade14bf4b9ed7c5514a8";
+const rockedIconSlots = [
+  [
+    "<PixIcon glyph=\"star\" size={24} />",
+    "<img src=\"/pix/rocked-mark.svg\" width=\"24\" height=\"24\" alt=\"\" />"
+  ],
+  [
+    "<PixIcon glyph=\"star\" size={9} />RockEd",
+    "<PixIcon glyph=\"book\" size={9} />RockEd"
+  ],
+  [
+    "<PixIcon glyph=\"star\" size={10} /> <span style={{ textTransform: \"none\" }}>RockEd",
+    "<PixIcon glyph=\"trophy\" size={10} /> <span style={{ textTransform: \"none\" }}>RockEd"
+  ]
+];
 export function scheduleRoomSaveManagerInput(source) {
+  if (sha(source) === rockedIconCandidate) {
+    for (const [from, to] of rockedIconSlots) {
+      if (source.split(from).length !== 2) throw Error("Manager RockEd icon preview anchor changed.");
+      source = source.replace(from, to);
+    }
+    if (sha(source) !== "82e531410333bd74849da8a9c201f1cfb772b2b9ae45791b987fc37b43cc534d") throw Error("Manager RockEd icon inverse did not restore the reviewed input.");
+  }
   if (sha(source) === "82e531410333bd74849da8a9c201f1cfb772b2b9ae45791b987fc37b43cc534d") {
     for (const [from, to] of recapHeadingSlots) {
       if (source.split(from).length !== 2) throw Error("Manager recap heading preview anchor changed.");
