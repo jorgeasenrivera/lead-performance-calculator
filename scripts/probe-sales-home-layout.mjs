@@ -7,6 +7,8 @@ const base=process.env.PROBE_EVIDENCE_DIR || "/tmp/sage-sales-home-layout";
 await mkdir(base,{recursive:true});
 
 const mockPort=process.env.PROPOSAL_MOCK_PORT || "5433";
+const appUrl = process.env.FEEL_URL || "http://127.0.0.1:5590";
+assert.match(appUrl, /^http:\/\/127\.0\.0\.1:\d+\/?$/, "Join checks may only run against a disposable local app");
 const identity=await fetch("http://127.0.0.1:"+mockPort+"/rest/v1/floor_people").then(r=>r.json()).then(r=>r[0].person_id);
 const measurements=[];
 async function pageLightCheck(page, light, moving) {
@@ -56,7 +58,7 @@ try {
     await p.addInitScript(()=>document.addEventListener("DOMContentLoaded",()=>document.documentElement.style.setProperty("--satx","51px")));
     await p.clock.setFixedTime(new Date("2026-12-18T16:00:00Z"));
     await p.addInitScript(()=>localStorage.setItem("lpc:last-view","sage-demo"));
-    await p.goto(process.env.FEEL_URL || "http://127.0.0.1:5590");
+    await p.goto(appUrl);
     await p.locator('input[type=email],input[autocomplete=username]').fill("demo@sageonline.app");
     await p.locator('input[type=password]').fill("x");
     await p.getByRole("button",{name:"Sign in",exact:true}).click();
@@ -158,22 +160,40 @@ try {
   }
   // Home belongs to the Floor room; the existing room switches have no Home-only value.
   for(const [name,rooms] of [
+    ["floor-only-lot-refusal",{floor:true,line:false}],
     ["floor-only",{floor:true,line:false}],
     ["phone-only",{floor:false,line:true}],
     ["no-room",{floor:false,line:false}],
   ]) {
+    const refused = name.endsWith("lot-refusal");
+    const floorWrites = [];
+    const queueWrites = [];
     const context=await browser.newContext({viewport:{width:393,height:852},isMobile:true,hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block"});
+    await context.route(/\/rest\/v1\/(floor_public|queue_public)(?:\?|$)/,async route=>{
+      if (!["GET","HEAD","OPTIONS"].includes(route.request().method())) {
+        const target = route.request().url().includes("/floor_public") ? floorWrites : queueWrites;
+        target.push(route.request().postDataJSON());
+      }
+      await route.continue();
+    });
+    if (refused) {
+      await context.grantPermissions(["geolocation"]);
+      await context.setGeolocation({latitude:40,longitude:-70,accuracy:5});
+    }
     await context.route("**/rest/v1/app_data?**",async route=>{
       if(route.request().method()!=="GET" || !decodeURIComponent(route.request().url()).includes("lpc:config:v2")) return route.continue();
       const response=await route.fetch();
       const payload=await response.json();
-      const configure=row=>row?.value?.stores?{...row,value:{...row.value,stores:row.value.stores.map(store=>store.id==="sage-demo"?{...store,rooms}:store)}}:row;
+      const configure=row=>row?.value?.stores?{...row,value:{...row.value,stores:row.value.stores.map(store=>store.id==="sage-demo"?{...store,rooms,...(refused?{fence:{ring:[{lat:0,lng:0},{lat:0,lng:1},{lat:1,lng:1},{lat:1,lng:0}]}}:{})}:store)}}:row;
       await route.fulfill({response,json:Array.isArray(payload)?payload.map(configure):configure(payload)});
     });
     const page=await context.newPage();
     await page.clock.setFixedTime(new Date("2026-12-18T16:00:00Z"));
-    await page.addInitScript(()=>localStorage.setItem("lpc:last-view","sage-demo"));
-    await page.goto(process.env.FEEL_URL || "http://127.0.0.1:5590");
+    await page.addInitScript(()=>{
+      localStorage.setItem("lpc:last-view","sage-demo");
+      localStorage.setItem("lpcf:pref:open:sage-demo","line");
+    });
+    await page.goto(appUrl);
     await page.locator('input[type=email],input[autocomplete=username]').fill("demo@sageonline.app");
     await page.locator('input[type=password]').fill("x");
     await page.getByRole("button",{name:"Sign in",exact:true}).click();
@@ -185,12 +205,34 @@ try {
       assert.ok(Math.abs(dock.width-365)<2);
       await page.getByRole("button",{name:/Up line.*Open Live Floor/}).click();
       await page.getByRole("tab",{name:"Live Floor",selected:true}).waitFor();
+      const join = page.getByRole("button",{name:"Get me on",exact:true});
+      await join.waitFor();
+      assert.deepEqual([floorWrites.length,queueWrites.length],[0,0],"Opening Floor from Home only navigates");
+      if (!refused) await page.screenshot({path:base+"/"+engine.name()+"-floor-entrance.png",animations:"disabled"});
+      const arrival = page.locator(".mcf-title").filter({hasText:/You're (on the floor|up)/});
+      if (refused) {
+        await join.click();
+        await page.getByText("Not on the lot yet",{exact:true}).waitFor();
+        assert.equal(await arrival.count(),0);
+        assert.deepEqual([floorWrites.length,queueWrites.length],[0,0]);
+      } else {
+        const response = page.waitForResponse(r=>r.url().includes("/rest/v1/floor_public") && r.request().method()==="PATCH");
+        await join.click();
+        assert.ok((await response).ok());
+        await arrival.waitFor();
+        assert.deepEqual([floorWrites.length,queueWrites.length],[1,0]);
+        const signedIn = floorWrites[0].data.history.filter(entry=>entry.action==="signed-in" && entry.id===identity);
+        assert.equal(signedIn.length,1);
+      }
+      await page.screenshot({path:base+"/"+engine.name()+"-"+name+".png",animations:"disabled"});
     } else {
       if (rooms.line) await page.locator(".sales-room-phone-wash").waitFor({state:"attached"});
       else await page.getByText(/has not turned on the floor or the phone line/).waitFor();
       assert.equal(await page.locator(".sh-home-v108,.mc-railw,.sales-room-dock").count(),0);
     }
-    console.log(engine.name(),name,"room gate PASS");
+    console.log(engine.name(),name,rooms.floor
+      ? refused ? "navigation only and lot refusal with no arrival or writes PASS" : "navigation only and explicit Join with one confirmed write PASS"
+      : "room gate PASS");
     await context.close();
   }
 } finally {
