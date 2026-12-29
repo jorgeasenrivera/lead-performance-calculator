@@ -11240,6 +11240,8 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
       state: i === 0 ? "now" : (isOffDay ? "off" : (r ? (graded(r) ? "ok" : "bad") : "off")) });
   }
 
+  const gradedMisses = week.filter(day => day.state === "bad" && day.k.startsWith(monthPrefix) && day.missed.length);
+
   const calendarFocus = pickDay || date;
   const calendarMonthLabelForHome = new Date(date + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
   // Published shifts can change the calendar without changing report grades or pace.
@@ -11539,8 +11541,8 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                   ))}
                 </div>
               </div>
-              {week.some(day => day.missed.length) && <ul>
-                {week.filter(day => day.missed.length).map(day =>
+              {gradedMisses.length > 0 && <ul aria-label="Graded missed standards">
+                {gradedMisses.map(day =>
                   <li key={day.k}>{day.k}: {day.missed.join(", ")}</li>
                 )}
               </ul>}

@@ -50,6 +50,10 @@ try {
           }}:store)}};
         if (row.key === "lpc:board:sage-demo:act:2026-12-18" && row.value) return {...row,value:{...row.value,
           "dev okonjo":{calls:12,video:2,tasks:8,tasksPosted:10,uploadedAt:"2026-12-18T15:30:00Z"}}};
+        if (row.key === "lpc:board:sage-demo:act:2026-12-17" && row.value) return {...row,value:{...row.value,
+          "dev okonjo":{calls:16,video:2,rocked:true}}};
+        if (row.key === "lpc:board:sage-demo:act:2026-12-16" && row.value) return {...row,value:{...row.value,
+          "dev okonjo":{calls:15,video:2,rocked:true}}};
         return row;
       });
       return route.fulfill({response,json:rows});
@@ -104,6 +108,13 @@ try {
       assert.ok(await coaching.getByText("Coaching points are separate from leaderboard units.").isVisible());
       await coaching.getByText("Points and seven-day history").click();
       await coaching.getByText("this month so far").waitFor();
+      assert.equal(await coaching.locator('ul[aria-label="Graded missed standards"] li').filter({hasText:"2026-12-18:"}).count(),0);
+      if (width === 393) {
+        await coaching.getByRole("list",{name:"Graded missed standards"}).getByText("2026-12-16: calls",{exact:true}).waitFor();
+        const streak = coaching.getByText("CLEAN 1 DAY RUNNING",{exact:true});
+        await streak.waitFor();
+        assert.equal(await streak.evaluate(el=>getComputedStyle(el).color),"rgb(41, 69, 55)");
+      }
       await p.screenshot({path:file+"-coaching.png",animations:"disabled"});
       await p.keyboard.press("Escape");
       assert.equal(await p.getByRole("button",{name:"Coaching"}).evaluate(el=>document.activeElement===el),true);
@@ -152,10 +163,13 @@ try {
       measurements.push({width,height,text,scale,candidate});
       console.log(engine.name(),width,text,"Home, off-floor rail, Coaching, Floor routing, Schedule PASS");
       // Start each preference case on Home, with a fresh mounted schedule.
-      await p.reload();
-      await p.locator(".sh-week-scroll").waitFor();
-      await p.locator(".mc-railw").waitFor();
+      if (text !== "Largest") {
+        await p.reload();
+        await p.locator(".sh-week-scroll").waitFor();
+        await p.locator(".mc-railw").waitFor();
+      }
     }
+    await c.unrouteAll({behavior:"wait"});
     await c.close();
   }
   // Home belongs to the Floor room; the existing room switches have no Home-only value.
@@ -233,6 +247,7 @@ try {
     console.log(engine.name(),name,rooms.floor
       ? refused ? "navigation only and lot refusal with no arrival or writes PASS" : "navigation only and explicit Join with one confirmed write PASS"
       : "room gate PASS");
+    await context.unrouteAll({behavior:"wait"});
     await context.close();
   }
 } finally {

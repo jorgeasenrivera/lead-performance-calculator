@@ -171,4 +171,4 @@
 .sh-coaching-sheet .mc-list { margin: 0; padding: 0; }
 .sh-coaching-sheet .mc-li { display: flex; justify-content: space-between; gap: 12px; color: inherit; }
 .sh-coaching-sheet summary { cursor: pointer; min-height: 44px; padding-block: 10px; }
-.sh-coaching-sheet .mc-ptslbl b,.sh-coaching-sheet .mc-week .wd { color: #294537; }
+.sh-coaching-sheet .mc-ptslbl b,.sh-coaching-sheet .mc-ptslbl .mc-streak,.sh-coaching-sheet .mc-week .wd { color: #294537; }

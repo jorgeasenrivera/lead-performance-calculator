@@ -555,19 +555,39 @@ async function run(b) {
   // same per-frame channel-delta bar. Count style paints independently.
   await p.locator('.ar-tab[aria-label="Live Floor"]').click();
   await paneOn("floor");
+  const washPaint = () => p.locator(".sales-room-phone-wash").evaluate(wash => {
+    const forest = wash.parentElement;
+    const box = wash.getBoundingClientRect();
+    return {
+      opacity: Number(getComputedStyle(wash).opacity),
+      layersVisible: [forest,wash].every(layer => {
+        const style = getComputedStyle(layer);
+        return style.visibility === "visible" && style.display !== "none"
+          && style.backgroundImage.includes("forest-grain.webp") && style.backgroundImage.includes("linear-gradient");
+      }) && box.width >= innerWidth - 1 && box.height >= innerHeight - 1,
+    };
+  });
+  const forestPaint = await washPaint();
   await p.evaluate(() => {
     window.__gnd = [];
+    window.__gndOpacity = [];
     const ground = document.querySelector(".sales-room-ground");
     const wash = ground.querySelector(".sales-room-phone-wash");
     const rgb = el => getComputedStyle(el).backgroundColor.match(/[\d.]+/g).slice(0,3).map(Number);
     const forest = rgb(ground), phone = rgb(wash);
     const t0 = performance.now();
     const seen = { n: 0, at: t0 };
-    const observer = new MutationObserver(() => { seen.n++; seen.at = performance.now(); });
+    const readOpacity = () => Number(getComputedStyle(wash).opacity);
+    const observer = new MutationObserver(() => {
+      seen.n++;
+      seen.at = performance.now();
+      window.__gndOpacity.push(readOpacity());
+    });
     observer.observe(ground, { attributes: true, attributeFilter: ["style"] });
     const tick = () => {
       const at = performance.now() - t0;
-      const opacity = Number(getComputedStyle(wash).opacity);
+      const opacity = readOpacity();
+      window.__gndOpacity.push(opacity);
       const blended = forest.map((value,index) => Math.round(value + (phone[index] - value) * opacity));
       window.__gnd.push([at, ...blended, seen.n, seen.at]);
       if (at < 700) requestAnimationFrame(tick);
@@ -578,9 +598,17 @@ async function run(b) {
   await p.locator('.ar-tab[aria-label*="Phone"]').click();
   await p.waitForSelector(".sfl-title, .mcf-home", { timeout: 30000 });
   await p.waitForTimeout(900);
+  const phonePaint = await washPaint();
   await p.locator('.ar-tab[aria-label="Live Floor"]').click();
   await paneOn("floor");
-  const gnd = await p.evaluate(() => window.__gnd || []);
+  await p.waitForFunction(() => Number(getComputedStyle(document.querySelector(".sales-room-phone-wash")).opacity) === 0);
+  const returnPaint = await washPaint();
+  const { samples: gnd, opacity } = await p.evaluate(() => ({ samples: window.__gnd || [], opacity: window.__gndOpacity || [] }));
+  const earlyPaint = opacity.findIndex(value => value > 0 && value < 0.5);
+  const progressing = earlyPaint >= 0 && opacity.slice(earlyPaint + 1).some(value => value >= 0.5 && value < 1);
+  const endpoints = forestPaint.opacity === 0 && phonePaint.opacity === 1 && returnPaint.opacity === 0;
+  const visibleLayers = [forestPaint,phonePaint,returnPaint].every(paint => paint.layersVisible);
+  row("ground: missing wash progression, endpoints or visual layers", progressing && endpoints && visibleLayers ? 0 : 1, 0);
   /* Per frame of the blend, not per read: a loaded runner drops frames, and two
      samples 150 ms apart span a fifth of the blend, which read as a step on
      WebKit's first run of this row (46 against 24). A real step is a big change

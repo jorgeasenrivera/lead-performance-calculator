@@ -138,6 +138,8 @@ test("the harness counts the app's paints and puts the row back the way it found
   assert.match(feel, /--   ground: not measured in WebKit: the runner gave \$\{gnd\.length\} frame\(s\)/, "which it says, with the frame count, as the swipe row says it cannot run");
   assert.match(feel, /const observer = new MutationObserver/);
   assert.match(feel, /observer.observe\(ground, \{ attributes: true, attributeFilter: \["style"\] \}\)/);
+  assert.match(feel, /window.__gndOpacity.push\(readOpacity\(\)\)/);
+  assert.match(feel, /progressing && endpoints && visibleLayers/);
   assert.match(feel, /else observer.disconnect\(\)/, "the observer is removed when sampling ends");
   assert.match(feel, /window.__gnd.push\(\[at, \.\.\.blended, seen.n, seen.at\]\)/);
 });
