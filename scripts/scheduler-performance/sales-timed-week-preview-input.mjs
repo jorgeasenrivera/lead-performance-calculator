@@ -74,6 +74,27 @@ const ROOM_RATES_SLOTS = [
   [".sales-room-confirm-back{ background:none; color:inherit; border:0; margin-top:4px; border-radius:11px; }\n.sales-room-confirm button:focus-visible{ outline:2px solid #EFF4E2; outline-offset:2px; }\n.sales-guest-accepted{ position:fixed; inset:0; z-index:170; pointer-events:none; background:radial-gradient(ellipse at center, #edcd8944, transparent 75%); animation:salesGuestAccepted .7s ease-out both; }\n@keyframes salesGuestAccepted{ from{opacity:1} to{opacity:0} }\n@media(prefers-reduced-motion:reduce){ .sales-guest-accepted{ animation:none; } }\n.sales-room-scrim.sales-departure-scrim{ background:#030c0994; }\n.sales-room-confirm.sales-departure{ max-inline-size:min(340px,calc(100vw - 44px)); padding:22px 18px 12px; background:#f9f5e9; color:#173b2e; border-color:#b4c4ad; border-radius:22px; text-align:start; box-shadow:0 20px 56px #061a1599; }\n", ".sales-room-confirm-back{ background:none; color:inherit; border:0; margin-top:4px; border-radius:11px; }\n.sales-room-confirm button:focus-visible{ outline:2px solid #EFF4E2; outline-offset:2px; }\n.sales-room-scrim.sales-departure-scrim{ background:#030c0994; }\n.sales-room-confirm.sales-departure{ max-inline-size:min(340px,calc(100vw - 44px)); padding:22px 18px 12px; background:#f9f5e9; color:#173b2e; border-color:#b4c4ad; border-radius:22px; text-align:start; box-shadow:0 20px 56px #061a1599; }\n"],
 ];
 export function salesTimedWeekPreviewInput(source) {
+  if (sha(source) === "9ba0bde27adb89054cc42b83989e7992b816d1682948b83e3cef0f70c90eb62a") {
+    const slots = [
+  [
+    "     they are working before the day starts counting; Help is one sheet. */\n  const [days, setDays] = useState(null);\n  const ticketPrintDelay = useRef(CHECKOUT_PRINT_MS);\n  const [ticket, setTicket] = useState(null);       // null | \"printing\" | \"sending\" | \"sent\" | \"failed\"\n  const [mile, setMile] = useState(null);           // the unit count that just landed\n",
+    "     they are working before the day starts counting; Help is one sheet. */\n  const [days, setDays] = useState(null);\n  const [ticket, setTicket] = useState(null);       // null | \"printing\" | \"sending\" | \"sent\" | \"failed\"\n  const [mile, setMile] = useState(null);           // the unit count that just landed\n"
+  ],
+  [
+    "  };\n  // The ticket: print, then file to the desk, then good night.\n  const startTicket = () => {\n    if (!meId || ticket === \"printing\" || ticket === \"sending\") return;\n    // A preference change during printing must not restart the write timer.\n    ticketPrintDelay.current = systemOrSalesMotion(salesMotion?.enabled) ? 0 : CHECKOUT_PRINT_MS;\n    buzz(10);\n    setTicket(\"printing\");\n  };\n  const checkoutSnapshot = () => ({ calls: mine && mine.calls, video: mine && mine.video,\n    tasks: mine && mine.tasks, tasksPosted: mine && mine.tasksPosted, units: mine && mine.units,\n",
+    "  };\n  // The ticket: print, then file to the desk, then good night.\n  const startTicket = () => { if (!meId) return; buzz(10); setTicket(\"printing\"); };\n  const checkoutSnapshot = () => ({ calls: mine && mine.calls, video: mine && mine.video,\n    tasks: mine && mine.tasks, tasksPosted: mine && mine.tasksPosted, units: mine && mine.units,\n"
+  ],
+  [
+    "        setTicket(saved?.checkouts?.some(c => c.id === meId) ? \"sent\" : \"failed\");\n      } catch (e) { setTicket(\"failed\"); }\n    }, ticketPrintDelay.current);\n    return () => clearTimeout(t);\n  }, [ticket]);   // eslint-disable-line\n",
+    "        setTicket(saved?.checkouts?.some(c => c.id === meId) ? \"sent\" : \"failed\");\n      } catch (e) { setTicket(\"failed\"); }\n    }, window.matchMedia(\"(prefers-reduced-motion: reduce)\").matches ? 0 : CHECKOUT_PRINT_MS);\n    return () => clearTimeout(t);\n  }, [ticket]);   // eslint-disable-line\n"
+  ]
+];
+    for (const [from, to] of slots) {
+      if (source.split(from).length !== 2) throw Error("Checkout motion preview anchor changed.");
+      source = source.replace(from, () => to);
+    }
+    if (sha(source) !== "8115bf0a8d6ae53174b0589f24bb41e061a59e5d315c0a87cc7e8dadc7e2ca4d") throw Error("Checkout motion inverse did not restore reviewed source.");
+  }
   if (sha(source) === "8115bf0a8d6ae53174b0589f24bb41e061a59e5d315c0a87cc7e8dadc7e2ca4d") {
     const slots = [
       ["const mcMet = (got, need) => (need > 0 ? (got || 0) >= need * 0.8 : (got || 0) > 0);\nfunction mcHomeActivity(label, count, target) {\n  const got = Number.isFinite(count) && count >= 0 ? count : null;\n  const need = Number.isFinite(target) && target > 0 ? target : null;\n  const goal = got === null || need === null ? \"unknown\" : got >= need ? \"met\" : \"below\";\n  const status = got === null ? \"Not reported.\" : need === null ? \"No goal configured.\"\n    : goal === \"below\" ? \"Below goal.\" : null;\n  return { label, got, need, goal, status, met: goal === \"met\" };\n}", "const mcMet = (got, need) => (need > 0 ? (got || 0) >= need * 0.8 : (got || 0) > 0);"],

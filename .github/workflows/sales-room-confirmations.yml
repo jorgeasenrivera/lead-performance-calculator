@@ -5,6 +5,7 @@ on:
       - 'src/LeadPerformanceCalculator.jsx'
       - 'scripts/probe-sales-room-confirmations.mjs'
       - 'scripts/probe-sales-assist.mjs'
+      - 'scripts/sales-browser/vite.config.js'
       - '.github/workflows/sales-room-confirmations.yml'
 permissions:
   contents: read
@@ -33,7 +34,7 @@ jobs:
         run: |
           SALESPERSON=1 node scripts/mock-supabase.mjs &
           mock=$!
-          npm run dev -- --host 127.0.0.1 --port 5617 --strictPort &
+          npm run dev -- --host 127.0.0.1 --port 5617 --strictPort --config scripts/sales-browser/vite.config.js &
           app=$!
           trap 'kill "$mock" "$app" 2>/dev/null || true' EXIT
           for i in $(seq 1 60); do
