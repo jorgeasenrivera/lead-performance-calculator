@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'src/sales-sheets-parity.css'
+      - 'src/sales-badge-picker.css'
       - 'src/LeadPerformanceCalculator.jsx'
       - 'scripts/probe-sales-sheets.mjs'
       - 'scripts/sales-browser/vite.config.js'

@@ -62,6 +62,31 @@
 .sbp-podium { list-style: none; padding: 0; }
 .sbp-podium li { padding: .75rem 0; border-bottom: 1px solid #1c3d2d35; }
 
+/* Settings paper geometry. Closing Rates shares the portal but keeps its own sizing. */
+.mc-ov.mc-sales-paper > .mc-sheet.mc-you {
+  height: calc(750px / var(--sftxt, 1));
+  padding-inline: 17px;
+  border-radius: 22px 22px 0 0;
+  background: #f9f5e9 url("/sage/paper-grain.webp");
+  background-blend-mode: soft-light;
+}
+.mc-sales-paper .mc-you > :is(.mc-you-hero, .mc-cap, .mc-you-card) {
+  box-sizing: border-box;
+  width: min(338px, 100%);
+  margin-inline: auto;
+}
+.mc-sales-paper .mc-you > .mc-you-card {
+  padding: 0;
+}
+.mc-sales-paper .mc-you .mc-you-card .mc-set-row {
+  box-sizing: border-box;
+  min-height: 50px;
+  padding-inline: 10px;
+}
+.mc-sales-paper .mc-you .mc-you-card .mc-set-row:not(.stack) {
+  padding-block: 3px;
+}
+
 /* Keep the host geometry and motion on the existing Sales surfaces. */
 .mc-sales-paper .mc-you-hero:has(.sbp-mark) {
   display: grid;
@@ -89,4 +114,24 @@
 .mc-sales-paper .mc-you-hero:has(.sbp-mark) {
   background: #173e30 url("/sage/forest-grain.webp");
   background-blend-mode: soft-light;
+}
+
+/* Only the seated Phone art uses the rounded rectangular badge and handset. */
+.sfl-top.sfl-seated .sfr-pair > i {
+  width: 34px;
+}
+.sfl-top.sfl-seated .sfr-person {
+  width: 64px;
+  border-radius: 20px;
+  font-size: 20px;
+}
+.sfl-top.sfl-seated .sfr-person > .sbp-mark {
+  border-radius: inherit;
+}
+.sfl-top.sfl-seated .sfr-object {
+  width: 57px;
+  border-radius: 18px;
+}
+.sfl-top.sfl-seated .sfl-title {
+  font-size: clamp(32px, 10.7vw, 42px);
 }
