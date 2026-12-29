@@ -76,7 +76,8 @@ export function SalesGuestVisual({ badge, cue, reduced }) {
     heading.current?.focus({ preventScroll: true });
     if (reduced || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const layer = stage.current, token = traveler.current, line = path.current, end = destination.current;
-    const floor = visual.current?.closest(".sf-pane-floor");
+    const status = visual.current;
+    const floor = status?.closest(".sf-pane-floor");
     const animations = [];
     if (floor && cue.move) for (const part of floor.querySelectorAll(roomParts)) {
       const key = partKey(part), from = cue.move.parts.get(key);
@@ -113,13 +114,17 @@ export function SalesGuestVisual({ badge, cue, reduced }) {
       { duration: 555, easing: ROOM_SWEEP }));
       flight.onfinish = () => {
         clear();
-        if (heading.current) heading.current.dataset.arrived = "true";
-        const pulse = heading.current?.animate([{ transform: "scale(.982)" }, { transform: "scale(1.022)" },
+        status.dataset.arrived = "true";
+        const pulse = status.animate([{ transform: "scale(.982)" }, { transform: "scale(1.022)" },
           { transform: "scale(1)" }], { duration: 230, easing: ROOM_SWEEP });
         if (pulse) animations.push(pulse);
       };
     } else clear();
-    function stop() { animations.forEach(animation => animation.cancel()); clear(); }
+    function stop() {
+      animations.forEach(animation => animation.cancel());
+      status.removeAttribute("data-arrived");
+      clear();
+    }
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
     media.addEventListener("change", stop);
     return () => { media.removeEventListener("change", stop); stop(); };

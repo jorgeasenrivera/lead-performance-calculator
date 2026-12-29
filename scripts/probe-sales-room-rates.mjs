@@ -96,7 +96,7 @@ try {
         window.guestMotionTrace = [];
         Element.prototype.animate = function (frames, options) {
           const animation = animate.call(this, frames, options);
-          if (this.matches(".service-traveler,.service-trace path,[data-guest-heading]")) {
+          if (this.matches(".service-traveler,.service-trace path,.service-status,[data-guest-heading]")) {
             window.guestMotionTrace.push({ selector:this.getAttribute("class") || this.tagName, options, frames, animation });
           }
           return animation;
@@ -141,6 +141,7 @@ try {
         assert.equal(staleReads, 0, "a retired scope cannot retry its CAS or refetch");
         assert.equal(row.data.line[0].status, outcome === "scope-saved" ? "customer" : "waiting");
       } else if (outcome === "saved") {
+        if (guestMotion) assert.deepEqual(await page.evaluate(() => window.guestMotionTrace), []);
         assert.equal(await cue.count(), 0);
         releaseResponse();
         await cue.waitFor({ state: "attached" });
@@ -153,6 +154,18 @@ try {
             .map(({ animation, ...entry }) => entry));
           assert.deepEqual(trace.map(animation => animation.options.duration), [535, 555, 230]);
           assert.deepEqual(trace[0].frames.map(frame => frame.offset), [0, .24, .65, 1]);
+          assert.equal(trace[2].selector, "service-status guest-visual");
+          assert.deepEqual(trace[2].frames.map(frame => frame.transform), ["scale(.982)", "scale(1.022)", "scale(1)"]);
+          const status = page.locator(".service-status.guest-visual[data-arrived=true]");
+          assert.equal(await status.locator(".guest-meeting .service-person").count(), 1);
+          assert.equal(await status.locator(".guest-meeting .guest-avatar").count(), 1);
+          assert.equal(await status.locator("[data-guest-heading]:focus").count(), 1);
+          assert.equal(await status.locator("[data-guest-heading][data-arrived]").count(), 0);
+          assert.equal(await status.locator(".guest-handshake").evaluate(node => getComputedStyle(node).animationName), "guest-hello-mark");
+          await page.emulateMedia({ reducedMotion: "reduce" });
+          await status.waitFor({ state: "detached" });
+          assert.equal(await cue.count(), 1);
+          assert.equal(await page.locator(".service-flight:visible").count(), 0);
           console.log(engine.name(), width, "confirmed guest motion", JSON.stringify(trace));
         } else assert.equal(await page.locator(".service-flight:visible").count(), 0);
         await page.getByRole("button", { name: "Guest left", exact: true }).waitFor();
