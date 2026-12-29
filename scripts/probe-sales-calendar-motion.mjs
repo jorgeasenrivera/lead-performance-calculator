@@ -43,7 +43,9 @@ try {
       }
       await stack.waitFor({state:reduced?"attached":"detached"});
       await button("Open schedule for today").click();
-      await page.locator(".sc-rest .stw-week-scroll").waitFor();
+      const opening=page.locator(".sc-rest .stw-week-scroll");
+      await opening.waitFor();
+      assert.ok(Math.abs(await opening.evaluate(el=>el.scrollTop)-34)<=1,"Week-first opens at 8 AM");
       assert.equal(await button("Week").getAttribute("aria-pressed"),"true");
       assert.equal(await page.locator(".stw-week-head [aria-pressed=true]").getAttribute("aria-label"),"Fri, Dec 18");
       if(mode==="default") await checkWeekScroll(page);

@@ -10,7 +10,15 @@ const fullDate = new Intl.DateTimeFormat("en-US",{dateStyle:"full",timeZone:"UTC
 const colors = ["#b7ddab","#afd8bd","#d6e0aa"];
 class WeekScroll extends React.Component {
   componentDidMount() {
-    this.restore(null);
+    const {scroller,scroll}=this.props;
+    const el=scroller.current;
+    // Week-first mounts inside a closed dialog. Its parent calls showModal
+    // in the same commit. Wait for that layout before clamping the opening.
+    if(el.closest("dialog:not([open])")) {
+      queueMicrotask(()=>{
+        if(scroller.current===el && el.isConnected && !scroll.current.adjusted) this.restore(null);
+      });
+    } else this.restore(null);
   }
 
   getSnapshotBeforeUpdate(previous) {
