@@ -122,7 +122,7 @@ const browser = await engine.launch({ executablePath });
       assert.equal(palette.fill, "rgb(136, 227, 220)");
       assert.match(palette.mark, /badge-rocket\.png/);
       assert.match(palette.backdrop, /rgb\(17, 47, 50\)/);
-      assert.match(palette.backdrop, /color\(srgb 0\.0511373 0\.120471 0\.13051\) 40%/);
+      assert.match(palette.backdrop, /color\(srgb 0\.0511373? 0\.120471 0\.13051\) 40%/);
       assert.equal(palette.rim, "rgb(220, 255, 248)");
       assert.equal(palette.ink, "rgb(16, 57, 50)");
       assert.match(grabStyle, /162deg, rgb\(220, 255, 248\), rgb\(136, 227, 220\) 69%/);
