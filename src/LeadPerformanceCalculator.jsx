@@ -11121,7 +11121,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   // Switching views keeps the selected date and its published answer.
   const calendarPublished = useSalesCalendarPublished({ storeId: store, accountId: scheduleAccount,
     day: pickDay || date, view: scheduleView, enabled: sheet === "sched" && !!scheduleAccount, getToken: scheduleToken });
-  const openScheduleDay = (key) => { buzz(8); setPickDay(key); setScheduleView("month"); setSheet("sched"); };
+  const openScheduleDay = (key) => { buzz(8); setPickDay(key); setScheduleView(scheduleAccount ? "week" : "month"); setSheet("sched"); };
   const browseCalendarMonth = (delta) => {
     const d = new Date((pickDay || date).slice(0, 7) + "-01T12:00:00Z");
     d.setUTCMonth(d.getUTCMonth() + delta);
