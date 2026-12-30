@@ -1,3 +1,4 @@
+import { makePhoneAttempt } from "./attempt.mjs";
 // Only a new disposable database on a private, peer-authenticated local socket.
 import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
@@ -15,9 +16,17 @@ assert.ok(host?.startsWith("/") && statSync(host).uid === process.getuid() && !(
 const options = {host,port:54663,user:process.env.USER,ssl:false,application_name:"exact_phone_lab"};
 const admin = new pg.Client({...options,database:"postgres"});
 await admin.connect();
+assert.equal((await admin.query("show listen_addresses")).rows[0].listen_addresses,"");
+assert.equal((await admin.query("show unix_socket_directories")).rows[0].unix_socket_directories,host);
+assert.equal((await admin.query("select system_identifier::text as id from pg_control_system()")).rows[0].id,
+  readFileSync(host+"/scratch-id","utf8").trim());
 const database = "lab_" + randomUUID().replaceAll("-","");
 await admin.query("create database " + database);
 const pool = new pg.Pool({...options,database});
+// Only create roles in this fresh, isolated lab cluster.
+const ids=["phone_issue","phone_accept","phone_read","anon","authenticated","lab_legacy"];
+const created=[];
+const ports=Object.fromEntries(ids.map(user=>[user,new pg.Pool({...options,database,user})]));
 const query = (sql,args) => pool.query(sql,args);
 const get = async (sql,args) => (await query(sql,args)).rows[0];
 const source = name => readFileSync(new URL(name,import.meta.url),"utf8");
@@ -45,8 +54,14 @@ const init = async () => {
   }
   for (const index of legacy.match(/^create unique index if not exists floor_people_one_per_.*;$/gm)) await query(index);
   await query(source("../../supabase-account-kind.sql").match(/alter table public.profiles\s+add column if not exists wants text;/)[0]);
-  await query(source("private.proof.sql"));
-  // Confirm no PUBLIC access was inherited via defaults. No roles or grants installed.
+  await query("create role phone_internal nologin");created.push("phone_internal");
+  for(const role of ids){await query("create role "+role+" login");created.push(role);}
+  await query("alter role lab_legacy bypassrls; grant select,insert,update,delete on queue_public to lab_legacy");
+  await query("create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('lab.uid',true),'')::uuid$$");
+  await query("grant select,insert,update on queue_public to authenticated");
+  await query(source("../../supabase/migrations/20260928200830_floor_lock.sql"));
+  await query("begin;"+source("private.proof.sql")+source("rights.proof.sql")+"commit;");
+  // Verify private defaults.
   assert.equal((await get(`select count(*) as n from (
     select (aclexplode(coalesce(nspacl,acldefault('n',nspowner)))).grantee as principal
       from pg_namespace where nspname='offer_private'
@@ -80,13 +95,13 @@ const untouched = async () => (await query(`select id,data,xmin::text from floor
 
 let connects=0;
 async function call(body, {token="mine",lost=false,signal,abortAfterUpdate,delayCommit=0}={}) {
-  const handler = makeOfferHandler({auth,pool:{connect:async () => {
+  const handler = makeOfferHandler({auth,demoStore:store,receiptPool:ports.phone_read,pool:{connect:async () => {
     connects++;
-    const client = await pool.connect();
+    const client = await ports.phone_accept.connect();
     return {release:bad=>client.release(bad),query:async (sql,args)=>{
       if (sql==="commit" && delayCommit) await sleep(delayCommit);
       const answer=await client.query(sql,args);
-      if (abortAfterUpdate && sql.startsWith("update public.queue_public")) abortAfterUpdate.abort();
+      if (abortAfterUpdate && sql.includes("offer_private.claim(")) abortAfterUpdate.abort();
       if (lost && sql==="commit") throw Error("connection lost after commit");
       return answer;
     }};
@@ -106,7 +121,7 @@ async function deny(cmd, options={}, expected="refused") {
 }
 async function waitBlocked() {
   for(let i=0;i<100;i++) {
-    const row=await get("select 1 from pg_stat_activity where datname=current_database() and wait_event_type='Lock' and query like 'select data,%for update'");
+    const row=await get("select 1 from pg_stat_activity where datname=current_database() and wait_event_type='Lock' and query like 'select * from offer_private.room(%'");
     if(row) return;
     await sleep(10);
   }
@@ -211,7 +226,7 @@ async function exercise() {
   const pendingPair=Promise.all(pair.map(b=>call(b)));
   try {
     for (let n=0;n<100;n++) {
-      const waiting=await get("select count(distinct pid) n from pg_stat_activity where datname=current_database() and wait_event_type='Lock' and query like 'select data,%for update'");
+      const waiting=await get("select count(distinct pid) n from pg_stat_activity where datname=current_database() and wait_event_type='Lock' and query like 'select * from offer_private.room(%'");
       if (waiting.n==="2") break;
       assert.ok(n<99,"two independent blocked sessions required");
       await sleep(10);
@@ -230,7 +245,7 @@ async function exercise() {
   for(const k of [race.offerId,...pair.map(b=>b.operationId)]) assert.ok(!JSON.stringify(after.data).includes(k));
   assert.deepEqual(await call(pair[winner]),results[winner]);
   assert.deepEqual(await call(receipt(pair[winner])),results[winner]);
-  await deny(receipt(pair[winner]),{token:"peer"});
+  await deny(receipt(pair[winner]),{token:"peer"},"unknown");
   assert.deepEqual(await state(),after);
   const next=accept(await issue());
   await deny({...next,operationId:pair[winner].operationId});
@@ -252,8 +267,8 @@ async function issuanceProof() {
   await query("insert into profiles(id,role,pending,stores) values ($1,'manager',false,array['fixture'])",[manager]);
   const who={getUser:async token=>token==="manager"?{data:{user:{id:manager}}}:auth.getUser(token)};
   const request={action:"roll-phone-offers",store,day};
-  async function run(body=request,token="manager",port=pool) {
-    const handler=makeIssuer({auth:who,pool:port});
+  async function run(body=request,token="manager",port=ports.phone_issue) {
+    const handler=makeIssuer({auth:who,pool:port,demoStore:store});
     return handler({method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body},
       {setHeader(){},status(){return this},json(payload){return payload}});
   }
@@ -292,7 +307,7 @@ async function issuanceProof() {
   assert.deepEqual(await state(),blank);
   // Rollback on a private ticket insertion error, including the public offer.
   const fail={connect:async()=>{
-    const c=await pool.connect();
+    const c=await ports.phone_issue.connect();
     return {release:err=>c.release(err),query:async(sql,args)=>{
       const result=await c.query(sql,args);
       if(sql===issueSQL) throw Error("simulated ticket failure");
@@ -301,12 +316,15 @@ async function issuanceProof() {
   }};
   assert.equal((await run(request,"manager",fail)).state,"unavailable");
   assert.deepEqual(await state(),blank);
-  const input={config,date:day,apiCall:run,loadQueueRow:async(s,d,k)=>{
+  const input={config,demoStore:store,date:day,apiCall:run,loadQueueRow:async(s,d,k)=>{
     assert.deepEqual([s,d,k],[store,day,"line"]);
     return (await state()).data;
   }};
   assert.deepEqual(await tick({...input,mode:"open"}),{display:undefined,calls:0,fallback:0});
+  assert.deepEqual(await tick({...input,config:{stores:[{...config.stores[0],rooms:{line:false}}]}}),{display:undefined,calls:0,fallback:0});
   assert.deepEqual(await tick({...input,apiCall:async()=>({error:"lost"})}),{display:undefined,calls:1,fallback:0});
+  for(const opt of [{demoStore:undefined},{demoStore:"other"},{config:{...config,stores:[{...config.stores[0],id:"other"}]}}])
+    assert.deepEqual(await tick({...input,...opt}),{display:undefined,calls:0,fallback:1});
   const pair=await Promise.all([tick(input),tick(input)]);
   assert.equal(pair.filter(r=>r.display).length,1);
   assert.ok(pair.every(r=>r.calls===1 && r.fallback===0));
@@ -351,5 +369,78 @@ async function issuanceProof() {
   assert.deepEqual(await untouched(),before);
   console.log("PASS Manager authority revoked during lock wait, no cross-room changes");
 }
-try {await init();await exercise();await issuanceProof();}
-finally {await pool.end();await admin.query("drop database "+database);await admin.end();}
+async function boundaries(){
+  for(const make of [makeIssuer,makeOfferHandler]){
+    for(const demoStore of [undefined,"other","*"]) {
+      const handler=make({demoStore,auth:{getUser(){assert.fail("disabled handler")} }});
+      const out=await handler({method:"POST",headers:{authorization:"Bearer mine","content-type":"application/json"},
+        body:make===makeIssuer?{action:"roll-phone-offers",store,day}:review},
+        {setHeader(){},status(n){assert.equal(n,403);return this},json(payload){return payload}});
+      assert.equal(out.state,"refused");
+    }
+  }
+  const no=async(db,sql,args)=>assert.rejects(db.query(sql,args),{code:"42501"});
+  for(const [name,p] of Object.entries(ports)){
+    const identity=(await p.query("select current_user,session_user")).rows[0];
+    assert.deepEqual(identity,{current_user:name,session_user:name});
+    await no(p,"select * from offer_private.issuance");
+    await no(p,"update offer_private.issuance set operation_id=null");
+    if(name!=="phone_issue") await no(p,"select * from offer_private.config()");
+    if(name!=="phone_accept") await no(p,"select * from offer_private.lookup($1)",[me]);
+    if(name!=="phone_read") await no(p,"select * from offer_private.receipt(null,null,null,null,null,null,null)");
+    if(name==="phone_issue"||name==="phone_accept")
+      assert.equal((await p.query("select * from offer_private.room('elsewhere','other',$1)",[day])).rowCount,0);
+    if(name!=="authenticated") await no(p,"update queue_public set data='{}' where id=$1",[id]);
+    for(const table of ["floor_people","profiles","app_data"]) await no(p,"delete from "+table);
+  }
+  const staff=await ports.authenticated.connect();
+  try{
+    await staff.query("select set_config('lab.uid',$1,false)",[me]);
+    assert.equal((await staff.query("select * from queue_public where id=$1",[id])).rowCount,1);
+    assert.equal((await staff.query("update queue_public set data='{}' where id=$1",[id])).rowCount,0);
+    await no(staff,"insert into queue_public(id,store,qdate) values ('fixture:spoof','fixture',$1)",[day]);
+    await query("insert into floor_people(id,user_id,store,person_id) values('extra',$1,'other','p')",[me]);
+    assert.equal((await staff.query("update queue_public set data=data where id='elsewhere'")).rowCount,1);
+    await query("delete from floor_people where id='extra'");
+  } finally {staff.release();}
+  const snapshot=await state();
+  await no(ports.lab_legacy,"update queue_public set data='{}' where id=$1",[id]);
+  assert.deepEqual(await state(),snapshot);
+  console.log("PASS default-off routes, dedicated peer sessions, private function boundaries, linked staff reads, demo write denial including BYPASSRLS, other store legacy update");
+}
+async function lostProof(){
+  const fields=await issue();
+  const offer=await call(review);
+  const sent=[];
+  let live=true;
+  const attempt=makePhoneAttempt({offer,uuid:randomUUID,sameSession:()=>true,liveOffer:()=>live,
+    postOnce:async body=>{
+      sent.push(body);
+      const result=await call(body,{lost:sent.length===1});
+      live=!!(await state()).data.offers[desk];
+      return result;
+    }});
+  assert.equal((await attempt.confirm()).state,"unknown");
+  assert.equal(live,false);
+  assert.equal((await attempt.confirm()).state,"ignored");
+  const after=await state();
+  const f=receipt(sent[0]);
+  for(const mismatch of [{desk:"2"},{offerId:randomUUID()},{operationId:randomUUID()},{day:"2000-01-01"},{store:"other"},{until:new Date().toISOString()}])
+    assert.notEqual((await call({...f,...mismatch})).state,"accepted");
+  await query("update profiles set active=false where id=$1",[me]);
+  assert.equal((await call(f)).state,"unknown");
+  await query("update profiles set active=true where id=$1",[me]);
+  await query("update app_data set value='{}' where key=$1",[key]);
+  assert.deepEqual(await attempt.checkReceipt(),{state:"accepted",desk});
+  await query("update app_data set value=$1 where key=$2",[data,key]);
+  assert.deepEqual(sent,[{action:"accept-phone-offer",...fields,operationId:f.operationId},f]);
+  assert.deepEqual(await state(),after);
+  console.log("PASS receipt-only identity after lost COMMIT and offer removal, one dispatch, revalidated identity and exact fields, no current report dependency");
+}
+try {await init();await boundaries();await exercise();await issuanceProof();await lostProof();}
+finally {
+  for(const p of Object.values(ports)) await p.end();
+  await pool.end();await admin.query("drop database "+database);
+  for(const role of created) await admin.query("drop role "+role);
+  await admin.end();
+}

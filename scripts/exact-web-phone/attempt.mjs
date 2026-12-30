@@ -1,7 +1,7 @@
 // Pure integration specimen only. Create once for the live confirmation
-// sheet. The caller invalidates isCurrent on any account/room/offer change.
+// sheet. The caller invalidates the account session on exit. Keep this object above the live offer card.
 const fields = ["store","day","desk","offerId","offeredAt","until"];
-export function makePhoneAttempt({offer, isCurrent, postOnce, uuid = () => crypto.randomUUID()}) {
+export function makePhoneAttempt({offer, sameSession, liveOffer, postOnce, uuid = () => crypto.randomUUID()}) {
   if (offer?.state !== "offered" || fields.some(k => !offer[k] || typeof offer[k] !== "string"))
     throw Error("A reviewed server offer is required");
   const scope = Object.freeze(Object.fromEntries(fields.map(k => [k,offer[k]])));
@@ -9,12 +9,16 @@ export function makePhoneAttempt({offer, isCurrent, postOnce, uuid = () => crypt
   let phase = "review", delivered = false;
   const ignore = () => ({state:"ignored"});
   async function send(action, from) {
-    if (phase !== from || !isCurrent(scope) || delivered) return ignore();
+    if (phase !== from || delivered) return ignore();
+    if (!sameSession(scope) || (from === "review" && !liveOffer(scope))) {
+      phase = "closed";
+      return ignore();
+    }
     phase = "pending";
     let result;
     try { result = await postOnce({action,...scope,operationId}); }
     catch { result = null; }
-    if (!isCurrent(scope) || phase !== "pending") {
+    if (!sameSession(scope) || phase !== "pending") {
       phase = "closed";
       return ignore();
     }

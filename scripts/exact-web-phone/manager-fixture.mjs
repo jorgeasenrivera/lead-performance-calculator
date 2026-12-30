@@ -18,10 +18,10 @@ const start=patched.indexOf("  useEffect(() => {",patched.indexOf("const rolling
 const end=patched.indexOf(" // eslint-disable-line",start);
 const effect=patched.slice(start,end);
 assert.ok(effect.includes("roll-phone-offers") && effect.includes("mutateQueueRow"));
-export async function tick({config,mode="rotation",date,apiCall,loadQueueRow,unmount=false}) {
+export async function tick({config,mode="rotation",date,apiCall,loadQueueRow,demoStore,unmount=false}) {
   let fallback=0,calls=0,cleanup,display;
   const rolling={current:false};
-  const args={config,mode,date,store:config.stores[0],tick:0,rolling,busy:null,
+  const args={demoStore,config,mode,date,store:config.stores[0],tick:0,rolling,busy:null,
     roomsOf,rollOffers,TEST_ID,plan:config.stores[0].stationPlan,
     useEffect(fn){cleanup=fn();},
     async apiCall(path,input){
@@ -34,7 +34,7 @@ export async function tick({config,mode="rotation",date,apiCall,loadQueueRow,unm
     onRow(row){display=row;},
     mutateQueueRow(){fallback++;},
   };
-  new Function(...Object.keys(args),effect)(...Object.values(args));
+  new Function(...Object.keys(args),effect.replace("import.meta.env.VITE_PHONE_DEMO_STORE","demoStore"))(...Object.values(args));
   if(unmount) cleanup?.();
   for(let n=0;rolling.current && n<500;n++) await sleep(10);
   assert.equal(rolling.current,false);

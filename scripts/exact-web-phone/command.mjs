@@ -58,22 +58,29 @@ function eligibility(config, data, store, day, row, person) {
 // verified auth subject, not request JSON, selects the linked salesperson.
 async function decide(db, user, b, cancelled) {
   const single = async (sql, args) => one((await db.query(sql, args)).rows);
-  const links = await single("select store,person_id from public.floor_people where user_id=$1", [user]);
+  if (b.action===receipt) {
+    if(b.store!=="fixture") return refuse();
+    const hit=await single("select * from offer_private.receipt($1,$2,$3,$4,$5,$6,$7)",
+      [user,b.store+":"+b.day,b.offerId,b.operationId,b.desk,b.offeredAt,b.until]);
+    if(!hit) return {state:"unknown"};
+    const {action,...scope}=b;
+    return {state:"accepted",...scope,acceptedAt:hit.accepted_at.toISOString()};
+  }
+  const links = await single("select * from offer_private.lookup($1)", [user]);
   const store = links?.store, person = links?.person_id;
-  if (!key(store) || !key(person) || person === TEST_ID) return refuse("unauthorized");
+  if (store !== "fixture" || !key(store) || !key(person) || person === TEST_ID) return refuse("unauthorized");
   const day = (await single("select (clock_timestamp() at time zone 'America/New_York')::date::text as day")).day;
   const id = store + ":" + day;
   if (b.action !== review && (b.store !== store || b.day !== day)) return refuse("scope-changed");
-  const q = await single(`select data, ctid::text as pos, xmin::text as writer from public.queue_public
-    where id=$1 and store=$2 and qdate=$3 for update`, [id, store, day]);
-  const current = await single("select store,person_id from public.floor_people where user_id=$1 for share", [user]);
+  const q = await single(`select * from offer_private.room($1,$2,$3)`, [id, store, day]);
+  const current = await single("select * from offer_private.linked($1)", [user]);
   if (current?.store !== store || current.person_id !== person) return refuse("unauthorized");
-  const profile = await single("select active,pending,role,wants from public.profiles where id=$1 for share", [user]);
+  const profile = await single("select * from offer_private.profile($1)", [user]);
   if (!profile?.active || !["manager","overseer"].includes(profile.role) || !(profile.pending || profile.wants === "associate"))
     return refuse("unauthorized");
   const row = q?.data;
   if (row?.store !== store || row?.date !== day) return refuse("scope-changed");
-  const app = async k => (await single("select value from public.app_data where key=$1 for share", [k]))?.value;
+  const app = async k => (await single("select * from offer_private.settings($1)", [k]))?.value;
   const config = await app("lpc:config:v2");
   const data = await app("lpc:store:" + store + ":v2");
   const reason = eligibility(config, data, store, day, row, person);
@@ -81,10 +88,7 @@ async function decide(db, user, b, cancelled) {
   const args = [id, user, person];
   // Only a trusted issuer in the same transaction as the queue write can
   // create a reviewable ticket. Even an identical public tuple is insufficient.
-  const ticket = await single(`select *, writer::text as xid from offer_private.issuance
-    where room_id=$1 and account=$2 and person=$3 and ${b.action === review ?
-      "writer::text::numeric % 4294967296 = $4::numeric and tuple_id=$5::tid and operation_id is null" :
-      "offer_id=$4::uuid"} for update`, b.action === review ? [...args,q.writer,q.pos] : [...args,b.offerId]);
+  const ticket = await single(`select *, writer::text as xid from offer_private.${b.action===review?"review($1,$2,$3,$4,$5)":"ticket($1,$2,$3,$4)"}`, b.action === review ? [...args,q.writer,q.pos] : [...args,b.offerId]);
   if (!ticket) return refuse("offer-changed");
   const scope = {store, day, offerId:ticket.offer_id, desk:ticket.desk, offeredAt:ticket.starts, until:ticket.ends};
   if (b.action !== review && scopeKeys.some(k => b[k] !== scope[k])) return refuse("offer-changed");
@@ -93,7 +97,7 @@ async function decide(db, user, b, cancelled) {
   if (localClock(clock.at).day !== day) return refuse("scope-changed");
   const ack = time => ({state:"accepted", ...scope, operationId:b.operationId, acceptedAt:time.toISOString()});
   if (ticket.operation_id) return ticket.operation_id === b.operationId ? ack(ticket.accepted_at) : refuse("consumed");
-  if (b.action === receipt) return {state:"unknown"};
+
   const {desk, offeredAt, until} = scope;
   const offer = offerOf(row, desk);
   const age = BigInt(clock.xid) - BigInt(ticket.xid);
@@ -110,40 +114,24 @@ async function decide(db, user, b, cancelled) {
   if (!seat || row.stations?.[desk] || stationOf(row, person) != null || openSit(row, person) ||
       !p || p.test || (p.status !== undefined && p.status !== "waiting") || !waitingFor(row).includes(p)) return refuse("not-eligible");
   if (b.action === review) return {state:"offered", ...scope};
-  if (await single("select 1 from offer_private.issuance where account=$1 and operation_id=$2", [user,b.operationId]))
+  if (await single("select * from offer_private.used($1,$2)", [user,b.operationId]))
     return refuse("operation-reused");
   if (cancelled()) return refuse("cancelled");
   const claim = takeOffer(row, desk, {id: person, label: p.label || ""}, clock.at.toISOString());
   if (!claim.changed) return refuse("offer-changed");
   // Preserve untouched JSONB in PostgreSQL, including numbers unsafe in JS.
-  const result = await single(`update public.queue_public q set
-      data = jsonb_set(jsonb_set(jsonb_set(q.data, '{stations}',
-        coalesce(q.data->'stations','{}'::jsonb) || jsonb_build_object($4::text,$5::jsonb)),
-        '{sits}',coalesce(q.data->'sits','[]'::jsonb) || jsonb_build_array($6::jsonb)),
-        '{offers}', (q.data->'offers') - $4::text),
-      updated_at=greatest(clock_timestamp(),q.updated_at + interval '1 millisecond')
-    from offer_private.issuance t
-    where q.id=$1 and q.store=$2 and q.qdate=$3 and t.offer_id=$7 and t.room_id=q.id
-      and t.operation_id is null and q.ctid=t.tuple_id and q.updated_at=t.stamp
-      and q.xmin::text::numeric = t.writer::text::numeric % 4294967296
-      and q.data->'offers'->$4->>'id'=t.person and q.data->'offers'->$4->>'at'=t.starts
-      and q.data->'offers'->$4->>'until'=t.ends and t.desk=$4
-      and (clock_timestamp() at time zone 'America/New_York')::date=q.qdate
-      and clock_timestamp() >= t.starts::timestamptz and clock_timestamp() < t.ends::timestamptz
-    returning q.updated_at`, [id,store,day,desk,claim.row.stations[desk],claim.row.sits.at(-1),ticket.offer_id]);
+  const result = await single(`select * from offer_private.claim($1,$2,$3,$4,$5,$6,$7)`, [id,store,day,desk,claim.row.stations[desk],claim.row.sits.at(-1),ticket.offer_id]);
   if (!result || cancelled()) return refuse("offer-changed");
   await carryOtherTickets(db,id,q);
-  const recorded = await single(`update offer_private.issuance set operation_id=$2,accepted_at=clock_timestamp()
-    where offer_id=$1 and operation_id is null and clock_timestamp() < ends::timestamptz
-      and (clock_timestamp() at time zone 'America/New_York')::date=$3
-    returning accepted_at`, [ticket.offer_id,b.operationId,day]);
+  const recorded = await single(`select * from offer_private.record($1,$2,$3)`, [ticket.offer_id,b.operationId,day]);
   return recorded && recorded.accepted_at < new Date(until) ? ack(recorded.accepted_at) : refuse("expired");
 }
 
-export function makeOfferHandler({ auth, pool }) {
+export function makeOfferHandler({ auth, pool, receiptPool, demoStore }) {
   return async (req, res) => {
     res.setHeader("Cache-Control", "private, no-store");
     const send = (code, body) => res.status(code).json(body);
+    if (demoStore !== "fixture") return send(403,refuse());
     if (req.method !== "POST") return send(405,refuse("post-only"));
     if (!/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"] || "")) return send(415,refuse("json-only"));
     let command;
@@ -158,8 +146,8 @@ export function makeOfferHandler({ auth, pool }) {
       const verified = await auth.getUser(bearer[1]);
       const user = verified?.data?.user?.id;
       if (verified?.error || !uuid(user)) return send(401,refuse("unauthorized"));
-      db = await pool.connect();
-      await db.query("begin isolation level read committed");
+      db = await (command.action===receipt ? receiptPool : pool).connect();
+      await db.query(command.action===receipt ? "begin read only" : "begin isolation level read committed");
       await db.query("set local lock_timeout='4s'; set local statement_timeout='5s'; set local idle_in_transaction_session_timeout='6s'");
       const result = await decide(db,user,command,cancelled);
       if (result.state !== "accepted" || cancelled()) {

@@ -1,12 +1,13 @@
 --- a/src/Manager.jsx
 +++ b/src/Manager.jsx
-@@ -3046,6 +3046,18 @@
+@@ -3046,6 +3046,19 @@
        if (rolling.current || busy) return;
        rolling.current = true;
        try {
 +        // The server rolls the current locked row. A failed response never
 +        // falls through to browser issuance. Manual seating stays independent.
-+        if (roomsOf(config, store.id).line) {
++        if (import.meta.env.VITE_PHONE_DEMO_STORE === "fixture" && store.id === "fixture") {
++          if (!roomsOf(config, store.id).line) return;
 +          const reply = await apiCall("/api/roll-phone-offers", {
 +            method: "POST", body: { action: "roll-phone-offers", store: store.id, day: date },
 +          });

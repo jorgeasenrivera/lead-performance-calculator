@@ -13,31 +13,18 @@ const refused = {state:"refused"};
 // precise old tuple* may be carried. A carry gets a new review ID. No old
 // acknowledgement is reused and no legacy unverified round is adopted.
 export async function carryOtherTickets(db,id,oldRow) {
-  await db.query(`insert into offer_private.issuance(account,person,room_id,desk,starts,ends,tuple_id,stamp)
-    select t.account,t.person,q.id,t.desk,t.starts,t.ends,q.ctid,q.updated_at
-    from offer_private.issuance t join public.queue_public q on q.id=t.room_id
-    join public.floor_people f on f.store=q.store and f.user_id=t.account and f.person_id=t.person
-    where t.room_id=$1 and t.tuple_id=$2::tid and t.writer::text::numeric % 4294967296=$3::numeric
-      and pg_current_xact_id()::text::numeric - t.writer::text::numeric between 1 and 2147483647
-      and t.operation_id is null and t.ends::timestamptz>clock_timestamp()
-      and q.xmin::text::numeric=pg_current_xact_id()::text::numeric % 4294967296
-      and q.data->'offers'->t.desk->>'id'=t.person and q.data->'offers'->t.desk->>'at'=t.starts
-      and q.data->'offers'->t.desk->>'until'=t.ends`,[id,oldRow.pos,oldRow.writer]);
+  await db.query(`select * from offer_private.carry($1,$2,$3)`,[id,oldRow.pos,oldRow.writer]);
 }
 
 async function roll(db,user,store,day) {
   const id=store+":"+day;
   const one=async (sql,args)=>(await db.query(sql,args)).rows[0];
   // Preliminary authority check before taking any room lock. Recheck under lock.
-  const mayRoll=async lock=>!!await one(`select 1 from public.profiles
-    where id=$1 and active and (role='admin' or
-      (role='manager' and not pending and $2=any(stores) and wants is distinct from 'associate'))
-    ${lock?"for share":""}`,[user,store]);
+  const mayRoll=async lock=>!!await one(lock ? "select * from offer_private.manager($1,$2)" : "select * from offer_private.precheck($1,$2)",[user,store]);
   if(!await mayRoll(false)) return refused;
-  const q=await one(`select data,ctid::text as pos,xmin::text as writer from public.queue_public
-    where id=$1 and store=$2 and qdate=$3 for update`,[id,store,day]);
+  const q=await one(`select * from offer_private.room($1,$2,$3)`,[id,store,day]);
   if(!q || !await mayRoll(true)) return refused;
-  const cfg=(await one("select value from public.app_data where key='lpc:config:v2' for share"))?.value;
+  const cfg=(await one("select * from offer_private.config()"))?.value;
   const stores=cfg?.stores?.filter(st=>st?.id===store);
   const row=q.data;
   if(stores?.length!==1 || !roomsOf(cfg,store).line ||
@@ -53,10 +40,7 @@ async function roll(db,user,store,day) {
   if(!result.changed) return {state:"unchanged"};
   const offers=result.row.offers;
   // Use JSONB equality as well: object key order from a round-trip can differ.
-  const changed=await one(`update public.queue_public set data=jsonb_set(data,'{offers}',$2::jsonb),
-      updated_at=greatest(clock_timestamp(),updated_at+interval '1 millisecond')
-    where id=$1 and ctid=$3::tid and xmin::text=$4 and data->'offers' is distinct from $2::jsonb
-      and qdate=(clock_timestamp() at time zone 'America/New_York')::date returning id`,
+  const changed=await one(`select * from offer_private.rotate($1,$2,$3,$4)`,
     [id,offers,q.pos,q.writer]);
   if(!changed) return {state:"unchanged"};
   await carryOtherTickets(db,id,q);
@@ -65,7 +49,7 @@ async function roll(db,user,store,day) {
     const prior=row.offers?.[desk];
     if(!o.id || o.at!==at.toISOString() ||
        (prior?.id===o.id && prior.at===o.at && prior.until===o.until)) continue;
-    const link=await one("select user_id from public.floor_people where store=$1 and person_id=$2 for share",[store,o.id]);
+    const link=await one("select * from offer_private.target($1,$2)",[store,o.id]);
     if(!link) continue; // Native/Manager access remains unchanged for unlinked people.
     const ticket=await db.query(issue,[id,desk,link.user_id,o.id]);
     if(ticket.rowCount!==1) throw Error("issuance not bound");
@@ -73,10 +57,11 @@ async function roll(db,user,store,day) {
   return {state:"changed"};
 }
 
-export function makeIssuer({auth,pool}) {
+export function makeIssuer({auth,pool,demoStore}) {
   return async (req,res)=>{
     res.setHeader("Cache-Control","private, no-store");
     const send=(status,payload)=>res.status(status).json(payload);
+    if(demoStore!=="fixture" || req.body?.store!==demoStore) return send(403,refused);
     if(req.method!=="POST") return send(405,refused);
     if(!/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"]||"")) return send(415,refused);
     const body=req.body;
