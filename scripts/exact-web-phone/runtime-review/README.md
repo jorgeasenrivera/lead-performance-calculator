@@ -1,10 +1,10 @@
 # Phone offer runtime proposal
 
-**Independent source review only. Activation is unapproved.** This directory contains six inert unified diffs and this document. Neither CI nor the existing local harness applies these diffs. The draft has no new routes, Manager changes, database installation, credentials, flags or qualification changes. The normal app preview cannot exercise this proposal.
+**Independent source review only. Activation is unapproved.** This directory contains seven ordered inert unified diffs, an optional inert browser harness, and review manifests. Neither CI nor the existing local harness applies these diffs. The draft has no new routes, Manager changes, database installation, credentials, flags or qualification changes. The normal app preview cannot exercise this proposal.
 
 ## Reproduction in an isolated local checkout
 
-Use a disposable working tree with both exact source commits available. Start with #620 at `44cf9e2a90235e221e3d95a85fb1b183af0b2adb`. Overlay only `scripts/exact-web-phone/` from #623 at `c0873ad602770ce416444ed9eae6f842a7810dba`. Keep this review directory separate. The original Manager file, shared business modules and package.json matched the corresponding #623 inputs. This proof is independent of newer UI work.
+Use a disposable working tree with both exact source commits available. Start with #620 at `44cf9e2a90235e221e3d95a85fb1b183af0b2adb`. Overlay only `scripts/exact-web-phone/` from #623 at `c0873ad602770ce416444ed9eae6f842a7810dba`. Keep this review directory separate. The original Manager file, shared business modules and package.json matched the corresponding #623 inputs. For exact tree reproduction, overlay the original proof files ending in .mjs, .sh or .sql. Keep the older stand-alone Manager patch and its notes outside the candidate tree.
 
 Apply in numeric order. Verify each SHA-256 from this directory before using a diff.
 
@@ -15,6 +15,7 @@ Apply in numeric order. Verify each SHA-256 from this directory before using a d
 38b1f52048300760584f197f88bbe1a81a21c6c4fbd1ecaa2e0b1b3c24a31b5d  04-rehearsal.proposed.diff
 b79fde1c222b8da9329472d4f43010a2da3e09007e09ff9578cfad7907e6fee1  05-line.proposed.diff
 77e38385cb0a3727fdf9c87c0fd11c78d25109956e9357b8b97d2f0410ff39de  06-leave.proposed.diff
+d8ddb312305bf983ddfa5146627116ebdc7e6c9bc5e4dcecb9adc44f602cf9b4  07-actual-app-wiring.proposed.diff
 ```
 
 1. **Runtime** adds `api/_phone-command.mjs`, `api/_phone-issuer.mjs`, `api/_phone-preview.mjs`, `api/_phone-runtime.mjs`, `api/roll-phone-offers.mjs`, `api/web-phone-offer.mjs`, `src/phone-attempt.mjs` and `src/phone-demo.mjs`.
@@ -24,11 +25,13 @@ b79fde1c222b8da9329472d4f43010a2da3e09007e09ff9578cfad7907e6fee1  05-line.propos
 5. **Phone Line controls** applies only after 01 through 04. These four original diffs are unchanged from `82c5fe612274bbb732825f250774941ccb6e096a`. The fifth diff adds `api/web-phone-line.mjs` and adjusts `api/_phone-command.mjs`, `api/_phone-runtime.mjs`, `src/phone-demo.mjs` and the local harness files `rights.proof.sql`, `rehearse.local.sh`, `runtime-fixture.mjs` and `run.local.mjs` under `scripts/exact-web-phone/`. The eight paths are inside the proposal only.
 6. **Leave Phone Line** applies after 01–05, unchanged from `e0827d3108318cb2716d0cc9979aa75dca527b72`. The proposal extends `api/_phone-command.mjs`, `src/phone-demo.mjs`, `scripts/exact-web-phone/rights.proof.sql` and `scripts/exact-web-phone/run.local.mjs` only in the disposable checkout. It uses the existing proposed phone_line role without additional grants.
 
+7. **Actual app wiring** uses the reviewed Phone Line commands from the real Sales entry point. It attaches the signed-in account, store and day to actions, holds controls after uncertain results until a successful scoped read, and excludes dual-room checkout from the fictional fixture. It retains the null preview pin and the existing real-store and native paths. The historical inverse restores exact #620 bytes before continuing down the existing chain.
+
 With dependencies installed and PostgreSQL 17 tools on PATH, run as a non-root user in the disposable tree. Use only fictional local build settings and no cloud database environment.
 
 ```bash
 set -e
-for patch in "$REVIEW_DIR"/0{1,2,3,4,5,6}-*.proposed.diff; do
+for patch in "$REVIEW_DIR"/0{1,2,3,4,5,6,7}-*.proposed.diff; do
   git apply --check "$patch"
   git apply "$patch"
 done
@@ -39,7 +42,7 @@ npm run build
 
 ## Local evidence
 
-The six applied diffs passed 2,092 tests with zero failures or skips and a production-mode build. A fresh replay reproduced the tested files byte for byte and passed five client tests and all 19 PostgreSQL 17.8 scenario groups. The Supabase SDK used stubbed Auth HTTP. Hosted checks on this draft exercise the unchanged app. No real Auth, mounted browser or hosted database qualification is claimed.
+The six applied diffs passed 2,092 tests with zero failures or skips and a production-mode build. A fresh replay reproduced the tested files byte for byte and passed five client tests and all 19 PostgreSQL 17.8 scenario groups. The Supabase SDK used stubbed Auth HTTP. Hosted checks on this draft exercise the unchanged app. This earlier rehearsal covered the backend through stubbed Auth. The actual-app browser evidence for patch 07 is recorded below.
 
 <details>
 <summary>Disposable rehearsal results</summary>
@@ -92,3 +95,19 @@ For the isolated demo explicitly enable Phone rotation and disable Floor. Offer 
 “Leave the Phone Line? You can rejoin later. Floor and end-of-day checkout aren’t available in this demo.”
 
 Keep both-lines and day-end checkout unavailable. They require separate Floor tracker evidence. Never imply checkout credit. This change leaves linked rooms, native actions and providers untouched.
+
+## Actual app browser proof for 07
+
+Verify all delivered files with `(cd "$REVIEW_DIR" && sha256sum -c proposal-files.sha256)`. The ordered 01–07 product tree is `3c1e55b4e0c9b53b7d05a7e4b2ee67995d6d5edd`. Verify touched bytes from the disposable repo root with `sha256sum -c "$REVIEW_DIR/actual-app-candidate-files.sha256"`. The existing frozen Sales inverse produces `46dba0a0815e90e154f6833506494d9cd06eeab5a6cf4c7c986ad3540ac0719d`, the same output as frozen #620. Verify the product tree before applying the optional test harness.
+
+Apply `local-browser-proof.proposed.diff` only in the disposable checkout. With local Playwright browsers and PostgreSQL 17 tools installed, start the following three processes from the repo root:
+
+```sh
+SALESPERSON=1 node scripts/phone-app-auth.local.mjs
+bash scripts/exact-web-phone/mounted-http.local.sh
+LOCAL_PHONE_DEMO=1 VITE_SUPABASE_URL=http://127.0.0.1:5889 VITE_SUPABASE_ANON_KEY=fictional-local npm run dev -- --strictPort --port 5889 --config vite-phone-app.local.mjs
+```
+
+Run `node scripts/exact-web-phone/phone-app-browser.local.mjs` with Chromium and again with `ENGINE=webkit`. Run `node scripts/exact-web-phone/floor-no-wipe-browser.local.mjs` with each engine to verify Grab. For the default-off control, start the same dev server on 5893 with the matching local Supabase URL and without `LOCAL_PHONE_DEMO`, then run the Phone probe with `OFF=1 WIDTH=393`. The browser proof uses a loopback dev transform for the fictional demo, a local Auth substitute and a disposable PostgreSQL cluster. That transform is excluded from the product tree.
+
+The mounted app passed at 320, 390 and 393 px in Chromium and WebKit. It exercised Join, Lunch/Away, Return, offer acceptance, release, seated Lunch, and Phone-only departure. A dropped response kept controls blocked across refresh failure and one successful room read, with no duplicate write. Both engines passed the default-off dispatch. Floor Grab produced no curtain and measured a 62 px waiting rail and 40 px guest rail. WebKit booted with reduced motion for the successful Grab probe and returned to normal motion before the action. The full suite passed 2,092 tests plus the build. No physical iPhone or hosted security pass is claimed. The fictional demo supports Phone-only departure and excludes dual-room checkout.
