@@ -54,6 +54,7 @@ try {
       await checkWeekPinch(page,reduced);
       await checkMonthThreshold(page);
       if (!reduced) await checkRapidRegrab(page);
+      await checkScrollHandoff(page);
       await button("Home").click();
       await page.locator(".sc-page").waitFor({state:"detached"});
       console.log(engine.name(),width,mode,"PASS portal preference, inert outgoing view, reversal, trusted Month spread and feedback");
@@ -267,5 +268,52 @@ async function checkRapidRegrab(page) {
   assert.equal(await page.locator(".sc-detail[open]").count(),0);
   assert.equal(await page.evaluate(()=>visualViewport.scale),1);
   await dialog.evaluate(el=>el.style.removeProperty("--slide"));
+  if (engine===chromium) await session.detach();
+}
+
+async function checkScrollHandoff(page) {
+  const session = engine === chromium ? await page.context().newCDPSession(page)
+    : page._connection.toImpl(page).delegate._pageProxySession;
+  const send = (type,touchPoints) => session.send("Input.dispatchTouchEvent",{type,touchPoints});
+  await page.getByRole("button",{name:"Week",exact:true}).press("Enter");
+  const grid = page.locator(".sc-rest .stw-week-scroll");
+  await grid.waitFor();
+  const surface = page.locator(".sc-main");
+  assert.equal(await surface.evaluate(el=>getComputedStyle(el).touchAction),"none");
+  assert.equal(await grid.evaluate(el=>getComputedStyle(el).touchAction),"none");
+  await grid.evaluate(el=>{el.scrollTop=0;});
+  const box = await grid.boundingBox();
+  const x = Math.round(box.x+box.width/2), y = Math.round(box.y+box.height*.68);
+  const point = yy => [{x:x-42,y:yy,id:1}];
+  const points = (span,yy) => [{x:x-span,y:yy,id:1},{x:x+span,y:yy,id:2}];
+  const drag = async () => {
+    await send("touchStart",point(y));
+    for(const delta of [10,20,30,42]) await send("touchMove",point(y-delta));
+  };
+  const scale = await page.evaluate(()=>visualViewport.scale);
+  await drag();
+  assert.ok(await grid.evaluate(el=>el.scrollTop>15),"one finger scrolls the timed grid");
+  await send("touchEnd",engine===webkit ? point(y-42) : []);
+  assert.equal(await page.locator(".sc-detail[open]").count(),0);
+  assert.equal(await page.locator(".stw-week-head [aria-pressed=true]").getAttribute("aria-label"),"Fri, Dec 18");
+  await grid.evaluate(el=>{el.scrollTop=0;});
+  await drag();
+  assert.ok(await grid.evaluate(el=>el.scrollTop>15),"grid has visibly moved before second contact");
+  await send("touchStart",points(42,y-42));
+  for(const span of [34,26,18,12]) await send("touchMove",points(span,y-42));
+  await send("touchEnd",engine===webkit ? points(12,y-42) : []);
+  await page.locator(".sc-rest .sc-days").waitFor();
+  assert.equal(await page.locator(".sc-days [aria-pressed=true]").getAttribute("data-week-anchor"),"2026-12-18");
+  assert.equal(await page.locator(".sc-detail[open]").count(),0);
+  assert.equal(await page.evaluate(()=>visualViewport.scale),scale);
+  await page.getByRole("button",{name:"Week",exact:true}).press("Enter");
+  await grid.waitFor();
+  await page.getByRole("group",{name:"Friday, December 18, 2026",exact:true})
+    .getByRole("group",{name:"10:55 AM to 6:55 PM",exact:true}).waitFor();
+  await page.getByRole("button",{name:"Month",exact:true}).press("Enter");
+  await page.locator(".sc-rest .sc-days").waitFor();
+  assert.equal(await page.locator(".sc-days [aria-pressed=true]").getAttribute("data-week-anchor"),"2026-12-18");
+  assert.ok(await page.evaluate(()=>document.body.dispatchEvent(
+    new WheelEvent("wheel",{ctrlKey:true,bubbles:true,cancelable:true}))),"browser zoom outside Calendar is uncanceled");
   if (engine===chromium) await session.detach();
 }

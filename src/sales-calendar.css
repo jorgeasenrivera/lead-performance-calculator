@@ -43,7 +43,7 @@
 }
 .sc-tools button:first-child { color:inherit; font-size:calc(.6875 * var(--sc-rem)); font-weight:710; padding:0 9px }
 .sc-tools button:first-child::before { inset:5px 0; width:auto; height:auto; border:1px solid #d6dace; border-radius:11px; background:none }
-.sc-main[data-spread] { touch-action:pan-y }
+.sc-main[data-spread], .sc-main[data-spread] .stw-week-scroll { touch-action:none }
 .sc-body { position:relative; isolation:isolate; flex:1; display:grid; grid-template-columns:minmax(0,1fr) }
 .sc-rest,.sc-base,.sc-transfer { display:grid; min-width:0; grid-area:1/1; transform-origin:center var(--origin) }
 .sc-moving { overflow:clip; animation:sc-height var(--slide) both }

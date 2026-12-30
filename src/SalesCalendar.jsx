@@ -107,6 +107,58 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
     touchButton.current = null;
     if (button && event.detail && button===event.target.closest("button")) buzz("tick",true);
   };
+  const blockTouchClick = useRef(null);
+  useLayoutEffect(() => {
+    if (!canWeek || detail) return;
+    const dialog = page.current;
+    const surface = dialog.querySelector(".sc-main");
+    let drag;
+    let consumed = false;
+    let touchedButton;
+    const start = event => {
+      if (event.touches.length !== 1) {
+        drag = null;
+        consumed = true;
+        return;
+      }
+      const [touch] = event.touches;
+      const scroll = event.target.closest(".stw-week-scroll") || dialog;
+      drag = { x: touch.clientX, y: touch.clientY, scroll, top: scroll.scrollTop };
+      consumed = false;
+      touchedButton = event.target.closest("button");
+      blockTouchClick.current = null;
+    };
+    const move = event => {
+      if (!drag || event.touches.length !== 1) return;
+      const [touch] = event.touches;
+      const dy = touch.clientY - drag.y;
+      const dx = touch.clientX - drag.x;
+      if (!consumed && (Math.abs(dy) <= 8 || Math.abs(dy) <= Math.abs(dx))) return;
+      if (event.cancelable) event.preventDefault();
+      consumed = true;
+      // v108 drives the timed grid directly so Safari cannot take the pan
+      // before a second finger lands. Keep the same scaled displacement.
+      const { scroll, top } = drag;
+      const scale = scroll.clientHeight / Math.max(1, scroll.getBoundingClientRect().height);
+      scroll.scrollTop = top - dy * scale;
+    };
+    const finish = event => {
+      if (event.touches.length) return;
+      if (consumed) {
+        if (event.cancelable) event.preventDefault();
+        blockTouchClick.current = { button: touchedButton, until: performance.now() + 430 };
+        touchButton.current = null;
+      }
+      drag = null;
+      consumed = false;
+    };
+    const listeners = [["touchstart", start], ["touchmove", move], ["touchend", finish], ["touchcancel", finish]];
+    const options = { capture: true, passive: false };
+    for (const [name, handler] of listeners) surface.addEventListener(name, handler, options);
+    return () => {
+      for (const [name, handler] of listeners) surface.removeEventListener(name, handler, options);
+    };
+  }, [canWeek, detail]);
   const [preview, setPreview] = useState(null);
   const target = preview && canWeek ? (preview === "month" ? "month" : "week") : mode;
   const weekDay = canWeek && preview && preview !== "month" ? preview : day;
@@ -273,9 +325,16 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
     {card}
   </div>;
   return <dialog className="sc-page" aria-label="Schedule" ref={page} onCancel={close}>
-    <main className="sc-main" data-calendar-mode={mode} data-spread={canWeek || undefined}
+    <main className="sc-main" data-calendar-mode={mode} data-spread={canWeek && !detail || undefined}
       data-nopress={deferPress || undefined}
       onPointerDownCapture={deferPress ? rememberPress : undefined}
+      onClickCapture={event => {
+        const blocked = blockTouchClick.current;
+        if (event.detail && blocked?.button === event.target.closest("button") && performance.now() < blocked.until) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
       onClick={deferPress ? finishPress : undefined}>
       <button type="button" className="sc-home" aria-label="Home" onClick={close}><span aria-hidden="true">‹</span> Home</button>
       {canWeek && <div className="sc-segments" role="group" aria-label="Schedule view">
