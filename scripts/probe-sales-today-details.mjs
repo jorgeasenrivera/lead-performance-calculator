@@ -58,6 +58,62 @@ try {
         return route.fulfill({ response, json });
       });
       const page = await context.newPage();
+      const started = performance.now();
+      const reads = [];
+      const observeRead = (request, status) => {
+        const url = new URL(request.url());
+        const key = url.searchParams.get("key") || "";
+        const kind = url.pathname === "/auth/v1/token" ? "sign-in" :
+          url.pathname === "/rest/v1/profiles" ? "profile" :
+          url.pathname === "/rest/v1/floor_people" ? "floor-person" :
+          url.pathname === "/rest/v1/app_data" ?
+            key.includes(":act:") ? "activity" : key.includes(":board:") ? "board" :
+            key.includes(":config:") ? "config" : "app-data" : null;
+        if (!kind) return;
+        reads.push({ kind, method: request.method(), status, atMs: Math.round(performance.now() - started) });
+        if (reads.length > 40) reads.shift();
+      };
+      page.on("response", response => observeRead(response.request(), response.status()));
+      page.on("requestfailed", request => observeRead(request, "failed"));
+      await page.addInitScript(() => {
+        const events = [];
+        const identify = node => node instanceof Element
+          ? { tag: node.tagName, role: node.getAttribute("role"), class: node.classList.value,
+            label: node.getAttribute("aria-label"), inert: Boolean(node.closest("[inert]")) }
+          : null;
+        for (const type of ["focusin", "keydown", "click"]) {
+          document.addEventListener(type, event => {
+            if (type === "keydown" && event.key !== "Enter") return;
+            events.push({ type, atMs: Math.round(performance.now()), target: identify(event.target),
+              focused: identify(document.activeElement) });
+            if (events.length > 28) events.shift();
+          }, true);
+        }
+        window.salesTodayFailureSnapshot = () => {
+          const describe = node => {
+            const bounds = node.getBoundingClientRect();
+            const style = getComputedStyle(node);
+            return { ...identify(node), text: node.textContent.trim().slice(0, 100),
+              bounds: [bounds.x, bounds.y, bounds.width, bounds.height],
+              visibility: style.visibility, display: style.display };
+          };
+          return {
+            path: location.pathname,
+            arrival: document.documentElement.classList.contains("sage-flight-owned"),
+            rootInert: Boolean(document.querySelector("#root[inert]")),
+            signInVisible: Boolean(document.querySelector(".signin-over input")?.getClientRects().length),
+            activeTab: document.querySelector('[role="tab"][aria-selected="true"]')?.getAttribute("aria-label"),
+            focused: identify(document.activeElement),
+            controls: Array.from(document.querySelectorAll(".sh-today button"), describe),
+            dialogs: Array.from(document.querySelectorAll('dialog,[role="dialog"]'), node => ({
+              ...describe(node), open: node.matches(":modal") || node.hasAttribute("open"),
+              titledBy: (node.getAttribute("aria-labelledby") || "").split(/\s+/)
+                .map(id => document.getElementById(id)?.textContent.trim()).filter(Boolean).join(" "),
+            })),
+            events,
+          };
+        };
+      });
       await page.clock.setFixedTime(new Date(day + "T16:00:00Z"));
       await page.addInitScript(({ largest, motion }) => {
         localStorage.setItem("lpc:last-view", "sage-demo");
@@ -91,9 +147,24 @@ try {
         const opener = page.getByRole("button", { name: new RegExp(`^${name}\\b`) });
         const dialog = page.getByRole("dialog", { name, exact: true });
         assert.equal(await opener.getAttribute("aria-haspopup"), "dialog");
+        const activationStarted = performance.now();
         if (index === 0) { await opener.focus(); await page.keyboard.press("Enter"); }
         else await opener.tap();
-        await dialog.waitFor();
+        try {
+          await dialog.waitFor();
+        } catch (error) {
+          const details = await page.evaluate(() => window.salesTodayFailureSnapshot()).catch(() => null);
+          const accessibility = await page.getByRole("dialog").ariaSnapshot({ timeout: 1000 }).catch(() => null);
+          console.error("Today dialog diagnostics", JSON.stringify({
+            name, engine: engine.name(), width, motion, activation: index === 0 ? "Enter" : "tap",
+            elapsedMs: Math.round(performance.now() - activationStarted), reads, details, accessibility,
+          }));
+          if (dir) {
+            await page.screenshot({ path: `${dir}/today-failure-${engine.name()}-${width}-${name.toLowerCase()}.png`,
+              mask: [page.locator("input")], timeout: 2000 }).catch(() => {});
+          }
+          throw error;
+        }
         const close = dialog.getByRole("button", { name: `Close ${name}` });
         await page.waitForFunction(label => document.activeElement?.getAttribute("aria-label") === label, `Close ${name}`);
         assert.deepEqual(await dialog.locator("dd").allTextContents(), expected[index]);
