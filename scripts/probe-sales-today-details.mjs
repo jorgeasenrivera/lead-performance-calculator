@@ -148,9 +148,15 @@ try {
         const dialog = page.getByRole("dialog", { name, exact: true });
         assert.equal(await opener.getAttribute("aria-haspopup"), "dialog");
         const activationStarted = performance.now();
-        if (index === 0) { await opener.focus(); await page.keyboard.press("Enter"); }
-        else await opener.tap();
         try {
+          if (index === 0) {
+            // Home can render under the sign-in landing before it accepts focus.
+            await page.locator("#root:not([inert]) .sf-pane-home.on:not([inert]) .sh-today").waitFor();
+            await opener.focus();
+            assert.ok(await opener.evaluate(node => node.ownerDocument.activeElement === node),
+              "Calls must hold keyboard focus before Enter");
+            await page.keyboard.press("Enter");
+          } else await opener.tap();
           await dialog.waitFor();
         } catch (error) {
           const details = await page.evaluate(() => window.salesTodayFailureSnapshot()).catch(() => null);
