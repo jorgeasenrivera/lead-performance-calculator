@@ -50,11 +50,131 @@ try {
       if (mode==="default") defaultTitleSize = titleSize;
       if (mode==="app") assert.ok(titleSize>defaultTitleSize,"Largest increases calendar title size");
       await checkCalendarMotion(page,reduced);
+      await checkMonthSpread(page,reduced,mode==="os");
+      await checkWeekPinch(page,reduced);
       await button("Home").click();
       await page.locator(".sc-page").waitFor({state:"detached"});
-      console.log(engine.name(),width,mode,"PASS portal preference, inert outgoing view, reversal");
+      console.log(engine.name(),width,mode,"PASS portal preference, inert outgoing view, reversal, trusted Month spread and feedback");
     }
     assert.deepEqual(errors,[]);
     await page.close();
   }
 } finally { await browser.close(); }
+// Route native two-contact input through the browser. WebKit has no public
+// Playwright multi-touch API, so isolate its pinned local protocol adapter here.
+async function checkMonthSpread(page, reduced, heading) {
+  const session = engine === chromium ? await page.context().newCDPSession(page)
+    : page._connection.toImpl(page).delegate._pageProxySession;
+  const send = (type,touchPoints) => session.send("Input.dispatchTouchEvent",{type,touchPoints});
+  await page.evaluate(()=>{
+    window.spreadTicks = [];
+    window.trustedMoves = 0;
+    window.ReactNativeWebView = {postMessage(raw){
+      const message = JSON.parse(raw);
+      if (message.type==="buzz") window.spreadTicks.push(message.payload.name ?? message.payload);
+    }};
+    document.querySelector(".sc-main").addEventListener("touchmove",e=>{
+      if (e.isTrusted && e.touches.length===2) window.trustedMoves++;
+    });
+  });
+  const thumb = () => page.locator(".sc-segments i").evaluate(el=>new DOMMatrix(getComputedStyle(el).transform).m41);
+  await page.locator(".sc-segments i").evaluate(el=>Promise.allSettled(el.getAnimations().map(a=>a.finished)));
+  const rest = await thumb();
+  for (const commit of reduced ? [true] : [false,true]) {
+    const key = commit ? "2026-12-29" : "2026-12-01";
+    const box = await page.locator(heading ? ".sc-tools h1" : '[data-week-anchor="'+key+'"]').boundingBox();
+    const x = Math.round(box.x+box.width/2), y = Math.round(box.y+box.height/2);
+    // Span the weekday strip and first row for the reversible case.
+    const d = commit ? 24 : Math.round(box.height/2)+12;
+    const points = span => heading ? [{x:x-span,y,id:1},{x:x+span,y,id:2}] : [{x,y:y+span,id:1},{x,y:y-span,id:2}];
+    await page.evaluate(()=>{window.trustedMoves=0;});
+    await send("touchStart",points(d));
+    for (const delta of [6,12,18,24]) await send("touchMove",points(d+delta));
+    assert.ok(await page.evaluate(()=>window.trustedMoves>0));
+    assert.equal(await page.locator(".sc-segments [aria-pressed=true]").textContent(),"Month");
+    if (reduced) {
+      assert.equal(await page.locator(".sc-transfer").count(),0);
+      assert.equal(await thumb(),rest);
+    } else {
+      await page.locator(".sc-transfer[inert] .stw-week-scroll").waitFor({state:"attached",timeout:4000});
+      const moved = await thumb();
+      assert.ok(moved>0 && moved<rest, "thumb follows the spread before release");
+      if (!commit) {
+        await send("touchMove",points(d+2));
+        await page.waitForFunction(value=>new DOMMatrix(getComputedStyle(document.querySelector(".sc-segments i")).transform).m41>value,moved,{timeout:4000});
+      }
+    }
+    assert.deepEqual(await page.evaluate(()=>window.spreadTicks),[]);
+    await send("touchEnd",engine===webkit ? points(d+(commit?24:2)) : []);
+    if (!commit) {
+      await page.locator(".sc-rest .sc-days").waitFor();
+      assert.equal(await page.locator(".sc-days [aria-pressed=true]").getAttribute("data-week-anchor"),"2026-12-18");
+      assert.equal(await thumb(),rest,"cancel returns thumb to Month before another spread");
+      assert.deepEqual(await page.evaluate(()=>window.spreadTicks),[]);
+    }
+  }
+  await page.locator(".sc-rest .stw-week-scroll").waitFor();
+  assert.equal(await page.locator(".stw-week-head [aria-pressed=true]").getAttribute("aria-label"),heading ? "Fri, Dec 18" : "Tue, Dec 29");
+  assert.deepEqual(await page.evaluate(()=>window.spreadTicks),["tick"]);
+  assert.equal(await thumb(),0);
+  // A held spread on a real button used to trigger both the app's delayed
+  // pointer-down buzz and a Week tick. Count numeric and named buzzes alike.
+  await page.getByRole("button",{name:"Month",exact:true}).click();
+  await page.locator(".sc-rest .sc-days").waitFor();
+  const today = page.getByRole("button",{name:"Today",exact:true});
+  const reset = () => page.evaluate(()=>{window.spreadTicks=[]; window.trustedMoves=0;});
+  const ticks = () => page.evaluate(()=>window.spreadTicks);
+  await page.getByRole("button",{name:"Next month",exact:true}).click();
+  await page.locator(".sc-tools h1").filter({hasText:"January"}).waitFor();
+  await reset();
+  await today.tap();
+  await page.locator('.sc-days [data-week-anchor="2026-12-18"][aria-pressed=true]').waitFor();
+  assert.deepEqual(await ticks(),["tick"],"a normal Today tap acts and ticks once");
+  for (const cancel of [true,false]) {
+    await reset();
+    const box = await today.boundingBox();
+    const x = Math.round(box.x+box.width/2), y = Math.round(box.y+box.height/2);
+    const points = span => [{x:x-span,y,id:1},{x:x+span,y,id:2}];
+    assert.ok(await page.evaluate(points=>points.every(({x,y})=>
+      document.elementFromPoint(x,y)?.closest("button")?.textContent==="Today"),points(10)));
+    await send("touchStart",points(10));
+    await page.waitForTimeout(140);
+    assert.deepEqual(await ticks(),[],"no touch-down buzz on a held Today spread");
+    for (const span of [15,20,25,30]) await send("touchMove",points(span));
+    assert.ok(await page.evaluate(()=>window.trustedMoves>0));
+    assert.deepEqual(await ticks(),[]);
+    await send(cancel?"touchCancel":"touchEnd",engine===webkit?points(30):[]);
+    await page.locator(cancel?".sc-rest .sc-days":".sc-rest .stw-week-scroll").waitFor();
+    assert.deepEqual(await ticks(),cancel?[]:["tick"]);
+  }
+  assert.equal(await page.locator(".stw-week-head [aria-pressed=true]").getAttribute("aria-label"),"Fri, Dec 18");
+  await page.evaluate(()=>{delete window.ReactNativeWebView;});
+  if (engine===chromium) await session.detach();
+}
+
+
+async function checkWeekPinch(page, reduced) {
+  const session = engine === chromium ? await page.context().newCDPSession(page)
+    : page._connection.toImpl(page).delegate._pageProxySession;
+  const send = (type,touchPoints) => session.send("Input.dispatchTouchEvent",{type,touchPoints});
+  const heading = await page.locator(".sc-tools h1").boundingBox();
+  const x = Math.round(heading.x+heading.width/2), y = Math.round(heading.y+heading.height/2);
+  const points = span => [{x:x-span,y,id:1},{x:x+span,y,id:2}];
+  const end = span => send("touchEnd",engine===webkit ? points(span) : []);
+  const scale = await page.evaluate(()=>visualViewport.scale);
+  await send("touchStart",points(42));
+  for (const span of [34,26,18,12]) await send("touchMove",points(span));
+  assert.equal(await page.locator(".sc-segments [aria-pressed=true]").textContent(),"Week");
+  if (!reduced) await page.locator(".sc-transfer[inert] .sc-days").waitFor({state:"attached"});
+  await send("touchMove",points(42));
+  await end(42);
+  await page.locator(".sc-rest .stw-week-scroll").waitFor();
+  await send("touchStart",points(42));
+  for (const span of [34,26,18,12]) await send("touchMove",points(span));
+  await end(12);
+  await page.locator(".sc-rest .sc-days").waitFor();
+  assert.equal(await page.locator(".sc-segments [aria-pressed=true]").textContent(),"Month");
+  assert.equal(await page.locator(".sc-detail[open]").count(),0);
+  assert.equal(await page.evaluate(()=>visualViewport.scale),scale);
+  assert.equal(await page.locator(".sc-days [aria-pressed=true]").count(),1);
+}

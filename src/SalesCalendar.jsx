@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { SalesTimedWeek } from "./SalesTimedWeek.jsx";
 import { monthCells, offsetDay } from "./sales-home-week.mjs";
 import { shiftTime, timedWeekDates } from "./sales-timed-week.mjs";
@@ -9,7 +9,7 @@ const format = (key, options) => new Date(key + "T12:00:00Z").toLocaleDateString
 const short = key => format(key, { month:"short", day:"numeric" });
 const compact = minutes => shiftTime(minutes).replace(":00", "");
 
-function CurrentTime({ zone, first, last, date }) {
+function CurrentTime({ zone, first, last, date, index }) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const update = () => setNow(new Date());
@@ -21,7 +21,9 @@ function CurrentTime({ zone, first, last, date }) {
   const [h,m] = now.toLocaleTimeString("en-GB", {hour:"2-digit", minute:"2-digit", timeZone:zone}).split(":").map(Number);
   const minute = 60*h+m;
   return minute < first || minute >= last ? null :
-    <i aria-hidden="true" className="sc-now" style={{top:"calc(var(--stw-hour) * " + (minute-first)/60 + ")"}} />;
+    <i aria-hidden="true" className="sc-now" style={{"--column":index, top:"calc(var(--stw-hour) * " + (minute-first)/60 + ")"}}>
+      <span><b>{h%12 || 12}:{String(m).padStart(2,"0")}</b></span>
+    </i>;
 }
 
 function Selected({ item, open }) {
@@ -47,25 +49,41 @@ function Details({ item, close, grade, Icon, Digits, dealership }) {
   return <dialog ref={dialog} className="sc-detail" aria-labelledby="sc-detail-date"
     onCancel={e=>{e.stopPropagation();close();}} onClick={e=>{ if(e.target===dialog.current) close(); }}>
     <article>
-      <header><h2 id="sc-detail-date">{format(key,{weekday:"short", month:"short", day:"numeric"})}</h2>
-        <button type="button" aria-label="Close day" onClick={close}><Icon glyph="close" size={14}/></button></header>
-      {row && times.length>0 && <p>Scheduled shift and activity on file.</p>}
-      <div className="sc-shift"><small>Shift</small><strong>{shift}</strong></div>
+      <header>
+        <h2 id="sc-detail-date">{format(key,{weekday:"short", month:"short", day:"numeric"})}</h2>
+        {row && times.length>0 && <p>Scheduled shift and activity on file.</p>}
+        <button type="button" aria-label="Close day" onClick={close}><Icon glyph="close" size={14}/></button>
+      </header>
+      <div className="sc-shift" data-timed={times.length>0}>
+        <Icon glyph="clock" size={18}/><div><small>Shift</small><strong>{shift}</strong></div>
+      </div>
       {report==="no-report" && <p>Not reported</p>}
       {row && <>
         <h3>Activity on file</h3>
         {row.units != null && <div className="sc-units"><b>Units delivered</b>
-          {Number.isInteger(row.units) && row.units>=0 ? <Digits value={row.units} cell={4} gap={2} color="#fff5df"/> : <strong>{row.units}</strong>}
+          {Number.isInteger(row.units) && row.units>=0 ? <Digits value={row.units} cell={4} gap={2} color="#f8eac5"/> : <strong>{row.units}</strong>}
         </div>}
-        {[["handset","Calls made",row.calls],["report","Videos sent",row.video],["phone","Texts sent",outreach ? row.text : null],
-          ["list","Tasks",row.tasks == null ? null : row.tasksPosted ? row.tasks+" / "+row.tasksPosted : row.tasks],
-          ["book","RockEd",typeof row.rocked==="boolean" ? row.rocked?"Yes":"No" : null]].map(([icon,label,value]) =>
-          value != null && <div className="sc-stat" key={label}><Icon glyph={icon} size={15}/>{label}<b>{value}</b></div>)}
+        {[["handset","Calls made",row.calls],["video","Videos sent",row.video],["phone","Texts sent",outreach ? row.text : null],
+          ["check","Tasks",row.tasks == null ? null : row.tasksPosted ? row.tasks+" / "+row.tasksPosted : row.tasks],
+          ["star","RockEd",typeof row.rocked==="boolean" ? row.rocked?"Yes":"No" : null]].map(([icon,label,value]) =>
+          value != null && <div className="sc-stat" key={label}><span><Icon glyph={icon} size={15}/></span>{label}<b>{value}</b></div>)}
         {score && !score.noData && <p>{score.points ? "+"+score.points : "Clean"}
           {score.missed.length>0 && " · Slipped on "+score.missed.join(", ")}</p>}
       </>}
     </article>
   </dialog>;
+}
+
+function reduced(el) {
+  return el.closest("[data-sales-reduce-motion], [data-sales-motion-root]") ||
+    matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function seekSpread(spread) {
+  for (const animation of spread.animations || []) {
+    animation.pause();
+    animation.currentTime = spread.progress * animation.effect.getComputedTiming().duration;
+  }
 }
 
 export function SalesCalendar({ day, today, select, view, setView, close, published, canWeek, monthGrid,
@@ -75,7 +93,84 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
   const [base, setBase] = useState(canWeek ? view : "month");
   const week = canWeek && view==="week";
   const mode = week ? "week" : "month";
-  const days = timedWeekDates(day);
+  const spread = useRef(null);
+  // A second contact can turn any Month press into a spread. Defer the
+  // global press tick until a real tap resolves. WebKit may deliver its
+  // click as a MouseEvent without pointerType, so retain the touch target.
+  const deferPress = canWeek && !week && !detail;
+  const touchButton = useRef(null);
+  const rememberPress = event => {
+    touchButton.current = event.pointerType==="touch" ? event.target.closest("button") : null;
+  };
+  const finishPress = event => {
+    const button = touchButton.current;
+    touchButton.current = null;
+    if (button && event.detail && button===event.target.closest("button")) buzz("tick",true);
+  };
+  const [preview, setPreview] = useState(null);
+  const target = preview && canWeek ? (preview === "month" ? "month" : "week") : mode;
+  const weekDay = canWeek && preview && preview !== "month" ? preview : day;
+  useLayoutEffect(() => {
+    if (!canWeek) {
+      spread.current = null;
+      setPreview(null);
+    }
+  }, [canWeek]);
+  const days = timedWeekDates(weekDay);
+  useImperativeHandle(monthGrid, () => ({
+    // A finger can start on the weekday strip while the midpoint is on a
+    // date. Listen on the stable portal body, not a moving grid or Home.
+    element: page.current.querySelector(".sc-main"),
+    selectedDay: day,
+    track(key, progress) {
+      if (reduced(page.current)) return;
+      if (!spread.current) {
+        if (!progress) return;
+        spread.current = {};
+        setPreview(timedWeekDates(key).includes(day) ? day : key);
+      }
+      spread.current.progress = progress;
+      seekSpread(spread.current);
+    },
+    release(commit) {
+      const gesture = spread.current;
+      spread.current = null;
+      if (gesture) {
+        gesture.returning = !commit;
+        for (const animation of gesture.animations || []) {
+          if (commit) animation.play();
+          else if (gesture.progress > 0) animation.reverse();
+          else animation.cancel();
+        }
+        if (commit || !gesture.progress || !gesture.animations?.length) setPreview(null);
+      }
+      if (commit) buzz("tick",true);
+    }
+  }), [day, buzz]);
+  const weekMorph = {
+    track(progress) {
+      if (reduced(page.current)) return;
+      if (!spread.current) {
+        if (!progress) return;
+        spread.current = { inward: true };
+        setPreview("month");
+      }
+      spread.current.progress = progress;
+      seekSpread(spread.current);
+    },
+    release(commit) {
+      const gesture = spread.current;
+      spread.current = null;
+      if (!gesture) return;
+      gesture.returning = !commit;
+      for (const animation of gesture.animations || []) {
+        if (commit) animation.play();
+        else if (gesture.progress > 0) animation.reverse();
+        else animation.cancel();
+      }
+      if (commit || !gesture.progress || !gesture.animations?.length) setPreview(null);
+    },
+  };
   const cells = monthCells(day);
   const start = timedWeekDates(day.slice(0,7)+"-01")[0];
   const rows = Math.ceil(cells.length/7);
@@ -88,25 +183,63 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
     return () => el.close();
   }, []);
   useLayoutEffect(() => {
-    if (base===mode) return;
     const el = page.current;
+    const body = el.querySelector(".sc-body");
+    if (base===target) {
+      // Remember the settled height, including text-size and viewport changes.
+      const remember = () => body.style.setProperty("--from-h", body.offsetHeight + "px");
+      remember();
+      const observer = new ResizeObserver(remember);
+      observer.observe(body);
+      return () => observer.disconnect();
+    }
     // Overlay copies SalesMotion.effective to its portal child. Inline mounts
     // inherit the same preference from the Sales stack.
-    if (el.closest("[data-sales-reduce-motion], [data-sales-motion-root]") || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (reduced(el)) {
       setBase(mode);
       return;
     }
     const arrival = el.querySelector(".sc-transfer");
+    // Keep both grids at their natural size while their shared viewport folds.
+    body.style.setProperty("--to-h", body.offsetHeight + "px");
+    body.classList.add("sc-moving");
+    // The legend and selected card are outside the month grid. Measure the
+    // selected row in layout coordinates, unaffected by the reveal transform.
+    const cell = el.querySelector(`[data-week-anchor="${weekDay}"]`);
+    if (cell) {
+      const center = cell.offsetTop + cell.offsetHeight / 2;
+      body.style.setProperty("--origin", center + "px");
+    }
     const animations = arrival.getAnimations();
+    const gesture = spread.current;
+    const segments = el.querySelector(".sc-segments");
+    if (gesture && segments) {
+      // A reversed CSS transition can still be returning to Month when
+      // another spread starts. Each gesture needs its own forward timeline.
+      segments.classList.add(gesture.inward ? "sc-contracting" : "sc-spreading");
+      gesture.animations = [
+        ...body.getAnimations(), ...body.querySelector(".sc-base").getAnimations(), ...animations,
+        ...segments.getAnimations({subtree:true}),
+      ];
+      seekSpread(gesture);
+    }
     let live = true;
-    Promise.allSettled(animations.map(a=>a.finished)).then(()=>{ if(live) setBase(mode); });
-    return () => { live=false; };
-  }, [base,mode]);
+    Promise.allSettled(animations.map(a=>a.finished)).then(()=>{
+      if (!live) return;
+      if (gesture?.returning) setPreview(null);
+      else setBase(target);
+    });
+    return () => {
+      live=false;
+      body.classList.remove("sc-moving");
+      segments?.classList.remove("sc-spreading", "sc-contracting");
+    };
+  }, [base,target]);
   const move = delta => week ? select(offsetDay(day,delta*7)) : browseMonth(delta);
   const title = week ? short(days[0])+" – "+short(days[6]) : format(day,{month:"long",year:"numeric"});
-  const month = (mode==="month" || base==="month") && <div className="sc-month">
+  const month = (target==="month" || mode==="month" || base==="month") && <div className="sc-month">
     <div className="sc-labels" aria-hidden="true">{["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(label=><b key={label}>{label}</b>)}</div>
-    <div ref={monthGrid} className="sc-days" style={{"--rows":rows}}>
+    <div className="sc-days" style={{"--rows":rows}}>
       {Array.from({length:rows*7},(_,i)=>{
         const key = offsetDay(start,i);
         const item = get(key);
@@ -115,8 +248,9 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
           aria-pressed={day===key} aria-current={today===key?"date":undefined}
           aria-label={[format(key,{dateStyle:"full"}),!other && item.shift,item.row && "Activity on file"].filter(Boolean).join(", ")}
           onClick={()=>{select(key); setDetail(true);}}>
-          <b>{Number(key.slice(-2))}</b>
-          {item.row && <i className="sc-diamond"/>}
+          <span className="sc-date"><b>{Number(key.slice(-2))}</b>
+            {item.row && <i className="sc-diamond"/>}
+          </span>
           {item.times.map(([a,b])=><span className="sc-mini" key={a}>{compact(a)}<br/>{compact(b)}</span>)}
         </button>;
       })}
@@ -128,8 +262,11 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
     {card}
   </div>;
   return <dialog className="sc-page" aria-label="Schedule" ref={page} onCancel={close}>
-    <main className="sc-main">
-      <button type="button" className="sc-home" aria-label="Home" onClick={close}>‹ Home</button>
+    <main className="sc-main" data-spread={canWeek || undefined}
+      data-nopress={deferPress || undefined}
+      onPointerDownCapture={deferPress ? rememberPress : undefined}
+      onClick={deferPress ? finishPress : undefined}>
+      <button type="button" className="sc-home" aria-label="Home" onClick={close}><span aria-hidden="true">‹</span> Home</button>
       {canWeek && <div className="sc-segments" role="group" aria-label="Schedule view">
         <i style={{transform:week?"translateX(0)":"translateX(100%)"}}/>
         {["week","month"].map(key=><button type="button" key={key} aria-pressed={mode===key}
@@ -140,14 +277,14 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
           <button type="button" aria-label={"Previous "+mode} onClick={()=>move(-1)}>‹</button>
           <button type="button" aria-label={"Next "+mode} onClick={()=>move(1)}>›</button></div></header>
       <div className="sc-body" style={{"--origin":(Math.floor(cells.indexOf(day)/7)+.5)*100/rows+"%"}}>
-        {[base, ...(base!==mode?[mode]:[])].map(key=>
-          <div key={key} className={key!==mode?"sc-base":base!==mode?"sc-transfer":"sc-rest"}
+        {[base, ...(base!==target?[target]:[])].map(key=>
+          <div key={key} className={key!==target?"sc-base":base!==target?"sc-transfer":"sc-rest"}
             ref={node => { if (node) node.inert = key !== mode; }}
             aria-hidden={key!==mode || undefined}
             onClickCapture={key===mode ? undefined : event => { event.preventDefault(); event.stopPropagation(); }}>
-            {key==="month" ? month : <SalesTimedWeek day={day} selectDay={select}
-              publishedDays={published.publishedDays} closeWeek={()=>{buzz("tick",true);setView("month");}}
-              selectedCard={card} marker={(date,first,last)=>date===today && <CurrentTime {...{zone,date,first,last}}/>}/>}
+            {key==="month" ? month : <SalesTimedWeek day={weekDay} selectDay={select}
+              weekMorph={week && !detail ? weekMorph : undefined} publishedDays={published.publishedDays} closeWeek={()=>{buzz("tick",true);setView("month");}}
+              selectedCard={preview ? <Selected item={get(weekDay)}/> : card} marker={(date,first,last)=>date===today && <CurrentTime index={days.indexOf(date)} {...{zone,date,first,last}}/>}/>}
           </div>)}
       </div>
       {detail && <Details item={selected} close={()=>setDetail(false)} {...{grade,Icon,Digits,dealership}}/>}

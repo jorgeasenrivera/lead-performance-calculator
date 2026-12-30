@@ -2,7 +2,7 @@ import React, {useLayoutEffect,useRef,useState} from "react";
 import {shiftTime as hour,timedWeekModel} from "./sales-timed-week.mjs";
 import "./sales-timed-week.css";
 
-const BASE=46, MIN=28, MAX=92;
+const BASE=46, MIN=26, MAX=86;
 const clamp=(x,min,max)=>Math.min(max,Math.max(min,x));
 const display = new Intl.DateTimeFormat("en-US",{weekday:"short",month:"short",day:"numeric",timeZone:"UTC"});
 const fullDate = new Intl.DateTimeFormat("en-US",{dateStyle:"full",timeZone:"UTC"});
@@ -48,11 +48,14 @@ class WeekScroll extends React.Component {
   }
 }
 
-export function SalesTimedWeek({ day, selectDay, publishedDays, closeWeek, selectedCard, marker }) {
+export function SalesTimedWeek({ day, selectDay, publishedDays, closeWeek, selectedCard, marker, weekMorph }) {
   const [scale,setScale]=useState(BASE);
   const closeRef=useRef(closeWeek);
   closeRef.current=closeWeek;
   const scroller=useRef(null), scaleRef=useRef(BASE);
+  const morphEnabled=Boolean(weekMorph);
+  const morphRef=useRef(weekMorph);
+  morphRef.current=weekMorph;
   const {days,first,last}=timedWeekModel(day,publishedDays);
   const scroll = useRef({ first, top: 0, adjusted: false });
   const openingMinute = days.reduce((minute, {times}) => Math.min(minute, times[0]?.[0] ?? minute), (selectedCard ? 8 : 9)*60);
@@ -73,6 +76,7 @@ export function SalesTimedWeek({ day, selectDay, publishedDays, closeWeek, selec
   useLayoutEffect(()=>{
     const el=scroller.current;
     if(!el)return;
+    const surface=morphEnabled ? el.closest(".sc-main") || el : el;
     let pinch;
     const geometry=e=>{
       const [a,b]=e.touches;
@@ -80,30 +84,36 @@ export function SalesTimedWeek({ day, selectDay, publishedDays, closeWeek, selec
         y:(a.clientY+b.clientY)/2-el.getBoundingClientRect().top};
     };
     const begin=e=>{
-      if(e.touches.length!==2){pinch=null;return}
+      if(e.touches.length!==2){if(pinch && e.touches.length>2) stop(e);return}
       const g=geometry(e);
       if(g.d<8)return;
       if(e.cancelable)e.preventDefault();
       pinch={...g,scale:scaleRef.current,minute:scroll.current.first+(el.scrollTop+g.y)*60/scaleRef.current};
     };
     const move=e=>{
-      if(e.touches.length!==2){pinch=null;return}
+      if(e.touches.length!==2)return;
       if(!pinch){begin(e);return;}
       if(e.cancelable)e.preventDefault();
       const g=geometry(e);
       const next=pinch.scale*g.d/pinch.d;
-      pinch.close=next <= MIN*.78 && pinch.d-g.d >= 18;
+      const progress=clamp((MIN-next)/11,0,1);
+      pinch.close=progress>=.36;
+      morphRef.current?.track(progress);
       applyScale(next,g.y,pinch.minute);
     };
     const stop=e=>{
-      const close=e.type==="touchend" && pinch?.close && e.touches.length<2;
+      if(!pinch || (e.type==="touchend" && e.touches.length>=2))return;
+      const close=e.type==="touchend" && pinch.close;
+      if(e.cancelable)e.preventDefault();
+      if(e.type!=="touchend")applyScale(pinch.scale,pinch.y,pinch.minute);
       pinch=null;
+      morphRef.current?.release(!!close);
       if(close)closeRef.current?.();
     };
     for(const [name,fn] of [["touchstart",begin],["touchmove",move],["touchend",stop],["touchcancel",stop]])
-      el.addEventListener(name,fn,{passive:false});
-    return ()=>{for(const [name,fn] of [["touchstart",begin],["touchmove",move],["touchend",stop],["touchcancel",stop]])el.removeEventListener(name,fn)};
-  },[]);
+      surface.addEventListener(name,fn,{passive:false});
+    return ()=>{for(const [name,fn] of [["touchstart",begin],["touchmove",move],["touchend",stop],["touchcancel",stop]])surface.removeEventListener(name,fn)};
+  },[morphEnabled]);
   const shift=days.find(item=>item.date===day);
   if(!shift)return null;
   const status={off:"Day off",vacation:"Vacation",unavailable:"Unavailable",closed:"Store closed",missing:"No published shift"};
