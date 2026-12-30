@@ -22,6 +22,10 @@ on:
       - 'scripts/probe-sales-home-week.mjs'
       - 'scripts/probe-sales-home-layout.mjs'
       - 'scripts/probe-sales-home-hero.mjs'
+      - 'scripts/probe-sales-today-details.mjs'
+      - 'src/SalesActivitySheet.jsx'
+      - 'src/sales-activity-sheet.css'
+      - 'src/sales-sheets-parity.css'
       - 'src/sales-home-rail.mjs'
       - 'scripts/probe-sales-home-activity.mjs'
       - 'scripts/sales-browser/vite.config.js'
@@ -64,6 +68,7 @@ jobs:
           node scripts/probe-sales-home-activity.mjs
           node scripts/probe-sales-home-month.mjs
           node scripts/probe-sales-home-hero.mjs
+          node scripts/probe-sales-today-details.mjs
           # The layout journey joins the disposable floor. Keep it last in this fixture.
           node scripts/probe-sales-home-layout.mjs
       - name: Exercise published cross-month Sales schedule

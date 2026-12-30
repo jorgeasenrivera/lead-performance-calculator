@@ -1,0 +1,182 @@
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+
+const { chromium, webkit } = await import(process.env.FEEL_PLAYWRIGHT || "playwright");
+const engine = process.env.FEEL_BROWSER === "webkit" ? webkit : chromium;
+const browser = await engine.launch(engine === webkit ? {} : {
+  executablePath: process.env.FEEL_CHROME || undefined, args: ["--no-sandbox"],
+});
+const origin = process.env.FEEL_URL || "http://127.0.0.1:5590";
+assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+\/?$/);
+const dir = process.env.PROBE_EVIDENCE_DIR;
+if (dir) await mkdir(dir, { recursive: true });
+const day = "2026-12-18";
+const missing = "Not reported";
+const fixtures = [
+  { width: 320, height: 844, largest: true, motion: "os", row: {},
+    goals: [undefined, 0], expected: [[missing, "No goal configured", missing], [missing, "No goal configured"], [missing, missing]] },
+  { width: 390, height: 844, largest: false, motion: "normal",
+    row: { calls: 0, video: 0, contacted: 0, tasks: 0, tasksPosted: 0 }, goals: [16, 5],
+    expected: [["0", "16", "0"], ["0", "5"], ["0", "0"]] },
+  { width: 393, height: 852, largest: true, motion: "app",
+    row: { calls: 16, video: 6, contacted: 9, tasks: 8, tasksPosted: 10 }, goals: [16, 5],
+    expected: [["16", "16", "9"], ["6", "5"], ["8", "10"]] },
+];
+try {
+  for (const { width, height, largest, motion, row, goals, expected } of fixtures) {
+    const context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true,
+      reducedMotion: "reduce", serviceWorkers: "block", timezoneId: "America/New_York" });
+    try {
+      await context.route("**/rest/v1/app_data?**", async route => {
+        if (route.request().method() !== "GET") return route.continue();
+        const response = await route.fetch({ timeout: 8000 });
+        const rows = await response.json().catch(() => null);
+        if (!response.ok() || !Array.isArray(rows)) return route.fulfill({ response });
+        const json = rows.map(entry => {
+          if (entry.key === "lpc:config:v2" && entry.value) return {
+            ...entry, value: { ...entry.value, stores: entry.value.stores.map(store => store.id === "sage-demo"
+              ? { ...store, activityStandards: { ...store.activityStandards, minCalls: goals[0], minVideos: goals[1] } }
+              : store) },
+          };
+          if (entry.key === "lpc:board:sage-demo:v1" && entry.value) {
+            const value = entry.value;
+            const month = value.months?.[value.ym];
+            const report = month?.stats?.["dev okonjo"];
+            if (report && width !== 393) return { ...entry, value: {
+              ...value,
+              thresholds: width === 320 ? { ...value.thresholds, internet: {} } : value.thresholds,
+              months: { ...value.months, [value.ym]: { ...month,
+                stats: { ...month.stats, "dev okonjo": { ...report, internetPct: 0, internetUnits: width === 320 ? null : 0 } },
+              } },
+            } };
+          }
+          if (entry.key === `lpc:board:sage-demo:act:${day}` && entry.value) return {
+            ...entry, value: { ...entry.value, "dev okonjo": { ...row, uploadedAt: day + "T15:30:00Z" } },
+          };
+          return entry;
+        });
+        return route.fulfill({ response, json });
+      });
+      const page = await context.newPage();
+      await page.clock.setFixedTime(new Date(day + "T16:00:00Z"));
+      await page.addInitScript(({ largest, motion }) => {
+        localStorage.setItem("lpc:last-view", "sage-demo");
+        localStorage.setItem("lpcf:pref:open:sage-demo", "home");
+        localStorage.setItem("lpcf:pref:mile", "0");
+        localStorage.setItem("lpcf:pref:text", largest ? "1.3" : "1");
+        if (motion === "app") localStorage.setItem("lpcf:pref:reduce-motion:00000000-0000-4000-8000-000000000001", "1");
+      }, { largest, motion });
+      await page.goto(origin);
+      await page.locator('input[type=email],input[autocomplete=username]').fill("demo@sageonline.app");
+      await page.locator('input[type=password]').fill("fictional");
+      await page.getByRole("button", { name: "Sign in", exact: true }).click();
+      const home = page.getByRole("tab", { name: "Home", exact: true });
+      await home.waitFor();
+      if (await home.getAttribute("aria-selected") !== "true") await home.tap();
+      if (motion !== "os") await page.emulateMedia({ reducedMotion: "no-preference" });
+      for (const name of ["Close the round-up", "Back to work"]) {
+        await page.addLocatorHandler(page.getByRole("button", { name, exact: true }), button => button.click());
+      }
+      await page.waitForFunction(expected =>
+        Boolean(document.querySelector(".ar-stack[data-sales-motion-root]")) === expected, motion !== "normal");
+      const visible = values => values.map(value => value === missing ? "—" : value);
+      const expectedHome = [
+        [visible(expected[0])[0], ...(goals[0] > 0 ? [goals[0]] : [])].join(" / "),
+        [visible(expected[1])[0], ...(goals[1] > 0 ? [goals[1]] : [])].join(" / "),
+        [visible(expected[2])[0], ...(row.tasksPosted > 0 ? [row.tasksPosted] : [])].join(" / "),
+      ];
+      await page.waitForFunction(counts => Array.from(document.querySelectorAll(".sh-today .sh-today-count"))
+        .map(el => el.textContent).join("|") === counts.join("|"), expectedHome);
+      for (const [index, name] of ["Calls", "Videos", "Tasks"].entries()) {
+        const opener = page.getByRole("button", { name: new RegExp(`^${name}\\b`) });
+        const dialog = page.getByRole("dialog", { name, exact: true });
+        assert.equal(await opener.getAttribute("aria-haspopup"), "dialog");
+        if (index === 0) { await opener.focus(); await page.keyboard.press("Enter"); }
+        else await opener.tap();
+        await dialog.waitFor();
+        const close = dialog.getByRole("button", { name: `Close ${name}` });
+        await page.waitForFunction(label => document.activeElement?.getAttribute("aria-label") === label, `Close ${name}`);
+        assert.deepEqual(await dialog.locator("dd").allTextContents(), expected[index]);
+        assert.deepEqual(await dialog.locator("dt").allTextContents(), [
+          ["Calls", "Goal", "Calls contacted"], ["Videos", "Goal"], ["Completed", "Posted"],
+        ][index]);
+        const surface = dialog.locator(".sales-activity-surface");
+        const layout = await surface.evaluate(el => ({
+          title: parseFloat(getComputedStyle(el.querySelector("h2")).fontSize),
+          baseFont: parseFloat(getComputedStyle(el).fontSize),
+          titleHeight: el.querySelector("h2").getBoundingClientRect().height,
+          paper: getComputedStyle(el).backgroundColor,
+          fits: el.scrollWidth <= el.clientWidth + 1,
+          animations: el.getAnimations().length,
+        }));
+        assert.equal(layout.paper, "rgb(249, 245, 233)");
+        assert.ok(Math.abs(layout.title - 1.5 * layout.baseFont) < 0.01, JSON.stringify(layout));
+        assert.ok(layout.fits && Math.abs(layout.titleHeight - 21 * 1.15 * (largest ? 1.3 : 1)) < 1,
+          JSON.stringify(layout));
+        if (motion !== "normal") assert.equal(layout.animations, 0);
+        if (motion === "normal") {
+          // Capture the actual opening animation rather than depending on screenshot timing.
+          await surface.evaluate(el => Promise.allSettled(el.getAnimations().map(a => a.finished)));
+        }
+        const state = dialog.locator(".sales-activity-status");
+        if (name === "Tasks" || motion === "os") assert.equal(await state.count(), 0);
+        else assert.equal(await state.textContent(), motion === "normal" ? "Below goal" : "Goal met");
+        if (dir) await page.screenshot({ path: `${dir}/today-${engine.name()}-${width}-${name.toLowerCase()}.png` });
+        if (index === 0) await page.keyboard.press("Escape");
+        else if (index === 1) await page.locator(".sales-activity-scrim").click({ position: { x: 10, y: 10 } });
+        else await close.tap();
+        await dialog.waitFor({ state: "detached" });
+        await opener.evaluate(el => {
+          if (document.activeElement !== el) throw Error("Focus did not return to the Today row");
+        });
+      }
+      const ratesOpener = page.getByRole("button", { name: "Closing detail", exact: true });
+      await ratesOpener.focus();
+      await page.keyboard.press("Enter");
+      const rates = page.getByRole("dialog", { name: "Closing rates", exact: true });
+      const internet = rates.getByRole("button", { name: /Internet/ });
+      const phone = rates.getByRole("button", { name: /Phone/ });
+      const trend = rates.locator(".mc-clopen");
+      const plot = trend.locator(".mc-cline-svg");
+      await plot.waitFor();
+      assert.equal(await internet.getAttribute("aria-pressed"), "true");
+      if (width !== 393) {
+        assert.equal(await trend.locator(".mc-clbig > div").nth(1).locator("b").textContent(), width === 320 ? "·" : "0");
+        assert.equal(await trend.locator(".mc-clbig > div").nth(2).locator("b").textContent(), "0%");
+      }
+      if (width === 320) {
+        assert.equal(await trend.getByText("No goal configured.", { exact: true }).count(), 1);
+        assert.equal(await plot.locator("linearGradient").count(), 0);
+      }
+      await plot.evaluate(node => { node.dataset.probeOriginal = "true"; });
+      const firstLine = await plot.locator(".sh-closing-ink").getAttribute("d");
+      await internet.tap();
+      assert.equal(await internet.getAttribute("aria-pressed"), "true");
+      await phone.tap();
+      assert.equal(await phone.getAttribute("aria-pressed"), "true");
+      assert.equal(await trend.getAttribute("aria-label"), "Phone closing trend");
+      assert.equal(await plot.getAttribute("data-probe-original"), "true");
+      const line = plot.locator(".sh-closing-ink");
+      assert.notEqual(await line.getAttribute("d"), firstLine);
+      assert.equal(await line.evaluate(node => getComputedStyle(node).animationName),
+        motion === "normal" ? "sh-closing-ink" : "none");
+      await phone.tap();
+      assert.equal(await trend.count(), 1);
+      assert.equal(await plot.getAttribute("data-probe-original"), "true");
+      assert.ok(await rates.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+      if (dir) await page.screenshot({ path: `${dir}/closing-${engine.name()}-${width}.png` });
+      await page.keyboard.press("Escape");
+      await rates.waitFor({ state: "detached" });
+      await ratesOpener.evaluate(el => {
+        if (document.activeElement !== el) throw Error("Focus did not return to Closing Rates");
+      });
+      console.log(engine.name(), width, motion, largest ? "Largest" : "Normal",
+        "PASS Today sheets and persistent Closing Rates, real data states, motion and focus");
+    } finally {
+      await context.unrouteAll({ behavior: "wait" });
+      await context.close();
+    }
+  }
+} finally {
+  await browser.close();
+}
