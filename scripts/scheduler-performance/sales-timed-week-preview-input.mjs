@@ -141,6 +141,24 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  // Restore only the exact Sales Home month guard before the existing historical chain.
+  if (sha(source) === "0646fe4cd42338ee582a72a3e455d0960e67158a73586e0d2de27fc35aa44fb9") {
+    const edits = [
+      ["    const t = setInterval(() => { pull(); retryHomeMonth.current?.(); }, 120000);", "    const t = setInterval(pull, 120000);", 1],
+      ["  const [homeSnapshot, setHomeSnapshot] = useState(null);\n  const homePeriod = date.slice(0, 7);\n  const homeScope = salesHomeMonthScope(store, homePeriod, account);\n  const homeMonth = currentSalesHomeMonth(homeSnapshot, homeScope, account, meId);\n  const retryHomeMonth = useRef(null);\n  useEffect(() => {\n    let dead = false, pending = false, missing = true;\n    const read = async (initial = false) => {\n      if (dead || pending || (!initial && (!account || !missing || document.hidden || today().slice(0, 7) !== homePeriod))) return;\n      pending = true;\n      try {\n        const b = await loadShared(`lpc:board:${store}:v1`, null);\n        if (dead || !b) return;\n        const snapshot = salesHomeMonthSnapshot(b, store, homePeriod, account);\n        missing = !snapshot?.reportKey || snapshot.stats?.[snapshot.reportKey] == null;\n        setHomeSnapshot(snapshot);\n        // Recovery reads update only Home. Leave other board consumers on their original feed.\n        if (!initial) return;\n        if (b.months) setMonthStats((b.months[b.ym] || {}).stats || null);\n        setBoardThr(b.thresholds || null);\n        setBoardExtra({ goals: b.goals || {}, off: b.off || {} });\n        setBoardRoster(Array.isArray(b.roster) ? b.roster : []);\n      } catch { /* Unavailable stays unknown until the next foreground or activity refresh. */ }\n      finally { pending = false; }\n    };\n    const retry = () => read();\n    retryHomeMonth.current = retry;\n    read(true);\n    document.addEventListener(\"visibilitychange\", retry);\n    window.addEventListener(\"pageshow\", retry);\n    return () => {\n      dead = true;\n      retryHomeMonth.current = null;\n      document.removeEventListener(\"visibilitychange\", retry);\n      window.removeEventListener(\"pageshow\", retry);\n    };\n  }, [store, homePeriod, account]);\n", "  useEffect(() => {\n    let dead = false;\n    loadShared(`lpc:board:${store}:v1`, null)\n      .then((b) => {\n        if (dead || !b) return;\n        if (b.months) setMonthStats((b.months[b.ym] || {}).stats || null);\n        setBoardThr(b.thresholds || null);\n        setBoardExtra({ goals: b.goals || {}, off: b.off || {} });\n        setBoardRoster(Array.isArray(b.roster) ? b.roster : []);\n      })\n      .catch(() => {});\n    return () => { dead = true; };\n  }, [store]);\n", 1],
+      ["cfg={cfg} homeMonth={homeMonth}\n        off={boardExtra.off}", "cfg={cfg} monthStats={monthStats} boardThr={boardThr}\n        goals={boardExtra.goals} off={boardExtra.off}", 2],
+      ["r.k === reportKey", "r.k === norm(meFull) || r.k === norm(meLabel)", 2],
+      ["  const goal = reportKey ? homeMonth.goals?.[reportKey] ?? null : null;", "  const goal = (goals && (goals[norm(meFull)] ?? goals[norm(meLabel)])) ?? null;", 1],
+      ["  const monthStats = homeMonth?.stats;\n  const boardThr = homeMonth?.thresholds;\n  const reportKey = homeMonth?.reportKey;\n  const ms = reportKey ? monthStats?.[reportKey] : null;", "  const ms = (monthStats && (monthStats[norm(meFull)] || monthStats[norm(meLabel)])) || null;", 1],
+      ["homeMonth, off, scheduleOff,", "monthStats, boardThr, goals, off, scheduleOff,", 1],
+      ["import { currentSalesHomeMonth, salesHomeMonthScope, salesHomeMonthSnapshot } from \"./sales-home-month.mjs\";\nimport { useSalesHomeRail }", "import { useSalesHomeRail }", 1]
+    ];
+    for (const [after, before, count] of edits) {
+      if (source.split(after).length !== count + 1) throw Error("Home month guard changed");
+      source = source.split(after).join(before);
+    }
+    if (sha(source) !== "473132cbd8edb86f1633a9f0131162fb8eddca4021f0c19ffbadc439e14cc6fc") throw Error("Home month input changed");
+  }
   if (sha(source) === "473132cbd8edb86f1633a9f0131162fb8eddca4021f0c19ffbadc439e14cc6fc") {
     // Undo only the reviewed Home integration before the frozen Calendar inverse.
     const homeSlots = [

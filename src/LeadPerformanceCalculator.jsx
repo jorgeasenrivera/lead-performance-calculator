@@ -1,3 +1,4 @@
+import { currentSalesHomeMonth, salesHomeMonthScope, salesHomeMonthSnapshot } from "./sales-home-month.mjs";
 import { useSalesHomeRail } from "./sales-home-rail.mjs";
 import { SalesBadgePicker, SalesBadgeProvider, SalesOwnBadge, SalesProfileButton, useSalesBadge } from "./SalesBadgePicker.jsx";
 import { salesMotionKey, readSalesMotion, writeSalesMotion, reduceSalesMotion } from "./sales-motion-preference.mjs";
@@ -11090,7 +11091,7 @@ function CornerMilestone({ mile, goalMade, units, daysLeft, onClose }) {
 }
 
 function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, cfg,
-                    monthStats, boardThr, goals, off, scheduleOff, scheduleAccount, days, offToday, offState, activityNow, onOffAnswer, onHelp, onYou = null,
+                    homeMonth, off, scheduleOff, scheduleAccount, days, offToday, offState, activityNow, onOffAnswer, onHelp, onYou = null,
                     line, toFloor, upsToday = 0, roster = [], still = false }) {
   const [sheet, setSheet] = useState(null);
   const coachingTrigger = useRef(null);
@@ -11191,7 +11192,10 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   ];
 
   // The month, from the row the wall already publishes for this store.
-  const ms = (monthStats && (monthStats[norm(meFull)] || monthStats[norm(meLabel)])) || null;
+  const monthStats = homeMonth?.stats;
+  const boardThr = homeMonth?.thresholds;
+  const reportKey = homeMonth?.reportKey;
+  const ms = reportKey ? monthStats?.[reportKey] : null;
   const units = ms
     ? deliveredUnits(ms)
     : null;
@@ -11200,7 +11204,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   /* A projection off one or two days is a coin toss dressed as a number; the
      bar waits until the month has enough days to mean something. */
   const pace = units != null && dayN >= 3 ? Math.round((units / dayN) * daysInMonth * 10) / 10 : null;
-  const goal = (goals && (goals[norm(meFull)] ?? goals[norm(meLabel)])) ?? null;
+  const goal = reportKey ? homeMonth.goals?.[reportKey] ?? null : null;
   const newU = ms && ms.newUnits != null ? ms.newUnits : null;
   const usedU = ms && ms.usedUnits != null ? ms.usedUnits : null;
   const offMine = (off && (off[norm(meFull)] || off[norm(meLabel)])) || [];
@@ -11329,13 +11333,13 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
     if (!monthStats) return null;
     const all = Object.entries(monthStats).map(([k, s2]) => ({
       k, units: deliveredUnits(s2),
-    })).filter((r) => r.units > 0 || r.k === norm(meFull) || r.k === norm(meLabel));
+    })).filter((r) => r.units > 0 || r.k === reportKey);
     all.sort((x2, y2) => y2.units - x2.units || x2.k.localeCompare(y2.k));
     /* Ties share a place: two on 8 are both third and the next is fifth, the
        way a board on a wall reads. The alphabet only orders the rows (B4). */
     let last = null, rk = 0;
     all.forEach((r, i) => { if (r.units !== last) { rk = i + 1; last = r.units; } r.rank = rk; });
-    const meIdx = all.findIndex((r) => r.k === norm(meFull) || r.k === norm(meLabel));
+    const meIdx = all.findIndex((r) => r.k === reportKey);
     return { all, meIdx };
   })();
   const title = (k) => k.split(" ").map((w) => w ? w[0].toUpperCase() + w.slice(1) : w).join(" ");
@@ -11785,19 +11789,43 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   const [appOpen, setAppOpen] = useState(false);
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
   const appLink = isIOS ? APP_STORE_LINKS.ios : APP_STORE_LINKS.android;
+  const [homeSnapshot, setHomeSnapshot] = useState(null);
+  const homePeriod = date.slice(0, 7);
+  const homeScope = salesHomeMonthScope(store, homePeriod, account);
+  const homeMonth = currentSalesHomeMonth(homeSnapshot, homeScope, account, meId);
+  const retryHomeMonth = useRef(null);
   useEffect(() => {
-    let dead = false;
-    loadShared(`lpc:board:${store}:v1`, null)
-      .then((b) => {
+    let dead = false, pending = false, missing = true;
+    const read = async (initial = false) => {
+      if (dead || pending || (!initial && (!account || !missing || document.hidden || today().slice(0, 7) !== homePeriod))) return;
+      pending = true;
+      try {
+        const b = await loadShared(`lpc:board:${store}:v1`, null);
         if (dead || !b) return;
+        const snapshot = salesHomeMonthSnapshot(b, store, homePeriod, account);
+        missing = !snapshot?.reportKey || snapshot.stats?.[snapshot.reportKey] == null;
+        setHomeSnapshot(snapshot);
+        // Recovery reads update only Home. Leave other board consumers on their original feed.
+        if (!initial) return;
         if (b.months) setMonthStats((b.months[b.ym] || {}).stats || null);
         setBoardThr(b.thresholds || null);
         setBoardExtra({ goals: b.goals || {}, off: b.off || {} });
         setBoardRoster(Array.isArray(b.roster) ? b.roster : []);
-      })
-      .catch(() => {});
-    return () => { dead = true; };
-  }, [store]);
+      } catch { /* Unavailable stays unknown until the next foreground or activity refresh. */ }
+      finally { pending = false; }
+    };
+    const retry = () => read();
+    retryHomeMonth.current = retry;
+    read(true);
+    document.addEventListener("visibilitychange", retry);
+    window.addEventListener("pageshow", retry);
+    return () => {
+      dead = true;
+      retryHomeMonth.current = null;
+      document.removeEventListener("visibilitychange", retry);
+      window.removeEventListener("pageshow", retry);
+    };
+  }, [store, homePeriod, account]);
   /* My own published schedule for this store and month (SCHEDULER-PHONE-OWN-READ). Only a
      build with the Scheduler on asks, and only for an account. It is read again whenever the
      app comes back to the front, so a schedule republished in the same month shows up then.
@@ -11944,7 +11972,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
       } catch (e) { /* the panel says so itself if nothing arrives */ }
     };
     pull();
-    const t = setInterval(pull, 120000);
+    const t = setInterval(() => { pull(); retryHomeMonth.current?.(); }, 120000);
     return () => { dead = true; clearInterval(t); };
   }, [store, date, meFull, meLabel]);
   useEffect(() => {
@@ -12698,8 +12726,8 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     );
     corner = (
       <MyCorner still={tab !== "corner"} store={store} date={date} me={null} meId={meId} meFull={meFull} meLabel={meLabel}
-        mine={mine} mineAt={mineAt} std={std} cfg={cfg} monthStats={monthStats} boardThr={boardThr}
-        goals={boardExtra.goals} off={boardExtra.off} scheduleOff={myOff} scheduleAccount={ownOn && import.meta.env.VITE_SALES_TIMED_WEEK === "1" ? account : null} days={days}
+        mine={mine} mineAt={mineAt} std={std} cfg={cfg} homeMonth={homeMonth}
+        off={boardExtra.off} scheduleOff={myOff} scheduleAccount={ownOn && import.meta.env.VITE_SALES_TIMED_WEEK === "1" ? account : null} days={days}
         offToday={offToday} offState={offState} activityNow={activityNow} onOffAnswer={answerOff}
         onHelp={() => { buzz(8); setHelpPanel(true); }} onYou={() => { buzz(8); setHelpOpen(true); }}
         line={line} myPos={0} availableAhead={0} joinable={open && !!accountPerson} toFloor={() => setTab("floor")}
@@ -12827,8 +12855,8 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
        sight, at sign-in or at open, they arrive as they always have. */
     corner = (
       <MyCorner still={tab !== "corner"} store={store} date={date} me={me} meId={meId} meFull={meFull} meLabel={meLabel}
-        mine={mine} mineAt={mineAt} std={std} cfg={cfg} monthStats={monthStats} boardThr={boardThr}
-        goals={boardExtra.goals} off={boardExtra.off} scheduleOff={myOff} scheduleAccount={ownOn && import.meta.env.VITE_SALES_TIMED_WEEK === "1" ? account : null} days={days}
+        mine={mine} mineAt={mineAt} std={std} cfg={cfg} homeMonth={homeMonth}
+        off={boardExtra.off} scheduleOff={myOff} scheduleAccount={ownOn && import.meta.env.VITE_SALES_TIMED_WEEK === "1" ? account : null} days={days}
         offToday={offToday} offState={offState} activityNow={activityNow} onOffAnswer={answerOff}
         onHelp={() => { buzz(8); setHelpPanel(true); }} onYou={() => { buzz(8); setHelpOpen(true); }}
         line={line} myPos={myPos} availableAhead={availableAhead} toFloor={() => setTab("floor")}

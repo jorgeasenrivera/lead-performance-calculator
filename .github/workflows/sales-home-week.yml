@@ -4,6 +4,8 @@ on:
     paths:
       - 'src/SalesHomeWeek.jsx'
       - 'src/sales-home-week.*'
+      - 'src/sales-home-month.mjs'
+      - 'scripts/probe-sales-home-month.mjs'
       - 'src/LeadPerformanceCalculator.jsx'
       - 'src/SalesCalendarWeek.jsx'
       - 'src/SalesCalendar.jsx'
@@ -58,6 +60,7 @@ jobs:
           done
           node scripts/probe-sales-home-week.mjs
           node scripts/probe-sales-home-activity.mjs
+          node scripts/probe-sales-home-month.mjs
           # The layout journey joins the disposable floor. Keep it last in this fixture.
           node scripts/probe-sales-home-layout.mjs
       - name: Exercise published cross-month Sales schedule
