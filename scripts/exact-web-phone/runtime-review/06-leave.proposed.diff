@@ -1,0 +1,267 @@
+diff --git a/api/_phone-command.mjs b/api/_phone-command.mjs
+--- a/api/_phone-command.mjs
++++ b/api/_phone-command.mjs
+@@ -7,7 +7,7 @@
+ import { norm } from "./_report-parsers.mjs";
+ import { TEST_ID } from "./_store-keys.mjs";
+ import { stationGate } from "./_station-gate.mjs";
+-import { OFFER_MS, offerOf, openSit, roomInUse, seatsOf, stationModeOf, stationOf,
++import { releasePerson, OFFER_MS, offerOf, openSit, roomInUse, seatsOf, stationModeOf, stationOf,
+   stationPlanOf, takeOffer, waitingFor } from "./_stations.mjs";
+
+ const review = "review-phone-offer", accept = "accept-phone-offer", receipt = "phone-offer-receipt";
+@@ -26,14 +26,26 @@
+     key(b.store) && key(b.desk) && /^\d{4}-\d\d-\d\d$/.test(b.day) &&
+     uuid(b.offerId) && uuid(b.operationId) && instant(b.offeredAt) && instant(b.until) && b.offeredAt < b.until;
+ }
+-const lineActions=["join-line","back-line","lunch-line","away-line","leave-desk","lunch-desk"];
++const lineActions=["leave-line","join-line","back-line","lunch-line","away-line","leave-desk","lunch-desk"];
+ function validLine(b){
+   if(!b || b.store!=="fixture" || !lineActions.includes(b.action)) return false;
+   let fields=["store","action","day"];
++  if(b.action==="join-line" && b.afterExit!==undefined){
++    if(!instant(b.afterExit)) return false;
++    fields.push("afterExit");
++  }
++  if(b.action==="leave-line"){
++    if(!Number.isSafeInteger(b.historyCount)||!Number.isSafeInteger(b.sitCount)) return false;
++    fields.push("historyCount","sitCount");
++    if(b.offerDesk!==undefined){
++      if(!key(b.offerDesk)||!instant(b.offeredAt)||!instant(b.until)) return false;
++      fields.push("offerDesk","offeredAt","until");
++    }
++  }
+   if(b.action!=="join-line"){
+     fields.push("status","statusAt","joinedAt");
+     if(!instant(b.statusAt)||!instant(b.joinedAt)) return false;
+-    if(b.action.endsWith("-desk")){
++    if(b.action.endsWith("-desk") || (b.action==="leave-line" && b.desk!==undefined)){
+       fields.push("desk","at");
+       if(!instant(b.at)||!key(b.desk)) return false;
+     }
+@@ -44,13 +56,21 @@
+   const members=row.line.filter(x=>x.id===person);
+   const desks=Object.keys(row.stations||{}).filter(k=>row.stations[k]?.id===person);
+   const sits=(row.sits||[]).filter(x=>x.id===person&&!x.out);
+-  const seated=b.action.endsWith("-desk");
++  const leaving=b.action==="leave-line";
++  const seated=b.action.endsWith("-desk") || (leaving && b.desk!==undefined);
++  if(b.action==="join-line" && (row.history||[]).findLast(e=>e.action==="left")?.t!==b.afterExit) return refuse();
++  if(leaving){
++    if(b.historyCount!==(row.history||[]).length || b.sitCount!==(row.sits||[]).length) return refuse();
++    const offers=Object.entries(row.offers||{}).filter(([,o])=>o?.id===person);
++    if(offers.length>1 || offers[0]?.[0]!==b.offerDesk || offers[0]?.[1].at!==b.offeredAt ||
++      offers[0]?.[1].until!==b.until || (seated && offers.length)) return refuse();
++  }
+   if(members.length!==(b.action==="join-line"?0:1)||desks.length!==Number(seated)||sits.length!==Number(seated)) return refuse();
+   if(seated && (desks[0]!==b.desk || row.stations[b.desk].at!==b.at ||
+       String(sits[0].st)!==b.desk || sits[0].in!==b.at)) return refuse();
+   const m=members[0];
+   if(m && (m.test || m.status!==b.status || m.statusAt!==b.statusAt || m.joinedAt!==b.joinedAt ||
+-      !(b.action==="back-line"?["lunch","away"]:["waiting"]).includes(m.status))) return refuse();
++      !(leaving && !seated?["waiting","lunch","away"]:b.action==="back-line"?["lunch","away"]:["waiting"]).includes(m.status))) return refuse();
+   if(cancelled()) return refuse();
+   const hit=await single("select * from offer_private.line_move($1,$2,$3,$4,$5)",[user,id,q.pos,q.writer,b.action]);
+   if(!hit || cancelled()) return refuse();
+@@ -60,6 +80,16 @@
+     const r=match(row.roster,person), label=r.label||r.name;
+     next={...row,line:[...row.line,{id:person,label,joinedAt:now,status:"waiting",statusAt:now}],
+       history:[...(row.history||[]),{t:now,action:"signed-in",id:person,who:label,by:"self"}]};
++  }else if(leaving){
++    const released=releasePerson(row,person,now,"out");
++    if(released.changed!==seated) return refuse();
++    const prior=seated?released.row:row;
++    next={...prior,line:prior.line.filter(x=>x.id!==person),
++      history:[...(prior.history||[]),{t:now,action:"left",from:m.awayReason||null,id:person,who:m.label,by:"self"}]};
++    if(b.offerDesk){
++      const o=row.offers[b.offerDesk];
++      next.offers={...row.offers,[b.offerDesk]:{id:null,at:o.at,passed:o.passed||[]}};
++    }
+   }else{
+     const result=applyPhoneAction(config,b.store,row,person,b.action,now);
+     if(!result.changed) return refuse();
+diff --git a/src/phone-demo.mjs b/src/phone-demo.mjs
+--- a/src/phone-demo.mjs
++++ b/src/phone-demo.mjs
+@@ -49,15 +49,26 @@
+       s.day===day && s.generation===generation;
+   };
+   let pending=false;
+-  return async (action,member,seat)=>{
+-    if (pending || !same() || !["join-line","back-line","lunch-line","away-line","leave-desk","lunch-desk"].includes(action))
++  return async (action,member,seat,reviewedRow)=>{
++    if (pending || !same() || !["leave-line","join-line","back-line","lunch-line","away-line","leave-desk","lunch-desk"].includes(action))
+       return {state:"ignored"};
+     const b={action,store,day};
++    if(action==="join-line"){
++      const last=reviewedRow?.history?.findLast(e=>e.action==="left");
++      if(last) b.afterExit=last.t;
++    }
++    if(action==="leave-line"){
++      if(!reviewedRow || !member?.id) return {state:"ignored"};
++      b.historyCount=reviewedRow.history?.length||0;
++      b.sitCount=reviewedRow.sits?.length||0;
++      const offer=Object.entries(reviewedRow.offers||{}).find(([,o])=>o?.id===member.id);
++      if(offer) Object.assign(b,{offerDesk:offer[0],offeredAt:offer[1].at,until:offer[1].until});
++    }
+     if(action!=="join-line"){
+       if(!member) return {state:"ignored"};
+       const {status,statusAt,joinedAt}=member;
+       Object.assign(b,{status,statusAt,joinedAt});
+-      if(action.endsWith("-desk")){
++      if(action.endsWith("-desk") || (action==="leave-line" && seat)){
+         if(!seat) return {state:"ignored"};
+         Object.assign(b,{desk:String(seat.n),at:seat.at});
+       }
+diff --git a/scripts/exact-web-phone/rights.proof.sql b/scripts/exact-web-phone/rights.proof.sql
+--- a/scripts/exact-web-phone/rights.proof.sql
++++ b/scripts/exact-web-phone/rights.proof.sql
+@@ -258,7 +258,7 @@
+  r jsonb; person text; label text; m jsonb; i int; sit int; desk text;
+  evt jsonb; target text; ts text; o record;
+ begin
+- if act is null or act not in ('join-line','lunch-line','away-line','back-line','leave-desk','lunch-desk') then return; end if;
++ if act is null or act not in ('leave-line','join-line','lunch-line','away-line','back-line','leave-desk','lunch-desk') then return; end if;
+  select q.data into strict r from public.queue_public q where q.id=room and q.store='fixture'
+   and q.ctid=pos and q.xmin::text=rev for update;
+  select f.person_id into strict person from offer_private.linked(actor) f, offer_private.profile(actor) p
+@@ -276,8 +276,10 @@
+      'id',person,'label',label,'joinedAt',ts,'statusAt',ts,'status','waiting')));
+    evt:=jsonb_build_object('action','signed-in');
+  else
+-   if m is null or (desk is not null)<>(act in ('leave-desk','lunch-desk')) then return; end if;
+-   if act='back-line' then
++   if m is null or (act<>'leave-line' and (desk is not null)<>(act in ('leave-desk','lunch-desk'))) then return; end if;
++   if act='leave-line' and desk is null then
++     if coalesce(m->>'status','') not in ('waiting','lunch','away') then return; end if;
++   elsif act='back-line' then
+      if m->>'status' not in ('away','lunch') then return; end if;
+    elsif m->>'status' is distinct from 'waiting' then return;
+    end if;
+@@ -288,18 +290,21 @@
+      r:=jsonb_set(r,array['sits',sit::text],(r->'sits'->sit)||jsonb_build_object('out',ts,'why',
+        case when act='lunch-desk' then 'lunch' else 'out' end));
+    end if;
+-   if act<>'leave-desk' then
++   if act='leave-line' then
++     r:=jsonb_set(r,'{line}',(r->'line')-i);
++     evt:=jsonb_build_object('action','left','from',nullif(m->>'awayReason',''));
++   elsif act<>'leave-desk' then
+      target:=case act when 'back-line' then 'waiting' when 'away-line' then 'away' else 'lunch' end;
+      evt:=case when target='waiting' then jsonb_build_object('action','back','from',coalesce(m->>'awayReason',m->>'status'))
+        else jsonb_build_object('action',target) end;
+      r:=jsonb_set(r,array['line',i::text],m||jsonb_build_object('status',target,'statusAt',ts,
+        'awayReason',nullif(target,'waiting')));
+-     -- Remove only the paused person's live reservation. The Manager issues the next round.
+-     if target<>'waiting' then
++   end if;
++   -- Withdraw only the departing or paused member's reservation.
++   if act='leave-line' or target in ('lunch','away') then
+        for o in select key,value from jsonb_each(r->'offers') where value->>'id'=person loop
+          r:=jsonb_set(r,array['offers',o.key],jsonb_build_object('id',null,'at',o.value->>'at','passed',coalesce(o.value->'passed','[]'::jsonb)));
+        end loop;
+-     end if;
+    end if;
+  end if;
+  if evt is not null then
+diff --git a/scripts/exact-web-phone/run.local.mjs b/scripts/exact-web-phone/run.local.mjs
+--- a/scripts/exact-web-phone/run.local.mjs
++++ b/scripts/exact-web-phone/run.local.mjs
+@@ -9,7 +9,7 @@
+ import pg from "pg";
+ import { tick } from "./manager-fixture.mjs";
+ import { localClock } from "../../api/_rooms.mjs";
+-import { rollOffers } from "../../api/_stations.mjs";
++import { releasePerson, rollOffers } from "../../api/_stations.mjs";
+
+ const host = process.argv[2];
+ assert.ok(host?.startsWith("/") && statSync(host).uid === process.getuid() && !(statSync(host).mode & 0o077));
+@@ -424,6 +424,88 @@
+   context.generation++;
+   assert.equal((await use("away-line",(await state()).data.line[0])).state,"ignored");
+   assert.equal(sent.length,3);
++  {
++    // Use the exact pinned single-room helper as the oracle, with the same desk release.
++    const lpc=source("../../src/LeadPerformanceCalculator.jsx");
++    const start=lpc.indexOf("function salesRoomExitRow("), end=lpc.indexOf("\n}",start);
++    assert.ok(start>0 && end>start);
++    const legacy=new Function("releasePerson",lpc.slice(start,end+2)+"\nreturn salesRoomExitRow;")(releasePerson);
++    lostReply=false;
++    const control=phoneLineControl({...opts,...context},enabled);
++    const read=async()=> (await state()).data;
++    const enter=async()=>assert.equal((await control("join-line",null,null,await read())).state,"changed");
++    const exit=r=>control("leave-line",r.line[0],r.stations?.[desk]?{n:desk,at:r.stations[desk].at}:null,r);
++    await seed({...empty,line:[]});
++    await enter();
++    const unoffered=await read();
++    const count=sent.length;
++    assert.equal((await control("leave-line",unoffered.line[0])).state,"ignored");
++    assert.equal(sent.length,count);
++    await tick(input);
++    const prior=await read();
++    assert.equal((await exit(unoffered)).state,"refused");
++    const {state:ok1,...ticket}=await call(review);
++    assert.equal(ok1,"offered");
++    const a0=await state();
++    assert.equal((await move({action:"checkout",store,day})).state,"refused");
++    assert.equal((await move({...sent.at(-1),forDay:true})).state,"refused");
++    assert.equal((await move({...sent.at(-1),person:"worker"})).state,"refused");
++    assert.equal((await move(sent.at(-1),"peer")).state,"refused");
++    assert.deepEqual(await state(),a0);
++    const {at,state:done}=await exit(prior);
++    assert.equal(done,"changed");
++    const expected=legacy(structuredClone(prior),person,at,true);
++    const offer=prior.offers[desk];
++    expected.offers[desk]={id:null,at:offer.at,passed:offer.passed||[]};
++    assert.deepEqual(await read(),expected);
++    await deny(accept(ticket));
++    const oldExit=sent.at(-1);
++    assert.equal((await move(join)).state,"refused");
++    await enter();
++    assert.equal((await move(oldExit)).state,"refused");
++    const waiting=await read();
++    assert.equal((await control("away-line",waiting.line[0])).state,"changed");
++    assert.equal((await exit(waiting)).state,"refused");
++    const pausedRow=await read();
++    const pausedAck=await exit(pausedRow);
++    assert.equal(pausedAck.state,"changed");
++    assert.deepEqual(await read(),legacy(structuredClone(pausedRow),person,pausedAck.at,true));
++    await enter();
++    await tick(input);
++    const {state:ok2,...freshOffer}=await call(review);
++    assert.equal(ok2,"offered");
++    const beforeClaim=await read();
++    const acceptedCommand=accept(freshOffer);
++    assert.equal((await call(acceptedCommand)).state,"accepted");
++    const seatedRow=await read();
++    assert.equal((await exit(beforeClaim)).state,"refused");
++    assert.equal((await control("leave-line",seatedRow.line[0],{n:desk,at:new Date(0).toISOString()},seatedRow)).state,"refused");
++    assert.deepEqual(await read(),seatedRow);
++    lostReply=true;
++    const n=sent.length;
++    const replies=await Promise.all([exit(seatedRow),exit(seatedRow)]);
++    assert.deepEqual(replies.map(x=>x.state),["unknown","ignored"]);
++    assert.equal(sent.length,n+1);
++    const after=await read();
++    assert.deepEqual(after,legacy(structuredClone(seatedRow),person,after.history.at(-1).t,true));
++    assert.equal(after.history.at(-1).action,"left");
++    assert.equal(after.sits.at(-1).why,"out");
++    assert.equal((await call(receipt(acceptedCommand))).state,"accepted");
++    const replay=sent.at(-1);
++    assert.equal((await move(replay)).state,"refused");
++    assert.deepEqual(await read(),after);
++    lostReply=false;
++    await enter();
++    const r=await read();
++    await exit({...r,history:[]});
++    const command=sent.at(-1);
++    const exact={...command,historyCount:r.history.length};
++    const both=await Promise.all([move(exact),move(exact)]);
++    assert.deepEqual(both.map(x=>x.state).sort(),["changed","refused"]);
++    assert.equal((await read()).history.length,r.history.length+1);
++    assert.deepEqual(await untouched(),before);
++    console.log("PASS Phone-only leave vs exact LPC helper, active reservation withdrawn, paused and seated exits, stale visit/status/offer/seat denied, one exit after response loss, previous receipt valid, no checkout or Floor write");
++  }
+   console.log("PASS Phone controls through SDK auth stub and actual handler, double press, lost return reply, readback, session change");
+   assert.deepEqual(await untouched(),before);
+   console.log("PASS web join race, rotation, pause invalidation, return, reissue, real accept, atomic lunch, original receipt, seat return, stale seat, revoke, other room/store untouched");
