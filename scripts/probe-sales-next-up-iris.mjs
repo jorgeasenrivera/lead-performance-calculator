@@ -87,22 +87,25 @@ const browser = await engine.launch({ executablePath });
         if (!marker) return animation;
         const markerAtStart = marker.getBoundingClientRect().toJSON();
         const wasLifted = getComputedStyle(marker).visibility;
-        animation.pause();
-        animation.ready.then(async () => {
-          animation.currentTime = opening ? 0 : 515;
-          await new Promise(resolve => requestAnimationFrame(resolve));
-          const rect = item => item.getBoundingClientRect().toJSON();
-          const result = { marker:markerAtStart, flying:rect(this), duration:options.duration, easing:options.easing, wasLifted };
-          if (opening) {
-            result.center = { width: this.offsetWidth, height: this.offsetHeight };
-            lift(result);
-          } else {
-            Element.prototype.animate = animate;
-            land(result);
-          }
-          animation.currentTime = 0;
-          animation.play();
-        }, error => { if (error.name !== "AbortError") throw error; });
+        // Observe after the app has assigned both starts on the shared timeline.
+        queueMicrotask(() => {
+          animation.pause();
+          animation.ready.then(async () => {
+            animation.currentTime = opening ? 0 : 515;
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            const rect = item => item.getBoundingClientRect().toJSON();
+            const result = { marker:markerAtStart, flying:rect(this), duration:options.duration, easing:options.easing, wasLifted };
+            if (opening) {
+              result.center = { width: this.offsetWidth, height: this.offsetHeight };
+              lift(result);
+            } else {
+              Element.prototype.animate = animate;
+              land(result);
+            }
+            animation.currentTime = 0;
+            animation.play();
+          }, error => { if (error.name !== "AbortError") throw error; });
+        });
         return animation;
       };
     });
@@ -136,9 +139,6 @@ const browser = await engine.launch({ executablePath });
     assert.equal(clip.duration, 570);
     assert.match(clip.values[0], /^circle\(0px at /);
     assert.notEqual(clip.values[0], clip.values[1]);
-    if (evidence && mode === "flight") await page.screenshot({
-      path: `${evidence}/iris-${engine.name()}-${pane.replaceAll(" ", "-")}.png`,
-    });
     if (customBadge) {
       const palette = await overlay.evaluate(root => {
         const css = selector => getComputedStyle(root.querySelector(selector));
@@ -175,6 +175,10 @@ const browser = await engine.launch({ executablePath });
       assert.equal(await overlay.locator(".next-iris-owned-pix").count(), 0);
       assert.match(await overlay.locator(".next-iris-pix .room-cue-pix").first().evaluate(el => getComputedStyle(el).maskImage), /\/sage\/[^/]+\.png/);
     }
+    if (evidence && mode === "flight") await page.screenshot({
+      path: `${evidence}/iris-${engine.name()}-${pane.replaceAll(" ", "-")}.png`,
+    });
+
     if (mode==="nav") {
       await page.getByRole("tab",{name:"Live Floor",exact:true}).click();
       await overlay.waitFor({state:"detached"});
