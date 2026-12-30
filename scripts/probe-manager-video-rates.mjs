@@ -111,11 +111,12 @@ try {
           new URL(request.url()).searchParams.get("key") === "eq.lpc:store:sage-demo:v2";
         const saved = page.waitForResponse(response => target(response.request()));
         const file = (name, rows) => ({ name, mimeType: "text/csv", buffer: Buffer.from(rows.join("\n")) });
-        const video = (range, count) => file(`manager-video-${range}.csv`, [
+        const video = (range, count, engaged = 406, tail = []) => file(`manager-video-${range}.csv`, [
           "User,BH Lead,,,Engaged,,",
           "User,Opps,Personalized Video,Personalized Video %,Opps,Personalized Video,Personalized Video %",
-          `Dev Okonjo,717,${count},0.57,1445,406,0.28`,
-          `Grand Total,717,${count},0.57,1445,406,0.28`,
+          `Dev Okonjo,717,${count},0.57,1445,${engaged},0.28`,
+          `Grand Total,717,${count},0.57,1445,${engaged},0.28`,
+          ...tail,
         ]);
         await upload.setInputFiles([
           video("2026-11-01_to_2026-11-20", 300),
@@ -127,7 +128,8 @@ try {
           video("2026-12-01_to_2026-12-10", 1),
           video("undated", 1),
           // A malformed newer BH pair cannot clear the qualified pair.
-          video("2026-11-01_to_2026-11-30", ""),
+          video("2026-11-01_to_2026-11-30", 2, 406, ['"Team subtotal']),
+          video("2026-11-01_to_2026-11-30", "", 0),
           file("manager-appointment-2026-11-01_to_2026-11-29.csv", [
             "User,Appt Data,Appt Video", "User,Total Scheduled,Video Day of Appt",
             "Dev Okonjo,3,1", "Fictional Unlinked,400,216", "Grand Total,403,217",
@@ -140,7 +142,7 @@ try {
         assert.deepEqual(value.months["2026-12"].videoTotals, covered(unknown, "2026-12", "17"));
         assert.deepEqual(value.months["2026-11"].videoTotals, {
           ...covered(totals, "2026-11", "29"),
-          ...covered({ engagedVideoPct: totals.engagedVideoPct }, "2026-11", "30"),
+          ...covered({ engagedVideoPct: { videos: 0, of: 1445 } }, "2026-11", "30"),
         });
         console.log(engine.name(), "PASS actual manual upload reached private store compare-and-swap");
       }

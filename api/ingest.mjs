@@ -397,7 +397,7 @@ function applyToStore(data, entries, sourceLabel) {
     }
     next.deliverySummaryObservations = { ...observations, [month]: monthObservations };
   }
-  for (const { rows, type, fileName, actDay: fileDay, rollup, stated, printedRange } of entries) {
+  for (const { rows, type, fileName, actDay: fileDay, rollup, stated, printedRange, cleanCsv } of entries) {
     const actDay = (fileDay && fileDay <= day) ? fileDay : day;
     /* ---- The store's own line, which is not a person and never becomes one ----
        Filed beside the month's people rather than among them, because it answers
@@ -438,7 +438,7 @@ function applyToStore(data, entries, sourceLabel) {
     const raw = type === "delivery-summary"
       ? parseDeliverySummaryRows(rows)
       : parseReport(rows, type);
-    const videoTotals = videoCoverageUpdates(M.videoTotals, rows, type, fileName, month, day);
+    const videoTotals = cleanCsv ? videoCoverageUpdates(M.videoTotals, rows, type, fileName, month, day) : {};
     if (Object.keys(videoTotals).length) M.videoTotals = { ...M.videoTotals, ...videoTotals };
     const parsed = {};
     let skipped = 0;
@@ -682,7 +682,7 @@ export default async function handler(req, res) {
 
     for (const a of csvs) {
       const text = Buffer.from(a.content).toString("utf8").replace(/^\ufeff/, "");
-      const rows = Papa.parse(text, { skipEmptyLines: true }).data;
+      const { data: rows, errors } = Papa.parse(text, { skipEmptyLines: true });
       let type = detectReportType(rows, a.filename || "");
       /* The store roll-up carries no people at all, and it names its own store in
          its one row, so it does not depend on the address the way the other CSVs
@@ -720,7 +720,7 @@ export default async function handler(req, res) {
         continue;
       }
       entries.push({ store: addressStore, rows, type, fileName: a.filename || "email.csv",
-        actDay: activityDateFrom(a.filename),
+        actDay: activityDateFrom(a.filename), cleanCsv: errors.length === 0,
         fileB64: Buffer.from(a.content).toString("base64"), fileMime: "text/csv" });
     }
 
