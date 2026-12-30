@@ -64,10 +64,13 @@ function NextUpTakeover({ pulse, roomRef, finish, badge, particleMask }) {
     }
     const start = transform(from);
     if (!start) return;
-    const moving = [
-      target.animate([{ transform: start }, { transform: "none" }], { duration: 570, easing: ROOM_SWEEP, fill: "both" }),
-      reveal.animate(aperture(from), { duration: 570, easing: "cubic-bezier(.42,.08,.25,1)", fill: "both" }),
-    ];
+    const moving = [];
+    const opening = aperture(from);
+    // Commit the source pose before asking the compositor to move a newly
+    // mounted badge and clip layer. A nested frame leaves one paint opportunity.
+    target.style.transform = start;
+    reveal.style.clipPath = opening[0].clipPath;
+    layer.dataset.irisPriming = "true";
     // A new compositing layer can leave implicit starts pending in WebKit.
     // Keep the badge and aperture on one document timeline timestamp.
     function startTogether(animations) {
@@ -77,7 +80,6 @@ function NextUpTakeover({ pulse, roomRef, finish, badge, particleMask }) {
         if (animation.playState === "running") animation.startTime = startTime;
       }
     }
-    startTogether(moving);
     layer.dataset.roundTrip = "true";
     const name = original.querySelector("[data-queue-name]");
     const flyingName = target.querySelector(".next-iris-queue-name");
@@ -89,7 +91,7 @@ function NextUpTakeover({ pulse, roomRef, finish, badge, particleMask }) {
     const end = () => finish(pulse);
     const scroll = original.closest(".sf-scroll");
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const back = window.setTimeout(() => {
+    function returnToRail() {
       const landing = railBadge(roomRef.current, pulse.pane);
       const rect = landing?.getBoundingClientRect();
       if (landing !== original || !isInside(rect, layer.getBoundingClientRect())) return end();
@@ -108,13 +110,38 @@ function NextUpTakeover({ pulse, roomRef, finish, badge, particleMask }) {
           { duration: 230, easing: "ease-out", fill: "forwards" })));
       returning.addEventListener("finish", end, { once: true });
       scroll?.addEventListener("scroll", end, { passive: true, once: true });
-    }, irisReturnAt);
-    const fallback = window.setTimeout(end, irisDuration);
+    }
+    let launchFrame;
+    let back;
+    let fallback;
+    function begin() {
+      if (!target.isConnected || document.hidden || media.matches ||
+          railBadge(roomRef.current, pulse.pane) !== original) return end();
+      moving.push(
+        target.animate([{ transform: start }, { transform: "none" }], { duration: 570, easing: ROOM_SWEEP, fill: "both" }),
+        reveal.animate(opening, { duration: 570, easing: "cubic-bezier(.42,.08,.25,1)", fill: "both" }),
+      );
+      startTogether(moving);
+      target.style.removeProperty("transform");
+      reveal.style.removeProperty("clip-path");
+      delete layer.dataset.irisPriming;
+      back = window.setTimeout(returnToRail, irisReturnAt);
+      fallback = window.setTimeout(end, irisDuration);
+    }
+    const primeFrame = requestAnimationFrame(() => { launchFrame = requestAnimationFrame(begin); });
+    const onVisibility = () => { if (document.hidden) end(); };
+    document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("resize", end, { once: true });
     media.addEventListener("change", end, { once: true });
     return () => {
+      cancelAnimationFrame(primeFrame);
+      if (launchFrame != null) cancelAnimationFrame(launchFrame);
       window.clearTimeout(back);
       window.clearTimeout(fallback);
+      document.removeEventListener("visibilitychange", onVisibility);
+      target.style.removeProperty("transform");
+      reveal.style.removeProperty("clip-path");
+      delete layer.dataset.irisPriming;
       window.removeEventListener("resize", end);
       media.removeEventListener("change", end);
       scroll?.removeEventListener("scroll", end);

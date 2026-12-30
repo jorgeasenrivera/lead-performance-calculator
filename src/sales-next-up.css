@@ -227,3 +227,8 @@ button.grab-next:focus-visible { outline-offset: 4px; outline: 2px solid #fff9e2
   from { opacity: 0; transform: translateY(8px) scale(.97); }
   to { opacity: 1; transform: none; }
 }
+
+/* Publish the source pose for one paint before running the Iris artwork. */
+.next-up-takeover[data-iris-priming=true] :is(.next-up-wordmark,.next-iris-emblem i,.next-iris-pix){
+  animation-play-state:paused;
+}
