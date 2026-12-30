@@ -1,0 +1,124 @@
+diff --git a/scripts/scheduler-performance/sales-integrated-preview-input.mjs b/scripts/scheduler-performance/sales-integrated-preview-input.mjs
+index dfd1488..690c942 100644
+--- a/scripts/scheduler-performance/sales-integrated-preview-input.mjs
++++ b/scripts/scheduler-performance/sales-integrated-preview-input.mjs
+@@ -2,6 +2,35 @@ import { createHash } from "node:crypto";
+ 
+ // Restore Week, then Rooms, before the existing Home inverse.
+ const stages = [
++  // Restore the prior Phone demo entry wiring before the historical chain.
++  [
++    "161130f98fb3a2e5227bd17ab45985cd2011d3198502a812f3e0dc0715f42885",
++    "68882cffb92654ffdd5f58c09fca9525b1d8e68275707532350e42c3b2ba5f17",
++    [
++      [
++        9889,
++        9890,
++        [
++          "  useEffect(() => { if (!active) { setLeaveChoice(false); setDemoLeave(null); } }, [active]);\n"
++        ]
++      ],
++      [
++        9969,
++        9974,
++        [
++          "    applyRoom: fresh => { ++phoneReadEpoch.current; setRow(fresh); },\n"
++        ]
++      ],
++      [
++        10557,
++        10559,
++        [
++          "      {active && demo?.message && <div className=\"sales-departure-notice\" role=\"status\">\n",
++          "        {demo.message}{demo.needsRefresh && <button type=\"button\" onClick={demo.refresh}>Refresh Phone Line</button>}\n"
++        ]
++      ]
++    ]
++  ],
+   // Local Phone demo entry wiring reverses to frozen #620.
+   [
+     "68882cffb92654ffdd5f58c09fca9525b1d8e68275707532350e42c3b2ba5f17",
+@@ -1776,7 +1805,7 @@ const sha = source => createHash("sha256").update(source).digest("hex");
+ 
+ export function salesIntegratedPreviewInput(source) {
+   const digest = sha(source);
+-  const start = digest === stages[0][0] ? 0 : digest === stages[1][0] ? 1 : -1;
++  const start = digest === stages[0][0] ? 0 : digest === stages[1][0] ? 1 : digest === stages[2][0] ? 2 : -1;
+   if (start < 0) return source;
+   for (const [expected, restored, changes] of stages.slice(start)) {
+     if (sha(source) !== expected) throw Error("Integrated Sales inverse input drifted.");
+diff --git a/src/LeadPerformanceCalculator.jsx b/src/LeadPerformanceCalculator.jsx
+index f0b24f8..7f8ff81 100644
+--- a/src/LeadPerformanceCalculator.jsx
++++ b/src/LeadPerformanceCalculator.jsx
+@@ -9887,7 +9887,7 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test =
+   const leavingLine = useRef(false);
+   const clearLeftLine = useCallback(() => setLeftLine(null), []);
+   const [demoLeave, setDemoLeave] = useState(null);
+-  useEffect(() => { if (!active) { setLeaveChoice(false); setDemoLeave(null); } }, [active]);
++  useEffect(() => { if (!active) { setLeaveChoice(false); setDemoLeave(null); if (phoneDemoAccount) setLeftLine(null); } }, [active, phoneDemoAccount]);
+   /* An account that a manager has joined to a name IS the identity, the same
+      way it already is on the floor: no daily code, no name to type. The QR
+      stays the second door into this very screen for anybody without one. */
+@@ -9967,7 +9967,11 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test =
+       }
+       return fresh;
+     },
+-    applyRoom: fresh => { ++phoneReadEpoch.current; setRow(fresh); },
++    applyRoom: (fresh, left) => {
++      ++phoneReadEpoch.current;
++      setRow(fresh);
++      if (left && active) setLeftLine({ forDay: false });
++    },
+   });
+   const demoBlockRead = useRef(null);
+   demoBlockRead.current = demo?.blockRead;
+@@ -10551,8 +10555,8 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test =
+       {active && demoLeave && <SalesRoomConfirm tone="phone" title="Leave Phone Line?" action="Leave Phone Line"
+         description="This leaves Phone Line only." onClose={() => setDemoLeave(null)}
+         onConfirm={() => { const entry = demoLeave; setDemoLeave(null); demo?.send("leave-line", entry.member, entry.seat, entry.row); }} />}
+-      {active && demo?.message && <div className="sales-departure-notice" role="status">
+-        {demo.message}{demo.needsRefresh && <button type="button" onClick={demo.refresh}>Refresh Phone Line</button>}
++      {active && demo?.message && <div className="sales-departure-notice" role="status" style={{ pointerEvents: "none" }}>
++        {demo.message}{demo.needsRefresh && <button type="button" style={{ pointerEvents: "auto" }} onClick={demo.refresh}>Refresh Phone Line</button>}
+       </div>}
+       <div className="q-stage" inert={demo?.blocked ? "" : undefined} aria-busy={demo?.blocked || undefined}
+         key={account ? undefined : eff + (eff === "done" && me ? ":" + me.status : "")}>{content}</div>
+diff --git a/src/usePhoneDemo.jsx b/src/usePhoneDemo.jsx
+index 9496f9d..e7e3e06 100644
+--- a/src/usePhoneDemo.jsx
++++ b/src/usePhoneDemo.jsx
+@@ -6,6 +6,7 @@ export function usePhoneDemo({ enabled, account, store, day, personId, row, getS
+   const latest = useRef(null);
+   const pending = useRef(null);
+   const attempt = useRef(null);
++  const departure = useRef(null);
+   const [status, setStatus] = useState(null);
+   const active = () => latest.current?.scope === scope;
+   useLayoutEffect(() => {
+@@ -39,7 +40,14 @@ export function usePhoneDemo({ enabled, account, store, day, personId, row, getS
+       const session = await current.getSession();
+       if (!active()) return;
+       if (session?.user?.id !== account) throw new Error("Phone Line session changed");
+-      current.applyRoom(fresh);
++      const exit = departure.current;
++      departure.current = null;
++      const receipt = exit?.scope === scope ? fresh.history?.[exit.historyCount] : null;
++      const left = receipt?.action === "left" && receipt.by === "self" && receipt.id === personId &&
++        Number.isFinite(Date.parse(receipt.t)) && (!exit.at || receipt.t === exit.at) &&
++        !fresh.line.some(member => member.id === personId) &&
++        !Object.values(fresh.stations || {}).some(seat => seat?.id === personId);
++      latest.current.applyRoom(fresh, left);
+       change(null, message);
+     } catch {
+       if (active()) change("unknown", "Phone Line could not refresh. Try refreshing before taking another action.");
+@@ -50,6 +58,9 @@ export function usePhoneDemo({ enabled, account, store, day, personId, row, getS
+     change("sending");
+     const reply = await signer.command(action, member, seat, reviewedRow);
+     if (!active()) return;
++    if (action === "leave-line" && (reply.state === "changed" || reply.state === "unknown")) {
++      departure.current = { scope, at: reply.at, historyCount: reviewedRow?.history?.length || 0 };
++    }
+     if (reply.state === "unknown") {
+       change("unknown", "The line change could not be confirmed. Refresh Phone Line before trying again.");
+       return;

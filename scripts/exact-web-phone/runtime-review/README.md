@@ -1,6 +1,6 @@
 # Phone offer runtime proposal
 
-**Independent source review only. Activation is unapproved.** This directory contains eight ordered inert unified diffs, optional inert browser probes, and review manifests. Neither CI nor the existing local harness applies these diffs. The draft has no new routes, Manager changes, database installation, credentials, flags or qualification changes. The normal app preview cannot exercise this proposal.
+**Independent source review only. Activation is unapproved.** This directory contains nine ordered inert unified diffs, optional inert browser probes, and review manifests. Neither CI nor the existing local harness applies these diffs. The draft has no new routes, Manager changes, database installation, credentials, flags or qualification changes. The normal app preview cannot exercise this proposal.
 
 ## Reproduction in an isolated local checkout
 
@@ -17,6 +17,7 @@ b79fde1c222b8da9329472d4f43010a2da3e09007e09ff9578cfad7907e6fee1  05-line.propos
 77e38385cb0a3727fdf9c87c0fd11c78d25109956e9357b8b97d2f0410ff39de  06-leave.proposed.diff
 d8ddb312305bf983ddfa5146627116ebdc7e6c9bc5e4dcecb9adc44f602cf9b4  07-actual-app-wiring.proposed.diff
 09aec6277b0277fd1ed76da50f3b54ac54baf8d23b0d8d44c306a809a0a2846e  08-shared-mutation-barrier.proposed.diff
+c92cbd45f99880456463e6d88157058bff88a14d32ca8d9067aeafdb58b99481  09-confirmed-departure-cradle.proposed.diff
 ```
 
 1. **Runtime** adds `api/_phone-command.mjs`, `api/_phone-issuer.mjs`, `api/_phone-preview.mjs`, `api/_phone-runtime.mjs`, `api/roll-phone-offers.mjs`, `api/web-phone-offer.mjs`, `src/phone-attempt.mjs` and `src/phone-demo.mjs`.
@@ -30,11 +31,13 @@ d8ddb312305bf983ddfa5146627116ebdc7e6c9bc5e4dcecb9adc44f602cf9b4  07-actual-app-
 
 8. **Shared mutation barrier** holds the same scoped lock for line changes and desk acceptance. A lost claim response leaves only the original receipt check available. Competing Phone Line mutations stay blocked until a definitive result and authoritative room refresh. Superseded authentication scopes discard the old lock and receipt state. The backend and grants are byte-identical to 01–07.
 
+9. **Confirmed departure cradle** invokes the existing Phone handset-turn and cradle cue only when an authoritative read confirms full self-departure at the reviewed history position. A matching acknowledgement timestamp is also required when available. This leaves the shared mutation barrier intact and preserves desk-only release, refused and cancelled actions, reduced motion and the default-off path. There is no additional backend or animation CSS.
+
 With dependencies installed and PostgreSQL 17 tools on PATH, run as a non-root user in the disposable tree. Use only fictional local build settings and no cloud database environment.
 
 ```bash
 set -e
-for patch in "$REVIEW_DIR"/0{1,2,3,4,5,6,7,8}-*.proposed.diff; do
+for patch in "$REVIEW_DIR"/0{1,2,3,4,5,6,7,8,9}-*.proposed.diff; do
   git apply --check "$patch"
   git apply "$patch"
 done
@@ -101,7 +104,7 @@ Keep both-lines and day-end checkout unavailable. They require separate Floor tr
 
 ## Actual app browser proof for 07
 
-Verify all delivered files with `(cd "$REVIEW_DIR" && sha256sum -c proposal-files.sha256)`. The ordered 01–07 product tree was `3c1e55b4e0c9b53b7d05a7e4b2ee67995d6d5edd`. After proposal 08 the exact product tree is `d2350802a6f139692f8d0638845ecc0d424b8c74`. Verify touched bytes from the disposable repo root with `sha256sum -c "$REVIEW_DIR/actual-app-candidate-files.sha256"`. The existing frozen Sales inverse produces `46dba0a0815e90e154f6833506494d9cd06eeab5a6cf4c7c986ad3540ac0719d`, the same output as frozen #620. Verify the product tree before applying the optional test harness.
+Verify all delivered files with `(cd "$REVIEW_DIR" && sha256sum -c proposal-files.sha256)`. The ordered 01–07 product tree was `3c1e55b4e0c9b53b7d05a7e4b2ee67995d6d5edd`. Proposal 08 produced `d2350802a6f139692f8d0638845ecc0d424b8c74`. After proposal 09, the exact product tree is `ed2b95bbdaf4c427eee88fbafbd0addf9e148da6`. Verify touched bytes from the disposable repo root with `sha256sum -c "$REVIEW_DIR/actual-app-candidate-files.sha256"`. The existing frozen Sales inverse produces `46dba0a0815e90e154f6833506494d9cd06eeab5a6cf4c7c986ad3540ac0719d`, the same output as frozen #620. Verify the product tree before applying the optional test harness.
 
 Apply `local-browser-proof.proposed.diff` only in the disposable checkout. With local Playwright browsers and PostgreSQL 17 tools installed, start the following three processes from the repo root:
 
@@ -120,3 +123,9 @@ The mounted app passed at 320, 390 and 393 px in Chromium and WebKit. It exercis
 After verifying the 01–08 product tree, apply both optional proof patches. Start the same loopback development services, then run `node scripts/exact-web-phone/claim-barrier-browser.local.mjs` in Chromium and again with `ENGINE=webkit`. The browser holds and drops the response after PostgreSQL commits acceptance, verifies Lunch, Away and Leave dispatch nothing during acceptance and receipt recovery, verifies the receipt request uses the original operation ID and offer fields, and holds the authoritative room read before allowing another action. Auth and PostgreSQL are disposable local fixtures. The demo still supports only Phone Line departure and excludes dual-room checkout.
 
 Chromium and WebKit passed the held and dropped acceptance, explicit receipt, held authoritative read, and deliberate desk release. Both passed signing out while a second committed acceptance response was held, then signing back in with an authoritative occupied desk and no leaked lock or receipt. The full suite passed 2,092 tests and the build. The frozen inverse digest still matches the value above.
+
+## Confirmed departure cradle proof for 09
+
+Verify the product tree first, then apply the existing local-browser proof and `departure-cradle-browser-proof.proposed.diff`. With the same loopback services, run `node scripts/exact-web-phone/confirmed-departure-cradle-browser.local.mjs` and repeat with `ENGINE=webkit`. The probe samples live receiver translation and the 3D handset face turn at 16 ms intervals at 393 px for successful full departure (including lost-response recovery). It asserts that ordinary desk release returns to waiting, refusal and cancellation show no cue, reduced motion hides the animated art, and no authenticated full-screen curtain mounts.
+
+Both engines passed the 393 px probe. The existing 1460 ms cue progressed from an elevated receiver at -43 px through an intermediate 3D turn to the reversed face seated near +9 px. Chromium recorded 83 samples for direct acknowledgement and 72 for lost-response recovery. WebKit recorded 74 and 67 respectively. Headless WebKit's requestAnimationFrame-only recorder missed intermediates, so the published probe samples live computed transforms at 16 ms without changing the cue or weakening position assertions. Desk release, cancellation and refusal produced zero cue runs. Reduced motion retained the confirmation text and hid the animated art. The demo notice no longer intercepts the next room gesture after a refusal. All 2,092 tests and the build passed. The manifest verifies all 27 touched candidate files against the exact replay tree. No paired private-v108 or physical iPhone comparison is asserted.

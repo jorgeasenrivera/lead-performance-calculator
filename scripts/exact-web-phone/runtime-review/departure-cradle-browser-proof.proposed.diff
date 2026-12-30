@@ -1,0 +1,117 @@
+diff --git a/scripts/exact-web-phone/confirmed-departure-cradle-browser.local.mjs b/scripts/exact-web-phone/confirmed-departure-cradle-browser.local.mjs
+new file mode 100644
+--- /dev/null
++++ b/scripts/exact-web-phone/confirmed-departure-cradle-browser.local.mjs
+@@ -0,0 +1,112 @@
++import assert from "node:assert/strict";
++import { chromium, webkit } from "playwright";
++const engine = process.env.ENGINE === "webkit" ? webkit : chromium;
++const browser = await engine.launch(engine === chromium ? {executablePath:"/usr/bin/chromium"} : {});
++const base = "http://127.0.0.1:5889";
++const control = async action => {
++  const r = await fetch(base+"/local-phone/control",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action})});
++  assert.ok(r.ok);
++  return r.json();
++};
++try {
++  await control("reset");
++  const page = await browser.newPage({viewport:{width:393,height:852},isMobile:true,hasTouch:true,reducedMotion:"reduce",timezoneId:"America/New_York"});
++  page.setDefaultTimeout(18000);
++  const btn = name => page.getByRole("button",{name,exact:true});
++  const tap = name => btn(name).tap();
++  await page.goto(base);
++  await page.locator("input[type=email],input[autocomplete=username]").fill("demo@sageonline.app");
++  await page.locator("input[type=password]").fill("fictional");
++  await tap("Sign in");
++  await page.getByRole("tab",{name:"Phone Line",exact:true}).tap();
++  const join = async () => { await tap("Join the line"); await page.locator(".phone-line-rail:visible").waitFor(); };
++  const cue = page.locator(".sales-floor-exit-cue[data-room=phone]");
++  const off = () => page.getByRole("heading",{name:"Off the phone line"}).waitFor();
++  const ask = async () => { await tap("Leave the line"); await page.getByRole("dialog",{name:"Leave Phone Line?"}).waitFor(); };
++  const confirm = () => page.getByRole("dialog",{name:"Leave Phone Line?"}).getByRole("button",{name:"Leave Phone Line",exact:true}).tap();
++  await page.emulateMedia({reducedMotion:"no-preference"});
++  await page.waitForFunction(()=>!matchMedia("(prefers-reduced-motion: reduce)").matches);
++  await page.evaluate(()=>{
++    window.phoneExitProof={runs:[],wipes:0};
++    let current=null;
++    const tick=()=>{
++      const cue=document.querySelector(".sales-floor-exit-cue[data-room=phone]");
++      if(!cue){current=null;return;}
++      if(!current || current.cue!==cue){
++        current={cue,frames:[],duration:getComputedStyle(cue).getPropertyValue("--exit-time").trim(),
++          reduced:cue.dataset.reduced};
++        window.phoneExitProof.runs.push(current);
++      }
++      const turn=cue.querySelector(".sales-phone-exit-turn");
++      const receiver=cue.querySelector(".sales-phone-exit-receiver");
++      const matrix=node=>new DOMMatrixReadOnly(getComputedStyle(node).transform);
++      current.frames.push({turn:matrix(turn).m22,y:matrix(receiver).m42,
++        visible:Math.round(receiver.getBoundingClientRect().height)>0,
++        hasCradle:!!cue.querySelector(".sales-phone-exit-bed+.sales-phone-exit-receiver"),
++        hasBack:!!cue.querySelector(".sales-phone-exit-face-back")});
++
++    };
++    new MutationObserver(records=>{
++      for(const record of records) for(const node of record.addedNodes) if(node instanceof Element &&
++        (node.matches(".sage-curtain") || node.querySelector(".sage-curtain"))) window.phoneExitProof.wipes++;
++    }).observe(document.body,{childList:true,subtree:true});
++    setInterval(tick,16);
++  });
++  const runs = () => page.evaluate(()=>window.phoneExitProof.runs.map(({frames,duration,reduced})=>({frames,duration,reduced})));
++  await join();
++  assert.equal((await control("rotate")).state,"changed");
++  await tap("Take offered desk");
++  await tap("Claim desk 1");
++  await page.getByRole("heading",{name:"At desk 1"}).waitFor();
++  await tap("Leave the desk");
++  await page.getByRole("dialog",{name:"Leave this desk?"}).getByRole("button",{name:"Leave the desk",exact:true}).tap();
++  await page.locator(".phone-line-rail:visible").waitFor();
++  assert.deepEqual(await runs(),[]);
++  console.log(engine.name(),"393 desk-only release returned to waiting with zero cradle frames");
++
++  await ask(); await tap("Go back");
++  assert.deepEqual(await runs(),[]);
++  await page.route("**/api/web-phone-line",route=>route.fulfill({status:409,json:{state:"refused"}}),{times:1});
++  await ask(); await confirm();
++  await page.getByText(/The line changed before your request/).waitFor();
++  assert.deepEqual(await runs(),[]);
++  await ask(); await confirm();
++  await cue.waitFor();
++  await cue.waitFor({state:"hidden"});
++  await off();
++
++  await join();
++  await control("lose-line-next");
++  await ask(); await confirm();
++  await page.getByText(/The line change could not be confirmed/).waitFor();
++  assert.equal((await runs()).length,1);
++  await tap("Refresh Phone Line");
++  await page.getByText(/Phone Line could not refresh/).waitFor();
++  assert.equal((await runs()).length,1);
++  await control("restore-read");
++  await tap("Refresh Phone Line");
++  await cue.waitFor();
++  await cue.waitFor({state:"hidden"});
++  await off();
++  const motion = await runs();
++  assert.equal(motion.length,2);
++  for(const {frames,duration,reduced} of motion){
++    console.log(engine.name(),"cradle samples",JSON.stringify({count:frames.length,transforms:frames.filter((f,i)=>!i || Math.abs(f.turn-frames[i-1].turn)>.025 || Math.abs(f.y-frames[i-1].y)>1).slice(0,50)}));
++    assert.equal(duration,"1460ms");
++    assert.equal(reduced,"false");
++    assert.ok(frames.some(f=>f.visible && f.hasCradle && f.hasBack && f.turn>.95 && f.y< -37));
++    assert.ok(frames.some(f=>f.visible && f.turn<.8 && f.turn>-.8));
++    assert.ok(frames.some(f=>f.visible && f.turn<-.95 && f.y>8));
++    console.log(engine.name(),"393 physical cradle sequence",JSON.stringify({count:frames.length,start:frames.find(f=>f.turn>.95),turn:frames.find(f=>f.turn<.8&&f.turn>-.8),land:frames.find(f=>f.turn<-.95&&f.y>8)}));
++  }
++  await join();
++  await page.emulateMedia({reducedMotion:"reduce"});
++  await ask(); await confirm();
++  await cue.waitFor();
++  assert.equal(await cue.getAttribute("data-reduced"),"true");
++  assert.equal(await cue.locator(".sales-floor-exit-art").isVisible(),false);
++  await cue.waitFor({state:"hidden"});
++  assert.equal((await runs()).length,3);
++  assert.equal(await page.evaluate(()=>window.phoneExitProof.wipes),0);
++  console.log(engine.name(),"393 PASS normal and scoped lost-ack departure once; cancel/refusal and reduced motion; no wipe");
++} finally {await browser.close();}
