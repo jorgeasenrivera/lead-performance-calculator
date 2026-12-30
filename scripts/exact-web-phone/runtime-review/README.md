@@ -1,6 +1,6 @@
 # Phone offer runtime proposal
 
-**Independent source review only. Activation is unapproved.** This directory contains seven ordered inert unified diffs, an optional inert browser harness, and review manifests. Neither CI nor the existing local harness applies these diffs. The draft has no new routes, Manager changes, database installation, credentials, flags or qualification changes. The normal app preview cannot exercise this proposal.
+**Independent source review only. Activation is unapproved.** This directory contains eight ordered inert unified diffs, optional inert browser probes, and review manifests. Neither CI nor the existing local harness applies these diffs. The draft has no new routes, Manager changes, database installation, credentials, flags or qualification changes. The normal app preview cannot exercise this proposal.
 
 ## Reproduction in an isolated local checkout
 
@@ -16,6 +16,7 @@ Apply in numeric order. Verify each SHA-256 from this directory before using a d
 b79fde1c222b8da9329472d4f43010a2da3e09007e09ff9578cfad7907e6fee1  05-line.proposed.diff
 77e38385cb0a3727fdf9c87c0fd11c78d25109956e9357b8b97d2f0410ff39de  06-leave.proposed.diff
 d8ddb312305bf983ddfa5146627116ebdc7e6c9bc5e4dcecb9adc44f602cf9b4  07-actual-app-wiring.proposed.diff
+09aec6277b0277fd1ed76da50f3b54ac54baf8d23b0d8d44c306a809a0a2846e  08-shared-mutation-barrier.proposed.diff
 ```
 
 1. **Runtime** adds `api/_phone-command.mjs`, `api/_phone-issuer.mjs`, `api/_phone-preview.mjs`, `api/_phone-runtime.mjs`, `api/roll-phone-offers.mjs`, `api/web-phone-offer.mjs`, `src/phone-attempt.mjs` and `src/phone-demo.mjs`.
@@ -27,11 +28,13 @@ d8ddb312305bf983ddfa5146627116ebdc7e6c9bc5e4dcecb9adc44f602cf9b4  07-actual-app-
 
 7. **Actual app wiring** uses the reviewed Phone Line commands from the real Sales entry point. It attaches the signed-in account, store and day to actions, holds controls after uncertain results until a successful scoped read, and excludes dual-room checkout from the fictional fixture. It retains the null preview pin and the existing real-store and native paths. The historical inverse restores exact #620 bytes before continuing down the existing chain.
 
+8. **Shared mutation barrier** holds the same scoped lock for line changes and desk acceptance. A lost claim response leaves only the original receipt check available. Competing Phone Line mutations stay blocked until a definitive result and authoritative room refresh. Superseded authentication scopes discard the old lock and receipt state. The backend and grants are byte-identical to 01–07.
+
 With dependencies installed and PostgreSQL 17 tools on PATH, run as a non-root user in the disposable tree. Use only fictional local build settings and no cloud database environment.
 
 ```bash
 set -e
-for patch in "$REVIEW_DIR"/0{1,2,3,4,5,6,7}-*.proposed.diff; do
+for patch in "$REVIEW_DIR"/0{1,2,3,4,5,6,7,8}-*.proposed.diff; do
   git apply --check "$patch"
   git apply "$patch"
 done
@@ -98,7 +101,7 @@ Keep both-lines and day-end checkout unavailable. They require separate Floor tr
 
 ## Actual app browser proof for 07
 
-Verify all delivered files with `(cd "$REVIEW_DIR" && sha256sum -c proposal-files.sha256)`. The ordered 01–07 product tree is `3c1e55b4e0c9b53b7d05a7e4b2ee67995d6d5edd`. Verify touched bytes from the disposable repo root with `sha256sum -c "$REVIEW_DIR/actual-app-candidate-files.sha256"`. The existing frozen Sales inverse produces `46dba0a0815e90e154f6833506494d9cd06eeab5a6cf4c7c986ad3540ac0719d`, the same output as frozen #620. Verify the product tree before applying the optional test harness.
+Verify all delivered files with `(cd "$REVIEW_DIR" && sha256sum -c proposal-files.sha256)`. The ordered 01–07 product tree was `3c1e55b4e0c9b53b7d05a7e4b2ee67995d6d5edd`. After proposal 08 the exact product tree is `d2350802a6f139692f8d0638845ecc0d424b8c74`. Verify touched bytes from the disposable repo root with `sha256sum -c "$REVIEW_DIR/actual-app-candidate-files.sha256"`. The existing frozen Sales inverse produces `46dba0a0815e90e154f6833506494d9cd06eeab5a6cf4c7c986ad3540ac0719d`, the same output as frozen #620. Verify the product tree before applying the optional test harness.
 
 Apply `local-browser-proof.proposed.diff` only in the disposable checkout. With local Playwright browsers and PostgreSQL 17 tools installed, start the following three processes from the repo root:
 
@@ -111,3 +114,9 @@ LOCAL_PHONE_DEMO=1 VITE_SUPABASE_URL=http://127.0.0.1:5889 VITE_SUPABASE_ANON_KE
 Run `node scripts/exact-web-phone/phone-app-browser.local.mjs` with Chromium and again with `ENGINE=webkit`. Run `node scripts/exact-web-phone/floor-no-wipe-browser.local.mjs` with each engine to verify Grab. For the default-off control, start the same dev server on 5893 with the matching local Supabase URL and without `LOCAL_PHONE_DEMO`, then run the Phone probe with `OFF=1 WIDTH=393`. The browser proof uses a loopback dev transform for the fictional demo, a local Auth substitute and a disposable PostgreSQL cluster. That transform is excluded from the product tree.
 
 The mounted app passed at 320, 390 and 393 px in Chromium and WebKit. It exercised Join, Lunch/Away, Return, offer acceptance, release, seated Lunch, and Phone-only departure. A dropped response kept controls blocked across refresh failure and one successful room read, with no duplicate write. Both engines passed the default-off dispatch. Floor Grab produced no curtain and measured a 62 px waiting rail and 40 px guest rail. WebKit booted with reduced motion for the successful Grab probe and returned to normal motion before the action. The full suite passed 2,092 tests plus the build. No physical iPhone or hosted security pass is claimed. The fictional demo supports Phone-only departure and excludes dual-room checkout.
+
+## Shared mutation barrier proof for 08
+
+After verifying the 01–08 product tree, apply both optional proof patches. Start the same loopback development services, then run `node scripts/exact-web-phone/claim-barrier-browser.local.mjs` in Chromium and again with `ENGINE=webkit`. The browser holds and drops the response after PostgreSQL commits acceptance, verifies Lunch, Away and Leave dispatch nothing during acceptance and receipt recovery, verifies the receipt request uses the original operation ID and offer fields, and holds the authoritative room read before allowing another action. Auth and PostgreSQL are disposable local fixtures. The demo still supports only Phone Line departure and excludes dual-room checkout.
+
+Chromium and WebKit passed the held and dropped acceptance, explicit receipt, held authoritative read, and deliberate desk release. Both passed signing out while a second committed acceptance response was held, then signing back in with an authoritative occupied desk and no leaked lock or receipt. The full suite passed 2,092 tests and the build. The frozen inverse digest still matches the value above.
