@@ -290,7 +290,7 @@ export const MANAGER_ROCKED_ICON_POLICY=Object.freeze({
 export const MANAGER_VIDEO_RATES_POLICY = Object.freeze({
  repository:POLICY.repository,pullRequest:629,branch:'codex/manager-video-store-rates',
  base:{commit:'8d444f0031a156ae0dcc40d25ec560ae6b227120',tree:'62b590311719392b4f2ca00e717ae9929a054f09'},
- current:{commit:'8a61741efb4ba9982d0c194a7d30a4a4fa544a31',tree:'eb2eb5037d66bfb1c6dc2d81d52128ff1361ea18',parents:['3867b593f1066f045830e782974d632113f26bd0'],definitionChanges:[".github/workflows/manager-hero-spacing.yml", "scripts/hero-freshness.mjs", "scripts/manager-nav-current/color-phone.mjs", "scripts/manager-nav-current/manager-selector.mjs", "scripts/manager-nav-current/manager-spacing.mjs", "scripts/manager-spacing-runtime.mjs", "test/manager-spacing-runtime.test.mjs"]},
+ current:{commit:'b8574ac3d58041d97d2790d3eb15c6951d1762b0',tree:'930db8c4f6aba0ec1a94fa6b5f009a90be96924d',parents:['1d1238f1ab0f8851431a4b20440432915edd97ca'],definitionChanges:[".github/workflows/manager-hero-spacing.yml", "scripts/hero-freshness.mjs", "scripts/manager-nav-current/color-phone.mjs", "scripts/manager-nav-current/manager-selector.mjs", "scripts/manager-nav-current/manager-spacing.mjs", "scripts/manager-spacing-runtime.mjs", "test/manager-spacing-runtime.test.mjs"]},
  historical:POLICY.historical,qualification:MANAGER_ROCKED_ICON_POLICY.qualification,
  manifest:POLICY.manifest,requireMerge:true,
 });
