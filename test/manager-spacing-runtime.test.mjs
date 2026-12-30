@@ -1067,8 +1067,8 @@ test('manager video rates route separate exact current and historical source tre
  const p = policyForPullRequest(629);
  assert.equal(p.branch, 'codex/manager-video-store-rates');
  assert.equal(p.base.commit, '8d444f0031a156ae0dcc40d25ec560ae6b227120');
- assert.equal(p.current.commit, '63b4656b59d0adf7e8f3ba68213364185ca82bc8');
- assert.equal(p.current.tree, 'f8d2c66e249201f85973b66ce7cdf8865e57ba1d');
+ assert.equal(p.current.commit, '8a61741efb4ba9982d0c194a7d30a4a4fa544a31');
+ assert.equal(p.current.tree, 'eb2eb5037d66bfb1c6dc2d81d52128ff1361ea18');
  assert.deepEqual(p.historical, policyForPullRequest(616).historical);
  assert.deepEqual(p.manifest, policyForPullRequest(616).manifest);
  const caller  = fs.readFileSync('.github/workflows/manager-spacing.yml', 'utf8');

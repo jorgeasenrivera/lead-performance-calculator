@@ -2,7 +2,7 @@ import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {chromium,webkit} from 'playwright';
-const dashboardHero=['6998f614dab8b4e1350ca2b2f0e87d2e2d16caf5','f00eda5756b2e0ad96dfe129c307302ae18142d8','42d838a3e363005c0ff6b94a121b705c21f379ce','77543bae26b6d88b08dd10f9a1e31f9102ca2cb9','38168fd65c5fed0572f8b5a566e5ca16e57d1df3','bf5a71fbfd9fa5718a2eef45c26d8c7e38af0c6d','ef5c5d550aeb479c842eaf157ff6b88f2b3f7d0c','568d272af3044f2a8539572bc9ae1c16c388339d','8ac967c34d7262e95504152f600ceaf6f69280a4','7eb514dae1ae55eb5f3e866ac766ade1a4f0910f','63b4656b59d0adf7e8f3ba68213364185ca82bc8'].includes(process.env.SEARCH_RUNTIME_SHA);
+const dashboardHero=['6998f614dab8b4e1350ca2b2f0e87d2e2d16caf5','f00eda5756b2e0ad96dfe129c307302ae18142d8','42d838a3e363005c0ff6b94a121b705c21f379ce','77543bae26b6d88b08dd10f9a1e31f9102ca2cb9','38168fd65c5fed0572f8b5a566e5ca16e57d1df3','bf5a71fbfd9fa5718a2eef45c26d8c7e38af0c6d','ef5c5d550aeb479c842eaf157ff6b88f2b3f7d0c','568d272af3044f2a8539572bc9ae1c16c388339d','8ac967c34d7262e95504152f600ceaf6f69280a4','7eb514dae1ae55eb5f3e866ac766ade1a4f0910f','8a61741efb4ba9982d0c194a7d30a4a4fa544a31'].includes(process.env.SEARCH_RUNTIME_SHA);
 const engine = process.env.FEEL_BROWSER || 'chromium';
 const url = process.env.FEEL_URL || 'http://127.0.0.1:5178/';
 const browser = await ({ chromium, webkit }[engine]).launch({ headless: true, ...(engine === "webkit" && process.env.FEEL_WEBKIT ? { executablePath: process.env.FEEL_WEBKIT } : {}) });
