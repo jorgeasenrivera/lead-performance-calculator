@@ -92,6 +92,28 @@ test("a partial detail set, duplicate identity, or absent grand total cannot cer
 test("mail filenames can qualify one valid ISO period without falling back to receipt time", () => {
   assert.equal(videoFilenamePeriod("video-2026-12.csv"), "2026-12");
   assert.equal(videoFilenamePeriod("video-2026-12-01_to_2026-12-30.csv"), "2026-12");
-  for (const filename of ["Video.csv", "video-2026-12-30_to_2027-01-02.csv", "video-2026-02-30.csv", "video-2026-13.csv"])
+  assert.equal(videoFilenamePeriod("video-2026-12-01-2026-12-30.csv"), "2026-12");
+  for (const filename of ["Video.csv", "video-2026-12-30_to_2027-01-02.csv", "video-2026-12-01-2027-01-02.csv",
+    "video-2026-12-1_2026-12-30.csv", "video-2026-12-2027-01.csv", "video-2026-02-30.csv", "video-2026-13.csv"])
     assert.equal(videoFilenamePeriod(filename), null, filename);
+});
+
+
+test("appointment totals require unique, independently bounded qualifying sections", () => {
+  const data = ["User", "Appt Data", "Appt Video"];
+  const headings = ["User", "Total Scheduled", "Video Day of Appt"];
+  const details = ["A", "3", "1"];
+  const grand = ["Grand Total", "3", "1"];
+  assert.deepEqual(videoTotalsOf([data, headings, details, grand], "appointment").apptVideoDayPct,
+    { videos: 1, of: 3 });
+  assert.equal(videoTotalsOf([["User", "Appt Data", "Unrelated", "Appt Video"],
+    ["User", "Total Show", "Total Scheduled", "Video Day of Appt"],
+    ["A", "2", "3", "1"], ["Grand Total", "2", "3", "1"]], "appointment").apptVideoDayPct, null);
+  assert.equal(videoTotalsOf([[...data, "Appt Video"],
+    [...headings, "Video Day of Appt"], [...details, "1"], [...grand, "1"]], "appointment").apptVideoDayPct, null);
+  assert.equal(videoTotalsOf([[...data, "Appt Data"], [...headings, "Total Scheduled"],
+    [...details, "3"], [...grand, "3"]], "appointment").apptVideoDayPct, null);
+  assert.equal(videoTotalsOf([["User", "BH Lead", "", "Engaged", "", "Engaged", ""],
+    ["User", "Opps", "Personalized Video", "Opps", "Personalized Video", "Opps", "Personalized Video"],
+    ["A", "3", "1", "4", "2", "6", "3"], ["Grand Total", "3", "1", "4", "2", "6", "3"]], "video").engagedVideoPct, null);
 });

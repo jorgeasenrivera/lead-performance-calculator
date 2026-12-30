@@ -10,6 +10,14 @@ function readCount(value) {
   return validCount(count) ? count : null;
 }
 
+function sectionColumns(header, band, section, labels) {
+  const start = band.indexOf(section);
+  if (start < 0 || band.indexOf(section, start + 1) >= 0) return labels.map(() => -1);
+  const next = band.findIndex((cell, index) => index > start && cell);
+  const end = next < 0 ? header.length : next;
+  return labels.map(label => column(header, label, start, end));
+}
+
 function column(header, label, start, end) {
   const index = header.indexOf(label, start);
   return index >= start && index < end && (header.indexOf(label, index + 1) < 0 ||
@@ -22,9 +30,9 @@ const groupTotal = /^(?:team|group|department)\b|\bsubtotals?$|\btotals?$/;
 // Recognize explicit ISO dates or months, never treat the email receipt as a period.
 export function videoFilenamePeriod(filename) {
   const months = new Set();
-  for (const match of String(filename ?? "").matchAll(/(?<!\d)(20\d{2})-(\d{2})(?:-(\d{2}))?(?![-\d])/g)) {
+  for (const match of String(filename ?? "").matchAll(/(?<!\d)(20\d{2})-(\d{1,2})(?:-(\d{1,2})(?!\d))?(?!\d)/g)) {
     const [, year, month, day] = match;
-    if (+month < 1 || +month > 12) return null;
+    if (month.length !== 2 || +month < 1 || +month > 12 || (day && day.length !== 2)) return null;
     const date = day && new Date(Date.UTC(+year, +month - 1, +day));
     if (date && date.getUTCDate() !== +day) return null;
     months.add(`${year}-${month}`);
@@ -66,22 +74,13 @@ export function videoTotalsOf(rows, type) {
   const band = (rows?.[0] || []).map(clean);
   const records = rows?.slice(2) || [];
   if (type === "appointment") {
-    const appointments = band.indexOf("appt data");
-    const videos = band.indexOf("appt video");
-    const end = band.findIndex((cell, i) => i > videos && cell && cell !== "appt video");
-    return { apptVideoDayPct: appointments >= 0 && videos > appointments
-      ? total(records, header, column(header, "video day of appt", videos, end < 0 ? header.length : end),
-        column(header, "total scheduled", appointments, videos))
-      : null };
+    const [ofAt] = sectionColumns(header, band, "appt data", ["total scheduled"]);
+    const [videosAt] = sectionColumns(header, band, "appt video", ["video day of appt"]);
+    return { apptVideoDayPct: total(records, header, videosAt, ofAt) };
   }
   return Object.fromEntries([["bhVideoPct", "bh lead"], ["engagedVideoPct", "engaged"]].map(([metric, section]) => {
-    const start = band.indexOf(section);
-    const subsequent = band.findIndex((cell, i) => i > start && cell && cell !== section);
-    const end = subsequent < 0 ? header.length : subsequent;
-    const unique = start >= 0 && band.indexOf(section, end) < 0;
-    return [metric, unique ? total(records, header,
-      column(header, "personalized video", start, end),
-      column(header, "opps", start, end)) : null];
+    const [videosAt, ofAt] = sectionColumns(header, band, section, ["personalized video", "opps"]);
+    return [metric, total(records, header, videosAt, ofAt)];
   }));
 }
 

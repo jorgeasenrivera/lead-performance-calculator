@@ -8,6 +8,7 @@ const browser = await engine.launch(engine === webkit ? {} : {
 });
 const origin = process.env.FEEL_URL || "http://127.0.0.1:5596";
 assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+\/?$/);
+const unknown = { bhVideoPct: { videos: 0, of: 0 }, engagedVideoPct: { videos: 0, of: 1445 }, apptVideoDayPct: null };
 const evidence = process.env.PROBE_EVIDENCE_DIR;
 if (evidence) await mkdir(evidence, { recursive: true });
 const totals = {
@@ -37,11 +38,10 @@ try {
           if (row?.key?.startsWith("lpc:store:sage-demo:") && row.value?.months) {
             const month = "2026-12";
             const previous = "2026-11";
-            const snapshot = scenario === "known" ? totals : { bhVideoPct: { videos: 0, of: 0 },
-              engagedVideoPct: { videos: 0, of: 1445 }, apptVideoDayPct: null };
+            const snapshot = scenario === "known" ? totals : unknown;
             return { ...row, value: { ...row.value, months: { ...row.value.months,
               [month]: { ...row.value.months[month], videoTotals: snapshot },
-              [previous]: { ...row.value.months[previous], videoTotals: totals },
+              [previous]: { ...row.value.months[previous], videoTotals: unknown },
             } } };
           }
           return row;
@@ -99,6 +99,10 @@ try {
       console.log(engine.name(), width, scenario, "PASS Manager rate labels, exact arcs and standard colors");
       if (!mobile && scenario === "unknown") {
         await page.locator("button.sage-page-import:visible").click();
+        const month = page.locator("input.seed-month");
+        await month.fill("2026-11");
+        await page.getByText("Seeding a past month:", { exact: false }).first().waitFor();
+        assert.equal(await month.inputValue(), "2026-11");
         const upload = page.locator(".dropzone.dz2 input[type=file]");
         await upload.waitFor({ state: "attached" });
         const target = request => request.method() === "PATCH" &&
@@ -122,7 +126,7 @@ try {
         assert.equal(response.ok(), true);
         assert.equal((await response.json()).length, 1, "the local store revision accepted the CAS");
         const value = response.request().postDataJSON().value;
-        assert.deepEqual(value.months["2026-12"].videoTotals, totals);
+        assert.deepEqual(value.months["2026-12"].videoTotals, unknown);
         assert.deepEqual(value.months["2026-11"].videoTotals, totals);
         console.log(engine.name(), "PASS actual manual upload reached private store compare-and-swap");
       }
