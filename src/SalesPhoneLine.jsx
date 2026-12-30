@@ -143,7 +143,7 @@ function WaitingRail({ badge, Pix, seats, status, pending, reduced, joining, que
 }
 
 export function SalesPhoneLine({ badge, Pix, toolbar, joined, available, joinDisabled, seats,
-  ownId, status, pending, clocks, onJoin, onLunch, onAway, onReturn, onRelease, onMyDay, onLeave, queueOnly, queuePosition, onAcknowledge, reduced, joining = false, outside = false, unavailableMessage }) {
+  ownId, status, pending, clocks, onJoin, onLunch, onAway, onReturn, onRelease, onMyDay, onLeave, queueOnly, queuePosition, deskGuidance, onAcknowledge, reduced, joining = false, outside = false, unavailableMessage }) {
   const choice = useSalesBadge()?.choice;
   const palette = badgePalettes[choice?.color] ?? badgePalettes.Yellow;
   const desks = seats.map(seat => ({ ...seat, state:
@@ -181,10 +181,15 @@ export function SalesPhoneLine({ badge, Pix, toolbar, joined, available, joinDis
             })}
           </div>
           <DeskTraces seats={desks} pending={pending} reduced={reduced} />
-          {joined && !held && <WaitingRail badge={badge} Pix={Pix} seats={desks} status={status} pending={pending} reduced={reduced} joining={joining} />}
+          {joined && !held && <WaitingRail badge={badge} Pix={Pix} seats={desks} status={status} pending={pending} queuePosition={queuePosition} reduced={reduced} joining={joining} />}
         </div>}
         {queueOnly && joined && <WaitingRail badge={badge} Pix={Pix} seats={desks} status={status}
           queuePosition={queuePosition} reduced={reduced} joining={joining} />}
+        {joined && !held && deskGuidance && <div className="phone-desk-guidance" data-offered={deskGuidance.offer} role="status">
+          <strong>Desk {deskGuidance.desk} is {deskGuidance.offer ? "offered to you" : "free"}</strong>
+          <span>{deskGuidance.offer ? "Check in from your Live Activity or ask a manager to seat you." : "Ask a manager to seat you."}</span>
+          {deskGuidance.offer && <span aria-live="off">Offer expires in {deskGuidance.seconds}s</span>}
+        </div>}
         {joined && !held && clocks}
       </div>
       {joined ? <section className="room-console" aria-label="Line controls"><div className="room-actions">
@@ -197,7 +202,10 @@ export function SalesPhoneLine({ badge, Pix, toolbar, joined, available, joinDis
           <Pix glyph="away" size={23} />Away
         </PhonePressButton>}
       </div>
-        {onAcknowledge && <PhonePressButton type="button" reduced={reduced} onClick={onAcknowledge}>Got it</PhonePressButton>}
+        {onAcknowledge && <div className="phone-next-action">
+          <strong>You’re up</strong>
+          <PhonePressButton type="button" reduced={reduced} onClick={onAcknowledge}>Got it</PhonePressButton>
+        </div>}
       </section> : available ? <section className="floor-entry" data-entry-room="phone" data-still={reduced} data-outside={outside}>
         <div className="floor-entry-pass" aria-hidden="true"><span className="floor-entry-lamps"><i /><i /><i /></span>
           <span className="floor-entry-badge owned-badge">{badge}</span><span className="floor-entry-lamps"><i /><i /><i /></span>

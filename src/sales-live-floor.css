@@ -2,9 +2,10 @@
 .v108-floor-live > .v108-room-toolbar { margin:0; min-height:41px; }
 .v108-floor-live > .v108-room-toolbar .v108-room-profile { width:41px; height:41px; padding:2.5px; }
 .v108-floor-stage { width:100%; min-width:0; margin-block:auto; padding-block:8px 10px; }
-.v108-floor-rail { margin:13px clamp(32px,12%,53px) 13px -16px; min-height:88px; }
+.v108-floor-stage[data-guest=false] { margin-block:calc(clamp(18px,7dvh,58px) / var(--sftxt,1)) auto; }
+.v108-floor-rail { margin:7px clamp(32px,12%,53px) 7px -16px; min-height:calc(62px / var(--sftxt,1)); }
 .v108-floor-rail .mcf-track {
-  margin:0; height:88px; --edge:24px; background:#000; border:1.5px solid #829c82; border-left:0;
+  margin:0; height:calc(62px / var(--sftxt,1)); --edge:24px; background:#000; border:1.5px solid #829c82; border-left:0;
   box-shadow:none;
 }
 .v108-floor-clocks {
@@ -32,7 +33,7 @@
 .v108-floor-console .sf-actions { margin:0; width:100%; }
 .v108-floor-console .sf-seg { border-radius:9px; border-color:#9abb8b59; background:#112f25; padding:3px; }
 .v108-floor-console .sf-seg-pill { border-radius:7px; background:#d4e9c9; box-shadow:inset 0 1px #fffaf2,inset 0 -3px #819b767a; }
-.v108-floor-console .sf-seg-btn { padding:7px 2px; min-height:62px; color:#edf0e0; }
+.v108-floor-console .sf-seg-btn { padding:7px 2px; min-height:calc(62px / var(--sftxt,1)); color:#edf0e0; }
 .v108-floor-console .sf-seg-btn.on { color:#1e4937; }
 .v108-floor-links {
   position:absolute; inset-inline:17px; bottom:38px;
@@ -48,6 +49,7 @@
 .v108-floor-links button { min-height:44px; color:#dfe9cd; font-size:.86em; }
 .v108-floor-safety { margin:0; color:#dfe9cd; font-size:.8em; }
 .v108-floor-rail .mcf-you > .sbp-mark { width:100%; height:100%; font-size:11px; }
+.v108-floor-stage[data-guest=false] .v108-floor-rail .mcf-you { top:calc(50% - 7px); width:min(32px,calc(38px / var(--sftxt,1))); height:min(32px,calc(38px / var(--sftxt,1))); }
 .v108-floor-rail .mcf-you [data-queue-name] { color:#f2dca4; }
 .v108-floor-entry { margin:22px auto 0; display:grid; gap:8px; text-align:center; justify-items:center; }
 .v108-floor-entry .mcf-sub { margin:0; }

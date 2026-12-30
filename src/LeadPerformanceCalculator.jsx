@@ -9620,15 +9620,22 @@ function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease, phoneVisual 
     a + (s.in ? Math.max(0, (s.out ? Date.parse(s.out) : now) - Date.parse(s.in)) : 0), 0);
 
   const [roomConfirm, setRoomConfirm] = useState(null);
-  const roomKey = [meId, st, kind, mine?.n, mine?.at].join("|");
+  const roomKey = JSON.stringify([meId, st, kind, mine?.n, mine?.at,
+    phoneVisual ? me.joinedAt : null, phoneVisual ? me.statusAt : null]);
   const confirming = roomConfirm?.key === roomKey ? roomConfirm.action : null;
   useEffect(() => { setRoomConfirm(null); }, [roomKey]);
   const options = mine
     ? [{ key: "lunch", label: "Lunch" }, { key: "leave", glyph: "door", label: "Leave the desk" }]
     : [{ key: "waiting", label: "Here" }, ...LINE_SELF_FLAGS.map((k) => ({ key: k, label: k === "lunch" ? "Lunch" : "Away" }))];
   const pick = (k) => {
-    if (k === "leave") onRelease("out");
-    else if (mine && k === "lunch") onRelease("lunch", () => onFlag("lunch"));
+    const reviewedSeat = phoneVisual && mine ? {
+      n: mine.n, at: mine.at, joinedAt: me.joinedAt, status: st, statusAt: me.statusAt,
+    } : null;
+    if (k === "leave") onRelease("out", null, reviewedSeat);
+    else if (mine && k === "lunch") {
+      if (phoneVisual) onRelease("lunch", null, reviewedSeat);
+      else onRelease("lunch", () => onFlag("lunch"));
+    }
     else onFlag(k);
   };
 
@@ -9641,9 +9648,12 @@ function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease, phoneVisual 
   if (phoneVisual) return <>
     <SalesPhoneLine {...phoneVisual} available joined seats={board.seats} ownId={meId}
       status={st} Pix={PhoneScenePix} badge={<SalesOwnBadge initials={sfInitials(me.label || me.name)} />}
+      queuePosition={myIdx < 0 ? undefined : myIdx + 1}
+      deskGuidance={kind === "offer" ? { desk: offered.n, offer: true, seconds: Math.ceil(offered.offerLeftMs / 1000) }
+        : kind === "free" && mode !== "rotation" ? { desk: freeSeat.n } : undefined}
       onLunch={() => review("lunch")} onAway={() => review("away")} onReturn={() => pick("waiting")} onRelease={() => review("leave")}
       clocks={<div className="room-clock-strip" aria-label="Elapsed time">
-        <PhoneRoomClock label={mine ? "Since joining" : "On the line"} start={Date.parse(me.joinedAt)} now={now} primary={!mine} />
+        <PhoneRoomClock label={mine ? "Since joining" : "On the line"} start={Date.parse(me.joinedAt)} end={offerAt} now={now} primary={!mine} />
         {mine && <PhoneRoomClock label="At the desk" start={seatAt} now={now} primary />}
       </div>}
     />
@@ -9888,9 +9898,6 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
   const [held, setHeld] = useState(true);
   const holdT = useRef(null);
   const wipeT = useRef({ swap: null, end: null });
-  /* The shell's bar at the foot waits for this: the first time the curtain
-     lets go, the room is there. */
-  useEffect(() => { if (!held && onReady) onReady(); }, [held]); // eslint-disable-line react-hooks/exhaustive-deps
   /* The curtain's exit clears itself here, on its own effect, because the
      screen-change effect below re-runs the moment the first page is swapped
      in, and its cleanup would cancel the timer before it fired. */
@@ -9902,6 +9909,9 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
   // Set the instant "Got it" is tapped, cleared when the data agrees. Without it the
   // overlay lingers for the round trip and people tap it again and again.
   const [tookIt, setTookIt] = useState(false);
+  const [phoneQueueReview, setPhoneQueueReview] = useState(null);
+  const phoneQueueSubmitted = useRef(false);
+  useEffect(() => { if (!active) setPhoneQueueReview(null); }, [active]);
   const [typed, setTyped] = useState(() => { try { return localStorage.getItem(`lpcq:name:${store}`) || ""; } catch { return ""; } });
   const [resolved, setResolved] = useState(null);
   const [selected, setSelected] = useState(null);
@@ -10046,13 +10056,13 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
 
   useEffect(() => { if (meId && line.some((p) => p.id === meId)) setStep("done"); }, [meId, line]);
 
-  // which screen should be visible right now (drives the curtain wipe)
+  // Which screen is available now; the QR door also uses it to drive its wipe.
   let screen;
   if (row === undefined) screen = "loading";
   /* A stale code is a stale code; an account is never stale, so a line the
      desk has not opened is a plain word on home rather than a refusal. */
   else if (!isToday || (!valid && !account)) screen = "invalid";
-  else if (step === "done" && me) screen = "done";
+  else if (me && (account || step === "done")) screen = "done";
   /* Through the account door and not on the line: one button, no typing,
      the same screen the floor gives them. */
   else if (account && !me) screen = "home";
@@ -10065,8 +10075,12 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
   // a page turning, short enough that a tap never seems to be waiting on it.
   // A wipe should fire between EVERY page they touch — including flag changes on the
   // live screen (which don't change `screen`). Key it on screen + live status.
+  const readyForShell = account ? screen !== "loading" : !held;
+  useEffect(() => { if (readyForShell) onReady?.(); }, [readyForShell, onReady]);
   const liveKey = (screen === "done" && me) ? `done:${me.status}${me.appt ? ":a" : ""}` : screen;
   useEffect(() => {
+    // Account rooms render the authoritative state directly. Only the QR door wipes.
+    if (account) return undefined;
     if (liveKey === shownKey) return undefined;
     /* The curtain sat over the page while the line loaded, so the first page
        is already behind it: swap it in and let the curtain leave, rather than
@@ -10090,7 +10104,7 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
     wipeT.current.swap = setTimeout(() => { setShown(screen); setShownKey(liveKey); }, MOTION.swap);
     wipeT.current.end = setTimeout(() => setWiping(false), MOTION.wipe);
     return undefined;
-  }, [liveKey, shownKey, screen]);
+  }, [account, liveKey, shownKey, screen]);
   useEffect(() => () => { clearTimeout(wipeT.current.swap); clearTimeout(wipeT.current.end); }, []);
 
   useEffect(() => {
@@ -10142,24 +10156,30 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
     joinAs(p);
   }
 
-  function setFlag(status) {
+  function setFlag(status, expected) {
     if (!meId) return;
     // Back in line means the next turn should show the up-take overlay again.
     if (status === "waiting") setTookIt(false);
+    const actionAt = qNowIso();
     commit((cur) => {
       if (!cur) return null;
-      const p = (cur.line || []).find((x) => x.id === meId);
+      const members = cur.line || [];
+      const index = members.findIndex(x => x.id === meId);
+      const p = members[index];
+      if (expected && (!p || p.status !== expected.status || p.statusAt !== expected.statusAt ||
+          p.joinedAt !== expected.joinedAt || roomInUse(cfg, store, cur) ||
+          (status === "customer" && members.slice(0, index).some(x => x.status === "waiting")))) return null;
       if (p) {
         cur.history = cur.history || [];
         if (status === "waiting") {
           const from = p.awayReason || (p.status !== "waiting" ? p.status : null);
-          cur.history.push({ t: qNowIso(), action: "back", from, id: meId, who: p.label, by: "self" });
+          cur.history.push({ t: actionAt, action: "back", from, id: meId, who: p.label, by: "self" });
           p.awayReason = null;
         } else {
           p.awayReason = status;
-          cur.history.push({ t: qNowIso(), action: status, id: meId, who: p.label, by: "self" });
+          cur.history.push({ t: actionAt, action: status, id: meId, who: p.label, by: "self" });
         }
-        p.status = status; p.statusAt = qNowIso();
+        p.status = status; p.statusAt = actionAt;
       }
       return cur;
     });
@@ -10167,11 +10187,29 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
   /* Getting up from a desk, from the desk. The same release the lot fence
      runs; `why` is what the day's record says about it, and `then` is the
      state they get up into. */
-  function releaseSeat(why = "out", then = null) {
+  function releaseSeat(why = "out", then = null, expectedSeat = null) {
     if (!meId) return;
+    const actionAt = qNowIso();
     commit((cur) => {
-      const r = releasePerson(cur || {}, meId, qNowIso(), why);
-      return r.changed ? r.row : null;
+      if (expectedSeat) {
+        const current = cur?.stations?.[expectedSeat.n];
+        const member = cur?.line?.find(person => person.id === meId);
+        if (current?.id !== meId || current.at !== expectedSeat.at || !member ||
+            member.joinedAt !== expectedSeat.joinedAt || member.status !== expectedSeat.status ||
+            member.statusAt !== expectedSeat.statusAt) return null;
+      }
+      const r = releasePerson(cur || {}, meId, actionAt, why);
+      if (!r.changed) return null;
+      if (expectedSeat && why === "lunch") {
+        const member = r.row.line?.find(person => person.id === meId);
+        if (!member) return null;
+        member.status = "lunch";
+        member.statusAt = actionAt;
+        member.awayReason = "lunch";
+        r.row.history = r.row.history || [];
+        r.row.history.push({ t: actionAt, action: "lunch", id: meId, who: member.label, by: "self" });
+      }
+      return r.row;
     });
     if (then) then();
   }
@@ -10215,8 +10253,8 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
   /* ---------- render ---------- */
   const storeName = (row && row.storeName) || "Phone Line";
 
-  // content is chosen by `shown`, which lags `screen` and swaps behind the curtain
-  const eff = (shown === "done" && !me) ? (account ? "home" : "name") : shown;
+  // Account content follows screen immediately; QR content swaps behind the curtain.
+  const eff = account ? screen : shown === "done" && !me ? "name" : shown;
 
   /* One spine for every screen on the way in: the queue as it stands right now,
      which is the thing the person is actually here to find out. */
@@ -10336,6 +10374,24 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
     /* A phone line with a room behind it is the room's screen: the desks, the
        cord, the desk that is yours. Without one it is the queue it always was. */
     const roomOn = variant.kind === "line" && roomInUse(cfg, store, row);
+    const queueReviewKey = JSON.stringify([store, date, meId, me.joinedAt, st, me.statusAt]);
+    const queueReview = active && !roomOn && phoneQueueReview?.key === queueReviewKey ? phoneQueueReview : null;
+    const reviewQueue = action => {
+      phoneQueueSubmitted.current = false;
+      setPhoneQueueReview({ key: queueReviewKey, action });
+    };
+    const queueConfirm = queueReview && (queueReview.action !== "customer" || isNext) && (
+      <SalesRoomConfirm tone="phone" glyph={queueReview.action === "customer" ? "handset" : "clock"}
+        title={queueReview.action === "customer" ? "Take the next call?" : queueReview.action === "lunch" ? "Go to lunch?" : "Mark yourself away?"}
+        action={queueReview.action === "customer" ? "Confirm call" : queueReview.action === "lunch" ? "Confirm lunch" : "Confirm away"}
+        backLabel="Cancel" onClose={() => setPhoneQueueReview(null)}
+        onConfirm={() => {
+          if (phoneQueueSubmitted.current) return;
+          phoneQueueSubmitted.current = true;
+          setPhoneQueueReview(null);
+          setFlag(queueReview.action, me);
+        }} />
+    );
     content = roomOn && account ? (
       <div className="sf-live">
         {nudge}
@@ -10355,10 +10411,11 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
           status={st} Pix={PhoneScenePix} toolbar={phoneToolbar} badge={<SalesOwnBadge initials={initialsOf(phoneName)} />}
           reduced={!!salesMotion?.effective} joining={phoneEntryPending}
           clocks={<PhoneRoomClock label="On the line" start={Date.parse(me.joinedAt)} now={Date.now()} primary />}
-          onLunch={() => setFlag("lunch")} onAway={() => setFlag("away")} onReturn={() => setFlag("waiting")}
-          onAcknowledge={isNext && !tookIt ? () => { buzz("taken"); setTookIt(true); setFlag("customer"); } : undefined}
+          onLunch={() => reviewQueue("lunch")} onAway={() => reviewQueue("away")} onReturn={() => setFlag("waiting")}
+          onAcknowledge={isNext && !tookIt ? () => reviewQueue("customer") : undefined}
           onMyDay={() => { buzz(10); setPhoneDay(true); }}
           onLeave={() => { setLeaveNotice(""); setLeaveChoice(true); }} />
+        {queueConfirm}
       </div>
     ) : roomOn ? (
       <div className={"sf-live sfl" + (st !== "waiting" ? " sf-off" : "")}>
@@ -10449,8 +10506,8 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
       {active && leaveChoice && (me || bothDeparture?.pending || bothDeparture?.failure) && <SalesDepartureChoice tone="phone" onClose={() => setLeaveChoice(false)} onChoose={finishLineExit} dual={bothDeparture} />}
       {active && leftLine && <SalesDepartureDone tone="phone" forDay={leftLine.forDay} onDone={clearLeftLine} />}
       {active && leaveNotice && <div className="sales-departure-notice" role="alert">{leaveNotice}</div>}
-      <div className="q-stage" key={eff + (eff === "done" && me ? ":" + me.status : "")}>{content}</div>
-      <SageCurtain wiping={wiping} hold={held} />
+      <div className="q-stage" key={account ? undefined : eff + (eff === "done" && me ? ":" + me.status : "")}>{content}</div>
+      {!account && <SageCurtain wiping={wiping} hold={held} />}
       {/* Everyone gets a way out of a problem, including the people with no account. */}
       <HelpButton config={cfg} who={meLabel} store={store} context={`${variant.label} sign-in, ${store}, ${date}`} dark />
       {active && phoneSettings && <AssociateSettings nested={acctOpen || settingsHelp || settingsApp}
@@ -12111,9 +12168,6 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   const [held, setHeld] = useState(true);
   const holdT = useRef(null);
   const wipeT = useRef({ swap: null, end: null });
-  /* The shell's bar at the foot waits for this: the first time the curtain
-     lets go, the room is there. */
-  useEffect(() => { if (!held && onReady) onReady(); }, [held]); // eslint-disable-line react-hooks/exhaustive-deps
   /* The curtain's exit clears itself here, on its own effect, because the
      screen-change effect below re-runs the moment the first page is swapped
      in, and its cleanup would cancel the timer before it fired. */
@@ -12211,17 +12265,37 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   const appLink = isIOS ? APP_STORE_LINKS.ios : APP_STORE_LINKS.android;
   useEffect(() => {
     let dead = false;
-    loadShared(`lpc:board:${store}:v1`, null)
-      .then((b) => {
+    let pending = false;
+    let answered = false;
+    async function readBoard(initial) {
+      if (pending) return;
+      pending = true;
+      try {
+        const b = await loadShared(`lpc:board:${store}:v1`, null);
         if (dead || !b) return;
-        setHomeMonthSnapshot(salesHomeMonthSnapshot(b, store, homeBusinessMonth, account));
+        const snapshot = salesHomeMonthSnapshot(b, store, homeBusinessMonth, account);
+        answered = !!snapshot;
+        setHomeMonthSnapshot(snapshot);
+        if (!initial) return;
         if (b.months) setMonthStats((b.months[b.ym] || {}).stats || null);
         setBoardThr(b.thresholds || null);
-        setBoardExtra({ goals: b.goals || {}, off: b.off || {} });
+        setBoardExtra({ goals: b.goals || {}, off: b.off || {}, store: b.storeId, month: b.ym });
         setBoardRoster(Array.isArray(b.roster) ? b.roster : []);
-      })
-      .catch(() => {});
-    return () => { dead = true; };
+      } catch {
+        // An unavailable read can be retried on the next foreground entry.
+      } finally {
+        pending = false;
+      }
+    }
+    const onShow = () => {
+      if (account && !document.hidden && !answered) readBoard(false);
+    };
+    readBoard(true);
+    document.addEventListener("visibilitychange", onShow);
+    return () => {
+      dead = true;
+      document.removeEventListener("visibilitychange", onShow);
+    };
   }, [store, homeBusinessMonth, account]);
   /* My own published schedule for this store and month (SCHEDULER-PHONE-OWN-READ). Only a
      build with the Scheduler on asks, and only for an account. It is read again whenever the
@@ -12395,20 +12469,35 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   const myMonth = (monthStats && (monthStats[norm(meFull)] || monthStats[norm(meLabel)])) || null;
   const myUnits = myMonth ? deliveredUnits(myMonth) : null;
   const myGoal = (boardExtra.goals[norm(meFull)] ?? boardExtra.goals[norm(meLabel)]) ?? null;
+  const milestoneReportKey = homeMonth?.reportKey;
+  const qrMonthMatches = boardExtra.store === store && boardExtra.month === homeBusinessMonth;
+  const milestoneReport = account
+    ? milestoneReportKey ? homeMonth.stats?.[milestoneReportKey] : null
+    : qrMonthMatches ? myMonth : null;
+  const milestoneUnits = DELIVERED_UNIT_FIELDS.some(field => milestoneReport?.[field] != null &&
+    milestoneReport[field] !== "" && Number.isFinite(Number(milestoneReport[field])))
+    ? deliveredUnits(milestoneReport) : null;
+  const milestoneGoal = account
+    ? milestoneReportKey ? homeMonth.goals?.[milestoneReportKey] : null
+    : qrMonthMatches ? myGoal : null;
+  const milestoneScope = salesHomeMonthScope(store, homeBusinessMonth, meId);
   useEffect(() => {
-    if (myUnits == null || !meId) return;
+    if (milestoneUnits == null || !meId) return;
     try {
       if (localStorage.getItem("lpcf:pref:mile") === "0") return;
-      const k = `lpcf:mile:${store}:${date.slice(0, 7)}:${meId}`;
+      const k = `lpcf:mile:${store}:${homeBusinessMonth}:${meId}`;
       const seen = parseFloat(localStorage.getItem(k) || "0");
       const marks = [];
-      for (let m = 5; m <= Math.max(5, Math.floor(myUnits)); m += 5) marks.push(m);
-      if (myGoal) marks.push(myGoal);
-      const hit = marks.filter((m) => m > seen && myUnits >= m).sort((a2, b2) => b2 - a2)[0];
-      if (hit) { setMile(hit); localStorage.setItem(k, String(hit)); buzz([20, 40, 20, 40, 60]); }
-      else if (!localStorage.getItem(k)) localStorage.setItem(k, String(Math.floor(myUnits / 5) * 5));
+      for (let m = 5; m <= Math.max(5, Math.floor(milestoneUnits)); m += 5) marks.push(m);
+      if (milestoneGoal) marks.push(milestoneGoal);
+      const hit = marks.filter((m) => m > seen && milestoneUnits >= m).sort((a2, b2) => b2 - a2)[0];
+      if (hit) {
+        setMile({ mark: hit, scope: milestoneScope });
+        localStorage.setItem(k, String(hit));
+        buzz([20, 40, 20, 40, 60]);
+      } else if (!localStorage.getItem(k)) localStorage.setItem(k, String(Math.floor(milestoneUnits / 5) * 5));
     } catch (e) {}
-  }, [myUnits, myGoal, meId]);   // eslint-disable-line
+  }, [milestoneUnits, milestoneGoal, milestoneScope, store, homeBusinessMonth, meId]);
   /* The board's days off, with my published schedule over them where it has an answer. A store
      closure counts as off here, but it only shows the day-off card where the board already did.
      Until the first read answers, the card waits a moment, so a quick answer never shows it and
@@ -12576,7 +12665,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   let screen;
   if (row === undefined || knownAs === undefined) screen = "loading";
   else if (!isToday || !valid) screen = "invalid";
-  else if (step === "done" && me) screen = "done";
+  else if (me && (account || step === "done")) screen = "done";
   /* Through the door and not on the line: the corner is still home. */
   else if (account && !me) screen = "home";
   else if (step === "pick") screen = "pick";
@@ -12588,8 +12677,12 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   // Here, Lunch and Away are one floor scene. Let the segmented control move
   // without repainting a full-screen curtain or remounting its buttons.
   const floorScene = me && (me.status === "waiting" || FLOOR_SELF_FLAGS.includes(me.status) ? "availability" : me.status);
+  const readyForShell = account ? screen !== "loading" : !held;
+  useEffect(() => { if (readyForShell) onReady?.(); }, [readyForShell, onReady]);
   const liveKey = (screen === "done" && me) ? `done:${floorScene}${me.appt ? ":a" : ""}` : screen;
   useEffect(() => {
+    // Account rooms render the authoritative state directly. Only the QR door wipes.
+    if (account) return undefined;
     if (liveKey === shownKey) return undefined;
     /* The curtain sat over the page while the line loaded, so the first page
        is already behind it: swap it in and let the curtain leave, rather than
@@ -12613,7 +12706,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     wipeT.current.swap = setTimeout(() => { setShown(screen); setShownKey(liveKey); }, MOTION.swap);
     wipeT.current.end = setTimeout(() => setWiping(false), MOTION.wipe);
     return undefined;
-  }, [liveKey, shownKey, screen]);
+  }, [account, liveKey, shownKey, screen]);
   useEffect(() => () => { clearTimeout(wipeT.current.swap); clearTimeout(wipeT.current.end); }, []);
 
   /* ---- the door ----
@@ -13060,7 +13153,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   }, [meId, me && me.status, me && me.table, store, date]); // eslint-disable-line
 
   const storeName = (row && row.storeName) || "Live Floor";
-  const eff = (shown === "done" && !me) ? (account ? "home" : "name") : shown;
+  const eff = account ? screen : shown === "done" && !me ? "name" : shown;
   /* The salesperson shell: pill, palette and moments. On the line, or through
      the door and about to be. */
   const inShell = (eff === "done" && !!me) || eff === "home";
@@ -13391,7 +13484,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     );
   }
 
-  /* You're up: the view goes to the floor on the wipe and is held there
+  /* For the standalone QR room, the view goes to the floor on the wipe and is held there
      until it is taken, so the one thing that must never be missed is in
      front of them whichever pane they were reading. S4, 18 September. The
      rooms are told what holds and why, so the swipe and the bar refuse it. */
@@ -13558,7 +13651,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
       )}
       <div className={"sf-pane sf-pane-floor" + (at === 1 ? " on" : "") + (inShell ? " mc-floor" : "")}
         inert={at === 1 && !checkoutOpen && !floorExitPending ? undefined : ""}>
-        <div className="sf-scroll"><div className="q-stage" key={eff + (eff === "done" && me ? ":" + floorScene : "")}>{content}</div></div>
+        <div className="sf-scroll"><div className="q-stage" key={account ? undefined : eff + (eff === "done" && me ? ":" + floorScene : "")}>{content}</div></div>
       </div>
       {inShell && !onTab && !checkoutOpen && (() => {
         const idx = line.findIndex((p2) => p2.id === meId);
@@ -13684,8 +13777,8 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
           </div>
         </SalesCheckoutSurface>
       )}
-      {inShell && mile != null && !departureOwnsScreen && (
-        <CornerMilestone key={mile} mile={mile} goalMade={mile === myGoal} units={myUnits}
+      {inShell && mile?.scope === milestoneScope && milestoneUnits != null && !departureOwnsScreen && (
+        <CornerMilestone key={mile.scope + ":" + mile.mark} mile={mile.mark} goalMade={mile.mark === milestoneGoal} units={milestoneUnits}
           daysLeft={Math.max(0, new Date(parseInt(date.slice(0, 4)), parseInt(date.slice(5, 7)), 0).getDate() - parseInt(date.slice(8, 10)))}
           onClose={() => setMile(null)} />
       )}
@@ -13714,7 +13807,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
       {helpPanel && <HelpPanel config={cfg} who={meLabel || meFull} store={store} context={`My Corner, ${store}, ${date}`} dark={helpPanel === true} settingsTab={typeof helpPanel === "string" ? helpPanel : null}
         figures={mine ? [{ label: "Calls today", value: mine.calls }, { label: "Videos today", value: mine.video }, { label: "Tasks today", value: mine.tasks }, { label: "Units this month", value: myUnits }] : []}
         onClose={() => setHelpPanel(false)} />}
-      <SageCurtain wiping={wiping} hold={held} />
+      {!account && <SageCurtain wiping={wiping} hold={held} />}
       {/* Everyone gets a way out of a problem, including the people with no account. */}
       <HelpButton config={cfg} who={meLabel} store={store} context={`Live Floor sign-in, ${store}, ${date}`} dark />
       {myDay && (

@@ -2,6 +2,337 @@ import { createHash } from "node:crypto";
 
 // Restore Week, then Rooms, before the existing Home inverse.
 const stages = [
+  // Restore the exact source before scoping existing Sales milestone awards.
+  [
+    "5a4e038d9425a9e21fb0023981d13e5f48d85684434df99845923f28053fb564",
+    "8f9efd78a1bc10395bfabf3919e4c3d9355412a751705422f41f353dc7491c57",
+    [
+      [
+        12281,
+        12282,
+        [
+          "        setBoardExtra({ goals: b.goals || {}, off: b.off || {} });\n"
+        ]
+      ],
+      [
+        12471,
+        12483,
+        []
+      ],
+      [
+        12484,
+        12485,
+        [
+          "    if (myUnits == null || !meId) return;\n"
+        ]
+      ],
+      [
+        12487,
+        12488,
+        [
+          "      const k = `lpcf:mile:${store}:${date.slice(0, 7)}:${meId}`;\n"
+        ]
+      ],
+      [
+        12490,
+        12498,
+        [
+          "      for (let m = 5; m <= Math.max(5, Math.floor(myUnits)); m += 5) marks.push(m);\n",
+          "      if (myGoal) marks.push(myGoal);\n",
+          "      const hit = marks.filter((m) => m > seen && myUnits >= m).sort((a2, b2) => b2 - a2)[0];\n",
+          "      if (hit) { setMile(hit); localStorage.setItem(k, String(hit)); buzz([20, 40, 20, 40, 60]); }\n",
+          "      else if (!localStorage.getItem(k)) localStorage.setItem(k, String(Math.floor(myUnits / 5) * 5));\n"
+        ]
+      ],
+      [
+        12499,
+        12500,
+        [
+          "  }, [myUnits, myGoal, meId]);   // eslint-disable-line\n"
+        ]
+      ],
+      [
+        13779,
+        13781,
+        [
+          "      {inShell && mile != null && !departureOwnsScreen && (\n",
+          "        <CornerMilestone key={mile} mile={mile} goalMade={mile === myGoal} units={myUnits}\n"
+        ]
+      ]
+    ]
+  ],
+  // Restore the exact source before the reviewed Phone presentation and desk guard.
+  [
+    "8f9efd78a1bc10395bfabf3919e4c3d9355412a751705422f41f353dc7491c57",
+    "ae1fd24b8b393315d48a7c4220d2b175cc2f58a0674fe670ec3aa6a2d8a613df",
+    [
+      [
+        9622,
+        9624,
+        [
+          "  const roomKey = [meId, st, kind, mine?.n, mine?.at].join(\"|\");\n"
+        ]
+      ],
+      [
+        9630,
+        9638,
+        [
+          "    if (k === \"leave\") onRelease(\"out\");\n",
+          "    else if (mine && k === \"lunch\") onRelease(\"lunch\", () => onFlag(\"lunch\"));\n"
+        ]
+      ],
+      [
+        9650,
+        9653,
+        []
+      ],
+      [
+        9655,
+        9656,
+        [
+          "        <PhoneRoomClock label={mine ? \"Since joining\" : \"On the line\"} start={Date.parse(me.joinedAt)} now={now} primary={!mine} />\n"
+        ]
+      ],
+      [
+        9911,
+        9914,
+        []
+      ],
+      [
+        10158,
+        10159,
+        [
+          "  function setFlag(status) {\n"
+        ]
+      ],
+      [
+        10162,
+        10163,
+        []
+      ],
+      [
+        10165,
+        10171,
+        [
+          "      const p = (cur.line || []).find((x) => x.id === meId);\n"
+        ]
+      ],
+      [
+        10175,
+        10176,
+        [
+          "          cur.history.push({ t: qNowIso(), action: \"back\", from, id: meId, who: p.label, by: \"self\" });\n"
+        ]
+      ],
+      [
+        10179,
+        10180,
+        [
+          "          cur.history.push({ t: qNowIso(), action: status, id: meId, who: p.label, by: \"self\" });\n"
+        ]
+      ],
+      [
+        10181,
+        10182,
+        [
+          "        p.status = status; p.statusAt = qNowIso();\n"
+        ]
+      ],
+      [
+        10189,
+        10190,
+        [
+          "  function releaseSeat(why = \"out\", then = null) {\n"
+        ]
+      ],
+      [
+        10191,
+        10192,
+        []
+      ],
+      [
+        10193,
+        10212,
+        [
+          "      const r = releasePerson(cur || {}, meId, qNowIso(), why);\n",
+          "      return r.changed ? r.row : null;\n"
+        ]
+      ],
+      [
+        10376,
+        10394,
+        []
+      ],
+      [
+        10413,
+        10415,
+        [
+          "          onLunch={() => setFlag(\"lunch\")} onAway={() => setFlag(\"away\")} onReturn={() => setFlag(\"waiting\")}\n",
+          "          onAcknowledge={isNext && !tookIt ? () => { buzz(\"taken\"); setTookIt(true); setFlag(\"customer\"); } : undefined}\n"
+        ]
+      ],
+      [
+        10417,
+        10418,
+        []
+      ]
+    ]
+  ],
+  // Restore the exact source before retiring authenticated room curtains.
+  [
+    "ae1fd24b8b393315d48a7c4220d2b175cc2f58a0674fe670ec3aa6a2d8a613df",
+    "63179fa636346cbf21155784d7d713a9212038f742b7128f05273a8b8273c101",
+    [
+      [
+        9890,
+        9890,
+        [
+          "  /* The shell's bar at the foot waits for this: the first time the curtain\n",
+          "     lets go, the room is there. */\n",
+          "  useEffect(() => { if (!held && onReady) onReady(); }, [held]); // eslint-disable-line react-hooks/exhaustive-deps\n"
+        ]
+      ],
+      [
+        10045,
+        10046,
+        [
+          "  // which screen should be visible right now (drives the curtain wipe)\n"
+        ]
+      ],
+      [
+        10051,
+        10052,
+        [
+          "  else if (step === \"done\" && me) screen = \"done\";\n"
+        ]
+      ],
+      [
+        10064,
+        10066,
+        []
+      ],
+      [
+        10068,
+        10070,
+        []
+      ],
+      [
+        10093,
+        10094,
+        [
+          "  }, [liveKey, shownKey, screen]);\n"
+        ]
+      ],
+      [
+        10218,
+        10220,
+        [
+          "  // content is chosen by `shown`, which lags `screen` and swaps behind the curtain\n",
+          "  const eff = (shown === \"done\" && !me) ? (account ? \"home\" : \"name\") : shown;\n"
+        ]
+      ],
+      [
+        10452,
+        10454,
+        [
+          "      <div className=\"q-stage\" key={eff + (eff === \"done\" && me ? \":\" + me.status : \"\")}>{content}</div>\n",
+          "      <SageCurtain wiping={wiping} hold={held} />\n"
+        ]
+      ],
+      [
+        12114,
+        12114,
+        [
+          "  /* The shell's bar at the foot waits for this: the first time the curtain\n",
+          "     lets go, the room is there. */\n",
+          "  useEffect(() => { if (!held && onReady) onReady(); }, [held]); // eslint-disable-line react-hooks/exhaustive-deps\n"
+        ]
+      ],
+      [
+        12596,
+        12597,
+        [
+          "  else if (step === \"done\" && me) screen = \"done\";\n"
+        ]
+      ],
+      [
+        12608,
+        12610,
+        []
+      ],
+      [
+        12612,
+        12614,
+        []
+      ],
+      [
+        12637,
+        12638,
+        [
+          "  }, [liveKey, shownKey, screen]);\n"
+        ]
+      ],
+      [
+        13084,
+        13085,
+        [
+          "  const eff = (shown === \"done\" && !me) ? (account ? \"home\" : \"name\") : shown;\n"
+        ]
+      ],
+      [
+        13415,
+        13416,
+        [
+          "  /* You're up: the view goes to the floor on the wipe and is held there\n"
+        ]
+      ],
+      [
+        13582,
+        13583,
+        [
+          "        <div className=\"sf-scroll\"><div className=\"q-stage\" key={eff + (eff === \"done\" && me ? \":\" + floorScene : \"\")}>{content}</div></div>\n"
+        ]
+      ],
+      [
+        13738,
+        13739,
+        [
+          "      <SageCurtain wiping={wiping} hold={held} />\n"
+        ]
+      ]
+    ]
+  ],
+  // Restore the exact source before the Home month foreground retry.
+  [
+    "63179fa636346cbf21155784d7d713a9212038f742b7128f05273a8b8273c101",
+    "58f82fa20926d60d48c896792cb15ff095e4faa98e26d3903a85835a77e62d47",
+    [
+      [
+        12213,
+        12220,
+        [
+          "    loadShared(`lpc:board:${store}:v1`, null)\n",
+          "      .then((b) => {\n"
+        ]
+      ],
+      [
+        12221,
+        12225,
+        [
+          "        setHomeMonthSnapshot(salesHomeMonthSnapshot(b, store, homeBusinessMonth, account));\n"
+        ]
+      ],
+      [
+        12229,
+        12244,
+        [
+          "      })\n",
+          "      .catch(() => {});\n",
+          "    return () => { dead = true; };\n"
+        ]
+      ]
+    ]
+  ],
   // Restore the exact source before the Floor status timestamp correction.
   [
     "58f82fa20926d60d48c896792cb15ff095e4faa98e26d3903a85835a77e62d47",

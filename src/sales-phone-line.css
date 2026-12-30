@@ -231,3 +231,9 @@
 .v108-phone-line .room-links button{
   appearance:none;border:0;background:transparent;box-shadow:none;font-family:inherit;
 }
+
+.v108-phone-line .phone-desk-guidance,.v108-phone-line .phone-next-action{display:grid;gap:4px;padding:8px 10px;color:#e4eff5}
+.v108-phone-line .phone-desk-guidance[data-offered=true]{color:#fce6ab}
+.v108-phone-line .phone-desk-guidance span{font-size:13px}
+.v108-phone-line .phone-next-action{grid-template-columns:minmax(0,1fr) auto;align-items:center}
+.v108-phone-line .phone-next-action button{min-height:44px;padding-inline:16px;border:1px solid #d7ecf6;border-radius:7px;background:#c2ddeb;color:#183844;font-weight:790;box-shadow:inset 0 -3px #7aa9bc94}
