@@ -230,14 +230,14 @@ try {
           const goalY = Number(el.querySelector(".mc-cline-thr").getAttribute("y1"));
           const points = [...el.querySelector(".mc-cline-p").getAttribute("d").matchAll(/[ML] [\d.]+ ([\d.]+)/g)]
             .map(point => Number(point[1]));
-          const greenBoundary = Number(el.querySelectorAll("stop")[1].getAttribute("offset")) * 96;
+          const greenBoundary = Number(el.querySelectorAll("stop")[1].getAttribute("offset")) * el.querySelector("svg").viewBox.baseVal.height;
           return { goalY, greenBoundary, points };
         });
         if (scenario === "crossing") {
           assert(geometry.points.some(y => y < geometry.goalY) && geometry.points.some(y => y > geometry.goalY));
         } else {
           assert.equal(await chart.getByText(`At the ${goal}% goal.`, { exact: true }).count(), 1);
-          assert.equal(await chart.getByText(`${goal}%`, { exact: true }).count(), 1);
+          assert.equal(await chart.locator(".mc-cline-foot").getByText(`${goal}%`, { exact: true }).count(), 1);
           assert(geometry.points.every(y => Math.abs(y - geometry.goalY) < 0.05));
           assert(geometry.greenBoundary > geometry.goalY);
         }

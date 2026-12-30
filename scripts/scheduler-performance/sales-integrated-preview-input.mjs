@@ -2,6 +2,327 @@ import { createHash } from "node:crypto";
 
 // Restore Week, then Rooms, before the existing Home inverse.
 const stages = [
+  // Undo the Settings and report correction before the Room and Home stages.
+  [
+    "46e5a104eee51d6a8527db03b02c230e46d61f431c80181befbb7a3a488e05fb",
+    "36cf1ef2dc6215904c53e116b6a566a620c5fbde39c53674afa3c8caaf5cc28d",
+    [
+      [
+        13,
+        14,
+        []
+      ],
+      [
+        4722,
+        4749,
+        [
+          "function AccountSheet({ name, onClose, onDeleted, desk = false }) {\n"
+        ]
+      ],
+      [
+        4772,
+        4773,
+        [
+          "    <Overlay><div className={\"mc-ov acct-ov\" + (desk ? \" acct-desk\" : \"\")} onClick={(e) => { if (e.target === e.currentTarget) close(); }}>\n"
+        ]
+      ],
+      [
+        4776,
+        4778,
+        []
+      ],
+      [
+        5412,
+        5413,
+        [
+          "function HelpPanel({ config, who, store, context, figures, onClose, dark = false }) {\n"
+        ]
+      ],
+      [
+        5414,
+        5415,
+        [
+          "  const [tab, setTab] = useState(\"contact\");\n"
+        ]
+      ],
+      [
+        5473,
+        5475,
+        [
+          "    <div className=\"help-back\" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>\n",
+          "      <div className={\"help-sheet\" + (dark ? \" mc-tone\" : \"\")} role=\"dialog\" aria-label=\"Help\">\n"
+        ]
+      ],
+      [
+        5485,
+        5486,
+        []
+      ],
+      [
+        9707,
+        9708,
+        [
+          "  salesMotion, setHelpPanel, inNative, appLink, isIOS, setAppOpen, onSignOut, setAcctOpen, me, startTicket\n"
+        ]
+      ],
+      [
+        9709,
+        9724,
+        [
+          "  return <Overlay><div className=\"mc-ov mc-sales-paper\" onClick={(e) => { if (e.target === e.currentTarget && !badgeEditorAccount) setHelpOpen(false); }}>\n"
+        ]
+      ],
+      [
+        9798,
+        9799,
+        [
+          "        <button type=\"button\" className=\"mc-set-row\" onClick={() => { setHelpOpen(false); setHelpPanel(true); }}>\n"
+        ]
+      ],
+      [
+        9801,
+        9802,
+        [
+          "        <button type=\"button\" className=\"mc-set-row\" onClick={() => { setHelpOpen(false); setHelpPanel(true); }}>\n"
+        ]
+      ],
+      [
+        9805,
+        9806,
+        [
+          "          <button type=\"button\" className=\"mc-set-row\" onClick={() => { setHelpOpen(false); if (appLink) window.open(appLink, \"_blank\", \"noopener\"); else setAppOpen(true); }}>\n"
+        ]
+      ],
+      [
+        9812,
+        9813,
+        [
+          "        <div className=\"mc-card mc-you-card\"><button type=\"button\" className=\"mc-set-row\" onClick={() => { setHelpOpen(false); setAcctOpen(true); }}>\n"
+        ]
+      ],
+      [
+        9819,
+        9820,
+        [
+          "        {me && startTicket && <button type=\"button\" className=\"mc-set-row mc-set-out\" onClick={() => { setHelpOpen(false); startTicket(); }}>\n"
+        ]
+      ],
+      [
+        9821,
+        9823,
+        [
+          "          <span>Leave the floor<span className=\"hint\">Done for the day</span></span><span className=\"on\"><PixIcon glyph=\"arrow\" size={11} /></span></button>}\n",
+          "        {onSignOut && <button type=\"button\" className=\"mc-set-row\" onClick={() => { setHelpOpen(false); onSignOut(); }}>\n"
+        ]
+      ],
+      [
+        9827,
+        9837,
+        [
+          "  </div></Overlay>;\n"
+        ]
+      ],
+      [
+        10455,
+        10456,
+        [
+          "      {active && phoneSettings && <AssociateSettings\n"
+        ]
+      ],
+      [
+        10468,
+        10469,
+        [
+          "      {active && acctOpen && <AccountSheet name={meFull || meLabel} onClose={() => setAcctOpen(false)}\n"
+        ]
+      ],
+      [
+        10471,
+        10473,
+        [
+          "        context={`Phone Line, ${store}, ${date}`} dark onClose={() => setSettingsHelp(false)} />}\n",
+          "      {active && settingsApp && <Overlay><div className=\"mc-ov\"><div className=\"mc-sheet\" role=\"dialog\" aria-label=\"Get the Sage app\">\n"
+        ]
+      ],
+      [
+        10475,
+        10476,
+        []
+      ],
+      [
+        11317,
+        11321,
+        [
+          "  const W = 280, H = 96, P = 4;\n"
+        ]
+      ],
+      [
+        11322,
+        11327,
+        [
+          "  const top = Math.max(guide ?? 0, ...vals) * 1.12 || 1;\n",
+          "  const x = (i) => P + (i / (pts.length - 1)) * (W - P * 2);\n",
+          "  const y = (v) => H - P - (v / top) * (H - P * 2);\n"
+        ]
+      ],
+      [
+        11334,
+        11336,
+        [
+          "      <svg viewBox={`0 0 ${W} ${H}`} className=\"mc-cline-svg\" aria-hidden=\"true\">\n"
+        ]
+      ],
+      [
+        11346,
+        11353,
+        [
+          "        {guide !== null && <line x1={P} x2={W - P} y1={goalY ?? y(guide)} y2={goalY ?? y(guide)} className=\"mc-cline-thr\" />}\n"
+        ]
+      ],
+      [
+        11363,
+        11367,
+        []
+      ],
+      [
+        11368,
+        11369,
+        [
+          "        <b style={{ color: col }}>{Math.round(last * 10) / 10}%</b>\n"
+        ]
+      ],
+      [
+        11373,
+        11374,
+        [
+          "          {pts.length} day{pts.length === 1 ? \"\" : \"s\"}\n"
+        ]
+      ],
+      [
+        11574,
+        11575,
+        [
+          "    { label: \"Tasks\", got: a.tasks || 0, need: needTasks, met: needTasks > 0 ? mcMet(a.tasks, needTasks) : (a.tasks || 0) > 0 },\n"
+        ]
+      ],
+      [
+        11881,
+        11882,
+        [
+          "                : r2.goal ? <span className=\"mc-video-sr\">{r2.status}</span> : <>\n"
+        ]
+      ],
+      [
+        12055,
+        12056,
+        [
+          "                    <header><h3>{selectedClosing.label}</h3><span>Last 30 days</span></header>\n"
+        ]
+      ],
+      [
+        12059,
+        12060,
+        [
+          "                      <strong>{selectedClosing.pct == null ? \"·\" : `${selectedClosing.pct}%`}</strong>\n"
+        ]
+      ],
+      [
+        12061,
+        12062,
+        []
+      ],
+      [
+        12441,
+        12455,
+        []
+      ],
+      [
+        13638,
+        13640,
+        [
+          "              <span className=\"mc-tk-dm\"><LedNumber value={myUnits != null ? myUnits : 0} color=\"#2A2418\" cell={7} gap={3} dim=\"transparent\" /></span>\n",
+          "              <span className=\"mc-tk-r\">{myGoal != null && <>GOAL {myGoal}<br /></>}TODAY {mine && mine.units ? mine.units : 0}</span>\n"
+        ]
+      ],
+      [
+        13641,
+        13642,
+        [
+          "            {[[\"CALLS\", `${(mine && mine.calls) || 0} / ${std.minCalls || 0}`, (mine && mine.calls || 0) >= (std.minCalls || 0)],\n",
+          "              [\"VIDEOS\", `${(mine && mine.video) || 0} / ${std.minVideos || 0}`, (mine && mine.video || 0) >= (std.minVideos || 0)],\n",
+          "              [\"TASKS\", mine && mine.tasksPosted ? `${mine.tasks || 0} / ${mine.tasksPosted}` : String((mine && mine.tasks) || 0), mine && mine.tasksPosted ? (mine.tasks || 0) >= mine.tasksPosted : true],\n",
+          "              [\"ROCKED\", mine && mine.rocked === true ? \"YES\" : mine && mine.rocked === false ? \"NO\" : \"\\u00b7\", mine && mine.rocked === true]].map(([l, v, ok]) => (\n"
+        ]
+      ],
+      [
+        13645,
+        13646,
+        [
+          "              <span className=\"mc-stamp\">{daysClean > 0 ? `${daysClean} DAY${daysClean === 1 ? \"\" : \"S\"} CLEAN` : `${pointsForDay(mine || {}, std).points} PTS TODAY`}</span>\n"
+        ]
+      ],
+      [
+        13663,
+        13665,
+        [
+          "              <span className=\"mc-tk-dm\"><LedNumber value={myUnits != null ? myUnits : 0} color=\"#2A2418\" cell={7} gap={3} dim=\"transparent\" /></span>\n",
+          "              <span className=\"mc-tk-r\">{myGoal != null && <>GOAL {myGoal}<br /></>}TODAY {mine && mine.units ? mine.units : 0}</span>\n"
+        ]
+      ],
+      [
+        13666,
+        13667,
+        [
+          "            {[[\"CALLS\", `${(mine && mine.calls) || 0} / ${std.minCalls || 0}`, (mine && mine.calls || 0) >= (std.minCalls || 0)],\n",
+          "              [\"VIDEOS\", `${(mine && mine.video) || 0} / ${std.minVideos || 0}`, (mine && mine.video || 0) >= (std.minVideos || 0)],\n",
+          "              [\"TASKS\", mine && mine.tasksPosted ? `${mine.tasks || 0} / ${mine.tasksPosted}` : String((mine && mine.tasks) || 0), mine && mine.tasksPosted ? (mine.tasks || 0) >= mine.tasksPosted : true],\n",
+          "              [\"ROCKED\", mine && mine.rocked === true ? \"YES\" : mine && mine.rocked === false ? \"NO\" : \"\\u00b7\", mine && mine.rocked === true]].map(([l, v, ok]) => (\n"
+        ]
+      ],
+      [
+        13670,
+        13671,
+        [
+          "              <span className=\"mc-stamp\">{daysClean > 0 ? `${daysClean} DAY${daysClean === 1 ? \"\" : \"S\"} CLEAN` : `${pointsForDay(mine || {}, std).points} PTS TODAY`}</span>\n"
+        ]
+      ],
+      [
+        13691,
+        13693,
+        [
+          "        <Overlay><div className=\"mc-ov\" onClick={(e) => { if (e.target === e.currentTarget) setAppOpen(false); }}>\n",
+          "          <div className=\"mc-sheet\">\n"
+        ]
+      ],
+      [
+        13695,
+        13696,
+        []
+      ],
+      [
+        13703,
+        13704,
+        [
+          "      {inShell && helpOpen && <AssociateSettings {...{\n"
+        ]
+      ],
+      [
+        13706,
+        13707,
+        [
+          "        salesMotion, setHelpPanel, inNative, appLink, isIOS, setAppOpen, onSignOut, setAcctOpen, me, startTicket\n"
+        ]
+      ],
+      [
+        13711,
+        13713,
+        [
+          "      {acctOpen && <AccountSheet name={meFull || meLabel} onClose={() => setAcctOpen(false)} onDeleted={() => { setAcctOpen(false); onSignOut(); }} />}\n",
+          "      {helpPanel && <HelpPanel config={cfg} who={meLabel || meFull} store={store} context={`My Corner, ${store}, ${date}`} dark\n"
+        ]
+      ]
+    ]
+  ],
   // Undo the new Room presentation before restoring the updated Home source.
   [
     "36cf1ef2dc6215904c53e116b6a566a620c5fbde39c53674afa3c8caaf5cc28d",

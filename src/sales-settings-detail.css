@@ -1,0 +1,50 @@
+/* v108 nested paper. Keep the desk and standalone help presentation untouched. */
+.sbp[open], .sbp[open] header,
+.mc-ov.mc-sales-paper.sales-detail > .mc-sheet.mc-you {
+  background: #f9f5e9 url("/sage/paper-grain.webp");
+  background-blend-mode: soft-light;
+  color: #15372a;
+}
+.sales-detail .sales-settings-back, .sbp[open] .sbp-back {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 6px 0 12px;
+  padding: 0 10px;
+  background: #e8eee2;
+  border: 1px solid #bccbb9;
+  border-radius: 9px;
+  color: #254935;
+  font: inherit;
+  font-weight: 750;
+}
+.sales-detail .mc-sheet { overflow-wrap: anywhere; }
+.sales-detail .mc-sheet :is(.acct-say,.acct-say b,.acct-lbl,.acct-keep,.mc-steps-p,.help-head h3,.help-lbl,.help-intro,.help-role,.help-link,.help-tab,.help-head .md-x) { color: #254935; }
+.sales-detail .mc-sheet :is(.acct-in,.help-in,.help-area) {
+  box-sizing: border-box;
+  color: #15372a;
+  background: #fffaf0;
+  border: 1px solid #bccbb9;
+  border-radius: 9px;
+  padding: 10px;
+  min-height: 44px;
+  max-width: 100%;
+  font-size: 16px;
+}
+.sales-detail .mc-sheet :is(.acct-in,.help-in,.help-area)::placeholder { color: #536858; }
+.sales-detail .acct .acct-go { background: #923426; color: white; }
+.sales-detail .acct .acct-err { color: #923426; }
+.sales-detail .mc-sheet .help-tabs { background: #e8eee2; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
+.sales-detail .help-sheet .help-tab { white-space: normal; min-width: 0; min-height: 44px; padding: 4px; }
+.sales-detail .help-sheet :is(.help-tab.on,.btn:not(.md-x)) { background: #153c2e; color: #fff5df; border-color: #153c2e; }
+.sales-detail .help-row > span { min-width: 0; }
+.sh-closing-trend .mc-cline-svg { height: auto; }
+.sh-closing-trend .mc-cline-svg text { font-size: 11px; fill: #365144; }
+.sh-closing-trend .mc-cline-foot { flex-wrap: wrap; gap: 4px; }
+.sh-closing-trend .mc-cline-foot b { color: #15372a; font-size: 13px; }
+.sales-rate-key, .sales-rate-period { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: #365144; margin-top: 8px; }
+.sales-rate-key span:first-child:not(:only-child)::before { content: ""; display: inline-block; width: 20px; border-top: 1px dashed #626947; vertical-align: middle; margin-right: 4px; }
+.sales-detail .help-body .hint { color: #425e4e; opacity: 1; }
+.sales-detail .help-body .help-avatar { background: #194632; color: #fff5df; }
+.sh-closing-trend .sh-closing-kpis strong { font-size: 16px; }
+.mc-tk-foot .mc-stamp.ticket-unknown { color: #564931; border-color: currentColor; }
