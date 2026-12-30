@@ -88,7 +88,8 @@ export function SalesTimedWeek({ day, selectDay, publishedDays, closeWeek, selec
       const g=geometry(e);
       if(g.d<8)return;
       if(e.cancelable)e.preventDefault();
-      pinch={...g,scale:scaleRef.current,minute:scroll.current.first+(el.scrollTop+g.y)*60/scaleRef.current};
+      pinch={...g,scale:scaleRef.current,interruptedAt:morphRef.current?.regrab() ?? 0,minute:scroll.current.first+(el.scrollTop+g.y)*60/scaleRef.current};
+      pinch.close=pinch.interruptedAt>=.36;
     };
     const move=e=>{
       if(e.touches.length!==2)return;
@@ -96,7 +97,8 @@ export function SalesTimedWeek({ day, selectDay, publishedDays, closeWeek, selec
       if(e.cancelable)e.preventDefault();
       const g=geometry(e);
       const next=pinch.scale*g.d/pinch.d;
-      const progress=clamp((MIN-next)/11,0,1);
+      const progress=clamp(pinch.interruptedAt>0
+        ? pinch.interruptedAt+(pinch.scale-next)/11 : (MIN-next)/11,0,1);
       pinch.close=progress>=.36;
       morphRef.current?.track(progress);
       applyScale(next,g.y,pinch.minute);

@@ -48,7 +48,7 @@ export function SalesCalendarWeek({ day, selectDay, closeWeek, publishedDays }) 
 
 // MyCorner owns the authorized Week commit. The mounted calendar supplies
 // the gesture surface and renders a reversible preview without changing dates.
-export function watchMonthSpread({ element:el, selectedDay, track, release }, openWeek) {
+export function watchMonthSpread({ element:el, selectedDay, regrab, track, release }, openWeek) {
   let gesture;
   const distance = ([a,b]) => Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY);
   const cancel = () => {
@@ -68,14 +68,17 @@ export function watchMonthSpread({ element:el, selectedDay, track, release }, op
     const initial = distance([a,b]);
     if (initial < 12) return;
     if (e.cancelable) e.preventDefault();
-    gesture = { key: anchor?.key || selectedDay, initial, expanded: false };
+    const interruptedAt = regrab();
+    gesture = { key: anchor?.key || selectedDay, initial, interruptedAt, expanded: interruptedAt >= 0.55 };
   };
   const move = e => {
     if (!gesture) return;
     if (el.dataset.calendarMode !== "month" || e.touches.length !== 2) { cancel(); return; }
     if (e.cancelable) e.preventDefault();
     const ratio = distance(Array.from(e.touches)) / gesture.initial;
-    const progress = Math.max(0, Math.min(1, (ratio - 1.06) / 0.4));
+    const { interruptedAt } = gesture;
+    const raw = interruptedAt > 0 ? interruptedAt + (ratio - 1) / 0.4 : (ratio - 1.06) / 0.4;
+    const progress = Math.max(0, Math.min(1, raw));
     gesture.expanded = progress >= 0.55;
     track(gesture.key, progress);
   };

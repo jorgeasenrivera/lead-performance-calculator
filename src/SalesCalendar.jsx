@@ -117,59 +117,69 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
     }
   }, [canWeek]);
   const days = timedWeekDates(weekDay);
+  function regrab(inward) {
+    const gesture = spread.current;
+    if (!gesture?.returning || gesture.inward !== inward || reduced(page.current)) return 0;
+    const animation = gesture.clock;
+    if (!animation) return 0;
+    const duration = animation.effect.getComputedTiming().duration;
+    const progress = Math.max(0, Math.min(1, Number(animation.currentTime) / duration));
+    gesture.owner = {};
+    gesture.returning = false;
+    gesture.progress = progress;
+    seekSpread(gesture);
+    return progress;
+  }
+  function trackGesture(progress, inward, destination) {
+    if (reduced(page.current)) return;
+    if (!spread.current) {
+      if (!progress) return;
+      spread.current = { inward };
+      setPreview(destination);
+    }
+    spread.current.progress = progress;
+    seekSpread(spread.current);
+  }
+  function releaseGesture(commit, destination) {
+    const gesture = spread.current;
+    if (!gesture) return;
+    const animations = gesture.animations || [];
+    const owner = {};
+    gesture.owner = owner;
+    gesture.returning = !commit;
+    if (commit) setPreview(null);
+    if (!animations.length || (!commit && !gesture.progress)) {
+      spread.current = null;
+      setPreview(null);
+      return;
+    }
+    for (const animation of animations) {
+      animation.playbackRate = commit ? 1 : -1;
+      animation.play();
+    }
+    Promise.allSettled(animations.map(animation => animation.finished)).then(() => {
+      if (spread.current !== gesture || gesture.owner !== owner) return;
+      spread.current = null;
+      if (commit) setBase(destination);
+      else setPreview(null);
+    });
+  }
   useImperativeHandle(monthGrid, () => ({
-    // A finger can start on the weekday strip while the midpoint is on a
-    // date. Listen on the stable portal body, not a moving grid or Home.
     element: page.current.querySelector(".sc-main"),
     selectedDay: day,
+    regrab: () => regrab(false),
     track(key, progress) {
-      if (reduced(page.current)) return;
-      if (!spread.current) {
-        if (!progress) return;
-        spread.current = {};
-        setPreview(timedWeekDates(key).includes(day) ? day : key);
-      }
-      spread.current.progress = progress;
-      seekSpread(spread.current);
+      trackGesture(progress, false, timedWeekDates(key).includes(day) ? day : key);
     },
     release(commit) {
-      const gesture = spread.current;
-      spread.current = null;
-      if (gesture) {
-        gesture.returning = !commit;
-        for (const animation of gesture.animations || []) {
-          if (commit) animation.play();
-          else if (gesture.progress > 0) animation.reverse();
-          else animation.cancel();
-        }
-        if (commit || !gesture.progress || !gesture.animations?.length) setPreview(null);
-      }
+      releaseGesture(commit, "week");
       if (commit) buzz("tick",true);
     }
   }), [day, buzz]);
   const weekMorph = {
-    track(progress) {
-      if (reduced(page.current)) return;
-      if (!spread.current) {
-        if (!progress) return;
-        spread.current = { inward: true };
-        setPreview("month");
-      }
-      spread.current.progress = progress;
-      seekSpread(spread.current);
-    },
-    release(commit) {
-      const gesture = spread.current;
-      spread.current = null;
-      if (!gesture) return;
-      gesture.returning = !commit;
-      for (const animation of gesture.animations || []) {
-        if (commit) animation.play();
-        else if (gesture.progress > 0) animation.reverse();
-        else animation.cancel();
-      }
-      if (commit || !gesture.progress || !gesture.animations?.length) setPreview(null);
-    },
+    regrab: () => regrab(true),
+    track: progress => trackGesture(progress, true, "month"),
+    release: commit => releaseGesture(commit, "month"),
   };
   const cells = monthCells(day);
   const start = timedWeekDates(day.slice(0,7)+"-01")[0];
@@ -217,6 +227,7 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
       // A reversed CSS transition can still be returning to Month when
       // another spread starts. Each gesture needs its own forward timeline.
       segments.classList.add(gesture.inward ? "sc-contracting" : "sc-spreading");
+      gesture.clock = animations[0];
       gesture.animations = [
         ...body.getAnimations(), ...body.querySelector(".sc-base").getAnimations(), ...animations,
         ...segments.getAnimations({subtree:true}),
@@ -225,12 +236,12 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
     }
     let live = true;
     Promise.allSettled(animations.map(a=>a.finished)).then(()=>{
-      if (!live) return;
-      if (gesture?.returning) setPreview(null);
-      else setBase(target);
+      if (!live || gesture) return;
+      setBase(target);
     });
     return () => {
       live=false;
+      if (gesture && spread.current === gesture) spread.current = null;
       body.classList.remove("sc-moving");
       segments?.classList.remove("sc-spreading", "sc-contracting");
     };

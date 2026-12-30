@@ -53,6 +53,7 @@ try {
       await checkMonthSpread(page,reduced,mode==="os");
       await checkWeekPinch(page,reduced);
       await checkMonthThreshold(page);
+      if (!reduced) await checkRapidRegrab(page);
       await button("Home").click();
       await page.locator(".sc-page").waitFor({state:"detached"});
       console.log(engine.name(),width,mode,"PASS portal preference, inert outgoing view, reversal, trusted Month spread and feedback");
@@ -228,5 +229,43 @@ async function checkMonthThreshold(page) {
   await assertShift();
   assert.equal(await page.locator(".sc-detail[open]").count(),0);
   assert.equal(await page.evaluate(()=>visualViewport.scale),1);
+  if (engine===chromium) await session.detach();
+}
+
+async function checkRapidRegrab(page) {
+  await page.getByRole("button",{name:"Month",exact:true}).click();
+  await page.locator(".sc-rest .sc-days").waitFor();
+  const session = engine === chromium ? await page.context().newCDPSession(page)
+    : page._connection.toImpl(page).delegate._pageProxySession;
+  const header = await page.locator(".sc-tools h1").boundingBox();
+  const x = Math.round(header.x + header.width/2), y = Math.round(header.y + header.height/2);
+  const points = half => [{x:x-half,y,id:1},{x:x+half,y,id:2}];
+  const send = (type,half) => session.send("Input.dispatchTouchEvent",{
+    type,touchPoints:type==="touchEnd" && engine===chromium ? [] : points(half),
+  });
+  const dialog = page.locator(".sc-page");
+  // Lengthen the browser timeline so protocol and CI scheduling cannot
+  // turn the second contact into an ordinary gesture after settlement.
+  await dialog.evaluate(el=>el.style.setProperty("--slide","1200ms linear"));
+  await send("touchStart",40);
+  await send("touchMove",45);
+  await send("touchMove",51);
+  await page.locator(".sc-transfer[inert]").waitFor({state:"attached"});
+  await send("touchEnd",51);
+  await page.waitForFunction(()=>document.querySelector(".sc-transfer")?.getAnimations()
+    .some(animation=>animation.playState==="running" && animation.playbackRate<0));
+  await send("touchStart",40);
+  await page.waitForFunction(()=>document.querySelector(".sc-transfer")?.getAnimations()
+    .some(animation=>animation.playState==="paused" && animation.currentTime>0));
+  await send("touchMove",43);
+  await send("touchMove",48);
+  await send("touchEnd",48);
+  await page.locator(".sc-rest .stw-week-scroll").waitFor();
+  assert.equal(await page.locator(".stw-week-head [aria-pressed=true]").getAttribute("aria-label"),"Fri, Dec 18");
+  await page.getByRole("group",{name:"Friday, December 18, 2026",exact:true})
+    .getByRole("group",{name:"10:55 AM to 6:55 PM",exact:true}).waitFor();
+  assert.equal(await page.locator(".sc-detail[open]").count(),0);
+  assert.equal(await page.evaluate(()=>visualViewport.scale),1);
+  await dialog.evaluate(el=>el.style.removeProperty("--slide"));
   if (engine===chromium) await session.detach();
 }
