@@ -13643,7 +13643,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
               <div className="mc-tk-row" key={l}><span>{l}</span><i /><span className={ok ? "ok" : ""}>{v}</span></div>
             ))}
             <div className="mc-tk-foot">
-              <span className={pointsForDay(mine, std).noData ? "mc-stamp ticket-unknown" : "mc-stamp"}>{pointsForDay(mine, std).noData ? "NO REPORT" : daysClean > 0 ? `${daysClean} DAY${daysClean === 1 ? "" : "S"} CLEAN` : `${pointsForDay(mine || {}, std).points} PTS TODAY`}</span>
+              <span className={pointsForDay(mine, std).noData ? "mc-stamp ticket-unknown" : "mc-stamp"}>{pointsForDay(mine, std).noData ? "Not reported" : daysClean > 0 ? `${daysClean} DAY${daysClean === 1 ? "" : "S"} CLEAN` : `${pointsForDay(mine || {}, std).points} PTS TODAY`}</span>
               <span className="mc-tk-note">ROCKED,<br />THEN HOME</span>
             </div>
             <div className="mc-bcode" />
@@ -13668,7 +13668,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
               <div className="mc-tk-row" key={l}><span>{l}</span><i /><span className={ok ? "ok" : ""}>{v}</span></div>
             ))}
             <div className="mc-tk-foot">
-              <span className={pointsForDay(mine, std).noData ? "mc-stamp ticket-unknown" : "mc-stamp"}>{pointsForDay(mine, std).noData ? "NO REPORT" : daysClean > 0 ? `${daysClean} DAY${daysClean === 1 ? "" : "S"} CLEAN` : `${pointsForDay(mine || {}, std).points} PTS TODAY`}</span>
+              <span className={pointsForDay(mine, std).noData ? "mc-stamp ticket-unknown" : "mc-stamp"}>{pointsForDay(mine, std).noData ? "Not reported" : daysClean > 0 ? `${daysClean} DAY${daysClean === 1 ? "" : "S"} CLEAN` : `${pointsForDay(mine || {}, std).points} PTS TODAY`}</span>
               <span className="mc-tk-note">ROCKED,<br />THEN HOME</span>
             </div>
             <div className="mc-bcode" />

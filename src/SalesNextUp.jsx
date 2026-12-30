@@ -68,6 +68,16 @@ function NextUpTakeover({ pulse, roomRef, finish, badge, particleMask }) {
       target.animate([{ transform: start }, { transform: "none" }], { duration: 570, easing: ROOM_SWEEP, fill: "both" }),
       reveal.animate(aperture(from), { duration: 570, easing: "cubic-bezier(.42,.08,.25,1)", fill: "both" }),
     ];
+    // A new compositing layer can leave implicit starts pending in WebKit.
+    // Keep the badge and aperture on one document timeline timestamp.
+    function startTogether(animations) {
+      const startTime = target.ownerDocument.timeline?.currentTime;
+      if (startTime == null) return;
+      for (const animation of animations) {
+        if (animation.playState === "running") animation.startTime = startTime;
+      }
+    }
+    startTogether(moving);
     layer.dataset.roundTrip = "true";
     const name = original.querySelector("[data-queue-name]");
     const flyingName = target.querySelector(".next-iris-queue-name");
@@ -89,8 +99,10 @@ function NextUpTakeover({ pulse, roomRef, finish, badge, particleMask }) {
         { transform: "none", boxShadow: getComputedStyle(target).boxShadow },
         { transform: last, boxShadow: "0 0 0 0 transparent" },
       ], { duration: irisReturnDuration, easing: "cubic-bezier(.46,.04,.21,1)", fill: "both" });
-      moving.push(returning, reveal.animate(aperture(rect).reverse(),
-        { duration: irisReturnDuration, easing: "cubic-bezier(.45,.05,.28,1)", fill: "both" }));
+      const closing = reveal.animate(aperture(rect).reverse(),
+        { duration: irisReturnDuration, easing: "cubic-bezier(.45,.05,.28,1)", fill: "both" });
+      startTogether([returning, closing]);
+      moving.push(returning, closing);
       layer.querySelectorAll(".next-up-wordmark,.next-iris-emblem,.next-iris-pix").forEach(el =>
         moving.push(el.animate([{ opacity: getComputedStyle(el).opacity }, { opacity: 0 }],
           { duration: 230, easing: "ease-out", fill: "forwards" })));

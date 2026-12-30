@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 const stages = [
   // Undo the Settings and report correction before the Room and Home stages.
   [
-    "46e5a104eee51d6a8527db03b02c230e46d61f431c80181befbb7a3a488e05fb",
+    "52a29d8f57864ec2fc176404550eaacbddf53fedce82a397fce4c467c09907d0",
     "36cf1ef2dc6215904c53e116b6a566a620c5fbde39c53674afa3c8caaf5cc28d",
     [
       [
