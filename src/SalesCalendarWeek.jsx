@@ -58,19 +58,11 @@ export function watchMonthSpread({ element:el, selectedDay, regrab, track, relea
   const start = e => {
     if (el.dataset.calendarMode !== "month" || e.touches.length !== 2 || el.querySelector(".sc-detail[open]")) { cancel(); return; }
     if (gesture) return;
-    const [a,b] = e.touches;
-    const x = (a.clientX+b.clientX)/2, y = (a.clientY+b.clientY)/2;
-    const cells = [...el.querySelectorAll(".sc-days [data-week-anchor]")].map(node => ({
-      key: node.dataset.weekAnchor, rect: node.getBoundingClientRect(),
-    }));
-    const row = cells.filter(({rect}) => y >= rect.top && y <= rect.bottom);
-    const anchor = row.reduce((best, cell) => !best ||
-      Math.abs(cell.rect.left+cell.rect.width/2-x) < Math.abs(best.rect.left+best.rect.width/2-x) ? cell : best, null);
-    const initial = distance([a,b]);
+    const initial = distance(Array.from(e.touches));
     if (initial < 12) return;
     if (e.cancelable) e.preventDefault();
     const interruptedAt = regrab();
-    gesture = { key: anchor?.key || selectedDay, initial, interruptedAt, expanded: interruptedAt >= 0.55 };
+    gesture = { initial, interruptedAt, expanded: interruptedAt >= 0.55 };
   };
   const move = e => {
     if (!gesture) return;
@@ -81,16 +73,16 @@ export function watchMonthSpread({ element:el, selectedDay, regrab, track, relea
     const raw = interruptedAt > 0 ? interruptedAt + (ratio - 1) / 0.4 : (ratio - 1.06) / 0.4;
     const progress = Math.max(0, Math.min(1, raw));
     gesture.expanded = progress >= 0.55;
-    track(gesture.key, progress);
+    track(selectedDay, progress);
   };
   const finish = e => {
     if (el.dataset.calendarMode !== "month") { cancel(); return; }
     if (!gesture || e.touches.length >= 2) return;
-    const {key, expanded} = gesture;
+    const {expanded} = gesture;
     gesture = undefined;
     if (e.cancelable) e.preventDefault();
     release(expanded);
-    if (expanded) openWeek(key);
+    if (expanded) openWeek(selectedDay);
   };
   const events = [["touchstart",start],["touchmove",move],["touchend",finish],["touchcancel",cancel]];
   events.forEach(([name,fn]) => el.addEventListener(name,fn,{ passive:false }));

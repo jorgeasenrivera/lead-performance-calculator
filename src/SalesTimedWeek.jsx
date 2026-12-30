@@ -1,5 +1,5 @@
 import React, {useLayoutEffect,useRef,useState} from "react";
-import {shiftTime as hour,timedWeekModel} from "./sales-timed-week.mjs";
+import {calendarPinchVisual,shiftTime as hour,timedWeekModel} from "./sales-timed-week.mjs";
 import "./sales-timed-week.css";
 
 const BASE=46, MIN=26, MAX=86;
@@ -102,7 +102,11 @@ export function SalesTimedWeek({ day, selectDay, publishedDays, closeWeek, selec
         ? pinch.interruptedAt+(pinch.scale-next)/11 : (MIN-next)/11,0,1);
       pinch.close=progress>=.36;
       morphRef.current?.track(progress);
-      applyScale(next,g.y,pinch.minute);
+      const limit=next < pinch.scale ? MIN : MAX;
+      const travel=limit-pinch.scale;
+      const visualScale=morphEnabled && travel
+        ? pinch.scale+travel*calendarPinchVisual(clamp((next-pinch.scale)/travel,0,1)) : next;
+      applyScale(visualScale,g.y,pinch.minute);
     };
     const stop=e=>{
       if(!pinch || (e.type==="touchend" && e.touches.length>=2))return;

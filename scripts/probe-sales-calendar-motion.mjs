@@ -53,7 +53,10 @@ try {
       await checkMonthSpread(page,reduced,mode==="os");
       await checkWeekPinch(page,reduced);
       await checkMonthThreshold(page);
-      if (!reduced) await checkRapidRegrab(page);
+      if (!reduced) {
+        await checkPinchLeadIn(page);
+        await checkRapidRegrab(page);
+      }
       await checkScrollHandoff(page);
       await button("Home").click();
       await page.locator(".sc-page").waitFor({state:"detached"});
@@ -135,7 +138,7 @@ async function checkMonthSpread(page, reduced, heading) {
     if (settlement) await settlement();
   }
   await page.locator(".sc-rest .stw-week-scroll").waitFor();
-  assert.equal(await page.locator(".stw-week-head [aria-pressed=true]").getAttribute("aria-label"),heading ? "Fri, Dec 18" : "Tue, Dec 29");
+  assert.equal(await page.locator(".stw-week-head [aria-pressed=true]").getAttribute("aria-label"),"Fri, Dec 18");
   assert.deepEqual(await page.evaluate(()=>window.spreadTicks),["tick"]);
   assert.equal(await thumb(),0);
   // A held spread on a real button used to trigger both the app's delayed
@@ -346,6 +349,91 @@ async function checkScrollHandoff(page) {
   assert.equal(await page.locator(".sc-days [aria-pressed=true]").getAttribute("data-week-anchor"),"2026-12-18");
   assert.ok(await page.evaluate(()=>document.body.dispatchEvent(
     new WheelEvent("wheel",{ctrlKey:true,bubbles:true,cancelable:true}))),"browser zoom outside Calendar is uncanceled");
+  if (engine===chromium) await session.detach();
+}
+
+async function checkPinchLeadIn(page) {
+  const session = engine === chromium ? await page.context().newCDPSession(page)
+    : page._connection.toImpl(page).delegate._pageProxySession;
+  const place = async selector => {
+    const box = await page.locator(selector).boundingBox();
+    return {x: Math.round(box.x + box.width/2), y: Math.round(box.y + box.height/2)};
+  };
+  let center;
+  const send = (type, half) => session.send("Input.dispatchTouchEvent", {
+    type, touchPoints: type==="touchEnd" && engine===chromium ? [] :
+      [{x:center.x-half,y:center.y,id:1},{x:center.x+half,y:center.y,id:2}],
+  });
+  const frame = () => page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    const body = document.querySelector(".sc-body");
+    const hour = document.querySelector(".stw-week-scroll")?.style.getPropertyValue("--stw-hour");
+    resolve({
+      p:Number(body.style.getPropertyValue("--sc-progress")),
+      alpha:Number(body.style.getPropertyValue("--sc-arrive-alpha")),
+      cut:Number.parseFloat(body.style.getPropertyValue("--sc-cut-top")),
+      height:body.getBoundingClientRect().height,
+      hour:Number.parseFloat(hour),
+    });
+  }))));
+  const checkAperture = (frames, raw) => {
+    assert.ok(frames[0].p>0 && frames[0].p<raw[0]*.5, JSON.stringify(frames));
+    assert.ok(frames[0].alpha>0 && frames[0].alpha<.08, "the first revealed strip starts translucent");
+    const direction = Math.sign(frames.at(-1).height-frames[0].height);
+    for (let i=1;i<frames.length;i++) {
+      const a=frames[i-1], b=frames[i];
+      assert.ok(b.p>a.p && b.p<raw[i] && b.alpha>a.alpha && b.cut<a.cut, JSON.stringify(frames));
+      assert.ok(direction*(b.height-a.height)>=0, "the body follows touch monotonically");
+    }
+  };
+
+  // Start on a different week from the selected Dec 18 row.
+  await page.getByRole("button",{name:"Month",exact:true}).click();
+  await page.locator(".sc-rest .sc-days").waitFor();
+  const rowTop = await page.locator('[data-week-anchor="2026-12-18"]').evaluate(el =>
+    el.getBoundingClientRect().top-el.closest(".sc-rest").getBoundingClientRect().top);
+  center=await place('[data-week-anchor="2026-12-01"]');
+  center.x=Math.round(page.viewportSize().width/2);
+  await send("touchStart",80);
+  await send("touchMove",84);
+  assert.equal(await page.locator(".sc-transfer").count(),0,"spread stays inside the v108 dead zone");
+  const month=[];
+  for (const half of [85,86,87,88]) {
+    await send("touchMove",half);
+    month.push(await frame());
+  }
+  checkAperture(month,[85,86,87,88].map(half=>(half/80-1.06)/.4));
+  assert.ok(Math.abs(month[0].cut/(1-month[0].p)-rowTop)<=2, `the aperture starts at the selected row (${month[0].cut/(1-month[0].p)} vs ${rowTop})`);
+  await send("touchMove",80);
+  await send("touchEnd",80);
+  await page.locator(".sc-rest .sc-days").waitFor();
+
+  await page.getByRole("button",{name:"Week",exact:true}).click();
+  await page.locator(".sc-rest .stw-week-scroll").waitFor();
+  center=await place(".stw-week-scroll");
+  const openingHour=(await frame()).hour;
+  await send("touchStart",80);
+  let previous=openingHour;
+  for (const half of [79,78,77]) {
+    await send("touchMove",half);
+    const {hour}=await frame();
+    assert.ok(hour<previous && hour>openingHour*half/80,"grid zoom follows each initial movement at lower gain");
+    previous=hour;
+  }
+  const week=[];
+  for (const half of [45,44,43]) {
+    await send("touchMove",half);
+    week.push(await frame());
+  }
+  checkAperture(week,[45,44,43].map(half=>(26-openingHour*half/80)/11));
+  console.log(engine.name(),page.viewportSize().width,"lead-in",JSON.stringify({month,week}));
+  await send("touchMove",80);
+  await send("touchEnd",80);
+  await page.locator(".sc-rest .stw-week-scroll").waitFor();
+  assert.equal(await page.locator(".stw-week-head [aria-pressed=true]").getAttribute("aria-label"),"Fri, Dec 18");
+  await page.getByRole("group",{name:"Friday, December 18, 2026",exact:true})
+    .getByRole("group",{name:"10:55 AM to 6:55 PM",exact:true}).waitFor();
+  assert.equal(await page.locator(".sc-detail[open]").count(),0);
+  assert.equal(await page.evaluate(()=>visualViewport.scale),1);
   if (engine===chromium) await session.detach();
 }
 

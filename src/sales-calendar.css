@@ -66,7 +66,7 @@
 .sc-body[data-sc-gesture=inward] .sc-base { transform-origin:center top }
 .sc-body[data-sc-gesture] .sc-transfer {
   height:var(--sc-destination-height);
-  opacity:calc(.18 + var(--sc-progress) * .88);
+  opacity:var(--sc-arrive-alpha);
   transform-origin:center var(--sc-origin);
   transform:scaleY(var(--sc-arrive-scale));
   clip-path:inset(var(--sc-cut-top) 0 var(--sc-cut-bottom) round 9px);

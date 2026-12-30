@@ -1,7 +1,7 @@
 import React, { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { SalesTimedWeek } from "./SalesTimedWeek.jsx";
 import { monthCells, offsetDay } from "./sales-home-week.mjs";
-import { shiftTime, timedWeekDates } from "./sales-timed-week.mjs";
+import { calendarPinchVisual, shiftTime, timedWeekDates } from "./sales-timed-week.mjs";
 import { calendarDay } from "./sales-calendar-day.mjs";
 import "./sales-calendar.css";
 
@@ -94,13 +94,16 @@ function releaseCurve(from, to, velocity) {
   } };
 }
 
-function paintGesture(gesture, progress) {
+function paintGesture(gesture, rawProgress) {
   const { body, segments, source, dest, top, height, inward } = gesture;
   if (!body) return;
-  gesture.painted = progress;
+  gesture.painted = rawProgress;
+  const progress = calendarPinchVisual(rawProgress);
   const fraction = Math.min(1, Math.max(.04, height / Math.max(1, source)));
   const bottom = Math.max(0, dest-top-height);
   body.style.setProperty("--sc-progress", progress);
+  const reveal = Math.min(1, progress / .1);
+  body.style.setProperty("--sc-arrive-alpha", Math.min(1, (.18 + progress * .88) * reveal));
   body.style.setProperty("--sc-height", source+(dest-source)*progress+"px");
   body.style.setProperty("--sc-cut-top", top*(1-progress)+"px");
   body.style.setProperty("--sc-cut-bottom", bottom*(1-progress)+"px");
@@ -212,7 +215,12 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
     const now = performance.now();
     if (!spread.current) {
       if (!progress) return;
-      spread.current = { inward, progress: 0, velocity: 0, changedAt: now };
+      const sourceLayer = page.current.querySelector(".sc-rest");
+      const selectedRow = inward ? null : sourceLayer?.querySelector('[data-week-anchor][aria-pressed="true"]');
+      const rowRect = selectedRow?.getBoundingClientRect();
+      const sourceTop = rowRect ? rowRect.top - sourceLayer.getBoundingClientRect().top : null;
+      spread.current = { inward, progress: 0, velocity: 0, changedAt: now,
+        sourceTop, sourceRowHeight: rowRect?.height };
       setPreview(destination);
     }
     const gesture = spread.current;
@@ -258,7 +266,7 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
     selectedDay: day,
     regrab: () => regrab(false),
     track(key, progress) {
-      trackGesture(progress, false, timedWeekDates(key).includes(day) ? day : key);
+      trackGesture(progress, false, key);
     },
     release(commit) {
       releaseGesture(commit, "week");
@@ -303,11 +311,12 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
     const segments = el.querySelector(".sc-segments");
     if (gesture) {
       const outgoing = body.querySelector(".sc-base");
-      const cell = body.querySelector(`[data-week-anchor="${weekDay}"]`);
+      const cell = gesture.inward ? arrival.querySelector('[data-week-anchor][aria-pressed="true"]') : null;
       const origin = cell?.getBoundingClientRect();
-      const layer = (gesture.inward ? arrival : outgoing).getBoundingClientRect();
-      const height = origin?.height || 66;
-      const top = origin ? Math.max(0,origin.top-layer.top) : 0;
+      const layer = arrival.getBoundingClientRect();
+      const scale = layer.height > 0 ? arrival.offsetHeight / layer.height : 1;
+      const height = gesture.sourceRowHeight ?? (origin ? origin.height * scale : 66);
+      const top = Math.max(0, gesture.sourceTop ?? (origin ? (origin.top-layer.top)*scale : 0));
       Object.assign(gesture, { body, segments, top, height,
         source: Number.parseFloat(body.style.getPropertyValue("--from-h")) || outgoing.offsetHeight,
         dest: arrival.offsetHeight,
