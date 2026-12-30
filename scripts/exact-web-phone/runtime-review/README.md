@@ -1,6 +1,6 @@
 # Phone offer runtime proposal
 
-**Independent source review only. Activation is unapproved.** This directory contains four inert unified diffs and this document. Neither CI nor the existing local harness applies these diffs. The draft has no new routes, Manager changes, database installation, credentials, flags or qualification changes. The normal app preview cannot exercise this proposal.
+**Independent source review only. Activation is unapproved.** This directory contains five inert unified diffs and this document. Neither CI nor the existing local harness applies these diffs. The draft has no new routes, Manager changes, database installation, credentials, flags or qualification changes. The normal app preview cannot exercise this proposal.
 
 ## Reproduction in an isolated local checkout
 
@@ -13,18 +13,20 @@ Apply in numeric order. Verify each SHA-256 from this directory before using a d
 20de33f4b19c14ec9a6196b50a934eaf5e492d0a27c3b53a101edaf314f49f58  02-manager-tick.proposed.diff
 9ea2c8dd0b04047187677bccc69579c3ec370c22f9e6ea88e0a676c4c7eaf72a  03-inverse.proposed.diff
 38b1f52048300760584f197f88bbe1a81a21c6c4fbd1ecaa2e0b1b3c24a31b5d  04-rehearsal.proposed.diff
+b79fde1c222b8da9329472d4f43010a2da3e09007e09ff9578cfad7907e6fee1  05-line.proposed.diff
 ```
 
 1. **Runtime** adds `api/_phone-command.mjs`, `api/_phone-issuer.mjs`, `api/_phone-preview.mjs`, `api/_phone-runtime.mjs`, `api/roll-phone-offers.mjs`, `api/web-phone-offer.mjs`, `src/phone-attempt.mjs` and `src/phone-demo.mjs`.
 2. **Manager tick** inserts one import and the gated automatic rotation branch in `src/Manager.jsx`. Do not apply the older stand-alone Manager.proposed.diff as well. The two proposals cover the same location.
 3. **Historical inverse** adds a test-only adapter to `scripts/scheduler-performance/schedule-room-save-preview-input.mjs`. It requires exact Manager SHA-256 `c00fbf780e7f8d2307e0a4aa91a4d06d11cba1555f1496bf74f582b26643351e` and restores `56e9d148d98bc028e4b1ed92505078dcb612b4ffb3c0ade14bf4b9ed7c5514a8` before the existing inverse chain. No frozen manifest, threshold or assertion changes.
 4. **Local rehearsal** adapts `attempt.test.mjs`, `manager-fixture.mjs` and `run.local.mjs`, and adds `runtime-fixture.mjs` under `scripts/exact-web-phone/`. Git's suppressBlankEmpty formatting removes three blank context prefixes from this diff. Its SHA differs from the original local rehearsal diff. The applied source is byte-identical.
+5. **Phone Line controls** applies only after 01 through 04. These four original diffs are unchanged from `82c5fe612274bbb732825f250774941ccb6e096a`. The fifth diff adds `api/web-phone-line.mjs` and adjusts `api/_phone-command.mjs`, `api/_phone-runtime.mjs`, `src/phone-demo.mjs` and the local harness files `rights.proof.sql`, `rehearse.local.sh`, `runtime-fixture.mjs` and `run.local.mjs` under `scripts/exact-web-phone/`. The eight paths are inside the proposal only.
 
 With dependencies installed and PostgreSQL 17 tools on PATH, run as a non-root user in the disposable tree. Use only fictional local build settings and no cloud database environment.
 
 ```bash
 set -e
-for patch in "$REVIEW_DIR"/0{1,2,3,4}-*.proposed.diff; do
+for patch in "$REVIEW_DIR"/0{1,2,3,4,5}-*.proposed.diff; do
   git apply --check "$patch"
   git apply "$patch"
 done
@@ -35,10 +37,47 @@ npm run build
 
 ## Local evidence
 
-The applied candidate passed 2,092 tests and a production-mode build. The isolated PostgreSQL 17.8 exercise passed five client tests and 16 scenario groups, including the Supabase client with stubbed Auth HTTP, two claimants, Manager ticks, legacy rewrites, expiry while waiting for a lock, deferred commit rejection and explicit receipt recovery. Reapplying the proposals reproduced all fourteen tested files byte for byte. No protected deployment, real Auth or mounted UI was tested. Hosted checks on this draft run against its own unchanged app.
+The five applied diffs passed 2,092 tests with zero failures or skips and a production-mode build. A fresh replay reproduced the tested files byte for byte and passed five client tests and all 18 PostgreSQL 17.8 scenario groups. The Supabase SDK used stubbed Auth HTTP. Hosted checks on this draft exercise the unchanged app. No real Auth, mounted browser or hosted database qualification is claimed.
+
+<details>
+<summary>Disposable rehearsal results</summary>
+
+```text
+✔ Cancel never sends. Two taps send once. An account switch discards delayed success. (1.981764ms)
+✔ Lost transport only allows a read-only check and one matching acknowledgement (0.977437ms)
+✔ Changed desk, store, day, timestamps, operation, revision or an expired acknowledgement never confirms (2.315438ms)
+✔ only pre-confirm requires a live offer, receipt retains operation and scope after consumption (0.387735ms)
+✔ receipt recovery closes permanently on session change, even if original account returns (0.238651ms)
+ℹ tests 5
+ℹ pass 5
+ℹ fail 0
+PASS preview host, store, project, publish target, origin, private TLS destination and DSN role guards
+PASS 17.8 legacy columns + unique links + private ACL
+PASS default-off routes, dedicated peer sessions, private function boundaries, linked staff reads, demo write denial including BYPASSRLS, other store legacy update
+PASS wrong identity/store/day/desk/issue, abort rollback, cancellation, same tuple reissued, identical legacy re-save
+PASS revoked, manager-only and ambiguous identity refused
+PASS locked role, relink and below-standard changes, disabled/free, waiting and seat fences
+PASS concurrent lunch replaced previously reviewed waiting status
+PASS expiry during PostgreSQL lock wait
+PASS deferred COMMIT cutoff rolled back seat and receipt
+PASS two-session race, one sit, exact duplicate, no public receipt, lost COMMIT reply, no retry, untouched Floor and other store
+PASS reproduced reused updated_at + identical tuple on new row version, no old acceptance or adoption
+PASS actual proposed Manager effect, concurrent ticks and one atomic issue, quiet repeat, no fallback, auth/lock fences and rollback
+PASS Phone controls through SDK auth stub and actual handler, double press, lost return reply, readback, session change
+PASS web join race, rotation, pause invalidation, return, reissue, real accept, atomic lunch, original receipt, seat return, stale seat, revoke, other room/store untouched
+PASS two concurrent desks, stale review refused, other offer retains original deadline and requires new confirmation
+PASS Manager authority revoked during lock wait, no cross-room changes
+PASS receipt-only identity after lost COMMIT and offer removal, one dispatch, revalidated identity and exact fields, no current report dependency
+PASS real optional Phone adapter, no prop while off, cancel zero writes, changed token, stale rev, double-tap single ack, lost reply, exact receipt, generation exit
+```
+</details>
 
 ## Integration and release boundaries
 
 Keep the optional `phoneOffer` state in the authenticated rotation screen above the transient offer card. Call `phoneReviewer` with store, account UUID, Eastern day, session generation, current scope getter, session getter and a live eligibility check. Only the returned review action may initiate review. Do not provide the test seam in app code. The reviewed object exposes reviewed, confirm, cancel and checkReceipt. Cancel sends nothing. Confirm once. After an uncertain response use only explicit receipt lookup with the same operation ID, store, day, desk, offer ID, issue time and deadline. Discard attempts on account, generation, store or day changes. The public room remains authoritative for occupancy. There is no LPC patch here.
 
 The proposed project pin is null. Production, wrong-project requests, wrong origins and other stores cannot enable this preview. Require independent approval for a dedicated isolated project, any cost, private SQL and privileges, host/project pins, credentials, routes, UI integration and rollback. Review [the separate demo plan](../plan.md). The current proof does not establish deployment protection, rate limits, real session revocation, cloud privileges, trusted certificates or database connectivity. No fallback to elevated credentials or shared Scheduler staging.
+
+The fifth proposal adds an optional `phoneLineControl` for an authenticated fixture rotation. It uses a separate proposed `phone_line` role and `PHONE_LINE_DSN` for join, Lunch, Away, return and desk release. No direct table writes or offer acceptance privileges are granted to that role. Pause invalidates the actor’s reservation. Keep the original member and seat snapshot for confirmation. On response loss refresh the authoritative room before accepting another action. Never automatically retry a write. Line status actions have no durable receipt. Leave-line, checkout and linked-room operations remain outside this proposal.
+
+Before any hosted test, independently approve this fourth connection and the isolated project's cost. Check verified direct TLS and IPv4 reachability for every role, confirm fictional accounts without SMTP, and test genuine session revocation. No weaker TLS, shared staging or automatic IPv4 purchase.
