@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'src/SalesHomeWeek.jsx'
+      - 'src/SalesHomeHero.jsx'
       - 'src/sales-home-week.*'
       - 'src/sales-home-month.mjs'
       - 'scripts/probe-sales-home-month.mjs'
@@ -20,6 +21,7 @@ on:
       - 'scripts/probe-sales-schedule-month-week.mjs'
       - 'scripts/probe-sales-home-week.mjs'
       - 'scripts/probe-sales-home-layout.mjs'
+      - 'scripts/probe-sales-home-hero.mjs'
       - 'src/sales-home-rail.mjs'
       - 'scripts/probe-sales-home-activity.mjs'
       - 'scripts/sales-browser/vite.config.js'
@@ -61,6 +63,7 @@ jobs:
           node scripts/probe-sales-home-week.mjs
           node scripts/probe-sales-home-activity.mjs
           node scripts/probe-sales-home-month.mjs
+          node scripts/probe-sales-home-hero.mjs
           # The layout journey joins the disposable floor. Keep it last in this fixture.
           node scripts/probe-sales-home-layout.mjs
       - name: Exercise published cross-month Sales schedule

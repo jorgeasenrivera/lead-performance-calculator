@@ -51,7 +51,7 @@ try {
   await p.getByRole('button',{name:'Position',exact:true}).click();assert.equal(await p.getByRole('button',{name:'Position',exact:true}).getAttribute('aria-pressed'),'true');assert.match(await p.locator('.sh-position').innerText(),/leaderboard position/i);
   await p.getByRole('button',{name:'Pace',exact:true}).click();
   await p.getByRole('button',{name:'Closing detail'}).click();await p.getByRole('button',{name:'Close',exact:true}).click();
-  assert.equal(await p.locator('.mc-hero').count(),1);
+  assert.equal(await p.locator('.sh-hero-panel:not([inert]) .mc-hero').count(),1);
   await p.screenshot({path:`${dir}/home-${engine.name()}-${width}.png`});
   assert.deepEqual(errors,[]);
   console.log(engine.name(),width,'PASS current week, scroll, selected calendar day, next month, no shift data, Position, Pace, Closing Rates');
