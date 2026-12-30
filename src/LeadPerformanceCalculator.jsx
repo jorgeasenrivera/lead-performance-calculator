@@ -1,4 +1,5 @@
 import { currentSalesHomeMonth, salesHomeMonthScope, salesHomeMonthSnapshot } from "./sales-home-month.mjs";
+import { SalesHomeHero } from "./SalesHomeHero.jsx";
 import { useSalesHomeRail } from "./sales-home-rail.mjs";
 import { SalesBadgePicker, SalesBadgeProvider, SalesOwnBadge, SalesProfileButton, useSalesBadge } from "./SalesBadgePicker.jsx";
 import { salesMotionKey, readSalesMotion, writeSalesMotion, reduceSalesMotion } from "./sales-motion-preference.mjs";
@@ -11412,49 +11413,55 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
         {onYou && <SalesProfileButton initials={initialsOf(meFull || meLabel || "")} onClick={onYou} />}
       </div>
       <SalesHomeWeek today={date} offDays={calendarOff} openDay={openScheduleDay} calendarIcon={<PixIcon glyph="calendar" size={17} />} />
-      <div className={"mc-hero sh-pace" + (paceState ? " mc-" + paceState : "")}>
-        <div className="sh-pace-title">
-          <b>{homeMode === "position" ? `${calendarMonthLabelForHome} Position` : `${calendarMonthLabelForHome} Pace`}</b>
-          {homeMode === "pace" && units != null && <span><strong>{units}</strong>{goal != null ? ` of ${goal} goal` : " sold"}</span>}
-        </div>
-        {homeMode === "position" ? (
+      <SalesHomeHero mode={homeMode} reduce={homeMotion?.effective}
+        pace={(
+          <div className={"mc-hero sh-pace" + (paceState ? " mc-" + paceState : "")}>
+            <div className="sh-pace-title">
+              <b>{calendarMonthLabelForHome} Pace</b>
+              {units != null && <span><strong>{units}</strong>{goal != null ? ` of ${goal} goal` : " sold"}</span>}
+            </div>
+            {units != null ? (
+              <>
+                <div className="mc-trail">
+                  <svg viewBox={`-25 0 ${trail.W + 36} ${trail.H + 15}`} role="img" aria-label={`Monthly sales: ${units} sold${goal != null ? ` of ${goal}` : ""}${paceLabel ? `, ${paceLabel.toLowerCase()}` : ""}`}>
+                    <defs>
+                      <linearGradient id="mcgN" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#E4C98D" stopOpacity=".95" /><stop offset="1" stopColor="#E4C98D" stopOpacity=".35" /></linearGradient>
+                      <linearGradient id="mcgU" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#91C6EC" stopOpacity=".95" /><stop offset="1" stopColor="#91C6EC" stopOpacity=".3" /></linearGradient>
+                    </defs>
+                    <g className="grid">{Array.from({ length: 5 }, (_, i) => {
+                      const yTick = trail.y(i * trail.step);
+                      return <g key={i}><line x1="0" y1={yTick} x2={trail.W} y2={yTick} /><text className="sh-axis" x="-5" y={yTick + 3} textAnchor="end">{i * trail.step}</text></g>;
+                    })}</g>
+                    {trail.pacePath && <path className="pace" d={trail.pacePath} />}
+                    {trail.areaNew && <path className="area" d={trail.areaNew} fill="url(#mcgN)" />}
+                    {trail.hasUsed && trail.areaUsed && <path className="area" d={trail.areaUsed} fill="url(#mcgU)" />}
+                    {trail.path && <path className="edge" d={trail.path} />}
+                    <line className="todayline" x1={trail.todayX} y1={trail.todayY} x2={trail.todayX} y2={trail.bottom} />
+                    <circle className="todaydot" cx={trail.todayX} cy={trail.todayY} r="3.5" />
+                    {trail.goalY != null && <path className="goalring" d={`M${trail.W} ${trail.goalY - 4}l4 4 -4 4 -4 -4Z`} />}
+                    {[1, 5, 10, 15, 20, daysInMonth > 29 ? 25 : 24, daysInMonth].map(d => <text key={d} className="sh-axis" x={trail.x(d)} y={trail.bottom + 15} textAnchor="middle">{d}</text>)}
+                    <rect className="sh-current-bg" rx="4" width="39" height="17" x={Math.max(0, Math.min(trail.W - 39, trail.todayX + 6))} y={Math.max(0, trail.todayY - 21)} />
+                    <text className="sh-current" x={Math.max(0, Math.min(trail.W - 39, trail.todayX + 6)) + 19.5} y={Math.max(0, trail.todayY - 21) + 8.5}>{units}</text>
+                  </svg>
+                </div>
+                <div className="mc-legend">
+                  {newU != null && <span><s className="nw" />New {newU}</span>}
+                  {usedU != null && <span><s className="us" style={{ background: "#91C6EC" }} />Used {usedU}</span>}
+                  <span>Total {units}</span>
+                </div>
+              </>
+            ) : <span className="mc-units mc-units-none">No month row yet</span>}
+          </div>
+        )}
+        position={(
           <div className="sh-position">
+            <div className="sh-position-title"><b>{calendarMonthLabelForHome} Position</b></div>
             <strong>{board && board.meIdx >= 0 ? `#${board.all[board.meIdx].rank}` : "·"}</strong>
             <span>{board && board.meIdx >= 0 ? "Your leaderboard position" : "No leaderboard position yet"}</span>
             {!!board?.all.length && <button type="button" onClick={openBoard}>View leaderboard</button>}
           </div>
-        ) : units != null ? (
-          <>
-            <div className="mc-trail">
-              <svg viewBox={`-25 0 ${trail.W + 36} ${trail.H + 15}`} role="img" aria-label={`Monthly sales: ${units} sold${goal != null ? ` of ${goal}` : ""}${paceLabel ? `, ${paceLabel.toLowerCase()}` : ""}`}>
-                <defs>
-                  <linearGradient id="mcgN" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#E4C98D" stopOpacity=".95" /><stop offset="1" stopColor="#E4C98D" stopOpacity=".35" /></linearGradient>
-                  <linearGradient id="mcgU" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#91C6EC" stopOpacity=".95" /><stop offset="1" stopColor="#91C6EC" stopOpacity=".3" /></linearGradient>
-                </defs>
-                <g className="grid">{Array.from({ length: 5 }, (_, i) => {
-                  const yTick = trail.y(i * trail.step);
-                  return <g key={i}><line x1="0" y1={yTick} x2={trail.W} y2={yTick} /><text className="sh-axis" x="-5" y={yTick + 3} textAnchor="end">{i * trail.step}</text></g>;
-                })}</g>
-                {trail.pacePath && <path className="pace" d={trail.pacePath} />}
-                {trail.areaNew && <path className="area" d={trail.areaNew} fill="url(#mcgN)" />}
-                {trail.hasUsed && trail.areaUsed && <path className="area" d={trail.areaUsed} fill="url(#mcgU)" />}
-                {trail.path && <path className="edge" d={trail.path} />}
-                <line className="todayline" x1={trail.todayX} y1={trail.todayY} x2={trail.todayX} y2={trail.bottom} />
-                <circle className="todaydot" cx={trail.todayX} cy={trail.todayY} r="3.5" />
-                {trail.goalY != null && <path className="goalring" d={`M${trail.W} ${trail.goalY - 4}l4 4 -4 4 -4 -4Z`} />}
-                {[1, 5, 10, 15, 20, daysInMonth > 29 ? 25 : 24, daysInMonth].map(d => <text key={d} className="sh-axis" x={trail.x(d)} y={trail.bottom + 15} textAnchor="middle">{d}</text>)}
-                <rect className="sh-current-bg" rx="4" width="39" height="17" x={Math.max(0, Math.min(trail.W - 39, trail.todayX + 6))} y={Math.max(0, trail.todayY - 21)} />
-                <text className="sh-current" x={Math.max(0, Math.min(trail.W - 39, trail.todayX + 6)) + 19.5} y={Math.max(0, trail.todayY - 21) + 8.5}>{units}</text>
-              </svg>
-            </div>
-            <div className="mc-legend">
-              {newU != null && <span><s className="nw" />New {newU}</span>}
-              {usedU != null && <span><s className="us" style={{ background: "#91C6EC" }} />Used {usedU}</span>}
-              <span>Total {units}</span>
-            </div>
-          </>
-        ) : <span className="mc-units mc-units-none">No month row yet</span>}
-      </div>
+        )}
+      />
       {canOpenClosingDetail(closing, closingVideo) && (
         <button type="button" className="sh-rates" onClick={() => { buzz(8); setSheet("closing"); }} aria-label="Closing detail">
           <span><PixIcon glyph="chart" size={14} />Closing rates</span>
@@ -11486,7 +11493,10 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
       </div>
 
       <button type="button" className="sh-coaching-open" ref={coachingTrigger}
-        onClick={() => { buzz(8); setSheet("coaching"); }}>Coaching <span aria-hidden="true">›</span></button>
+        onClick={() => { buzz(8); setSheet("coaching"); }}>
+        <span className="sh-coaching-label"><i className="sh-coaching-target" aria-hidden="true" />Coaching</span>
+        <span aria-hidden="true">›</span>
+      </button>
       {sheet === "coaching" && <Overlay>
         <div className="mc-ov mc-sales-paper" onClick={e => { if (e.target === e.currentTarget) closeCoaching(); }}>
           <div className="mc-sheet sh-coaching-sheet" role="dialog" aria-modal="true" aria-label="Coaching"
