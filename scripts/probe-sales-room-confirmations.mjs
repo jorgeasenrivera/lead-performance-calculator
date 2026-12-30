@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
+import { takeOffer } from "../api/_stations.mjs";
 const engines = await import(process.env.FEEL_PLAYWRIGHT || "playwright");
 const engine = engines[process.env.FEEL_BROWSER === "webkit" ? "webkit" : "chromium"];
 const url = process.env.FEEL_URL || "http://127.0.0.1:5617";
@@ -26,8 +27,8 @@ async function waitForFixture(signal, label) {
 }
 const mutations = r=>["PATCH","POST","PUT","DELETE"].includes(r.method()) && /\/rest\/v1\/(floor_public|queue_public)(?:\?|$)/.test(r.url());
 try {
-for(const [width, state] of [[320,"waiting"],[390,"guest"],[390,"waiting"],[390,"receipt"]]) {
-  const c = await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
+for(const [width, state] of [[320,"waiting"],[390,"guest"],[390,"waiting"],[390,"receipt"],[393,"phone-offer"]]) {
+  const c = await b.newContext({viewport:{width,height:state==="phone-offer"?852:844},isMobile:true,hasTouch:true,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
   let floorWritten = false, receiptRow;
   const heldRead = Promise.withResolvers();
   const releaseRead = Promise.withResolvers();
@@ -83,13 +84,69 @@ for(const [width, state] of [[320,"waiting"],[390,"guest"],[390,"waiting"],[390,
   p.on("request",r=>{if(mutations(r)) writes.push(new URL(r.url()).pathname);});
   p.on("pageerror",e=>errors.push(e.message));
   p.setDefaultTimeout(16000);
-  await p.clock.setFixedTime(new Date("2026-12-18T16:00:00Z"));
-  await p.addInitScript(()=>localStorage.setItem("lpc:last-view","sage-demo"));
+  const [phoneSeed] = state === "phone-offer" ? await (await fetch(mock + "/rest/v1/queue_public")).json() : [];
+  const fixtureDay = phoneSeed ? phoneSeed.id.split(":")[1] : "2026-12-18";
+  const at = time => `${fixtureDay}T${time}.000Z`;
+  await p.clock.setFixedTime(new Date(at("16:00:00")));
+  await p.addInitScript(phoneOffer => {
+    localStorage.setItem("lpc:last-view","sage-demo");
+    if (phoneOffer) localStorage.setItem("lpcf:pref:mile","0");
+  }, state === "phone-offer");
   await p.goto(url);
   await p.locator('input[type=email],input[autocomplete=username]').fill("demo@sageonline.app");
   await p.locator('input[type=password]').fill("x");
   await p.getByRole("button",{name:"Sign in",exact:true}).click();
   for(const name of ["Close the round-up","Back to work"]) await p.addLocatorHandler(p.getByRole("button",{name,exact:true}),x=>x.click());
+  if (state === "phone-offer") {
+    const seed = phoneSeed;
+    assert.ok(seed?.id, "Phone fixture needs a current queue row");
+    const person = { id, label:"Dev Okonjo" };
+    const joinedAt = at("15:55:00");
+    let data = { ...seed.data, stations:{}, offers:{}, sits:[], history:[],
+      line:[{ ...person, status:"waiting", joinedAt, statusAt:joinedAt }] };
+    let stamp = at("16:00:00");
+    await c.route("**/rest/v1/queue_public?**", async route => {
+      const request = route.request();
+      if (mutations(request)) return route.abort();
+      const query = new URL(request.url()).searchParams;
+      if (query.get("id") !== `eq.${seed.id}`) return route.continue();
+      const row = { ...seed, data, updated_at:stamp };
+      const selected = query.get("select");
+      await route.fulfill({json:[!selected || selected === "*" ? row :
+        Object.fromEntries(selected.split(",").map(key => [key,row[key]]))]});
+    });
+    await p.getByRole("tab",{name:"Phone Line",exact:true}).click({timeout:25000});
+    await p.locator(".phone-line-rail").waitFor();
+    const guidance = p.locator(".phone-desk-guidance");
+    assert.equal(await guidance.count(),0);
+    const publishOffer = (updatedAt, until) => {
+      stamp = updatedAt;
+      data = { ...data, offers:{"2":{ ...person, until }} };
+    };
+    const instruction = "Ask a manager to seat you at Desk 2.";
+    publishOffer(at("16:00:01"), at("16:02:00"));
+    await guidance.getByText(instruction,{exact:true}).waitFor();
+    await guidance.getByText(/Offer expires in [1-9][0-9]*s/).waitFor();
+    assert.equal(await p.getByRole("heading",{name:"At desk 2",exact:true}).count(),0);
+    assert.equal(await p.getByRole("button",{name:/Take.*desk/}).count(),0);
+    await p.clock.setFixedTime(new Date(at("16:02:01")));
+    await guidance.waitFor({state:"hidden"});
+    publishOffer(at("16:02:02"), at("16:04:00"));
+    await guidance.getByText(instruction,{exact:true}).waitFor();
+    // Deliver a fictional manager-side receipt through the normal read path.
+    const receipt = takeOffer(data, "2", person, at("16:02:03"));
+    assert.equal(receipt.changed,true);
+    data = receipt.row;
+    stamp = at("16:02:03");
+    await p.getByRole("heading",{name:"At desk 2",exact:true}).waitFor();
+    await p.getByText("At the desk",{exact:true}).waitFor();
+    assert.equal(await guidance.count(),0);
+    assert.deepEqual(writes,[]);
+    assert.deepEqual(errors,[]);
+    console.log(engine.name(),width,"PASS offered desk manager guidance, expiry and manager receipt, zero browser writes");
+    await c.close();
+    continue;
+  }
   await p.getByRole("tab",{name:"Live Floor"}).click();
   const floor=p.locator(".sf-pane-floor:not([inert])");
   const boxFits=async dialog=>{

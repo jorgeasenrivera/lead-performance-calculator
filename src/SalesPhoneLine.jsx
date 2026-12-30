@@ -187,7 +187,7 @@ export function SalesPhoneLine({ badge, Pix, toolbar, joined, available, joinDis
           queuePosition={queuePosition} reduced={reduced} joining={joining} />}
         {joined && !held && deskGuidance && <div className="phone-desk-guidance" data-offered={deskGuidance.offer} role="status">
           <strong>Desk {deskGuidance.desk} is {deskGuidance.offer ? "offered to you" : "free"}</strong>
-          <span>{deskGuidance.offer ? "Check in from your Live Activity or ask a manager to seat you." : "Ask a manager to seat you."}</span>
+          <span>{deskGuidance.offer ? `Ask a manager to seat you at Desk ${deskGuidance.desk}.` : "Ask a manager to seat you."}</span>
           {deskGuidance.offer && <span aria-live="off">Offer expires in {deskGuidance.seconds}s</span>}
         </div>}
         {joined && !held && clocks}
