@@ -1,3 +1,4 @@
+import { badgeIcons } from "./sales-badge-choice.mjs";
 // Tokens measured in the v108 badge editor.
 export const badgePalettes = Object.freeze({
   Yellow: Object.freeze({ fill: '#f1d789', rim: '#fff0bb', ink: '#3b2b13', night: '#352819' }),
@@ -10,3 +11,8 @@ export const badgePalettes = Object.freeze({
   'Light blue': Object.freeze({ fill: '#bddffd', rim: '#eef7ff', ink: '#22415c', night: '#1b2b40' }),
   Lime: Object.freeze({ fill: '#dce992', rim: '#fcffd0', ink: '#343a15', night: '#30351b' }),
 });
+export function badgeMask(icon) {
+  if (!badgeIcons.includes(icon) || icon === 'Initials') return undefined;
+  const slug = icon === 'Bolt' ? 'bolt-mark' : icon.toLowerCase();
+  return `url("/sales-badge-masks/badge-${slug}.png")`;
+}

@@ -82,6 +82,9 @@ try {
         const box=document.querySelector(key)?.getBoundingClientRect();return [key,box&&{x:box.x,width:box.width,height:box.height}];
       })));
       await p.emulateMedia({reducedMotion:text==="Large" ? "no-preference" : "reduce"});
+      // Wait for the app's media-query listener before sampling queue paint.
+      await p.waitForFunction(reduced =>
+        document.querySelector(".ar-stack")?.hasAttribute("data-sales-motion-root") === reduced, text !== "Large");
       const rail=p.getByRole("button",{name:/Up line, off the floor\. Morgan is up next\. Open Live Floor/i});
       await rail.waitFor();
       const light = rail.locator(".sh-rail-light").first();
@@ -126,23 +129,8 @@ try {
           }
         },{once:true});
       });
-      await switcher.evaluate(el=>{
-        const root=el.closest(".sh-home-v108");
-        const observer=new MutationObserver(()=>{
-          const position=root.querySelector(".sh-position");
-          if(position && !root.dataset.probePositionStart) {
-            const css=getComputedStyle(position);
-            root.dataset.probePositionStart=JSON.stringify([css.opacity,new DOMMatrix(css.transform).m41]);
-          }
-          const graph=root.querySelector(".mc-trail");
-          if(graph && root.dataset.probePositionStart && !root.dataset.probePaceReturn) {
-            root.dataset.probePaceReturn=JSON.stringify([getComputedStyle(graph).opacity,getComputedStyle(graph).transform,
-              ...Array.from(graph.querySelectorAll(".area,.todaydot"),el=>getComputedStyle(el).animationName)]);
-            observer.disconnect();
-          }
-        });
-        observer.observe(root,{childList:true,subtree:true});
-      });
+      const graph = p.locator(".sh-pace .mc-trail");
+      await graph.evaluate(el => { el.dataset.probeOriginalChart = "true"; });
       await position.click();
       await position.and(p.locator("[aria-pressed=true]")).waitFor();
       const thumbAtEnd = () => {
@@ -152,9 +140,7 @@ try {
       await p.waitForFunction(thumbAtEnd);
       assert.equal(await switcher.getAttribute("data-probe-thumb-runs"),text === "Large" ? "1" : "0");
       const home=p.locator(".sh-home-v108");
-      const [opacity,x]=JSON.parse(await home.getAttribute("data-probe-position-start"));
-      if (text==="Large") { assert.equal(opacity,"0"); assert.ok(Math.abs(x-24)<.001); }
-      else { assert.equal(opacity,"1"); assert.equal(x,0); }
+      assert.equal(await p.locator(".sh-position").evaluate(el=>getComputedStyle(el).animationName),"none");
       await pace.click();
       await p.waitForFunction(() => {
         const thumb = getComputedStyle(document.querySelector(".sh-mode"),"::before");
@@ -163,7 +149,9 @@ try {
 
       assert.equal(await rail.locator(`[data-id="${identity}"]`).count(),0);
       for(const selector of [".mc-spine",".mc-aurora",".mc-pts"]) assert.equal(await p.locator(`.sh-home-v108 ${selector}`).count(),0);
-      const restored=JSON.parse(await home.getAttribute("data-probe-pace-return"));
+      assert.equal(await graph.getAttribute("data-probe-original-chart"),"true");
+      const restored=await graph.evaluate(el=>[getComputedStyle(el).opacity,getComputedStyle(el).transform,
+        ...Array.from(el.querySelectorAll(".area,.todaydot"),node=>getComputedStyle(node).animationName)]);
       assert.deepEqual(restored.slice(0,2),["1","none"]);
       assert.ok(restored.slice(2).every(value=>value==="none"));
       const hero = await home.locator(".sh-pace").evaluate(el=>({
