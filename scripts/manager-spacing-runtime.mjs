@@ -287,7 +287,15 @@ export const MANAGER_ROCKED_ICON_POLICY=Object.freeze({
  workLogBlob:'5c7881ca89bad8c514b2f7032364ad8f0f9a9e12',
  manifest:POLICY.manifest,requireMerge:true,
 });
+export const MANAGER_VIDEO_RATES_POLICY = Object.freeze({
+ repository:POLICY.repository,pullRequest:629,branch:'codex/manager-video-store-rates',
+ base:{commit:'8d444f0031a156ae0dcc40d25ec560ae6b227120',tree:'62b590311719392b4f2ca00e717ae9929a054f09'},
+ current:{commit:'63b4656b59d0adf7e8f3ba68213364185ca82bc8',tree:'f8d2c66e249201f85973b66ce7cdf8865e57ba1d',parents:['1a1d3042686a05bcb0063135a0fa4dc63f39b1f7'],definitionChanges:[".github/workflows/manager-spacing.yml", ".github/workflows/manager-hero-spacing.yml", "scripts/manager-spacing-runtime.mjs", "test/manager-spacing-runtime.test.mjs", "scripts/hero-freshness.mjs", "scripts/manager-nav-current/color-phone.mjs", "scripts/manager-nav-current/manager-spacing.mjs", "scripts/manager-nav-current/manager-selector.mjs"]},
+ historical:POLICY.historical,qualification:MANAGER_ROCKED_ICON_POLICY.qualification,
+ manifest:POLICY.manifest,requireMerge:true,
+});
 export function policyForPullRequest(number){
+ if(number===629)return MANAGER_VIDEO_RATES_POLICY;
  if(number===616)return MANAGER_ROCKED_ICON_POLICY;
  if(number===606)return MANAGER_RECAP_PRINT_POLICY;
  if(number===604)return MANAGER_GOAL_ROLLOVER_POLICY;
