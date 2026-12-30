@@ -1,0 +1,20 @@
+--- a/scripts/scheduler-performance/schedule-room-save-preview-input.mjs
++++ b/scripts/scheduler-performance/schedule-room-save-preview-input.mjs
+@@ -137,6 +137,17 @@
+   ]
+ ];
+ export function scheduleRoomSaveManagerInput(source) {
++  // Only the two exact preview insertions may project back to the RockEd input.
++  if (sha(source) === "c00fbf780e7f8d2307e0a4aa91a4d06d11cba1555f1496bf74f582b26643351e") {
++    for (const addition of [
++      "import { phoneDemoFor } from \"./phone-demo.mjs\";\n",
++      "        // The server rolls the current locked row. A failed response never\n        // falls through to browser issuance. Manual seating stays independent.\n        if (phoneDemoFor(store.id)) {\n          if (!roomsOf(config, store.id).line) return;\n          const reply = await apiCall(\"/api/roll-phone-offers\", {\n            method: \"POST\", body: { action: \"roll-phone-offers\", store: store.id, day: date },\n          });\n          if (!gone && reply?.state === \"changed\" && onRow) {\n            const current = await loadQueueRow(store.id, date, \"line\");\n            if (!gone && current) onRow(current);\n          }\n          return;\n        }\n"
++]) {
++      if (source.split(addition).length !== 2) throw Error("Phone demo insertion drifted.");
++      source = source.replace(addition, "");
++    }
++    if (sha(source) !== rockedIconCandidate) throw Error("Phone demo inverse did not restore the reviewed Manager.");
++  }
+   if (sha(source) === rockedIconCandidate) {
+     for (const [from, to] of rockedIconSlots) {
+       if (source.split(from).length !== 2) throw Error("Manager RockEd icon preview anchor changed.");
