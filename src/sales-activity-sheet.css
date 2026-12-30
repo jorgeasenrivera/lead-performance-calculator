@@ -28,7 +28,10 @@
   min-height: 41px; padding: 7px 1px; border-bottom: 1px solid #d9dfd1; font-size: .93em;
 }
 .sales-activity-metrics dt { display: flex; align-items: center; gap: 8px; }
-.sales-activity-metrics dd { margin: 0; font-weight: 750; text-align: right; }
+.sales-activity-metrics dd {
+  min-width: 0; margin: 0; text-align: right; overflow-wrap: anywhere;
+  font-size: 16px; font-weight: 750; font-variant-numeric: tabular-nums;
+}
 .sales-activity-icon {
   width: 31px; height: 31px; flex: none; display: grid; place-items: center; border-radius: 9px;
   background: #d6e7db; color: #204331;
