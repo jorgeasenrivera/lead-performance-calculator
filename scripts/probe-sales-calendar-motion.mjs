@@ -124,6 +124,7 @@ async function checkMonthSpread(page, reduced, heading) {
       }
     }
     assert.deepEqual(await page.evaluate(()=>window.spreadTicks),[]);
+    const settlement = reduced ? null : await watchSettlement(page, commit);
     await send("touchEnd",engine===webkit ? points(commit?Math.round(d*1.36):d+2) : []);
     if (!commit) {
       await page.locator(".sc-rest .sc-days").waitFor();
@@ -131,6 +132,7 @@ async function checkMonthSpread(page, reduced, heading) {
       assert.equal(await thumb(),rest,"cancel returns thumb to Month before another spread");
       assert.deepEqual(await page.evaluate(()=>window.spreadTicks),[]);
     }
+    if (settlement) await settlement();
   }
   await page.locator(".sc-rest .stw-week-scroll").waitFor();
   assert.equal(await page.locator(".stw-week-head [aria-pressed=true]").getAttribute("aria-label"),heading ? "Fri, Dec 18" : "Tue, Dec 29");
@@ -186,11 +188,15 @@ async function checkWeekPinch(page, reduced) {
   assert.equal(await page.locator(".sc-segments [aria-pressed=true]").textContent(),"Week");
   if (!reduced) await page.locator(".sc-transfer[inert] .sc-days").waitFor({state:"attached"});
   await send("touchMove",points(42));
+  const returned = reduced ? null : await watchSettlement(page, false);
   await end(42);
+  if (returned) await returned();
   await page.locator(".sc-rest .stw-week-scroll").waitFor();
   await send("touchStart",points(42));
   for (const span of [34,26,18,12]) await send("touchMove",points(span));
+  const committed = reduced ? null : await watchSettlement(page, true);
   await end(12);
+  if (committed) await committed();
   await page.locator(".sc-rest .sc-days").waitFor();
   assert.equal(await page.locator(".sc-segments [aria-pressed=true]").textContent(),"Month");
   assert.equal(await page.locator(".sc-detail[open]").count(),0);
@@ -284,7 +290,9 @@ async function checkRapidRegrab(page) {
   assert.ok(grabbed>0 && grabbed<=before,`regrab inherits the live returning frame (${before} → ${grabbed})`);
   await send("touchMove",43);
   await send("touchMove",48);
+  const settled = await watchSettlement(page, true);
   await send("touchEnd",48);
+  await settled();
   await page.locator(".sc-rest .stw-week-scroll").waitFor();
   assert.equal(await page.locator(".stw-week-head [aria-pressed=true]").getAttribute("aria-label"),"Fri, Dec 18");
   await page.getByRole("group",{name:"Friday, December 18, 2026",exact:true})
@@ -339,4 +347,41 @@ async function checkScrollHandoff(page) {
   assert.ok(await page.evaluate(()=>document.body.dispatchEvent(
     new WheelEvent("wheel",{ctrlKey:true,bubbles:true,cancelable:true}))),"browser zoom outside Calendar is uncanceled");
   if (engine===chromium) await session.detach();
+}
+
+async function watchSettlement(page, commit) {
+  await page.evaluate(commit=>{
+    const layer = document.querySelector(commit ? ".sc-transfer" : ".sc-base");
+    const card = layer?.querySelector(".sc-selected");
+    const row = layer?.querySelector(".sc-days [aria-pressed=true]");
+    const samples = [];
+    let frame;
+    const sample = () => {
+      if (!layer?.isConnected) return;
+      const active = layer.classList.contains("sc-rest");
+      samples.push({
+        settled:active, height:layer.offsetHeight, top:layer.closest(".sc-body").getBoundingClientRect().top,
+        card:card?.offsetTop, row:row?.offsetTop,
+      });
+      if (!active) frame=requestAnimationFrame(sample);
+    };
+    sample();
+    window.readCalendarSettlement = () => {
+      cancelAnimationFrame(frame);
+      if (!samples.at(-1)?.settled) sample();
+      return samples;
+    };
+  },commit);
+  return async () => {
+    await page.locator(".sc-rest").waitFor();
+    const samples = await page.evaluate(()=>window.readCalendarSettlement());
+    const settled = samples.at(-1);
+    const moving = samples.findLast(frame=>!frame.settled);
+    assert.ok(settled?.settled && moving, JSON.stringify(samples));
+    for (const field of ["height","top","card","row"]) {
+      if (moving[field] == null || settled[field] == null) continue;
+      assert.ok(Math.abs(settled[field]-moving[field]) <= 2,
+        `Calendar ${field} jumps at settlement (${moving[field]} → ${settled[field]})`);
+    }
+  };
 }

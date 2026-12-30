@@ -58,12 +58,14 @@
 .sc-body[data-sc-gesture] { overflow:clip; flex:none; height:var(--sc-height) }
 .sc-body[data-sc-gesture] :is(.sc-base,.sc-transfer) { animation:none; position:absolute; inset:0 0 auto }
 .sc-body[data-sc-gesture] .sc-base {
+  height:var(--sc-source-height);
   opacity:calc(1 - var(--sc-progress) * .9);
   transform-origin: center var(--sc-origin);
   transform:translateY(var(--sc-base-y)) scaleY(var(--sc-base-scale));
 }
 .sc-body[data-sc-gesture=inward] .sc-base { transform-origin:center top }
 .sc-body[data-sc-gesture] .sc-transfer {
+  height:var(--sc-destination-height);
   opacity:calc(.18 + var(--sc-progress) * .88);
   transform-origin:center var(--sc-origin);
   transform:scaleY(var(--sc-arrive-scale));

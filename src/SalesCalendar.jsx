@@ -303,7 +303,6 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
     const segments = el.querySelector(".sc-segments");
     if (gesture) {
       const outgoing = body.querySelector(".sc-base");
-      arrival.style.alignSelf = "start";
       const cell = body.querySelector(`[data-week-anchor="${weekDay}"]`);
       const origin = cell?.getBoundingClientRect();
       const layer = (gesture.inward ? arrival : outgoing).getBoundingClientRect();
@@ -313,6 +312,10 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
         source: Number.parseFloat(body.style.getPropertyValue("--from-h")) || outgoing.offsetHeight,
         dest: arrival.offsetHeight,
       });
+      // Measure the arriving grid in its normal stretched layout. Keep
+      // both panel allocations while they are temporarily out of flow.
+      body.style.setProperty("--sc-source-height", gesture.source+"px");
+      body.style.setProperty("--sc-destination-height", gesture.dest+"px");
       body.style.setProperty("--sc-origin", top+height/2+"px");
       body.dataset.scGesture = gesture.inward ? "inward" : "outward";
       segments.classList.add("sc-gesture-thumb");
@@ -322,7 +325,6 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
         if (spread.current === gesture) spread.current = null;
         delete body.dataset.scGesture;
         delete body.dataset.scSettle;
-        arrival.style.removeProperty("align-self");
         segments.classList.add("sc-gesture-landing");
         segments.classList.remove("sc-gesture-thumb");
         requestAnimationFrame(() => requestAnimationFrame(() => segments.classList.remove("sc-gesture-landing")));
