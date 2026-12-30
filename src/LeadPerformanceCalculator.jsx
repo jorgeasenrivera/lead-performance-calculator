@@ -11696,9 +11696,6 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   const [held, setHeld] = useState(true);
   const holdT = useRef(null);
   const wipeT = useRef({ swap: null, end: null });
-  /* The shell's bar at the foot waits for this: the first time the curtain
-     lets go, the room is there. */
-  useEffect(() => { if (!held && onReady) onReady(); }, [held]); // eslint-disable-line react-hooks/exhaustive-deps
   /* The curtain's exit clears itself here, on its own effect, because the
      screen-change effect below re-runs the moment the first page is swapped
      in, and its cleanup would cancel the timer before it fired. */
@@ -12172,8 +12169,10 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   // without repainting a full-screen curtain or remounting its buttons.
   const floorScene = me && (me.status === "waiting" || FLOOR_SELF_FLAGS.includes(me.status) ? "availability" : me.status);
   const liveKey = (screen === "done" && me) ? `done:${floorScene}${me.appt ? ":a" : ""}` : screen;
+  const floorReady = account ? screen !== "loading" : !held;
+  useEffect(() => { if (floorReady) onReady?.(); }, [floorReady, onReady]);
   useEffect(() => {
-    if (liveKey === shownKey) return undefined;
+    if (account || liveKey === shownKey) return undefined;
     /* The curtain sat over the page while the line loaded, so the first page
        is already behind it: swap it in and let the curtain leave, rather than
        sweeping a second curtain in from the side. The line and the person
@@ -12196,7 +12195,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     wipeT.current.swap = setTimeout(() => { setShown(screen); setShownKey(liveKey); }, MOTION.swap);
     wipeT.current.end = setTimeout(() => setWiping(false), MOTION.wipe);
     return undefined;
-  }, [liveKey, shownKey, screen]);
+  }, [account, liveKey, shownKey, screen]);
   useEffect(() => () => { clearTimeout(wipeT.current.swap); clearTimeout(wipeT.current.end); }, []);
 
   /* ---- the door ----
@@ -12611,7 +12610,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   }, [meId, me && me.status, me && me.table, store, date]); // eslint-disable-line
 
   const storeName = (row && row.storeName) || "Live Floor";
-  const eff = (shown === "done" && !me) ? (account ? "home" : "name") : shown;
+  const eff = account ? screen : shown === "done" && !me ? "name" : shown;
   /* The salesperson shell: pill, palette and moments. On the line, or through
      the door and about to be. */
   const inShell = (eff === "done" && !!me) || eff === "home";
@@ -12774,15 +12773,22 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
             below it are the new ones and they stayed. */}
         {st === "waiting" ? (
           <div className="mcf-top">
-            <span className={"mcf-count" + (isNext ? " up" : "")}><LedNumber value={isNext ? "UP" : availableAhead} color={isNext ? "#8FD8AF" : "#E9CE96"} cell={10} gap={4} dim="transparent" /></span>
-            <div className="mcf-cap">TO THE DOOR</div>
-            <McTrack line={line} meId={meId} roster={(row && row.roster) || []} />
+            {account ? <div className="floor-up-compact" role="group" aria-label={isNext ? "Up line, you’re next" : `Up line, ${availableAhead} available ahead of you`}>
+              <McTrack line={line} meId={meId} roster={roster} />
+            </div> : <>
+              <span className={"mcf-count" + (isNext ? " up" : "")}><LedNumber value={isNext ? "UP" : availableAhead} color={isNext ? "#8FD8AF" : "#E9CE96"} cell={10} gap={4} dim="transparent" /></span>
+              <div className="mcf-cap">TO THE DOOR</div>
+              <McTrack line={line} meId={meId} roster={(row && row.roster) || []} />
+            </>}
             <McTimers sinceOn={me.joinedAt} sinceMove={me.movedAt || me.statusAt || me.joinedAt} />
             <div className="mcf-title" key={title}>{title}</div>
           </div>
         ) : (
           <div className="mcf-top">
             {st === "customer" ? <>
+              {account && <div className="floor-up-compact floor-up-guest" role="group" aria-label="Up line, with a guest">
+                <McTrack line={line} meId={null} roster={roster} />
+              </div>}
               <div className="sfr-pair" aria-hidden="true">
                 <span className="sfr-person"><SalesOwnBadge initials={sfInitials(meFull || meLabel)} /></span>
                 <i />
@@ -13292,7 +13298,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
       {helpPanel && <HelpPanel config={cfg} who={meLabel || meFull} store={store} context={`My Corner, ${store}, ${date}`} dark
         figures={mine ? [{ label: "Calls today", value: mine.calls }, { label: "Videos today", value: mine.video }, { label: "Tasks today", value: mine.tasks }, { label: "Units this month", value: myUnits }] : []}
         onClose={() => setHelpPanel(false)} />}
-      <SageCurtain wiping={wiping} hold={held} />
+      {!account && <SageCurtain wiping={wiping} hold={held} />}
       {/* Everyone gets a way out of a problem, including the people with no account. */}
       <HelpButton config={cfg} who={meLabel} store={store} context={`Live Floor sign-in, ${store}, ${date}`} dark />
       {myDay && (
@@ -18636,6 +18642,10 @@ html.net-off .q-page.sf{ --glow:rgba(140,150,160,.35); --a1:#7A8794; --a2:#8C97A
 .mcf-track{ --edge:20px; }
 .mcf-pip.bh{ width:22px; height:22px; font-size:9px; }
 .mcf-you{ width:26px; height:26px; font-size:9px; }
+/* Authenticated Floor rail only. The shared queue track keeps its existing defaults. */
+.floor-up-compact{align-self:stretch;min-inline-size:0;margin:0 14px 8px calc(env(safe-area-inset-left,0px) - 12px);}
+.floor-up-compact .mcf-track{height:62px;margin:0;background:#000;border:1px solid #829c82;border-left:0;box-shadow:none;--edge:24px;}
+.floor-up-compact.floor-up-guest .mcf-track{height:40px;}
 .mcf-track > s.lt{ width:8px; height:8px; margin-top:-4px; left:-4px; }
 .mcf-tmr{ gap:28px; margin-top:18px; }
 .mcf-tmr .v{ font-size:14px; height:18px; gap:7px; }
