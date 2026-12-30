@@ -63,3 +63,8 @@
 @media (prefers-reduced-motion: reduce) {
   .room-confirm-popup, .room-confirm-popup::backdrop, .room-claim-emblem { animation: none !important; }
 }
+
+/* Programmatic heading focus makes the title announced; controls retain keyboard outlines. */
+dialog.room-confirm-popup > h2[tabindex="-1"]:focus{outline:none;box-shadow:none}
+.v108-guest-claim .guest-meeting{--guest-badge-size:clamp(62px,21vw,82px)}
+.v108-guest-claim .guest-meeting :is(.service-person,.guest-avatar){width:var(--guest-badge-size);height:var(--guest-badge-size)}

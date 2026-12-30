@@ -2,6 +2,223 @@ import { createHash } from "node:crypto";
 
 // Restore Week, then Rooms, before the existing Home inverse.
 const stages = [
+  // Undo the new Room presentation before restoring the updated Home source.
+  [
+    "36cf1ef2dc6215904c53e116b6a566a620c5fbde39c53674afa3c8caaf5cc28d",
+    "ee2573fb9da01aebfc44af2dea9199c8f0b549b65949c9c296a7248a1ba7bce1",
+    [
+      [
+        0,
+        1,
+        []
+      ],
+      [
+        10860,
+        10861,
+        [
+          "          <button key={t.n} type=\"button\" data-n={t.n}\n"
+        ]
+      ],
+      [
+        10888,
+        10889,
+        [
+          "function AssistBlock({ meId, meName, fence, plan, row, commit, active = true }) {\n"
+        ]
+      ],
+      [
+        10898,
+        10899,
+        []
+      ],
+      [
+        10919,
+        10921,
+        [
+          "    if (!open) return;\n"
+        ]
+      ],
+      [
+        10926,
+        10928,
+        []
+      ],
+      [
+        10972,
+        10974,
+        [
+          "  return (\n",
+          "    <>\n",
+          "      <div className=\"fba-row\">\n",
+          "        <button type=\"button\" className=\"fba-btn fly\" onClick={() => sheetFor(\"fly\")}>\n",
+          "          <PixIcon glyph=\"bolt\" size={22} /><b>FlyBy</b>\n",
+          "        </button>\n",
+          "        <button type=\"button\" className=\"fba-btn to\" onClick={() => sheetFor(\"to\")}>\n",
+          "          <PixIcon glyph=\"swap\" size={22} /><b>T.O.</b>\n",
+          "        </button>\n",
+          "      </div>\n",
+          "      {open && (\n",
+          "        <Overlay>\n",
+          "        <div className=\"fba-sheetwrap\" onClick={() => setOpen(null)}>\n",
+          "          <div className=\"fba-sheet ask\" data-assist-kind={open} onClick={(e) => e.stopPropagation()}>\n",
+          "            <div className=\"fba-cap\">{open === \"to\" ? \"T.O. · where are you?\" : \"FlyBy · where are you?\"}</div>\n",
+          "            <PlanMap plan={plan} cls=\"mini\"\n"
+        ]
+      ],
+      [
+        10975,
+        10976,
+        [
+          "              onTap={(t) => setWhere(t.n)} />\n"
+        ]
+      ],
+      [
+        10990,
+        11001,
+        [
+          "          </div>\n"
+        ]
+      ],
+      [
+        11002,
+        11004,
+        [
+          "        </Overlay>\n",
+          "      )}\n",
+          "    </>\n",
+          "  );\n"
+        ]
+      ],
+      [
+        11007,
+        11008,
+        [
+          "function SeatBlock({ store, meId, plan, row, commit }) {\n"
+        ]
+      ],
+      [
+        11010,
+        11013,
+        []
+      ],
+      [
+        11015,
+        11017,
+        []
+      ],
+      [
+        11020,
+        11022,
+        []
+      ],
+      [
+        11030,
+        11051,
+        []
+      ],
+      [
+        11126,
+        11127,
+        [
+          "function McTrack({ line, meId, roster, showSelfName = false, selfInitials }) {\n"
+        ]
+      ],
+      [
+        11158,
+        11161,
+        []
+      ],
+      [
+        12601,
+        12602,
+        [
+          "  const pauseKey = [store, date, meId, me?.status].join(\"|\");\n"
+        ]
+      ],
+      [
+        12730,
+        12731,
+        [
+          "  function setFlag(status) {\n"
+        ]
+      ],
+      [
+        12737,
+        12738,
+        []
+      ],
+      [
+        13140,
+        13152,
+        []
+      ],
+      [
+        13188,
+        13188,
+        [
+          "        <SalesRoomToolbar tone=\"floor\" title=\"Live Floor\" icon={<PixIcon glyph=\"door\" size={20} />}\n",
+          "          badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />}\n",
+          "          onProfile={() => { buzz(8); setHelpOpen(true); }} />\n"
+        ]
+      ],
+      [
+        13189,
+        13193,
+        [
+          "        <SalesLiveFloor status={st} title={st === \"lunch\" ? \"You're at lunch\" : st === \"away\" ? \"You're away\" : title}\n",
+          "          joinedAt={me.joinedAt} guestAt={me.statusAt} active={active && tab === \"floor\"}\n"
+        ]
+      ],
+      [
+        13194,
+        13195,
+        [
+          "            showSelfName selfInitials={initialsOf(meFull || meLabel)} />}\n"
+        ]
+      ],
+      [
+        13198,
+        13199,
+        [
+          "          actions={<div className=\"sf-actions\">{floorControls}</div>} leave={floorLeave} safety={doorAside} />\n",
+          "        <MyStationDay row={row} meId={meId} store={store} date={date} />\n"
+        ]
+      ],
+      [
+        13510,
+        13530,
+        [
+          "      {eff === \"done\" && confirmingPause && <SalesRoomConfirm glyph=\"clock\"\n",
+          "        title={confirmingPause === \"lunch\" ? \"Going to lunch?\" : \"Stepping away?\"}\n",
+          "        action={confirmingPause === \"lunch\" ? \"Confirm lunch\" : \"Confirm away\"}\n",
+          "        onClose={() => setFloorPause(null)}\n",
+          "        onConfirm={() => { setFloorPause(null); setFlag(confirmingPause); }} />}\n"
+        ]
+      ],
+      [
+        19509,
+        19510,
+        [
+          ".fba-chip.fba-receipt,.fba-sheet.ask[data-assist-kind]{\n"
+        ]
+      ],
+      [
+        19512,
+        19513,
+        [
+          ".fba-chip.fba-receipt[data-assist-kind=to],.fba-sheet.ask[data-assist-kind=to]{\n"
+        ]
+      ],
+      [
+        19534,
+        19536,
+        [
+          ".fba-sheet.ask[data-assist-kind] .fba-send > .fba-go{background:var(--fba-accent);color:var(--fba-ink);min-height:44px;}\n",
+          ".fba-sheet.ask[data-assist-kind] .fba-send > .fba-go[data-spot-selected=\"true\"]{background:var(--fba-fill);color:#fbefd4;box-shadow:inset 0 0 0 1px var(--fba-border);}\n"
+        ]
+      ]
+    ]
+  ],
   // Restore the integrated Home before the room and calendar inverses.
   [
     "ee2573fb9da01aebfc44af2dea9199c8f0b549b65949c9c296a7248a1ba7bce1",

@@ -61,3 +61,26 @@
 .lpc .ar-room[data-room="floor"]:has(> .sales-next-up-viewport .grab-next:not([hidden])) .sf-pane-floor .sf-live.v108-floor-live {
   padding-bottom:calc(134px + var(--sab,0px));
 }
+.v108-floor-guest-header{position:relative;min-height:77px}
+.v108-floor-guest-header>.v108-floor-rail{width:min(calc(100% - 42px),313px);margin:0 0 0 -16px;min-height:40px}
+.v108-floor-guest-header .mcf-track{height:40px}
+.v108-floor-guest-header .mcf-pip{width:25px;height:25px;font-size:9px}
+.v108-floor-guest-header .v108-room-toolbar{margin:4px 0 0;min-height:30px}
+.v108-floor-guest-header .v108-room-toolbar h2{font-size:23px}
+.v108-floor-guest-header .v108-room-heading>span{width:30px;height:30px}
+.v108-floor-guest-header .v108-room-profile{position:absolute;top:0;right:0}
+.v108-floor-status h2>.room-cue-pix{margin-right:3px}
+.v108-floor-paused-self,.v108-floor-line-clear{position:absolute;left:12px;top:50%;translate:0 -50%;display:flex;align-items:center;gap:6px;color:#d1dcc9;font-size:11px}
+.v108-floor-paused-self .sbp-mark{width:27px;height:27px;opacity:.62}
+.v108-floor-stage .sf-seg-pill{transition:transform .29s cubic-bezier(.21,.72,.24,1),width .29s cubic-bezier(.21,.72,.24,1)}
+.v108-floor-lunch-mark{position:relative;display:inline-grid;place-items:center;margin-inline-end:4px;vertical-align:-.05em;color:#f1d68f}
+.v108-floor-lunch-mark::before{content:"";position:absolute;inset:-4px;border:1px solid currentColor;border-radius:50%;opacity:0;pointer-events:none}
+.v108-floor-lunch-mark[data-pulse=true]>.room-cue-pix{animation:v108-floor-lunch-settle 450ms cubic-bezier(.22,.72,.24,1) both}
+.v108-floor-lunch-mark[data-pulse=true]::before{animation:v108-floor-lunch-contact 450ms ease-out both}
+@keyframes v108-floor-lunch-settle{0%{transform:translateY(-5px) scale(.88);opacity:.55}52%{transform:translateY(1px) scale(1.12,.93);opacity:1}100%{transform:none;opacity:1}}
+@keyframes v108-floor-lunch-contact{0%{opacity:0;transform:scale(.75)}45%{opacity:.52}100%{opacity:0;transform:scale(1.45)}}
+.v108-floor-stage[data-reduced=true] .sf-seg-pill{transition:none}
+@media(prefers-reduced-motion:reduce){
+  .v108-floor-stage .sf-seg-pill{transition:none}
+  .v108-floor-lunch-mark[data-pulse=true]>.room-cue-pix,.v108-floor-lunch-mark[data-pulse=true]::before{animation:none}
+}

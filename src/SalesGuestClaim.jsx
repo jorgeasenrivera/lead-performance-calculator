@@ -2,6 +2,7 @@ import React, { useLayoutEffect, useRef } from "react";
 import { ROOM_SWEEP, RoomCuePix, roomOrigin } from "./SalesNextUp.jsx";
 import { useSalesBadge } from "./SalesBadgePicker.jsx";
 import { badgePalettes } from "./sales-badge-choice.mjs";
+import { FloorGuestPix } from "./SalesFloorGuestPix.jsx";
 import "./sales-guest-claim.css";
 
 // v108 Prototype.tsx 628–645 and 2079–2085. Native modal supplies the focus trap;
@@ -22,12 +23,12 @@ export function SalesGuestClaim({ onConfirm, onClose, reduced }) {
       if (event.target === modal.current && (event.clientX < rect.left || event.clientX > rect.right ||
           event.clientY < rect.top || event.clientY > rect.bottom)) onClose();
     }}>
-    <span className="room-claim-emblem" aria-hidden="true"><RoomCuePix glyph="handshake" size={37} /></span>
+    <span className="room-claim-emblem" aria-hidden="true"><FloorGuestPix glyph="handshake" size={37} /></span>
     <h2 id="sales-claim-title" ref={heading} tabIndex={-1}>Grab the next up?</h2>
     <p className="hint" id="sales-claim-description">You’ll step out of the Up line while you’re with them.</p>
     <div className="room-confirm-actions">
       <button type="button" className="room-claim-action" onClick={onConfirm}><RoomCuePix glyph="take" size={23} /><span>Grab the next up</span></button>
-      <button type="button" className="room-confirm-back" onClick={onClose}><RoomCuePix glyph="arrowleft" size={16} />Go back</button>
+      <button type="button" className="room-confirm-back" onClick={onClose}><FloorGuestPix glyph="arrowleft" size={16} />Go back</button>
     </div>
   </dialog>;
 }
@@ -135,8 +136,8 @@ export function SalesGuestVisual({ badge, cue, reduced }) {
       {cue && !reduced && <span className="room-claim-flare" data-claim="guest" aria-hidden="true"><i /><i /></span>}
       <div className="guest-meeting">
         <span ref={destination} className="service-person owned-badge" aria-hidden="true">{badge}</span>
-        <span className="guest-handshake" aria-hidden="true"><RoomCuePix glyph="handshake" size={38} /></span>
-        <span className="guest-avatar" aria-hidden="true"><RoomCuePix glyph="user" size={33} /></span>
+        <span className="guest-handshake" aria-hidden="true"><FloorGuestPix glyph="handshake" size={38} /></span>
+        <span className="guest-avatar" aria-hidden="true"><FloorGuestPix glyph="user" size={33} /></span>
       </div>
       <h2 ref={heading} tabIndex={-1} data-guest-heading>With a guest</h2>
       {cue && <span className="mc-video-sr" role="status">Guest accepted.</span>}

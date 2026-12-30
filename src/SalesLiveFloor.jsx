@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { RoomCuePix } from "./SalesNextUp.jsx";
 import "./sales-live-floor.css";
 
@@ -27,8 +27,15 @@ function FloorClock({ label, start, now, primary }) {
   </div>;
 }
 
-export function SalesLiveFloor({ rail, status, title, joinedAt, guestAt, guest, actions, leave, safety, active }) {
+export function SalesLiveFloor({ toolbar, rail, status, title, joinedAt, guestAt, guest, actions, leave, safety, active, reduced }) {
   const [now, setNow] = useState(Date.now);
+  const previous = useRef(status);
+  const [lunchPulse, setLunchPulse] = useState(false);
+  useEffect(() => {
+    const changed = previous.current !== status;
+    previous.current = status;
+    setLunchPulse(changed && active && !reduced && status === "lunch");
+  }, [active, reduced, status]);
   useEffect(() => {
     if (!active) return;
     let timer;
@@ -52,11 +59,13 @@ export function SalesLiveFloor({ rail, status, title, joinedAt, guestAt, guest, 
     <FloorClock label="On the floor" start={joinedAt} now={now} primary={!guest} />
     {guest && <FloorClock label="With a guest" start={guestAt} now={now} primary />}
   </div>;
+  const upLine = <div className="v108-floor-rail" aria-label="Up line">{rail}</div>;
   return <>
-    <section className="v108-floor-stage" data-status={status} data-guest={Boolean(guest)}>
-      <div className="v108-floor-rail" aria-label="Up line">{rail}</div>
+    {guest ? <div className="v108-floor-guest-header">{upLine}{toolbar}</div> : toolbar}
+    <section className="v108-floor-stage" data-status={status} data-guest={Boolean(guest)} data-reduced={reduced}>
+      {!guest && upLine}
       {!guest && clocks}
-      <div className="v108-floor-status">{guest || <h2>{title}</h2>}</div>
+      <div className="v108-floor-status">{guest || <h2>{status === "lunch" && <span className="v108-floor-lunch-mark" data-pulse={lunchPulse}><RoomCuePix glyph="lunch" size={21} /></span>} {title}</h2>}</div>
       {guest && clocks}
       <section className="v108-floor-console" aria-label="Floor controls">{actions}</section>
       {safety && <p className="v108-floor-safety" role="status">{safety}</p>}
