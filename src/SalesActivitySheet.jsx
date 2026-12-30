@@ -50,11 +50,11 @@ function springFrames(from, to, opening) {
       ? [Math.cosh(frequency * t), Math.sinh(frequency * t)]
       : [Math.cos(frequency * t), Math.sin(frequency * t)];
     const position = to + distance * Math.exp(-decay * t) * (cosine + decay / frequency * sine);
-    frames.push({ transform: `translateY(${position}px)` });
+    frames.push(position);
     if (elapsed > 0 && Math.abs(position - to) <= restDelta && Math.abs(position - previous) / 0.008 <= restSpeed) break;
     previous = position;
   }
-  frames.push({ transform: `translateY(${to}px)` });
+  frames.push(to);
   return { frames, duration: (frames.length - 1) * 8 };
 }
 
@@ -72,24 +72,59 @@ export function SalesActivitySheet({ activity, report, goal, icon, reduceMotion,
   const motionOff = () => latest.current.reduceMotion || matchMedia(reducedQuery).matches;
   const offscreen = () => Math.max(260, Math.round(dialog.current.getBoundingClientRect().height * 0.72)) + 36;
   const translate = () => new DOMMatrixReadOnly(getComputedStyle(surface.current).transform).m42;
+  // Start offscreen before the first paint. WebKit can hold the first
+  // compositor keyframe even while the animation timeline advances.
   function shift(from, to, opening) {
-    animation.current?.cancel();
+    cancelAnimationFrame(animation.current);
     const { frames, duration } = springFrames(from, to, opening);
-    surface.current.style.transform = `translateY(${to}px)`;
-    animation.current = surface.current.animate(frames, { duration });
-    return animation.current;
+    const node = surface.current;
+    node.style.transform = `translateY(${from}px)`;
+    let start;
+    function paint(now) {
+      start ??= now;
+      const elapsed = now - start;
+      if (elapsed >= duration) {
+        node.style.transform = `translateY(${to}px)`;
+        if (!opening) latest.current.dismiss();
+        return;
+      }
+      const index = elapsed / 8;
+      const i = Math.floor(index);
+      const y = frames[i] + (frames[i + 1] - frames[i]) * (index - i);
+      node.style.transform = `translateY(${y}px)`;
+      animation.current = requestAnimationFrame(paint);
+    }
+    animation.current = requestAnimationFrame(paint);
   }
   function fade(from, to) {
-    backdropAnimation.current?.cancel();
-    scrim.current.style.opacity = String(to);
-    backdropAnimation.current = scrim.current.animate([{ opacity: from }, { opacity: to }], { duration: 160 });
+    cancelAnimationFrame(backdropAnimation.current);
+    const node = scrim.current;
+    node.style.opacity = String(from);
+    let start;
+    function paint(now) {
+      start ??= now;
+      const progress = Math.min(1, (now - start) / 160);
+      node.style.opacity = String(from + (to - from) * progress);
+      if (progress < 1) backdropAnimation.current = requestAnimationFrame(paint);
+    }
+    backdropAnimation.current = requestAnimationFrame(paint);
+  }
+  function settle() {
+    if (!motionOff()) return;
+    cancelAnimationFrame(animation.current);
+    cancelAnimationFrame(backdropAnimation.current);
+    if (closing.current) latest.current.dismiss();
+    else {
+      surface.current.style.transform = "";
+      scrim.current.style.opacity = "1";
+    }
   }
   function close() {
     if (closing.current) return;
     closing.current = true;
     if (motionOff()) { latest.current.dismiss(); return; }
     fade(Number(getComputedStyle(scrim.current).opacity), 0);
-    shift(translate(), offscreen(), false).finished.then(() => latest.current.dismiss(), () => {});
+    shift(translate(), offscreen(), false);
   }
   useLayoutEffect(() => {
     const node = dialog.current;
@@ -101,28 +136,17 @@ export function SalesActivitySheet({ activity, report, goal, icon, reduceMotion,
       shift(offscreen(), 0, true);
     }
     const media = matchMedia(reducedQuery);
-    const settle = () => {
-      if (!motionOff()) return;
-      animation.current?.cancel();
-      backdropAnimation.current?.cancel();
-      if (closing.current) latest.current.dismiss();
-    };
     media.addEventListener("change", settle);
     return () => {
       media.removeEventListener("change", settle);
-      animation.current?.cancel();
-      backdropAnimation.current?.cancel();
+      cancelAnimationFrame(animation.current);
+      cancelAnimationFrame(backdropAnimation.current);
       node.close();
       if (before?.isConnected && before.getClientRects().length && !before.closest("[inert]"))
         before.focus({ preventScroll: true });
     };
   }, []);
-  useEffect(() => {
-    if (!motionOff()) return;
-    animation.current?.cancel();
-    backdropAnimation.current?.cancel();
-    if (closing.current) latest.current.dismiss();
-  }, [reduceMotion]);
+  useEffect(() => { settle(); }, [reduceMotion]);
 
   return <dialog className="sales-activity-dialog" ref={dialog} aria-labelledby={title}
     onCancel={(event) => { event.preventDefault(); event.stopPropagation(); close(); }}>
@@ -134,7 +158,7 @@ export function SalesActivitySheet({ activity, report, goal, icon, reduceMotion,
           const y = event.clientY;
           gesture.current = { id: event.pointerId, y, lastY: y, time: event.timeStamp, velocity: 0 };
           event.currentTarget.setPointerCapture(event.pointerId);
-          animation.current?.cancel();
+          cancelAnimationFrame(animation.current);
         }}
         onPointerMove={(event) => {
           const drag = gesture.current;

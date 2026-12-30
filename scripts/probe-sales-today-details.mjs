@@ -157,6 +157,32 @@ try {
         const opener = page.getByRole("button", { name: new RegExp(`^${name}\\b`) });
         const dialog = page.getByRole("dialog", { name, exact: true });
         assert.equal(await opener.getAttribute("aria-haspopup"), "dialog");
+        // Sample one real tap from scrolled Home, starting at the modal's open mutation.
+        const trace = motion === "normal" && name === "Videos" && await opener.evaluateHandle(async button => {
+          button.scrollIntoView({ block: "center", behavior: "instant" });
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          const home = button.closest(".sf-scroll");
+          const state = { scroll: home.scrollTop, frames: [], opening: 0 };
+          const observer = new MutationObserver(() => {
+            const modal = home.querySelector(".sales-activity-dialog[open]");
+            if (!modal) return;
+            observer.disconnect();
+            const card = modal.querySelector(".sales-activity-surface");
+            function sample() {
+              if (!modal.open || !modal.isConnected) return;
+              const { top, bottom } = card.getBoundingClientRect();
+              const style = getComputedStyle(modal);
+              state.frames.push({ top, gap: bottom - innerHeight, fixed: style.position === "fixed" &&
+                style.animationName === "none" && modal.scrollTop === 0 && home.scrollTop === state.scroll,
+                opaque: style.opacity === "1" && getComputedStyle(card).opacity === "1" });
+              if (!state.opening && card.style.transform === "translateY(0px)") state.opening = state.frames.length;
+              requestAnimationFrame(sample);
+            }
+            sample();
+          });
+          observer.observe(home, { childList: true, subtree: true, attributes: true, attributeFilter: ["open"] });
+          return state;
+        });
         const activationStarted = performance.now();
         try {
           if (index === 0) {
@@ -205,6 +231,7 @@ try {
           // Capture the actual opening animation rather than depending on screenshot timing.
           await surface.evaluate(el => Promise.allSettled(el.getAnimations().map(a => a.finished)));
         }
+        if (trace) await page.waitForFunction(state => state.opening > 0, trace);
         const state = dialog.locator(".sales-activity-status");
         if (name === "Tasks" || motion === "os") assert.equal(await state.count(), 0);
         else assert.equal(await state.textContent(), motion === "normal" ? "Below goal" : "Goal met");
@@ -213,6 +240,18 @@ try {
         else if (index === 1) await page.locator(".sales-activity-scrim").click({ position: { x: 10, y: 10 } });
         else await close.tap();
         await dialog.waitFor({ state: "detached" });
+        if (trace) {
+          const { frames, opening, scroll } = await trace.jsonValue();
+          await trace.dispose();
+          assert.ok(scroll > 0 && await opener.evaluate(el => el.closest(".sf-scroll").scrollTop) === scroll);
+          assert.ok(frames.every(f => f.fixed && f.opaque && f.gap >= -1), "Today floated, faded or scrolled");
+          assert.ok(Math.abs(frames[opening - 1].gap) < 1, "Today must settle at the bottom");
+          for (const path of [frames.slice(0, opening), frames.slice(opening).reverse()]) {
+            assert.ok(path.length && path[0].top >= height, "Today must start and finish offscreen");
+            assert.ok(path.some(f => f.top < height - 2 && f.gap > 2), "Missing intermediate Today frame");
+            assert.ok(path.every((f, i) => !i || f.top <= path[i - 1].top + 1), "Today reversed direction");
+          }
+        }
         await opener.evaluate(el => {
           if (document.activeElement !== el) throw Error("Focus did not return to the Today row");
         });

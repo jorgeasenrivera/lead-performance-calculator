@@ -50,3 +50,10 @@ export function timedWeekModel(selectedDay, publishedDays) {
 export function shiftTime(minute) {
   return `${Math.floor(minute/60)%12||12}:${String(minute%60).padStart(2,"0")} ${minute%1440<720?"AM":"PM"}`;
 }
+
+// Reduce initial visual gain without adding a time delay. At a quarter of
+// the travel, the mapping rejoins direct tracking with the same slope.
+export function calendarPinchVisual(progress) {
+  const leadIn = Math.max(0, 1 - progress / .25);
+  return progress * (1 - .65 * leadIn * leadIn);
+}

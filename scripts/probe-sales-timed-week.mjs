@@ -60,7 +60,10 @@ try {
      if(reverse) await send("touchMove",points(initial));
      await send(cancel?"touchCancel":"touchEnd",[]);
    };
-   await pinch(p.locator('[data-week-anchor="2026-12-29"]'),40,96);
+   const december29=p.locator('[data-week-anchor="2026-12-29"]');
+   await december29.click();
+   await p.getByRole("button",{name:"Close day",exact:true}).click();
+   await pinch(december29,40,96);
    const timed=p.getByRole("region",{name:"Week time grid"});
    const exact=p.getByRole("group",{name:"10:55 AM to 6:55 PM",exact:true});
    await timed.waitFor();
