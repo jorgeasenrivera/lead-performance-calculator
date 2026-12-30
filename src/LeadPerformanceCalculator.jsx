@@ -11198,10 +11198,13 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   const needCalls = std.minCalls || 0, needVideos = std.minVideos || 0;
   const needTasks = a.tasksPosted || 0;
   const activityGoals = cfg?.stores?.find((s) => s.id === store)?.activityStandards;
+  const todayTasks = activityReport?.tasks;
+  const postedTasks = activityReport?.tasksPosted || 0;
   const rows = [
-    mcHomeActivity("Calls", a.calls, activityGoals?.minCalls),
-    mcHomeActivity("Videos", a.video, activityGoals?.minVideos),
-    { label: "Tasks", got: Number.isFinite(a.tasks) && a.tasks >= 0 ? a.tasks : null, need: needTasks, met: needTasks > 0 ? mcMet(a.tasks, needTasks) : (a.tasks || 0) > 0 },
+    mcHomeActivity("Calls", activityReport?.calls, activityGoals?.minCalls),
+    mcHomeActivity("Videos", activityReport?.video, activityGoals?.minVideos),
+    { label: "Tasks", got: Number.isFinite(todayTasks) && todayTasks >= 0 ? todayTasks : null, need: postedTasks,
+      met: postedTasks > 0 ? mcMet(todayTasks, postedTasks) : (todayTasks || 0) > 0 },
   ];
 
   // The month, from the row the wall already publishes for this store.

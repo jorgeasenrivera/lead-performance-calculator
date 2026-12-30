@@ -27,11 +27,19 @@ try {
     const context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true,
       reducedMotion: "reduce", serviceWorkers: "block", timezoneId: "America/New_York" });
     try {
+      let withdrawn = false;
+      let replacement = null;
+      let holdActivity = null;
+      const activityKey = `lpc:board:sage-demo:act:${day}`;
       await context.route("**/rest/v1/app_data?**", async route => {
         if (route.request().method() !== "GET") return route.continue();
+        const request = new URL(route.request().url());
+        const isActivity = request.searchParams.get("key") === `eq.${activityKey}`;
+        if (isActivity && withdrawn) return route.fulfill({ json: [] });
         const response = await route.fetch({ timeout: 8000 });
         const rows = await response.json().catch(() => null);
         if (!response.ok() || !Array.isArray(rows)) return route.fulfill({ response });
+        if (isActivity && request.searchParams.get("select")?.includes("value") && holdActivity) await holdActivity;
         const json = rows.map(entry => {
           if (entry.key === "lpc:config:v2" && entry.value) return {
             ...entry, value: { ...entry.value, stores: entry.value.stores.map(store => store.id === "sage-demo"
@@ -51,7 +59,7 @@ try {
             } };
           }
           if (entry.key === `lpc:board:sage-demo:act:${day}` && entry.value) return {
-            ...entry, value: { ...entry.value, "dev okonjo": { ...row, uploadedAt: day + "T15:30:00Z" } },
+            ...entry, value: { ...entry.value, "dev okonjo": { ...(replacement ?? row), uploadedAt: day + "T15:30:00Z" } },
           };
           return entry;
         });
@@ -114,7 +122,9 @@ try {
           };
         };
       });
-      await page.clock.setFixedTime(new Date(day + "T16:00:00Z"));
+      const fixedTime = new Date(day + "T16:00:00Z");
+      if (width === 393) await page.clock.install({ time: fixedTime });
+      else await page.clock.setFixedTime(fixedTime);
       await page.addInitScript(({ largest, motion }) => {
         localStorage.setItem("lpc:last-view", "sage-demo");
         localStorage.setItem("lpcf:pref:open:sage-demo", "home");
@@ -247,6 +257,61 @@ try {
       await ratesOpener.evaluate(el => {
         if (document.activeElement !== el) throw Error("Focus did not return to Closing Rates");
       });
+      if (width === 393) {
+        const calls = page.getByRole("button", { name: /^Calls\b/ });
+        await calls.focus();
+        const node = await calls.elementHandle();
+        const assertFocused = () => node.evaluate(el => {
+          if (!el.isConnected || el.ownerDocument.activeElement !== el) throw Error("Refresh moved focus off Calls");
+        });
+        const expectCounts = counts => page.waitForFunction(values =>
+          Array.from(document.querySelectorAll(".sh-today .sh-today-count")).map(el => el.textContent).join("|") ===
+            values.join("|"), counts);
+        const assertDetails = async counts => {
+          for (const [name, count] of [["Calls", counts[0]], ["Videos", counts[1]], ["Tasks", counts[2]]]) {
+            const opener = page.getByRole("button", { name: new RegExp(`^${name}\\b`) });
+            await opener.press("Enter");
+            const dialog = page.getByRole("dialog", { name, exact: true });
+            await dialog.waitFor();
+            assert.equal(await dialog.locator("dd").first().textContent(), count);
+            await page.keyboard.press("Escape");
+            await dialog.waitFor({ state: "detached" });
+            assert.equal(await opener.evaluate(el => document.activeElement === el), true);
+          }
+        };
+        withdrawn = true;
+        await page.clock.fastForward(120001);
+        await expectCounts(["— / 16", "— / 5", "—"]);
+        await assertFocused();
+        await assertDetails([missing, missing, missing]);
+        await calls.focus();
+        withdrawn = false;
+        replacement = { calls: 0, video: 0, tasks: 0, tasksPosted: 0 };
+        let release;
+        holdActivity = new Promise(resolve => { release = resolve; });
+        try {
+          const requested = page.waitForRequest(request => {
+            const url = new URL(request.url());
+            return url.searchParams.get("key") === `eq.${activityKey}` &&
+              url.searchParams.get("select")?.includes("value");
+          });
+          await page.clock.fastForward(120001);
+          await requested;
+          assert.deepEqual(await page.locator(".sh-today .sh-today-count").allTextContents(), ["— / 16", "— / 5", "—"]);
+          await assertFocused();
+        } finally {
+          release();
+          holdActivity = null;
+        }
+        await expectCounts(["0 / 16", "0 / 5", "0"]);
+        await assertFocused();
+        await assertDetails(["0", "0", "0"]);
+        await page.clock.setSystemTime(new Date("2026-12-19T05:00:00Z"));
+        await page.clock.fastForward(60001);
+        await expectCounts(["— / 16", "— / 5", "—"]);
+        await assertDetails([missing, missing, missing]);
+        console.log(engine.name(), width, "PASS withdrawal, late zero, focus retention and business-date rollover");
+      }
       console.log(engine.name(), width, motion, largest ? "Largest" : "Normal",
         "PASS Today sheets and persistent Closing Rates, real data states, motion and focus");
     } finally {
