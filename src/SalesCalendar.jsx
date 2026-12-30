@@ -79,11 +79,37 @@ function reduced(el) {
     matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-function seekSpread(spread) {
-  for (const animation of spread.animations || []) {
-    animation.pause();
-    animation.currentTime = spread.progress * animation.effect.getComputedTiming().duration;
-  }
+const unit = value => Math.min(1, Math.max(0, value));
+
+// Recovered v108 calendarReleaseMotion and morphStageFrame. Both directions
+// use one normalized progress value for the aperture, body, and switch.
+function releaseCurve(from, to, velocity) {
+  const delta = to - from;
+  const toward = velocity * Math.sign(delta);
+  const duration = Math.min(265, Math.max(122, 145 + 110 * Math.abs(delta) - Math.max(0, toward) * 3100));
+  const slope = delta === 0 ? 0 : Math.min(2.6, Math.max(0, velocity * duration / delta));
+  return { duration, at(elapsed) {
+    const t = unit(elapsed / duration);
+    return from + delta * (t*t*(3-2*t) + slope*t*(1-t)*(1-t));
+  } };
+}
+
+function paintGesture(gesture, progress) {
+  const { body, segments, source, dest, top, height, inward } = gesture;
+  if (!body) return;
+  gesture.painted = progress;
+  const fraction = Math.min(1, Math.max(.04, height / Math.max(1, source)));
+  const bottom = Math.max(0, dest-top-height);
+  body.style.setProperty("--sc-progress", progress);
+  body.style.setProperty("--sc-height", source+(dest-source)*progress+"px");
+  body.style.setProperty("--sc-cut-top", top*(1-progress)+"px");
+  body.style.setProperty("--sc-cut-bottom", bottom*(1-progress)+"px");
+  body.style.setProperty("--sc-base-y", (inward ? top*progress : 0)+"px");
+  body.style.setProperty("--sc-base-scale", inward ? 1+(fraction-1)*progress : 1+.16*progress);
+  body.style.setProperty("--sc-arrive-scale", inward ? 1 : .8+.2*progress);
+  segments.style.setProperty("--sc-thumb", 100*(inward ? progress : 1-progress)+"%");
+  segments.style.setProperty("--sc-week-ink", (inward ? progress : 1-progress)<.48 ? "#fff5df" : "var(--ink)");
+  segments.style.setProperty("--sc-month-ink", (inward ? progress : 1-progress)>.52 ? "#fff5df" : "var(--ink)");
 }
 
 export function SalesCalendar({ day, today, select, view, setView, close, published, canWeek, monthGrid,
@@ -172,49 +198,60 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
   function regrab(inward) {
     const gesture = spread.current;
     if (!gesture?.returning || gesture.inward !== inward || reduced(page.current)) return 0;
-    const animation = gesture.clock;
-    if (!animation) return 0;
-    const duration = animation.effect.getComputedTiming().duration;
-    const progress = Math.max(0, Math.min(1, Number(animation.currentTime) / duration));
+    cancelAnimationFrame(gesture.frame);
     gesture.owner = {};
     gesture.returning = false;
-    gesture.progress = progress;
-    seekSpread(gesture);
-    return progress;
+    gesture.progress = gesture.painted ?? gesture.progress;
+    gesture.velocity = 0;
+    gesture.changedAt = performance.now();
+    gesture.body?.removeAttribute("data-sc-settle");
+    return gesture.progress;
   }
   function trackGesture(progress, inward, destination) {
     if (reduced(page.current)) return;
+    const now = performance.now();
     if (!spread.current) {
       if (!progress) return;
-      spread.current = { inward };
+      spread.current = { inward, progress: 0, velocity: 0, changedAt: now };
       setPreview(destination);
     }
-    spread.current.progress = progress;
-    seekSpread(spread.current);
+    const gesture = spread.current;
+    gesture.velocity = .34*gesture.velocity + .66*(progress-gesture.progress)/Math.max(8,now-gesture.changedAt);
+    gesture.changedAt = now;
+    gesture.progress = progress;
+    cancelAnimationFrame(gesture.frame);
+    gesture.frame = requestAnimationFrame(() => paintGesture(gesture, gesture.progress));
   }
   function releaseGesture(commit, destination) {
     const gesture = spread.current;
     if (!gesture) return;
-    const animations = gesture.animations || [];
+    cancelAnimationFrame(gesture.frame);
     const owner = {};
     gesture.owner = owner;
     gesture.returning = !commit;
     if (commit) setPreview(null);
-    if (!animations.length || (!commit && !gesture.progress)) {
-      spread.current = null;
-      setPreview(null);
-      return;
-    }
-    for (const animation of animations) {
-      animation.playbackRate = commit ? 1 : -1;
-      animation.play();
-    }
-    Promise.allSettled(animations.map(animation => animation.finished)).then(() => {
+    const finish = () => {
       if (spread.current !== gesture || gesture.owner !== owner) return;
       spread.current = null;
       if (commit) setBase(destination);
       else setPreview(null);
-    });
+    };
+    if (!gesture.body || Math.abs(Number(commit)-gesture.progress)<.012) {
+      finish();
+      return;
+    }
+    const now = performance.now();
+    const recent = Math.max(0, 1-(now-gesture.changedAt)/95);
+    const curve = releaseCurve(gesture.painted ?? gesture.progress, Number(commit), gesture.velocity*recent);
+    gesture.body.dataset.scSettle = commit ? "commit" : "return";
+    const step = time => {
+      if (spread.current !== gesture || gesture.owner !== owner) return;
+      const elapsed = Math.max(0,time-now);
+      paintGesture(gesture,curve.at(elapsed));
+      if (elapsed>=curve.duration) finish();
+      else gesture.frame = requestAnimationFrame(step);
+    };
+    gesture.frame = requestAnimationFrame(step);
   }
   useImperativeHandle(monthGrid, () => ({
     element: page.current.querySelector(".sc-main"),
@@ -262,44 +299,52 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
       return;
     }
     const arrival = el.querySelector(".sc-transfer");
-    // Keep both grids at their natural size while their shared viewport folds.
-    body.style.setProperty("--to-h", body.offsetHeight + "px");
-    body.classList.add("sc-moving");
-    // The legend and selected card are outside the month grid. Measure the
-    // selected row in layout coordinates, unaffected by the reveal transform.
-    const cell = el.querySelector(`[data-week-anchor="${weekDay}"]`);
-    if (cell) {
-      const center = cell.offsetTop + cell.offsetHeight / 2;
-      body.style.setProperty("--origin", center + "px");
-    }
-    const animations = arrival.getAnimations();
     const gesture = spread.current;
     const segments = el.querySelector(".sc-segments");
-    if (gesture && segments) {
-      // A reversed CSS transition can still be returning to Month when
-      // another spread starts. Each gesture needs its own forward timeline.
-      segments.classList.add(gesture.inward ? "sc-contracting" : "sc-spreading");
-      gesture.clock = animations[0];
-      gesture.animations = [
-        ...body.getAnimations(), ...body.querySelector(".sc-base").getAnimations(), ...animations,
-        ...segments.getAnimations({subtree:true}),
-      ];
-      seekSpread(gesture);
+    if (gesture) {
+      const outgoing = body.querySelector(".sc-base");
+      arrival.style.alignSelf = "start";
+      const cell = body.querySelector(`[data-week-anchor="${weekDay}"]`);
+      const origin = cell?.getBoundingClientRect();
+      const layer = (gesture.inward ? arrival : outgoing).getBoundingClientRect();
+      const height = origin?.height || 66;
+      const top = origin ? Math.max(0,origin.top-layer.top) : 0;
+      Object.assign(gesture, { body, segments, top, height,
+        source: Number.parseFloat(body.style.getPropertyValue("--from-h")) || outgoing.offsetHeight,
+        dest: arrival.offsetHeight,
+      });
+      body.style.setProperty("--sc-origin", top+height/2+"px");
+      body.dataset.scGesture = gesture.inward ? "inward" : "outward";
+      segments.classList.add("sc-gesture-thumb");
+      paintGesture(gesture, gesture.progress);
+      return () => {
+        cancelAnimationFrame(gesture.frame);
+        if (spread.current === gesture) spread.current = null;
+        delete body.dataset.scGesture;
+        delete body.dataset.scSettle;
+        arrival.style.removeProperty("align-self");
+        segments.classList.add("sc-gesture-landing");
+        segments.classList.remove("sc-gesture-thumb");
+        requestAnimationFrame(() => requestAnimationFrame(() => segments.classList.remove("sc-gesture-landing")));
+      };
     }
+    // Keep the existing non-gesture button transition.
+    body.style.setProperty("--to-h", body.offsetHeight + "px");
+    body.classList.add("sc-moving");
+    const cell = el.querySelector(`[data-week-anchor="${weekDay}"]`);
+    if (cell) body.style.setProperty("--origin", cell.offsetTop + cell.offsetHeight / 2 + "px");
     let live = true;
-    Promise.allSettled(animations.map(a=>a.finished)).then(()=>{
-      if (!live || gesture) return;
-      setBase(target);
+    Promise.allSettled(arrival.getAnimations().map(animation=>animation.finished)).then(()=>{
+      if (live) setBase(target);
     });
     return () => {
       live=false;
-      if (gesture && spread.current === gesture) spread.current = null;
       body.classList.remove("sc-moving");
-      segments?.classList.remove("sc-spreading", "sc-contracting");
     };
   }, [base,target]);
   const move = delta => week ? select(offsetDay(day,delta*7)) : browseMonth(delta);
-  const title = week ? short(days[0])+" – "+short(days[6]) : format(day,{month:"long",year:"numeric"});
+  const headerMode = spread.current?.body ? base : mode;
+  const title = headerMode==="week" ? short(days[0])+" – "+short(days[6]) : format(day,{month:"long",year:"numeric"});
   const month = (target==="month" || mode==="month" || base==="month") && <div className="sc-month">
     <div className="sc-labels" aria-hidden="true">{["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(label=><b key={label}>{label}</b>)}</div>
     <div className="sc-days" style={{"--rows":rows}}>

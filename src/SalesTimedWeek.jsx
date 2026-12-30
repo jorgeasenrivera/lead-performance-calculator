@@ -85,6 +85,7 @@ export function SalesTimedWeek({ day, selectDay, publishedDays, closeWeek, selec
     };
     const begin=e=>{
       if(e.touches.length!==2){if(pinch && e.touches.length>2) stop(e);return}
+      if(pinch)return;
       const g=geometry(e);
       if(g.d<8)return;
       if(e.cancelable)e.preventDefault();

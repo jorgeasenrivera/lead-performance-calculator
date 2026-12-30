@@ -57,6 +57,7 @@ export function watchMonthSpread({ element:el, selectedDay, regrab, track, relea
   };
   const start = e => {
     if (el.dataset.calendarMode !== "month" || e.touches.length !== 2 || el.querySelector(".sc-detail[open]")) { cancel(); return; }
+    if (gesture) return;
     const [a,b] = e.touches;
     const x = (a.clientX+b.clientX)/2, y = (a.clientY+b.clientY)/2;
     const cells = [...el.querySelectorAll(".sc-days [data-week-anchor]")].map(node => ({

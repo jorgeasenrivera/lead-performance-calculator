@@ -9,7 +9,7 @@ const browser = await engine.launch(engine === webkit ? {} : {
   args:["--no-sandbox","--no-proxy-server"],
 });
 try {
-  for (const width of [390,320]) {
+  for (const width of [390,320,393]) {
     const page = await browser.newPage({ viewport:{width,height:844}, isMobile:true, hasTouch:true,
       reducedMotion:"no-preference", serviceWorkers:"block", timezoneId:"America/New_York" });
     const errors = [];
@@ -92,7 +92,23 @@ async function checkMonthSpread(page, reduced, heading) {
     const points = span => heading ? [{x:x-span,y,id:1},{x:x+span,y,id:2}] : [{x,y:y+span,id:1},{x,y:y-span,id:2}];
     await page.evaluate(()=>{window.trustedMoves=0;});
     await send("touchStart",points(d));
-    for (const ratio of [1.09,1.18,1.27,1.36]) await send("touchMove",points(Math.round(d*ratio)));
+    const geometry = [];
+    for (const ratio of [1.09,1.18,1.27,1.36]) {
+      await send("touchMove",points(Math.round(d*ratio)));
+      if (!reduced) geometry.push(await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        const body = document.querySelector(".sc-body");
+        resolve({ progress:Number(body.style.getPropertyValue("--sc-progress")),
+          cut:Number.parseFloat(body.style.getPropertyValue("--sc-cut-bottom")),
+          height:body.getBoundingClientRect().height });
+      })))));
+    }
+    if (!reduced) {
+      assert.ok(geometry.at(-1).progress>.55 && geometry.at(-1).progress<1);
+      for (let i=1;i<geometry.length;i++) {
+        assert.ok(geometry[i].progress>=geometry[i-1].progress,"aperture progress follows outward touch");
+        assert.ok(geometry[i].cut<=geometry[i-1].cut,"reveal opens monotonically from the row");
+      }
+    }
     assert.ok(await page.evaluate(()=>window.trustedMoves>0));
     assert.equal(await page.locator(".sc-segments [aria-pressed=true]").textContent(),"Month");
     if (reduced) {
@@ -244,20 +260,28 @@ async function checkRapidRegrab(page) {
   const send = (type,half) => session.send("Input.dispatchTouchEvent",{
     type,touchPoints:type==="touchEnd" && engine===chromium ? [] : points(half),
   });
-  const dialog = page.locator(".sc-page");
-  // Lengthen the browser timeline so protocol and CI scheduling cannot
-  // turn the second contact into an ordinary gesture after settlement.
-  await dialog.evaluate(el=>el.style.setProperty("--slide","1200ms linear"));
   await send("touchStart",40);
   await send("touchMove",45);
   await send("touchMove",51);
-  await page.locator(".sc-transfer[inert]").waitFor({state:"attached"});
+  await page.waitForFunction(()=>Number(document.querySelector(".sc-body").style.getPropertyValue("--sc-progress"))>.45);
+  await page.evaluate(()=>{
+    window.calendarRegrab = null;
+    window.addEventListener("touchstart", () => {
+      const body = document.querySelector(".sc-body");
+      if (!window.calendarRegrab) window.calendarRegrab = {
+        phase:body.dataset.scSettle,
+        progress:Number(body.style.getPropertyValue("--sc-progress")),
+      };
+    }, {capture:true, once:true});
+  });
   await send("touchEnd",51);
-  await page.waitForFunction(()=>document.querySelector(".sc-transfer")?.getAnimations()
-    .some(animation=>animation.playState==="running" && animation.playbackRate<0));
   await send("touchStart",40);
-  await page.waitForFunction(()=>document.querySelector(".sc-transfer")?.getAnimations()
-    .some(animation=>animation.playState==="paused" && animation.currentTime>0));
+  const observed = await page.evaluate(()=>window.calendarRegrab);
+  assert.equal(observed?.phase,"return");
+  const before = observed.progress;
+  assert.equal(await page.locator(".sc-body").getAttribute("data-sc-settle"),null);
+  const grabbed = await page.locator(".sc-body").evaluate(el=>Number(el.style.getPropertyValue("--sc-progress")));
+  assert.ok(grabbed>0 && grabbed<=before,`regrab inherits the live returning frame (${before} → ${grabbed})`);
   await send("touchMove",43);
   await send("touchMove",48);
   await send("touchEnd",48);
@@ -267,7 +291,6 @@ async function checkRapidRegrab(page) {
     .getByRole("group",{name:"10:55 AM to 6:55 PM",exact:true}).waitFor();
   assert.equal(await page.locator(".sc-detail[open]").count(),0);
   assert.equal(await page.evaluate(()=>visualViewport.scale),1);
-  await dialog.evaluate(el=>el.style.removeProperty("--slide"));
   if (engine===chromium) await session.detach();
 }
 

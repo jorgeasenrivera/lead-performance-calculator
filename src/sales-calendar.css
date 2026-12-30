@@ -20,15 +20,10 @@
 .sc-segments i { position:absolute; inset:3px auto 3px 3px; border-radius:inherit; background:#153c2e; width:calc(50% - 3px); transition:transform var(--slide) }
 .sc-segments button { min-height:44px; margin-block:-3px; border-radius:999px; font-size:calc(.8125 * var(--sc-rem)); font-weight:740; position:relative; flex:1; transition:color var(--slide) }
 .sc-segments button[aria-pressed=true] { color:#fff5df }
-.sc-segments.sc-spreading > * { transition:none; animation:sc-week-thumb var(--slide) both }
-.sc-segments.sc-spreading button:first-of-type { animation-name:sc-week-ink }
-.sc-segments.sc-spreading button:last-of-type { animation-name:sc-month-ink }
-.sc-segments.sc-contracting > * { transition:none; animation:sc-week-thumb var(--slide) reverse both }
-.sc-segments.sc-contracting button:first-of-type { animation-name:sc-week-ink }
-.sc-segments.sc-contracting button:last-of-type { animation-name:sc-month-ink }
-@keyframes sc-week-thumb { from { transform:translateX(100%) } to { transform:translateX(0) } }
-@keyframes sc-week-ink { from { color:var(--ink) } to { color:#fff5df } }
-@keyframes sc-month-ink { from { color:#fff5df } to { color:var(--ink) } }
+.sc-segments.sc-gesture-thumb i { transition:none; transform:translateX(var(--sc-thumb)) !important }
+.sc-segments.sc-gesture-landing :is(i,button) { transition:none }
+.sc-segments.sc-gesture-thumb button:first-of-type { transition:none; color:var(--sc-week-ink) }
+.sc-segments.sc-gesture-thumb button:last-of-type { transition:none; color:var(--sc-month-ink) }
 .sc-tools { display:flex; align-items:center; gap:6px; justify-content:space-between; flex-wrap:wrap; min-height:42px; margin:8px 0 10px }
 .sc-tools h1,.sc-detail h2 { font:800 calc(1.125 * var(--sc-rem))/1.15 var(--font-display,system-ui); letter-spacing:-.045em; margin:0 }
 .sc-tools h1 { flex:1 0 auto; max-width:100% }
@@ -59,6 +54,20 @@
 @keyframes sc-reveal {
   from { opacity:0; transform:scaleY(.85); clip-path:inset(var(--origin) 0 calc(100% - var(--origin)) round 9px) }
   to { opacity:1; transform:scaleY(1); clip-path:inset(0 0 0 round 9px) }
+}
+.sc-body[data-sc-gesture] { overflow:clip; flex:none; height:var(--sc-height) }
+.sc-body[data-sc-gesture] :is(.sc-base,.sc-transfer) { animation:none; position:absolute; inset:0 0 auto }
+.sc-body[data-sc-gesture] .sc-base {
+  opacity:calc(1 - var(--sc-progress) * .9);
+  transform-origin: center var(--sc-origin);
+  transform:translateY(var(--sc-base-y)) scaleY(var(--sc-base-scale));
+}
+.sc-body[data-sc-gesture=inward] .sc-base { transform-origin:center top }
+.sc-body[data-sc-gesture] .sc-transfer {
+  opacity:calc(.18 + var(--sc-progress) * .88);
+  transform-origin:center var(--sc-origin);
+  transform:scaleY(var(--sc-arrive-scale));
+  clip-path:inset(var(--sc-cut-top) 0 var(--sc-cut-bottom) round 9px);
 }
 .sc-month,.sc-page .stw { display:flex; flex-direction:column; min-width:0; color:inherit }
 .sc-labels,.sc-days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)) }
