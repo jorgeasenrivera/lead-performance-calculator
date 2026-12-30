@@ -141,6 +141,18 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  // Restore the exact pre-milestone draft before the month guard inverse.
+  if (sha(source) === "4f321e4e8a1867fdfce639684fec2aab2d466a1ab9ef5bc030e62da4b87aca8b") {
+    const edits = [
+      ["  // Only a linked report for the current Eastern month can advance the award key.\n  const awardRow = homeMonth?.reportKey ? homeMonth.stats?.[homeMonth.reportKey] : null;\n  const awardUnits = awardRow ? deliveredUnits(awardRow) : null;\n  const awardGoal = awardRow ? homeMonth.goals?.[homeMonth.reportKey] ?? null : null;\n  const awardMonth = homeMonth?.month;\n  useEffect(() => {\n    if (awardUnits == null || !meId || awardMonth !== today().slice(0, 7)) return;\n    try {\n      if (localStorage.getItem(\"lpcf:pref:mile\") === \"0\") return;\n      const k = `lpcf:mile:${store}:${awardMonth}:${meId}`;\n      const seen = parseFloat(localStorage.getItem(k) || \"0\");\n      const marks = [];\n      for (let m = 5; m <= Math.max(5, Math.floor(awardUnits)); m += 5) marks.push(m);\n      if (awardGoal) marks.push(awardGoal);\n      const hit = marks.filter((m) => m > seen && awardUnits >= m).sort((a2, b2) => b2 - a2)[0];\n      if (hit) { setMile({ hit, scope: homeScope }); localStorage.setItem(k, String(hit)); buzz([20, 40, 20, 40, 60]); }\n      else if (!localStorage.getItem(k)) localStorage.setItem(k, String(Math.floor(awardUnits / 5) * 5));\n    } catch (e) {}\n  }, [awardUnits, awardGoal, awardMonth, homeScope, store, meId]);\n", "  useEffect(() => {\n    if (myUnits == null || !meId) return;\n    try {\n      if (localStorage.getItem(\"lpcf:pref:mile\") === \"0\") return;\n      const k = `lpcf:mile:${store}:${date.slice(0, 7)}:${meId}`;\n      const seen = parseFloat(localStorage.getItem(k) || \"0\");\n      const marks = [];\n      for (let m = 5; m <= Math.max(5, Math.floor(myUnits)); m += 5) marks.push(m);\n      if (myGoal) marks.push(myGoal);\n      const hit = marks.filter((m) => m > seen && myUnits >= m).sort((a2, b2) => b2 - a2)[0];\n      if (hit) { setMile(hit); localStorage.setItem(k, String(hit)); buzz([20, 40, 20, 40, 60]); }\n      else if (!localStorage.getItem(k)) localStorage.setItem(k, String(Math.floor(myUnits / 5) * 5));\n    } catch (e) {}\n  }, [myUnits, myGoal, meId]);   // eslint-disable-line\n"],
+      ["      {inShell && mile?.scope === homeScope && awardUnits != null && awardMonth === today().slice(0, 7) && !departureOwnsScreen && (\n        <CornerMilestone key={mile.hit} mile={mile.hit} goalMade={mile.hit === awardGoal} units={awardUnits}", "      {inShell && mile != null && !departureOwnsScreen && (\n        <CornerMilestone key={mile} mile={mile} goalMade={mile === myGoal} units={myUnits}"]
+    ];
+    for (const [after, before] of edits) {
+      if (source.split(after).length !== 2) throw Error("Sales milestone guard changed");
+      source = source.replace(after, () => before);
+    }
+    if (sha(source) !== "0646fe4cd42338ee582a72a3e455d0960e67158a73586e0d2de27fc35aa44fb9") throw Error("Sales milestone input changed");
+  }
   // Restore only the exact Sales Home month guard before the existing historical chain.
   if (sha(source) === "0646fe4cd42338ee582a72a3e455d0960e67158a73586e0d2de27fc35aa44fb9") {
     const edits = [

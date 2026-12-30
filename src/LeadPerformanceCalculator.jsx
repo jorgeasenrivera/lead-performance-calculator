@@ -11987,20 +11987,25 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   const myMonth = (monthStats && (monthStats[norm(meFull)] || monthStats[norm(meLabel)])) || null;
   const myUnits = myMonth ? deliveredUnits(myMonth) : null;
   const myGoal = (boardExtra.goals[norm(meFull)] ?? boardExtra.goals[norm(meLabel)]) ?? null;
+  // Only a linked report for the current Eastern month can advance the award key.
+  const awardRow = homeMonth?.reportKey ? homeMonth.stats?.[homeMonth.reportKey] : null;
+  const awardUnits = awardRow ? deliveredUnits(awardRow) : null;
+  const awardGoal = awardRow ? homeMonth.goals?.[homeMonth.reportKey] ?? null : null;
+  const awardMonth = homeMonth?.month;
   useEffect(() => {
-    if (myUnits == null || !meId) return;
+    if (awardUnits == null || !meId || awardMonth !== today().slice(0, 7)) return;
     try {
       if (localStorage.getItem("lpcf:pref:mile") === "0") return;
-      const k = `lpcf:mile:${store}:${date.slice(0, 7)}:${meId}`;
+      const k = `lpcf:mile:${store}:${awardMonth}:${meId}`;
       const seen = parseFloat(localStorage.getItem(k) || "0");
       const marks = [];
-      for (let m = 5; m <= Math.max(5, Math.floor(myUnits)); m += 5) marks.push(m);
-      if (myGoal) marks.push(myGoal);
-      const hit = marks.filter((m) => m > seen && myUnits >= m).sort((a2, b2) => b2 - a2)[0];
-      if (hit) { setMile(hit); localStorage.setItem(k, String(hit)); buzz([20, 40, 20, 40, 60]); }
-      else if (!localStorage.getItem(k)) localStorage.setItem(k, String(Math.floor(myUnits / 5) * 5));
+      for (let m = 5; m <= Math.max(5, Math.floor(awardUnits)); m += 5) marks.push(m);
+      if (awardGoal) marks.push(awardGoal);
+      const hit = marks.filter((m) => m > seen && awardUnits >= m).sort((a2, b2) => b2 - a2)[0];
+      if (hit) { setMile({ hit, scope: homeScope }); localStorage.setItem(k, String(hit)); buzz([20, 40, 20, 40, 60]); }
+      else if (!localStorage.getItem(k)) localStorage.setItem(k, String(Math.floor(awardUnits / 5) * 5));
     } catch (e) {}
-  }, [myUnits, myGoal, meId]);   // eslint-disable-line
+  }, [awardUnits, awardGoal, awardMonth, homeScope, store, meId]);
   /* The board's days off, with my published schedule over them where it has an answer. A store
      closure counts as off here, but it only shows the day-off card where the board already did.
      Until the first read answers, the card waits a moment, so a quick answer never shows it and
@@ -13156,8 +13161,8 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
           </div>
         </SalesCheckoutSurface>
       )}
-      {inShell && mile != null && !departureOwnsScreen && (
-        <CornerMilestone key={mile} mile={mile} goalMade={mile === myGoal} units={myUnits}
+      {inShell && mile?.scope === homeScope && awardUnits != null && awardMonth === today().slice(0, 7) && !departureOwnsScreen && (
+        <CornerMilestone key={mile.hit} mile={mile.hit} goalMade={mile.hit === awardGoal} units={awardUnits}
           daysLeft={Math.max(0, new Date(parseInt(date.slice(0, 4)), parseInt(date.slice(5, 7)), 0).getDate() - parseInt(date.slice(8, 10)))}
           onClose={() => setMile(null)} />
       )}
