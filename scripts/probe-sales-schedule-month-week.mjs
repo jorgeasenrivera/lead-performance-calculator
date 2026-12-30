@@ -64,6 +64,11 @@ try {
       };
     });
   };
+  // The month summary can render before the separate daily reports. This
+  // fixture's first day's settled point is (0, 84.8); the month-only fallback
+  // starts at (0, 99). Capture the real daily path before changing the calendar.
+  await p.waitForFunction(() => document.querySelector(".sh-pace .mc-trail .edge")
+    ?.getAttribute("d")?.startsWith("M0 84.8 L"));
   const pace=await readPace();
   assert.match(pace.title,/15 sold/);
   assert(pace.legend.includes("Total 15"));
