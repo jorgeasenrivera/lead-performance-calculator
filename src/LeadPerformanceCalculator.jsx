@@ -45,7 +45,7 @@ import {
   detectReportType, parseReport, parseDeliverySummaryRows, parseStoreRollup,
   mapDailyActivityGrid, mapDeliverySummaryGrid, reportBelongsElsewhere,
 } from "../api/_report-parsers.mjs";
-import { videoTotalsOf } from "../api/_video-totals.mjs";
+import { videoCoverageUpdates } from "../api/_video-totals.mjs";
 import {
   storeKey, actKey, floorStatsKey, boardKey, reportFileKey, restoreKey,
   BOARD_STAT_FIELDS, slimFloorStats, withChannels,
@@ -3132,10 +3132,11 @@ export default function LeadPerformanceCalculator() {
       // The PDF Delivery Summary is one grid holding all four channels, so it has
       // its own reader. Everything else is the familiar column-per-metric export.
       const raw = type === "delivery-summary" ? parseDeliverySummaryRows(rows) : parseReport(rows, type);
-      const videoTotals = videoTotalsOf(rows, type);
-      if (videoTotals) {
-        M.videoTotals = { ...(M.videoTotals || {}), ...videoTotals };
-        for (const metric of Object.keys(videoTotals)) reportedFields.push([month, "videoTotals", metric]);
+      const videoTotals = videoCoverageUpdates(M.videoTotals, rows, type, fileName, month, today());
+      const videoMetrics = Object.keys(videoTotals);
+      if (videoMetrics.length) {
+        M.videoTotals = { ...M.videoTotals, ...videoTotals };
+        for (const metric of videoMetrics) reportedFields.push([month, "videoTotals", metric]);
       }
       // fold every incoming name through the alias map, and drop anything on the
       // exclusion list. Reports contain roll-up rows like "Team A" that are not

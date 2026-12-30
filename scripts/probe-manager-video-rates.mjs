@@ -15,6 +15,8 @@ const totals = {
   apptVideoDayPct: { videos: 217, of: 403 },
   bhVideoPct: { videos: 412, of: 717 }, engagedVideoPct: { videos: 406, of: 1445 },
 };
+const covered = (values, month, day) => Object.fromEntries(Object.entries(values).map(([metric, pair]) =>
+  [metric, pair && { ...pair, from: month + "-01", through: month + "-" + day }]));
 const colors = { apptVideoDayPct: "#12A06E", bhVideoPct: "#12A06E", engagedVideoPct: "#E0A100" };
 const names = ["Video Day of Appt %", "BH Lead Personalized Video %", "Engaged Personalized Video %"];
 try {
@@ -40,8 +42,8 @@ try {
             const previous = "2026-11";
             const snapshot = scenario === "known" ? totals : unknown;
             return { ...row, value: { ...row.value, months: { ...row.value.months,
-              [month]: { ...row.value.months[month], videoTotals: snapshot },
-              [previous]: { ...row.value.months[previous], videoTotals: unknown },
+              [month]: { ...row.value.months[month], videoTotals: covered(snapshot, month, "17") },
+              [previous]: { ...row.value.months[previous], videoTotals: covered(unknown, previous, "10") },
             } } };
           }
           return row;
@@ -108,26 +110,38 @@ try {
         const target = request => request.method() === "PATCH" &&
           new URL(request.url()).searchParams.get("key") === "eq.lpc:store:sage-demo:v2";
         const saved = page.waitForResponse(response => target(response.request()));
+        const file = (name, rows) => ({ name, mimeType: "text/csv", buffer: Buffer.from(rows.join("\n")) });
+        const video = (range, count) => file(`manager-video-${range}.csv`, [
+          "User,BH Lead,,,Engaged,,",
+          "User,Opps,Personalized Video,Personalized Video %,Opps,Personalized Video,Personalized Video %",
+          `Dev Okonjo,717,${count},0.57,1445,406,0.28`,
+          `Grand Total,717,${count},0.57,1445,406,0.28`,
+        ]);
         await upload.setInputFiles([
-          { name: "manager-video-fixture.csv", mimeType: "text/csv", buffer: Buffer.from([
-            "User,BH Lead,,,Engaged,,",
-            "User,Opps,Personalized Video,Personalized Video %,Opps,Personalized Video,Personalized Video %",
-            "Dev Okonjo,33,12,0.36,45,6,0.13",
-            "Fictional Unlinked,684,400,0.58,1400,400,0.29",
-            "Grand Total,717,412,0.57,1445,406,0.28",
-          ].join("\n")) },
-          { name: "manager-appointment-fixture.csv", mimeType: "text/csv", buffer: Buffer.from([
-            "User,Appt Data,Appt Video",
-            "User,Total Scheduled,Video Day of Appt",
+          video("2026-11-01_to_2026-11-20", 300),
+          video("2026-11-01_to_2026-11-29", 412),
+          video("2026-11-01_to_2026-11-29", 1),
+          video("2026-11-01_to_2026-11-28", 1),
+          video("2026-11-11_to_2026-11-12", 1),
+          video("2026-11-30_to_2026-11-01", 1),
+          video("2026-12-01_to_2026-12-10", 1),
+          video("undated", 1),
+          // A malformed newer BH pair cannot clear the qualified pair.
+          video("2026-11-01_to_2026-11-30", ""),
+          file("manager-appointment-2026-11-01_to_2026-11-29.csv", [
+            "User,Appt Data,Appt Video", "User,Total Scheduled,Video Day of Appt",
             "Dev Okonjo,3,1", "Fictional Unlinked,400,216", "Grand Total,403,217",
-          ].join("\n")) },
+          ]),
         ]);
         const response = await saved;
         assert.equal(response.ok(), true);
         assert.equal((await response.json()).length, 1, "the local store revision accepted the CAS");
         const value = response.request().postDataJSON().value;
-        assert.deepEqual(value.months["2026-12"].videoTotals, unknown);
-        assert.deepEqual(value.months["2026-11"].videoTotals, totals);
+        assert.deepEqual(value.months["2026-12"].videoTotals, covered(unknown, "2026-12", "17"));
+        assert.deepEqual(value.months["2026-11"].videoTotals, {
+          ...covered(totals, "2026-11", "29"),
+          ...covered({ engagedVideoPct: totals.engagedVideoPct }, "2026-11", "30"),
+        });
         console.log(engine.name(), "PASS actual manual upload reached private store compare-and-swap");
       }
     } finally {

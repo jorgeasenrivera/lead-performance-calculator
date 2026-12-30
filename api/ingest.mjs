@@ -15,7 +15,7 @@ import {
   detectReportType, parseReport, parseDeliverySummaryRows, parseStoreRollup,
   mapDailyActivityGrid, mapDeliverySummaryGrid, matchStoreByName,
 } from "./_report-parsers.mjs";
-import { videoFilenamePeriod, videoTotalsOf } from "./_video-totals.mjs";
+import { videoCoverageUpdates } from "./_video-totals.mjs";
 /* Where a store's figures live and which of them travel, shared with the app for
    the same reason the reader is: both sides write these rows, and a field list
    that drifts writes a row of the right shape in the right place with one column
@@ -438,10 +438,8 @@ function applyToStore(data, entries, sourceLabel) {
     const raw = type === "delivery-summary"
       ? parseDeliverySummaryRows(rows)
       : parseReport(rows, type);
-    // Emailed counts need a source period. The original per-person filing path
-    // continues independently for undated or other-period files.
-    const videoTotals = videoFilenamePeriod(fileName) === month ? videoTotalsOf(rows, type) : null;
-    if (videoTotals) M.videoTotals = { ...(M.videoTotals || {}), ...videoTotals };
+    const videoTotals = videoCoverageUpdates(M.videoTotals, rows, type, fileName, month, day);
+    if (Object.keys(videoTotals).length) M.videoTotals = { ...M.videoTotals, ...videoTotals };
     const parsed = {};
     let skipped = 0;
     for (const [k, v] of Object.entries(raw)) {
