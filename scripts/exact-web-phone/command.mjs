@@ -1,6 +1,7 @@
 // Dormant, dependency-injected server handler. Never imported by a public route.
 // Adapted from #601 exact-phone-offer. No browser-authoritative identity,
 // native fallback, automatic retry, or public receipts.
+import { carryOtherTickets } from "./issuer.mjs";
 import { localClock, roomsOf } from "../../api/_rooms.mjs";
 import { norm } from "../../api/_report-parsers.mjs";
 import { TEST_ID } from "../../api/_store-keys.mjs";
@@ -131,6 +132,7 @@ async function decide(db, user, b, cancelled) {
       and clock_timestamp() >= t.starts::timestamptz and clock_timestamp() < t.ends::timestamptz
     returning q.updated_at`, [id,store,day,desk,claim.row.stations[desk],claim.row.sits.at(-1),ticket.offer_id]);
   if (!result || cancelled()) return refuse("offer-changed");
+  await carryOtherTickets(db,id,q);
   const recorded = await single(`update offer_private.issuance set operation_id=$2,accepted_at=clock_timestamp()
     where offer_id=$1 and operation_id is null and clock_timestamp() < ends::timestamptz
       and (clock_timestamp() at time zone 'America/New_York')::date=$3

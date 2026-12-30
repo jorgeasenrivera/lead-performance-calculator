@@ -4,6 +4,8 @@ import { readFileSync, statSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import pg from "pg";
+import { makeIssuer } from "./issuer.mjs";
+import { tick } from "./manager-fixture.mjs";
 import { makeOfferHandler } from "./command.mjs";
 import { localClock } from "../../api/_rooms.mjs";
 import { rollOffers } from "../../api/_stations.mjs";
@@ -243,5 +245,111 @@ async function exercise() {
   assert.deepEqual(await untouched(),untouchedBefore);
   console.log("PASS two-session race, one sit, exact duplicate, no public receipt, lost COMMIT reply, no retry, untouched Floor and other store");
 }
-try {await init();await exercise();}
+async function issuanceProof() {
+  const before=await untouched();
+  const manager=randomUUID();
+  await query("insert into auth.users values($1)",[manager]);
+  await query("insert into profiles(id,role,pending,stores) values ($1,'manager',false,array['fixture'])",[manager]);
+  const who={getUser:async token=>token==="manager"?{data:{user:{id:manager}}}:auth.getUser(token)};
+  const request={action:"roll-phone-offers",store,day};
+  async function run(body=request,token="manager",port=pool) {
+    const handler=makeIssuer({auth:who,pool:port});
+    return handler({method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body},
+      {setHeader(){},status(){return this},json(payload){return payload}});
+  }
+  // Recreate the original timestamp + tuple after two distinct updates, as
+  // permitted by queue_public, then prove an old-style equality check succeeds.
+  const same=rowFor();
+  const old=accept(await issue(same));
+  const saved=await state();
+  await query("update queue_public set data=data-'offers',updated_at=clock_timestamp() where id=$1",[id]);
+  await query("update queue_public set data=$2,updated_at=$3 where id=$1",[id,same,saved.stamp]);
+  const again=await state();
+  assert.deepEqual(again.data,saved.data);
+  assert.equal(again.stamp,saved.stamp);
+  assert.notEqual(again.rev,saved.rev);
+  assert.equal((await query("select id from queue_public where id=$1 and updated_at=$2 and data->'offers'=$3",[id,saved.stamp,same.offers])).rowCount,1);
+  await deny(old);
+  assert.equal((await run()).state,"unchanged");
+  await deny(review);
+  console.log("PASS reproduced reused updated_at + identical tuple on new row version, no old acceptance or adoption");
+  const empty={...same,offers:{}};
+  const seed=async row=>query("update queue_public set data=$1,updated_at=clock_timestamp() where id=$2",[row,id]);
+  await seed(empty);
+  const blank=await state();
+  for(const token of ["mine","invalid","peer"]) assert.equal((await run(request,token)).state,"refused");
+  for(const extra of [{store:"other"},{day:"2001-01-01"},{offers:{}},{person:"worker"},{now:Date.now()}])
+    assert.equal((await run({...request,...extra})).state,"refused");
+  await query("update profiles set pending=true where id=$1",[manager]);
+  assert.equal((await run()).state,"refused");
+  await query("update profiles set pending=false where id=$1",[manager]);
+  for(const st of [{rooms:{line:false}},{stationMode:"open"}]){
+    const cfg={...config,stores:[{...config.stores[0],...st}]};
+    await query("update app_data set value=$1 where key='lpc:config:v2'",[cfg]);
+    assert.equal((await run()).state,"refused");
+  }
+  await query("update app_data set value=$1 where key='lpc:config:v2'",[config]);
+  assert.deepEqual(await state(),blank);
+  // Rollback on a private ticket insertion error, including the public offer.
+  const fail={connect:async()=>{
+    const c=await pool.connect();
+    return {release:err=>c.release(err),query:async(sql,args)=>{
+      const result=await c.query(sql,args);
+      if(sql===issueSQL) throw Error("simulated ticket failure");
+      return result;
+    }};
+  }};
+  assert.equal((await run(request,"manager",fail)).state,"unavailable");
+  assert.deepEqual(await state(),blank);
+  const input={config,date:day,apiCall:run,loadQueueRow:async(s,d,k)=>{
+    assert.deepEqual([s,d,k],[store,day,"line"]);
+    return (await state()).data;
+  }};
+  assert.deepEqual(await tick({...input,mode:"open"}),{display:undefined,calls:0,fallback:0});
+  assert.deepEqual(await tick({...input,apiCall:async()=>({error:"lost"})}),{display:undefined,calls:1,fallback:0});
+  const pair=await Promise.all([tick(input),tick(input)]);
+  assert.equal(pair.filter(r=>r.display).length,1);
+  assert.ok(pair.every(r=>r.calls===1 && r.fallback===0));
+  const rolled=await state();
+  const fresh=rolled.data.offers[desk];
+  assert.equal(fresh.id,person);
+  assert.deepEqual(rolled.data,rollOffers(empty,plan,Date.parse(fresh.at),{skip:["__lpc_test__"]}).row);
+  assert.equal((await run()).state,"unchanged");
+  assert.deepEqual(await state(),rolled);
+  const {state:offered,...fields}=await call(review);
+  assert.equal(offered,"offered");
+  assert.ok(!JSON.stringify(rolled.data).includes(fields.offerId));
+  assert.equal((await call(accept(fields))).state,"accepted");
+  console.log("PASS actual proposed Manager effect, concurrent ticks and one atomic issue, quiet repeat, no fallback, auth/lock fences and rollback");
+  const colleague={id:"another",name:"Terry Sample",label:"Terry S.",roleId:"sell"};
+  const two={...empty,roster:[agent,colleague],line:[...empty.line,{id:colleague.id,label:colleague.label,status:"waiting"}]};
+  await query("update app_data set value=$1 where key=$2",[{...data,roster:two.roster},key]);
+  await seed(two);
+  assert.equal((await tick({...input,unmount:true})).display,undefined);
+  const {state:a,...mine}=await call(review);
+  const {state:b,...peer}=await call(review,{token:"peer"});
+  assert.equal(a,"offered");assert.equal(b,"offered");
+  assert.equal((await call(accept(mine))).state,"accepted");
+  await deny(accept(peer),{token:"peer"});
+  const {state:c,...refreshed}=await call(review,{token:"peer"});
+  assert.equal(c,"offered");assert.notEqual(refreshed.offerId,peer.offerId);
+  assert.equal(refreshed.until,peer.until);
+  assert.equal((await call(accept(refreshed),{token:"peer"})).state,"accepted");
+  assert.equal((await state()).data.sits.length,2);
+  console.log("PASS two concurrent desks, stale review refused, other offer retains original deadline and requires new confirmation");
+  await seed(empty);
+  const blocker=await pool.connect();
+  await blocker.query("begin");
+  await blocker.query("select id from queue_public where id=$1 for update",[id]);
+  const blocked=run();
+  try {
+    await waitBlocked();
+    await query("update profiles set active=false where id=$1",[manager]);
+  } finally {await blocker.query("commit");blocker.release();}
+  assert.equal((await blocked).state,"refused");
+  assert.deepEqual((await state()).data,empty);
+  assert.deepEqual(await untouched(),before);
+  console.log("PASS Manager authority revoked during lock wait, no cross-room changes");
+}
+try {await init();await exercise();await issuanceProof();}
 finally {await pool.end();await admin.query("drop database "+database);await admin.end();}

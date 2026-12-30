@@ -1,0 +1,21 @@
+--- a/src/Manager.jsx
++++ b/src/Manager.jsx
+@@ -3046,6 +3046,18 @@
+       if (rolling.current || busy) return;
+       rolling.current = true;
+       try {
++        // The server rolls the current locked row. A failed response never
++        // falls through to browser issuance. Manual seating stays independent.
++        if (roomsOf(config, store.id).line) {
++          const reply = await apiCall("/api/roll-phone-offers", {
++            method: "POST", body: { action: "roll-phone-offers", store: store.id, day: date },
++          });
++          if (!gone && reply?.state === "changed" && onRow) {
++            const current = await loadQueueRow(store.id, date, "line");
++            if (!gone && current) onRow(current);
++          }
++          return;
++        }
+         let moved = false;
+         const got = await mutateQueueRow(store.id, date, (cur) => {
+           const r = rollOffers(cur || {}, plan, Date.now(), { skip: [TEST_ID] });
