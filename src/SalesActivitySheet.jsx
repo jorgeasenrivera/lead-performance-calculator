@@ -122,6 +122,9 @@ export function SalesActivitySheet({ activity, report, goal, icon, reduceMotion,
   function close() {
     if (closing.current) return;
     closing.current = true;
+    const drag = gesture.current;
+    gesture.current = null;
+    if (drag?.grip.hasPointerCapture(drag.id)) drag.grip.releasePointerCapture(drag.id);
     if (motionOff()) { latest.current.dismiss(); return; }
     fade(Number(getComputedStyle(scrim.current).opacity), 0);
     shift(translate(), offscreen(), false);
@@ -154,31 +157,32 @@ export function SalesActivitySheet({ activity, report, goal, icon, reduceMotion,
     <div className="sales-activity-surface" ref={surface}>
       <div className="sales-activity-grip" aria-hidden="true"
         onPointerDown={(event) => {
-          if (closing.current || !event.isPrimary || event.button !== 0) return;
+          if (closing.current || gesture.current || !event.isPrimary || event.button !== 0) return;
           const y = event.clientY;
-          gesture.current = { id: event.pointerId, y, lastY: y, time: event.timeStamp, velocity: 0 };
+          gesture.current = { id: event.pointerId, grip: event.currentTarget, offset: translate(),
+            y, lastY: y, time: event.timeStamp, velocity: 0 };
           event.currentTarget.setPointerCapture(event.pointerId);
           cancelAnimationFrame(animation.current);
         }}
         onPointerMove={(event) => {
           const drag = gesture.current;
-          if (drag?.id !== event.pointerId) return;
+          if (closing.current || drag?.id !== event.pointerId) return;
           const elapsed = event.timeStamp - drag.time;
           if (elapsed > 0) drag.velocity = (event.clientY - drag.lastY) / elapsed;
           drag.lastY = event.clientY;
           drag.time = event.timeStamp;
-          surface.current.style.transform = `translateY(${Math.max(0, event.clientY - drag.y)}px)`;
+          surface.current.style.transform = `translateY(${Math.max(0, drag.offset + event.clientY - drag.y)}px)`;
         }}
         onPointerUp={(event) => {
           const drag = gesture.current;
-          if (drag?.id !== event.pointerId) return;
+          if (closing.current || drag?.id !== event.pointerId) return;
           gesture.current = null;
           if (event.clientY - drag.y > 96 || (event.timeStamp - drag.time < 80 && drag.velocity > 0.55)) close();
           else if (motionOff()) surface.current.style.transform = "";
           else shift(translate(), 0, true);
         }}
-        onPointerCancel={() => {
-          if (!gesture.current) return;
+        onPointerCancel={(event) => {
+          if (closing.current || gesture.current?.id !== event.pointerId) return;
           gesture.current = null;
           if (motionOff()) surface.current.style.transform = "";
           else shift(translate(), 0, true);

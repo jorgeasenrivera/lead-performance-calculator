@@ -296,6 +296,44 @@ try {
       await ratesOpener.evaluate(el => {
         if (document.activeElement !== el) throw Error("Focus did not return to Closing Rates");
       });
+      if (motion === "normal") {
+        // Step the real spring mid-flight after the ordinary real-time checks.
+        const videos = page.getByRole("button", { name: /^Videos\b/ });
+        const scroll = await videos.evaluate(button => {
+          button.scrollIntoView({ block: "center", behavior: "instant" });
+          button.focus({ preventScroll: true });
+          return button.closest(".sf-scroll").scrollTop;
+        });
+        await page.clock.install({ time: fixedTime });
+        await page.clock.pauseAt(new Date(+fixedTime + 5000));
+        await page.keyboard.press("Enter");
+        const grip = page.locator(".sales-activity-grip");
+        const top = () => grip.evaluate(el => el.getBoundingClientRect().top);
+        for (const elapsed of [208, 80]) {
+          await page.clock.runFor(elapsed);
+          const start = await top(), y = start + 10;
+          await page.mouse.move(130, y);
+          await page.mouse.down();
+          for (const delta of [1, -1]) {
+            await page.mouse.move(130, y + delta);
+            const moved = await top() - start;
+            assert.ok(moved * delta > 0 && Math.abs(moved) <= 2, "Today jumped or stuck on regrab");
+          }
+          if (elapsed === 208) {
+            // Inherited travel must not count toward the 96px dismissal threshold.
+            await page.mouse.move(130, y + 65);
+            await page.mouse.move(130, y + 60);
+            await page.mouse.up();
+          }
+        }
+        await page.keyboard.press("Escape");
+        await page.clock.runFor(80);
+        await page.mouse.up();
+        await page.clock.runFor(1000);
+        assert.equal(await grip.count(), 0, "Late pointer-up interrupted dismissal");
+        assert.ok(await videos.evaluate((el, before) => document.activeElement === el &&
+          el.closest(".sf-scroll").scrollTop === before, scroll));
+      }
       if (width === 393) {
         const calls = page.getByRole("button", { name: /^Calls\b/ });
         await calls.focus();
