@@ -14,12 +14,12 @@
 .mc-shell .sh-pace.mc-hero { position: relative; top: auto; z-index: auto; background-color: #143c35; background-blend-mode: soft-light, normal;
   background-image: url(/sage/forest-grain.webp), linear-gradient(150deg, #27564a, #143c35 47%, #142f44);
   border-color: #779e8599; border-radius: 17px; box-shadow: inset 0 1px #c5dfba28, 0 7px 17px #071c1644; }
-.mc-shell .sh-home-v108 > .sh-pace.mc-hero,
+.mc-shell .sh-home-v108 .sh-hero-panel > .sh-pace.mc-hero,
 .mc-shell .sh-home-v108 .sh-pace .mc-trail :is(.area,.todaydot) { animation: none; }
 .mc-shell .sh-home-v108 .sh-pace.mc-hero::before,
 .mc-shell .sh-home-v108 .sh-pace.mc-hero::after { content: none; }
-.sh-pace-title { display: flex; align-items: baseline; justify-content: space-between; gap: 5px 10px; flex-wrap: wrap; color: #efe7d0; position: relative; z-index: 1; }
-.sh-pace-title b { font: 700 .96rem/1.2 var(--font-display); }
+:is(.sh-pace-title,.sh-position-title) { display: flex; align-items: baseline; justify-content: space-between; gap: 5px 10px; flex-wrap: wrap; color: #efe7d0; position: relative; z-index: 1; }
+:is(.sh-pace-title,.sh-position-title) b { font: 700 .96rem/1.2 var(--font-display); }
 .sh-pace-title span { font-size: .82rem; }
 .sh-pace-title strong { color: #f5d18a; }
 .mc .sh-pace .mc-trail { height: auto; margin: 8px 0 2px; }
@@ -60,12 +60,10 @@
   background-image: url(/sage/forest-grain.webp), linear-gradient(160deg, #214838, #143d2d);
   box-shadow: inset 0 1px #c5dfba28, 0 7px 17px #071c1644;
 }
-@keyframes sh-position-enter {
-  from { opacity: 0; transform: translateX(24px); }
-  to { opacity: 1; transform: none; }
-}
-.sh-position { animation: sh-position-enter var(--t-settle,320ms) var(--ease,ease-out) both; }
-@media (prefers-reduced-motion: reduce) { .sh-position { animation: none; } }
+.sh-hero-window { overflow: hidden; overflow: clip; margin-top: 12px; }
+.sh-hero-track { display: grid; grid-template-columns: 100% 100%; }
+.sh-hero-panel { min-width: 0; display: grid; }
+.mc-shell .sh-home-v108 .sh-hero-panel > :is(.sh-pace.mc-hero,.sh-position) { margin-top: 0; }
 .sh-position strong { color: #f6dba0; font: 650 53px/53px var(--font-mono); }
 .sh-position span { color: #e4e8d5; font: 500 12px/17.4px var(--font-ui); }
 .sh-position button {
@@ -150,7 +148,7 @@
 .mc-shell .sh-home-v108 .sh-pace.mc-hero {
   box-sizing: border-box; margin-top: 12px; padding: 13px 13px 10px; min-height: 208px;
 }
-.sh-home-v108 .sh-pace-title b { font: 700 16px/1.2 var(--font-display); }
+.sh-home-v108 :is(.sh-pace-title,.sh-position-title) b { font: 700 16px/1.2 var(--font-display); }
 .sh-home-v108 .sh-pace-title span { font-size: 12px; }
 .mc .sh-home-v108 .sh-pace .mc-trail { margin: 4px 0 0; }
 .mc .sh-home-v108 .sh-pace .mc-legend { gap: 7px; padding: 6px 0 1px; font-size: 10px; }
@@ -166,6 +164,12 @@
 }
 .sh-home-v108 .sh-today .mc-cap-t { line-height: 1; }
 .sh-home-v108 .sh-today .mc-tx b { font: 730 14px var(--font-ui); }
+.sh-coaching-label { display: inline-flex; align-items: center; gap: 6px; }
+.sh-coaching-target {
+  flex: none; width: 16px; height: 16px; background: currentColor;
+  -webkit-mask: url("/sage/target.png") center / contain no-repeat;
+  mask: url("/sage/target.png") center / contain no-repeat;
+}
 .sh-home-v108 .sh-coaching-open {
   margin-top: 12px; min-height: 44px; width: 100%; display: flex;
   align-items: center; justify-content: space-between; gap: 6px; padding: 7px 8px;

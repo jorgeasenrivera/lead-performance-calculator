@@ -141,6 +141,20 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  // The Home hero and Coaching icon are excluded from the frozen Scheduler preview.
+  if (sha(source) === "4c90211f2c2234338acf5ac3045b444ef4d85068ad97005dabb215d5b736604a") {
+    source = source.replace("        onClick={() => { buzz(8); setSheet(\"coaching\"); }}>\n        <span className=\"sh-coaching-label\"><i className=\"sh-coaching-target\" aria-hidden=\"true\" />Coaching</span>\n        <span aria-hidden=\"true\">\u203a</span>\n      </button>", "        onClick={() => { buzz(8); setSheet(\"coaching\"); }}>Coaching <span aria-hidden=\"true\">\u203a</span></button>");
+    source = source.replace('import { SalesHomeHero } from "./SalesHomeHero.jsx";\n', "");
+    const opening = "      <SalesHomeHero mode={homeMode} reduce={homeMotion?.effective}\n        pace={(\n          <div className={\"mc-hero sh-pace\" + (paceState ? \" mc-\" + paceState : \"\")}>\n            <div className=\"sh-pace-title\">\n              <b>{calendarMonthLabelForHome} Pace</b>\n              {units != null && <span><strong>{units}</strong>{goal != null ? ` of ${goal} goal` : \" sold\"}</span>}\n            </div>\n            {units != null ? (\n";
+    const closing = "            ) : <span className=\"mc-units mc-units-none\">No month row yet</span>}\n          </div>\n        )}\n        position={(\n          <div className=\"sh-position\">\n            <div className=\"sh-position-title\"><b>{calendarMonthLabelForHome} Position</b></div>\n            <strong>{board && board.meIdx >= 0 ? `#${board.all[board.meIdx].rank}` : \"\u00b7\"}</strong>\n            <span>{board && board.meIdx >= 0 ? \"Your leaderboard position\" : \"No leaderboard position yet\"}</span>\n            {!!board?.all.length && <button type=\"button\" onClick={openBoard}>View leaderboard</button>}\n          </div>\n        )}\n      />\n";
+    const start = source.indexOf(opening);
+    const end = source.indexOf(closing, start + opening.length);
+    if (start < 0 || end < 0) throw Error("Sales Home hero inverse anchors missing");
+    const chart = source.slice(start + opening.length, end).replace(/^    /gm, "");
+    source = source.slice(0, start) + "      <div className={\"mc-hero sh-pace\" + (paceState ? \" mc-\" + paceState : \"\")}>\n        <div className=\"sh-pace-title\">\n          <b>{homeMode === \"position\" ? `${calendarMonthLabelForHome} Position` : `${calendarMonthLabelForHome} Pace`}</b>\n          {homeMode === \"pace\" && units != null && <span><strong>{units}</strong>{goal != null ? ` of ${goal} goal` : \" sold\"}</span>}\n        </div>\n        {homeMode === \"position\" ? (\n          <div className=\"sh-position\">\n            <strong>{board && board.meIdx >= 0 ? `#${board.all[board.meIdx].rank}` : \"\u00b7\"}</strong>\n            <span>{board && board.meIdx >= 0 ? \"Your leaderboard position\" : \"No leaderboard position yet\"}</span>\n            {!!board?.all.length && <button type=\"button\" onClick={openBoard}>View leaderboard</button>}\n          </div>\n        ) : units != null ? (\n" + chart +
+      "        ) : <span className=\"mc-units mc-units-none\">No month row yet</span>}\n      </div>\n" + source.slice(end + closing.length);
+    if (sha(source) !== "1bac270d8560cbb45c5ab2048ee0065a95af32e246410d3b5c2ce5c11e6b755d") throw Error("Sales Home hero inverse did not restore main");
+  }
   // Exact local Floor-only visual input, before the released month guard.
   if (sha(source) === "1bac270d8560cbb45c5ab2048ee0065a95af32e246410d3b5c2ce5c11e6b755d") {
     const lines = source.match(/[^\n]*\n|[^\n]+$/g);
