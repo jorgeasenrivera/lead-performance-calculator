@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { videoTotalsOf, videoRing } from "../api/_video-totals.mjs";
+import { videoTotalsOf, videoRing, videoFilenamePeriod } from "../api/_video-totals.mjs";
 import { reconcileMonths } from "../api/_month-intent.mjs";
 
 const band = ["", "BH Lead", "", "Engaged", "", "Appointment", ""];
@@ -12,45 +12,50 @@ const appt = rows => videoTotalsOf([
 
 test("report counts are weighted, scoped to their sections and include unlinked report rows", () => {
   const totals = {
-    ...video([["A", "3", "1", "33", "12"], ["Unlinked", "400", "216", "684", "400"],
-      header, ["Team total", "403", "217", "717", "412"]]),
-    ...appt([["A", "45", "6"], ["Unlinked", "1,400", "400"], ["Total", "1,445", "406"]]),
+    ...video([["A", "33", "12", "45", "6"], ["Unlinked", "684", "400", "1,400", "400"],
+      header, ["Team total", "33", "12", "45", "6"], ["Grand Total", "717", "412", "1,445", "406"]]),
+    ...appt([["A", "3", "1"], ["Unlinked", "400", "216"], ["Total", "403", "217"]]),
   };
-  assert.deepEqual(totals, { bhVideoPct: { videos: 217, of: 403 }, engagedVideoPct: { videos: 412, of: 717 },
-    apptVideoDayPct: { videos: 406, of: 1445 } });
-  for (const [metric, percentage] of [["bhVideoPct", 54], ["engagedVideoPct", 57], ["apptVideoDayPct", 28]]) {
+  const cases = [
+    ["apptVideoDayPct", 217, 403, 54],
+    ["bhVideoPct", 412, 717, 57],
+    ["engagedVideoPct", 406, 1445, 28],
+  ];
+  for (const [metric, videos, of, percentage] of cases) {
+    assert.deepEqual(totals[metric], { videos, of }, metric);
     const ring = videoRing({ videoTotals: totals }, metric, [40, 60, 40, 60, 0]);
-    assert.equal(Math.round(100 * ring.rate), percentage);
+    assert.equal(ring.rate, videos / of, metric);
+    assert.equal(Math.round(100 * ring.rate), percentage, metric);
     assert.equal(ring.goal, 40);
     assert.equal(ring.ratio, ring.rate / 0.4);
   }
-  assert.equal(videoRing({ videoTotals: totals }, "bhVideoPct", []).rate, 217 / 403);
+  assert.equal(videoRing({ videoTotals: totals }, "bhVideoPct", []).rate, 412 / 717);
 });
 
 test("missing or malformed columns and counts cannot become zero or borrow another section", () => {
   for (const malformed of ["", null, "-", "-1", "1.3", "1a", "12%", "32,1", "9,007,199,254,740,992"]) {
-    assert.equal(video([["A", "10", malformed, "11", "0"]]).bhVideoPct, null);
+    assert.equal(video([["A", "10", malformed, "11", "0"], ["Total", "10", "0", "11", "0"]]).bhVideoPct, null);
   }
   assert.equal(video([["A", "10", "11", "11", "0"]]).bhVideoPct, null);
   const missing = [...header]; missing[2] = "Canned Video";
-  assert.deepEqual(videoTotalsOf([band, missing, ["A", "10", "2", "80", "30"]], "video"),
+  assert.deepEqual(videoTotalsOf([band, missing, ["A", "10", "2", "80", "30"], ["Total", "10", "2", "80", "30"]], "video"),
     { bhVideoPct: null, engagedVideoPct: { videos: 30, of: 80 } });
   assert.equal(videoTotalsOf([band, header], "activity"), null);
   assert.equal(videoTotalsOf([band, header], "video").bhVideoPct, null);
 });
 
 test("zero opportunities, unknown denominators and true zero rates stay distinct", () => {
-  assert.deepEqual(video([["A", "0", "0", "2", "0"]]), {
+  assert.deepEqual(video([["A", "0", "0", "2", "0"], ["Total", "0", "0", "2", "0"]]), {
     bhVideoPct: { videos: 0, of: 0 }, engagedVideoPct: { videos: 0, of: 2 },
   });
-  assert.equal(videoRing({ videoTotals: video([["A", "0", "0"]]) }, "bhVideoPct", [40]).rate, null);
-  assert.equal(videoRing({ videoTotals: appt([["A", "2", "0"]]) }, "apptVideoDayPct", [40]).rate, 0);
+  assert.equal(videoRing({ videoTotals: video([["A", "0", "0", "0", "0"], ["Total", "0", "0", "0", "0"]]) }, "bhVideoPct", [40]).rate, null);
+  assert.equal(videoRing({ videoTotals: appt([["A", "2", "0"], ["Total", "2", "0"]]) }, "apptVideoDayPct", [40]).rate, 0);
   assert.equal(videoRing({}, "bhVideoPct", [40]).rate, null);
 });
 
 test("browser compare-and-swap keeps each pair atomic and preserves separate month and metrics", () => {
-  const state = { __storeId: "fictional", months: { "2026-12": { videoTotals: video([["A", "10", "4", "40", "24"]]) },
-    "2027-01": { videoTotals: video([["A", "20", "5", "25", "6"]]) } } };
+  const state = { __storeId: "fictional", months: { "2026-12": { videoTotals: video([["A", "10", "4", "40", "24"], ["Total", "10", "4", "40", "24"]]) },
+    "2027-01": { videoTotals: video([["A", "20", "5", "25", "6"], ["Total", "20", "5", "25", "6"]]) } } };
   const base = () => structuredClone(state);
   const metric = state => state.months["2026-12"].videoTotals.bhVideoPct;
   const local = base(); metric(local).videos = 5;
@@ -67,11 +72,26 @@ test("browser compare-and-swap keeps each pair atomic and preserves separate mon
 });
 
 test("unequal opportunities and missing row coverage cannot become an exact roster mean", () => {
-  const known = [["A", "1", "1", "0", "0"], ["B", "9", "0", "0", "0"]];
+  const known = [["A", "1", "1", "0", "0"], ["B", "9", "0", "0", "0"], ["Total", "10", "1", "0", "0"]];
   assert.equal(videoRing({ videoTotals: video(known) }, "bhVideoPct", [40, 40, 40]).rate, 0.1);
   const incomplete = video([...known, ["C", "", "", "0", "0"]]);
   assert.equal(videoRing({ videoTotals: incomplete }, "bhVideoPct", [40, 40, 40]).rate, null);
-  assert.equal(appt([["A", "2", "1"]]).apptVideoDayPct.of, 2);
+  assert.equal(appt([["A", "2", "1"], ["Total", "2", "1"]]).apptVideoDayPct.of, 2);
   assert.equal(videoTotalsOf([["", "Appt Data", "Appt Video"],
     ["User", "Total Show", "Video Day of Appt"], ["A", "2", "1"]], "appointment").apptVideoDayPct, null);
+});
+
+test("a partial detail set, duplicate identity, or absent grand total cannot certify the rate", () => {
+  assert.equal(video([["A", "3", "1", "5", "4"], ["Grand Total", "717", "412", "5", "4"]]).bhVideoPct, null);
+  assert.equal(video([["A", "3", "1", "5", "4"]]).bhVideoPct, null);
+  assert.equal(video([["A", "3", "1", "5", "4"], [" a ", "3", "1", "5", "4"],
+    ["Grand Total", "6", "2", "10", "8"]]).bhVideoPct, null);
+  assert.equal(video([["A", "3", "1", "5", "4"], ["Team A subtotal", "3", "1", "5", "4"]]).bhVideoPct, null);
+});
+
+test("mail filenames can qualify one valid ISO period without falling back to receipt time", () => {
+  assert.equal(videoFilenamePeriod("video-2026-12.csv"), "2026-12");
+  assert.equal(videoFilenamePeriod("video-2026-12-01_to_2026-12-30.csv"), "2026-12");
+  for (const filename of ["Video.csv", "video-2026-12-30_to_2027-01-02.csv", "video-2026-02-30.csv", "video-2026-13.csv"])
+    assert.equal(videoFilenamePeriod(filename), null, filename);
 });

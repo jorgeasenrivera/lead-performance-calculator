@@ -16,23 +16,46 @@ function column(header, label, start, end) {
     header.indexOf(label, index + 1) >= end) ? index : -1;
 }
 
+const reportTotal = /^(?:grand |store |report |overall )?totals?$/;
+const groupTotal = /^(?:team|group|department)\b|\bsubtotals?$|\btotals?$/;
+
+// Recognize explicit ISO dates or months, never treat the email receipt as a period.
+export function videoFilenamePeriod(filename) {
+  const months = new Set();
+  for (const match of String(filename ?? "").matchAll(/(?<!\d)(20\d{2})-(\d{2})(?:-(\d{2}))?(?![-\d])/g)) {
+    const [, year, month, day] = match;
+    if (+month < 1 || +month > 12) return null;
+    const date = day && new Date(Date.UTC(+year, +month - 1, +day));
+    if (date && date.getUTCDate() !== +day) return null;
+    months.add(`${year}-${month}`);
+  }
+  return months.size === 1 ? [...months][0] : null;
+}
+
 function total(rows, header, videosAt, ofAt) {
   if (videosAt < 0 || ofAt < 0) return null;
-  let videos = 0, of = 0, seen = false;
+  let videos = 0, of = 0, declared = null;
+  const detail = new Set();
   for (const row of rows) {
     if (!row.some(value => clean(value))) continue;
     const name = clean(row[0]);
     if (header.every((cell, i) => clean(row[i]) === cell)) continue;
-    if (/^(?:(?:grand|store|team|report|overall) )?(?:sub)?totals?$|\b(?:sub)?totals?$/.test(name)) continue;
+    if (!reportTotal.test(name) && groupTotal.test(name)) continue;
     const videoCount = readCount(row[videosAt]);
     const opportunities = readCount(row[ofAt]);
     if (!name || videoCount === null || opportunities === null || videoCount > opportunities) return null;
-    seen = true;
+    if (reportTotal.test(name)) {
+      if (declared) return null;
+      declared = { videos: videoCount, of: opportunities };
+      continue;
+    }
+    if (detail.has(name)) return null;
+    detail.add(name);
     videos += videoCount;
     of += opportunities;
     if (!validCount(videos) || !validCount(of)) return null;
   }
-  return seen ? { videos, of } : null;
+  return detail.size && declared?.videos === videos && declared.of === of ? declared : null;
 }
 
 // Each recognized file owns only its metrics. A malformed correction clears

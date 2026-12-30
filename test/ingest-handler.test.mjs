@@ -181,28 +181,38 @@ test("video attachments replace the private store-month count pair without publi
   initial[storeKey(other.id)] = { roster: [], months: { "2025-10": { stats: {} } } };
   initial[storeKey(STORE.id)].months["2025-10"] = { stats: {}, videoTotals: { bhVideoPct: { videos: 8, of: 10 } } };
   initial[boardKey(STORE.id)] = { roles: [{ id: "sales" }] };
-  const report = (value, filename = "video.csv") => message({
+  const month = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date()).slice(0, 7);
+  const report = (value, filename = `video-${month}.csv`) => message({
     to: "lpc-classicmazda@hollercrmreports.com", subject: "Video", filename,
     csv: ["User,BH Lead,,,Engaged,,",
       "User,Opps,Personalized Video,Personalized Video %,Opps,Personalized Video,Personalized Video %",
-      `Fin Smith,403,${value},0.54,717,412,0.57`].join("\n"),
+      `Fin Smith,717,${value},0.57,1445,406,0.28`,
+      `Grand Total,717,${value},0.57,1445,406,0.28`].join("\n"),
   });
-  let seed = initial;
-  for (const [value, expected] of [["217", { videos: 217, of: 403 }], ["217", { videos: 217, of: 403 }],
-    ["0", { videos: 0, of: 403 }], ["", null]]) {
+  const appointment = await run(initial, message({
+    to: "lpc-classicmazda@hollercrmreports.com", subject: "Appointment video", filename: `appointment-${month}.csv`,
+    csv: ["User,Appt Data,Appt Video", "User,Total Scheduled,Video Day of Appt",
+      "Fin Smith,3,1", "Fictional Unlinked,400,216", "Grand Total,403,217"].join("\n"),
+  }));
+  assert.equal(appointment.out.code, 200, JSON.stringify(appointment.out.body));
+  let seed = Object.fromEntries(appointment.db);
+  for (const [value, expected] of [["412", { videos: 412, of: 717 }], ["412", { videos: 412, of: 717 }],
+    ["0", { videos: 0, of: 717 }], ["", null]]) {
     const { out, db } = await run(seed, report(value));
     assert.equal(out.code, 200, JSON.stringify(out.body));
     const doc = db.get(storeKey(STORE.id));
     const month = Object.keys(doc.months).find(key => key !== "2025-10");
-    assert.deepEqual(doc.months[month].videoTotals, { bhVideoPct: expected, engagedVideoPct: { videos: 412, of: 717 } });
+    assert.deepEqual(doc.months[month].videoTotals, { apptVideoDayPct: { videos: 217, of: 403 }, bhVideoPct: expected, engagedVideoPct: { videos: 406, of: 1445 } });
     assert.deepEqual(doc.months["2025-10"], initial[storeKey(STORE.id)].months["2025-10"]);
     assert.deepEqual(db.get(storeKey(other.id)), initial[storeKey(other.id)]);
     assert.doesNotMatch(JSON.stringify(db.get(boardKey(STORE.id))), /videoTotals/);
     seed = Object.fromEntries(db);
   }
-  const late = await run(seed, report("217", "video-2025-10-01.csv"));
-  assert.equal(late.out.code, 200);
-  assert.deepEqual(late.db.get(storeKey(STORE.id)).months["2025-10"].videoTotals, { bhVideoPct: { videos: 8, of: 10 } });
-  assert.deepEqual(Object.values(late.db.get(storeKey(STORE.id)).months).find(value => value.videoTotals?.engagedVideoPct).videoTotals,
-    { bhVideoPct: null, engagedVideoPct: { videos: 412, of: 717 } });
+  for (const filename of ["video.csv", `video-2025-10_to_${month}.csv`, "video-2025-10-01.csv"]) {
+    const late = await run(seed, report("412", filename));
+    assert.equal(late.out.code, 200);
+    assert.deepEqual(late.db.get(storeKey(STORE.id)).months["2025-10"].videoTotals, { bhVideoPct: { videos: 8, of: 10 } });
+    assert.deepEqual(Object.values(late.db.get(storeKey(STORE.id)).months).find(value => value.videoTotals?.engagedVideoPct).videoTotals,
+      { apptVideoDayPct: { videos: 217, of: 403 }, bhVideoPct: null, engagedVideoPct: { videos: 406, of: 1445 } });
+  }
 });

@@ -11,13 +11,13 @@ assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+\/?$/);
 const evidence = process.env.PROBE_EVIDENCE_DIR;
 if (evidence) await mkdir(evidence, { recursive: true });
 const totals = {
-  bhVideoPct: { videos: 217, of: 403 }, engagedVideoPct: { videos: 412, of: 717 },
-  apptVideoDayPct: { videos: 406, of: 1445 },
+  apptVideoDayPct: { videos: 217, of: 403 },
+  bhVideoPct: { videos: 412, of: 717 }, engagedVideoPct: { videos: 406, of: 1445 },
 };
-const colors = { apptVideoDayPct: "#E0A100", bhVideoPct: "#12A06E", engagedVideoPct: "#12A06E" };
+const colors = { apptVideoDayPct: "#12A06E", bhVideoPct: "#12A06E", engagedVideoPct: "#E0A100" };
 const names = ["Video Day of Appt %", "BH Lead Personalized Video %", "Engaged Personalized Video %"];
 try {
-  for (const [width, scenario] of [[390, "known"], [1440, "known"], [320, "unknown"]]) {
+  for (const [width, scenario] of [[390, "known"], [1440, "known"], [320, "unknown"], [1440, "unknown"]]) {
     const mobile = width < 600;
     const context = await browser.newContext({ viewport: { width, height: 900 }, isMobile: mobile, hasTouch: mobile,
       reducedMotion: "reduce", timezoneId: "America/New_York", serviceWorkers: "block" });
@@ -38,7 +38,7 @@ try {
             const month = "2026-12";
             const previous = "2026-11";
             const snapshot = scenario === "known" ? totals : { bhVideoPct: { videos: 0, of: 0 },
-              engagedVideoPct: { videos: 0, of: 717 }, apptVideoDayPct: null };
+              engagedVideoPct: { videos: 0, of: 1445 }, apptVideoDayPct: null };
             return { ...row, value: { ...row.value, months: { ...row.value.months,
               [month]: { ...row.value.months[month], videoTotals: snapshot },
               [previous]: { ...row.value.months[previous], videoTotals: totals },
@@ -84,39 +84,45 @@ try {
       for (const [i, key] of Object.keys(colors).entries()) {
         const shownRing = shown.find(ring => ring.label?.startsWith(names[i] + ","));
         assert.ok(shownRing, JSON.stringify(shown));
-        const pair = scenario === "known" ? totals[key] : key === "engagedVideoPct" ? { videos: 0, of: 717 } : null;
+        const pair = scenario === "known" ? totals[key] : key === "engagedVideoPct" ? { videos: 0, of: 1445 } : null;
         const percent = pair ? 100 * pair.videos / pair.of : null;
         assert.equal(shownRing.text, percent === null ? "—" : Math.round(percent) + "%");
         assert.ok(Math.abs(shownRing.arc - (percent ?? 0)) < 0.01);
         assert.equal(shownRing.color, scenario === "known" ? colors[key] :
           key === "engagedVideoPct" ? "#C8352B" : "rgba(255,255,255,.55)");
       }
-      if (evidence) await dials.first().locator("..").screenshot({ path: `${evidence}/rings-${engine.name()}-${width}.png` });
+      if (evidence) await dials.first().locator("..").screenshot({ path: `${evidence}/rings-${engine.name()}-${width}-${scenario}.png` });
       if (mobile) {
         await dials.first().click();
-        await page.getByText(scenario === "known" ? "28% store report rate" : "Store report rate unavailable", { exact: true }).waitFor();
+        await page.getByText(scenario === "known" ? "54% store report rate" : "Store report rate unavailable", { exact: true }).waitFor();
       }
       console.log(engine.name(), width, scenario, "PASS Manager rate labels, exact arcs and standard colors");
-      if (!mobile) {
+      if (!mobile && scenario === "unknown") {
         await page.locator("button.sage-page-import:visible").click();
         const upload = page.locator(".dropzone.dz2 input[type=file]");
         await upload.waitFor({ state: "attached" });
         const target = request => request.method() === "PATCH" &&
           new URL(request.url()).searchParams.get("key") === "eq.lpc:store:sage-demo:v2";
         const saved = page.waitForResponse(response => target(response.request()));
-        await upload.setInputFiles({ name: "manager-video-fixture.csv", mimeType: "text/csv", buffer: Buffer.from([
-          "User,BH Lead,,,Engaged,,",
-          "User,Opps,Personalized Video,Personalized Video %,Opps,Personalized Video,Personalized Video %",
-          "Dev Okonjo,10,1,0.1,10,0,0",
-          "Fictional Unlinked,90,4,0.04,90,5,0.06",
-        ].join("\n")) });
+        await upload.setInputFiles([
+          { name: "manager-video-fixture.csv", mimeType: "text/csv", buffer: Buffer.from([
+            "User,BH Lead,,,Engaged,,",
+            "User,Opps,Personalized Video,Personalized Video %,Opps,Personalized Video,Personalized Video %",
+            "Dev Okonjo,33,12,0.36,45,6,0.13",
+            "Fictional Unlinked,684,400,0.58,1400,400,0.29",
+            "Grand Total,717,412,0.57,1445,406,0.28",
+          ].join("\n")) },
+          { name: "manager-appointment-fixture.csv", mimeType: "text/csv", buffer: Buffer.from([
+            "User,Appt Data,Appt Video",
+            "User,Total Scheduled,Video Day of Appt",
+            "Dev Okonjo,3,1", "Fictional Unlinked,400,216", "Grand Total,403,217",
+          ].join("\n")) },
+        ]);
         const response = await saved;
         assert.equal(response.ok(), true);
         assert.equal((await response.json()).length, 1, "the local store revision accepted the CAS");
         const value = response.request().postDataJSON().value;
-        assert.deepEqual(value.months["2026-12"].videoTotals, {
-          ...totals, bhVideoPct: { videos: 5, of: 100 }, engagedVideoPct: { videos: 5, of: 100 },
-        });
+        assert.deepEqual(value.months["2026-12"].videoTotals, totals);
         assert.deepEqual(value.months["2026-11"].videoTotals, totals);
         console.log(engine.name(), "PASS actual manual upload reached private store compare-and-swap");
       }
