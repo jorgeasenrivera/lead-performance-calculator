@@ -14,12 +14,61 @@ const b = await engine.launch(engine.name()==="webkit" ? {} : {
   ...(process.env.FEEL_CHROME ? { executablePath:process.env.FEEL_CHROME } : {}),
   args:["--no-sandbox","--no-proxy-server"],
 });
+async function waitForFixture(signal, label) {
+  let timeout;
+  try {
+    await Promise.race([signal, new Promise((_,reject) => {
+      timeout = setTimeout(() => reject(new Error(label)), 16000);
+    })]);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 const mutations = r=>["PATCH","POST","PUT","DELETE"].includes(r.method()) && /\/rest\/v1\/(floor_public|queue_public)(?:\?|$)/.test(r.url());
 try {
-for(const [width, state] of [[320,"waiting"],[390,"guest"],[390,"waiting"]]) {
+for(const [width, state] of [[320,"waiting"],[390,"guest"],[390,"waiting"],[390,"receipt"]]) {
   const c = await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
-  let floorWritten = false;
+  let floorWritten = false, receiptRow;
+  const heldRead = Promise.withResolvers();
+  const releaseRead = Promise.withResolvers();
+  const heldAck = Promise.withResolvers();
+  const releaseAck = Promise.withResolvers();
+  const receipts = [];
+  let holdHere = false;
   await c.route("**/rest/v1/floor_public?**", async r=>{
+    if (state === "receipt") {
+      const req = r.request();
+      if (mutations(req)) {
+        const patch = req.postDataJSON();
+        const person = patch.data.line.find(entry => entry.id === id);
+        const event = patch.data.history.at(-1);
+        receipts.push({ status:person.status, statusAt:person.statusAt, event });
+        receiptRow = { ...receiptRow, ...patch };
+        if (holdHere && person.status === "waiting") {
+          holdHere = false;
+          heldAck.resolve();
+          await releaseAck.promise;
+        }
+        return r.fulfill({ json:[{id:receiptRow.id}] });
+      }
+      const query = new URL(req.url()).searchParams;
+      if (query.get("id")?.startsWith("eq.")) {
+        if (!receiptRow) {
+          const [seed] = await (await fetch(mock + "/rest/v1/floor_public")).json();
+          const joinedAt = "2026-12-18T15:00:00.000Z";
+          receiptRow = { ...seed, data:{...seed.data,line:[
+            {id:"receipt-ahead",label:"Alex Demo",status:"waiting",joinedAt},
+            {id,label:"Dev Okonjo",status:"away",awayReason:"away",joinedAt,statusAt:joinedAt},
+          ]} };
+        }
+        if (holdHere && query.get("select") === "data,updated_at") {
+          heldRead.resolve();
+          await releaseRead.promise;
+        }
+        const selected = query.get("select").split(",");
+        return r.fulfill({json:[Object.fromEntries(selected.map(key => [key,receiptRow[key]]))]});
+      }
+    }
     if(mutations(r.request())) { floorWritten=true; return r.continue(); }
     if(floorWritten) return r.continue();
     const res=await r.fetch(), body=await res.json();
@@ -69,6 +118,72 @@ for(const [width, state] of [[320,"waiting"],[390,"guest"],[390,"waiting"]]) {
     await confirm.press("Shift+Tab");
     assert.equal(await back.evaluate(el=>el===document.activeElement),true);
   };
+  if (state === "receipt") {
+    const here = floor.getByRole("radio", {name:"Here",exact:true});
+    const lunch = floor.getByRole("radio", {name:"Lunch",exact:true});
+    const dialog = p.getByRole("dialog", {name:"Go to lunch?"});
+    const floorPatch = r => mutations(r.request()) && r.url().includes("/rest/v1/floor_public");
+    const received = new Date("2026-12-18T16:00:07Z");
+    await floor.getByText("You're away", {exact:true}).waitFor();
+    holdHere = true;
+    await here.click();
+    await waitForFixture(heldRead.promise, "Here never reached its guarded read");
+    await lunch.click();
+    await dialog.waitFor();
+    assert.equal(receipts.length, 0, "opening Lunch writes nothing while Here is pending");
+    await p.clock.setFixedTime(received);
+    releaseRead.resolve();
+    await waitForFixture(heldAck.promise, "Here never reached its held acknowledgment");
+    const ack = p.waitForResponse(floorPatch);
+    releaseAck.resolve();
+    assert.ok((await ack).ok());
+    await p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await dialog.isVisible(), true, "a delayed Here acknowledgment must not dismiss Lunch");
+    assert.equal(receipts[0].statusAt, "2026-12-18T16:00:00.000Z");
+    assert.equal(receipts[0].event.t, receipts[0].statusAt);
+    await dialog.getByRole("button", {name:"Cancel",exact:true}).click();
+    await dialog.waitFor({state:"hidden"});
+    assert.equal(receipts.length, 1, "cancel writes nothing after the Here receipt");
+    await lunch.click();
+    await dialog.waitFor();
+    const confirmed = p.waitForResponse(floorPatch);
+    await dialog.getByRole("button", {name:"Confirm lunch",exact:true}).click();
+    assert.ok((await confirmed).ok());
+    await floor.getByText("You're at lunch", {exact:true}).waitFor();
+    assert.deepEqual(receipts.map(item => item.status), ["waiting","lunch"]);
+    assert.equal(receipts[1].event.t, receipts[1].statusAt);
+
+    // An actual external status change still invalidates the captured pause key.
+    const returned = p.waitForResponse(floorPatch);
+    await here.click();
+    assert.ok((await returned).ok());
+    await lunch.click();
+    await dialog.waitFor();
+    const next = new Date("2026-12-18T16:00:08Z").toISOString();
+    receiptRow.updated_at = next;
+    Object.assign(receiptRow.data.line.find(entry => entry.id === id),
+      {status:"away",statusAt:next,awayReason:"away"});
+    await floor.getByText("You're away", {exact:true}).waitFor();
+    await dialog.waitFor({state:"hidden"});
+    assert.deepEqual(receipts.map(item => item.status), ["waiting","lunch","waiting"]);
+
+    // A replacement waiting turn is stale even when its visible status is identical.
+    const rejoined = p.waitForResponse(floorPatch);
+    await here.click();
+    assert.ok((await rejoined).ok());
+    await lunch.click();
+    await dialog.waitFor();
+    const newTurn = "2026-12-18T16:00:09.000Z";
+    receiptRow.updated_at = newTurn;
+    receiptRow.data.line.find(entry => entry.id === id).joinedAt = newTurn;
+    await dialog.waitFor({state:"hidden"});
+    assert.deepEqual(receipts.map(item => item.status), ["waiting","lunch","waiting","waiting"]);
+    assert.equal(await here.getAttribute("aria-checked"), "true");
+    assert.deepEqual(errors, []);
+    console.log(engine.name(), width, "PASS held Here acknowledgment, cancel, exactly one Lunch write, and external invalidation");
+    await c.close();
+    continue;
+  }
   if(state==="guest"){
     await floor.getByRole("button",{name:"Guest left",exact:true}).waitFor();
     assert.equal(await floor.getByRole("button",{name:"Home",exact:true}).count(),0);

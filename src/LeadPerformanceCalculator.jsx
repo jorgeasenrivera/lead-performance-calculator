@@ -12817,6 +12817,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     if (!meId) return;
     // Back in line means the next turn should show the up-take overlay again.
     if (status === "waiting") setTookIt(false);
+    const actionAt = qNowIso();
     commit((cur) => {
       if (!cur) return null;
       const p = (cur.line || []).find((x) => x.id === meId);
@@ -12825,13 +12826,13 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
         cur.history = cur.history || [];
         if (status === "waiting") {
           const from = p.awayReason || (p.status !== "waiting" ? p.status : null);
-          cur.history.push({ t: qNowIso(), action: "back", from, id: meId, who: p.label, by: "self" });
+          cur.history.push({ t: actionAt, action: "back", from, id: meId, who: p.label, by: "self" });
           p.awayReason = null;
         } else {
           p.awayReason = status;
-          cur.history.push({ t: qNowIso(), action: status, id: meId, who: p.label, by: "self" });
+          cur.history.push({ t: actionAt, action: status, id: meId, who: p.label, by: "self" });
         }
-        p.status = status; p.statusAt = qNowIso();
+        p.status = status; p.statusAt = actionAt;
       }
       return cur;
     });

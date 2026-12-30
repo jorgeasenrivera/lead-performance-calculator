@@ -2,6 +2,39 @@ import { createHash } from "node:crypto";
 
 // Restore Week, then Rooms, before the existing Home inverse.
 const stages = [
+  // Restore the exact source before the Floor status timestamp correction.
+  [
+    "58f82fa20926d60d48c896792cb15ff095e4faa98e26d3903a85835a77e62d47",
+    "52a29d8f57864ec2fc176404550eaacbddf53fedce82a397fce4c467c09907d0",
+    [
+      [
+        12819,
+        12820,
+        []
+      ],
+      [
+        12828,
+        12829,
+        [
+          "          cur.history.push({ t: qNowIso(), action: \"back\", from, id: meId, who: p.label, by: \"self\" });\n"
+        ]
+      ],
+      [
+        12832,
+        12833,
+        [
+          "          cur.history.push({ t: qNowIso(), action: status, id: meId, who: p.label, by: \"self\" });\n"
+        ]
+      ],
+      [
+        12834,
+        12835,
+        [
+          "        p.status = status; p.statusAt = qNowIso();\n"
+        ]
+      ]
+    ]
+  ],
   // Undo the Settings and report correction before the Room and Home stages.
   [
     "52a29d8f57864ec2fc176404550eaacbddf53fedce82a397fce4c467c09907d0",
