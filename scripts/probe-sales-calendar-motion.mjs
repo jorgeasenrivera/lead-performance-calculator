@@ -14,7 +14,7 @@ try {
       reducedMotion:"no-preference", serviceWorkers:"block", timezoneId:"America/New_York" });
     const errors = [];
     page.on("pageerror",e=>errors.push(e.message));
-    await page.route("**/api/scheduler-manual",route=>route.fulfill({json:{ version:"scheduler-own/2",revision:1,days:[] }}));
+    await page.route("**/api/scheduler-manual",route=>route.fulfill({json:{ version:"scheduler-own/2",revision:1,days:route.request().postDataJSON().month==="2026-12" ? [{date:"2026-12-18",status:"working",intervals:[[655,1135]]}] : [] }}));
     await page.clock.setFixedTime(new Date("2026-12-18T16:00:00Z"));
     await page.addInitScript(()=>localStorage.setItem("lpc:last-view","sage-demo"));
     await page.goto("http://127.0.0.1:5590/");
@@ -52,6 +52,7 @@ try {
       await checkCalendarMotion(page,reduced);
       await checkMonthSpread(page,reduced,mode==="os");
       await checkWeekPinch(page,reduced);
+      await checkMonthThreshold(page);
       await button("Home").click();
       await page.locator(".sc-page").waitFor({state:"detached"});
       console.log(engine.name(),width,mode,"PASS portal preference, inert outgoing view, reversal, trusted Month spread and feedback");
@@ -89,7 +90,7 @@ async function checkMonthSpread(page, reduced, heading) {
     const points = span => heading ? [{x:x-span,y,id:1},{x:x+span,y,id:2}] : [{x,y:y+span,id:1},{x,y:y-span,id:2}];
     await page.evaluate(()=>{window.trustedMoves=0;});
     await send("touchStart",points(d));
-    for (const delta of [6,12,18,24]) await send("touchMove",points(d+delta));
+    for (const ratio of [1.09,1.18,1.27,1.36]) await send("touchMove",points(Math.round(d*ratio)));
     assert.ok(await page.evaluate(()=>window.trustedMoves>0));
     assert.equal(await page.locator(".sc-segments [aria-pressed=true]").textContent(),"Month");
     if (reduced) {
@@ -105,7 +106,7 @@ async function checkMonthSpread(page, reduced, heading) {
       }
     }
     assert.deepEqual(await page.evaluate(()=>window.spreadTicks),[]);
-    await send("touchEnd",engine===webkit ? points(d+(commit?24:2)) : []);
+    await send("touchEnd",engine===webkit ? points(commit?Math.round(d*1.36):d+2) : []);
     if (!commit) {
       await page.locator(".sc-rest .sc-days").waitFor();
       assert.equal(await page.locator(".sc-days [aria-pressed=true]").getAttribute("data-week-anchor"),"2026-12-18");
@@ -177,4 +178,55 @@ async function checkWeekPinch(page, reduced) {
   assert.equal(await page.locator(".sc-detail[open]").count(),0);
   assert.equal(await page.evaluate(()=>visualViewport.scale),scale);
   assert.equal(await page.locator(".sc-days [aria-pressed=true]").count(),1);
+}
+
+async function checkMonthThreshold(page) {
+  const session = engine === chromium ? await page.context().newCDPSession(page)
+    : page._connection.toImpl(page).delegate._pageProxySession;
+  const header = await page.locator(".sc-tools h1").boundingBox();
+  const x = Math.round(header.x + header.width / 2);
+  const y = Math.round(header.y + header.height / 2);
+  let center = {x,y};
+  const points = half => [{x:center.x-half,y:center.y,id:1},{x:center.x+half,y:center.y,id:2}];
+  const send = (type, half) => session.send("Input.dispatchTouchEvent", {
+    type, touchPoints:type==="touchEnd" && engine===chromium ? [] : points(half),
+  });
+  const spread = async (start, end) => {
+    await send("touchStart",start);
+    await send("touchMove",Math.round((start+end)/2));
+    await send("touchMove",end);
+    await send("touchEnd",end);
+  };
+  const day = await page.locator(".sc-days [aria-pressed=true]").getAttribute("data-week-anchor");
+  await spread(46,58); // 1.261x and +24px: old rule committed too early.
+  await page.locator(".sc-rest .sc-days").waitFor();
+  assert.equal(await page.locator(".sc-days [aria-pressed=true]").getAttribute("data-week-anchor"),day);
+  await spread(16,21); // 1.3125x and +10px: the old floor prevented commit.
+  await page.locator(".sc-rest .stw-week-scroll").waitFor();
+  assert.equal(await page.locator(".sc-segments [aria-pressed=true]").textContent(),"Week");
+  assert.equal(day,"2026-12-18");
+  const assertShift = async () => {
+    assert.equal(await page.locator(".stw-week-head [aria-pressed=true]").getAttribute("aria-label"),"Fri, Dec 18");
+    await page.getByRole("group",{name:"Friday, December 18, 2026",exact:true})
+      .getByRole("group",{name:"10:55 AM to 6:55 PM",exact:true}).waitFor();
+  };
+  await assertShift();
+  const grid = await page.locator(".sc-rest .stw-week-scroll").boundingBox();
+  center = {x:Math.round(grid.x+grid.width/2),y:Math.round(grid.y+grid.height/2)};
+  await send("touchStart",42);
+  await send("touchMove",12);
+  await send("touchMove",42);
+  await send("touchEnd",42);
+  await page.locator(".sc-rest .stw-week-scroll").waitFor();
+  await assertShift();
+  await spread(42,12);
+  await page.locator(".sc-rest .sc-days").waitFor();
+  assert.equal(await page.locator(".sc-days [aria-pressed=true]").getAttribute("data-week-anchor"),day);
+  center = {x,y};
+  await spread(16,21);
+  await page.locator(".sc-rest .stw-week-scroll").waitFor();
+  await assertShift();
+  assert.equal(await page.locator(".sc-detail[open]").count(),0);
+  assert.equal(await page.evaluate(()=>visualViewport.scale),1);
+  if (engine===chromium) await session.detach();
 }

@@ -48,7 +48,7 @@ class WeekScroll extends React.Component {
   }
 }
 
-export function SalesTimedWeek({ day, selectDay, publishedDays, closeWeek, selectedCard, marker, weekMorph }) {
+export function SalesTimedWeek({ day, selectDay, publishedDays, closeWeek, selectedCard, marker, weekMorph, gestureDisabled = false }) {
   const [scale,setScale]=useState(BASE);
   const closeRef=useRef(closeWeek);
   closeRef.current=closeWeek;
@@ -75,7 +75,7 @@ export function SalesTimedWeek({ day, selectDay, publishedDays, closeWeek, selec
   }
   useLayoutEffect(()=>{
     const el=scroller.current;
-    if(!el)return;
+    if(!el || gestureDisabled)return;
     const surface=morphEnabled ? el.closest(".sc-main") || el : el;
     let pinch;
     const geometry=e=>{
@@ -92,7 +92,7 @@ export function SalesTimedWeek({ day, selectDay, publishedDays, closeWeek, selec
     };
     const move=e=>{
       if(e.touches.length!==2)return;
-      if(!pinch){begin(e);return;}
+      if(!pinch){if(!morphEnabled)begin(e);return;}
       if(e.cancelable)e.preventDefault();
       const g=geometry(e);
       const next=pinch.scale*g.d/pinch.d;
@@ -113,7 +113,7 @@ export function SalesTimedWeek({ day, selectDay, publishedDays, closeWeek, selec
     for(const [name,fn] of [["touchstart",begin],["touchmove",move],["touchend",stop],["touchcancel",stop]])
       surface.addEventListener(name,fn,{passive:false});
     return ()=>{for(const [name,fn] of [["touchstart",begin],["touchmove",move],["touchend",stop],["touchcancel",stop]])surface.removeEventListener(name,fn)};
-  },[morphEnabled]);
+  },[morphEnabled,gestureDisabled]);
   const shift=days.find(item=>item.date===day);
   if(!shift)return null;
   const status={off:"Day off",vacation:"Vacation",unavailable:"Unavailable",closed:"Store closed",missing:"No published shift"};

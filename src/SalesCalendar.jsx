@@ -262,7 +262,7 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
     {card}
   </div>;
   return <dialog className="sc-page" aria-label="Schedule" ref={page} onCancel={close}>
-    <main className="sc-main" data-spread={canWeek || undefined}
+    <main className="sc-main" data-calendar-mode={mode} data-spread={canWeek || undefined}
       data-nopress={deferPress || undefined}
       onPointerDownCapture={deferPress ? rememberPress : undefined}
       onClick={deferPress ? finishPress : undefined}>
@@ -283,7 +283,7 @@ export function SalesCalendar({ day, today, select, view, setView, close, publis
             aria-hidden={key!==mode || undefined}
             onClickCapture={key===mode ? undefined : event => { event.preventDefault(); event.stopPropagation(); }}>
             {key==="month" ? month : <SalesTimedWeek day={weekDay} selectDay={select}
-              weekMorph={week && !detail ? weekMorph : undefined} publishedDays={published.publishedDays} closeWeek={()=>{buzz("tick",true);setView("month");}}
+              gestureDisabled={!week || detail} weekMorph={week && !detail ? weekMorph : undefined} publishedDays={published.publishedDays} closeWeek={()=>{buzz("tick",true);setView("month");}}
               selectedCard={preview ? <Selected item={get(weekDay)}/> : card} marker={(date,first,last)=>date===today && <CurrentTime index={days.indexOf(date)} {...{zone,date,first,last}}/>}/>}
           </div>)}
       </div>

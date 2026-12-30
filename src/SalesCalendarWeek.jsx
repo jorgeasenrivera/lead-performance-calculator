@@ -56,7 +56,7 @@ export function watchMonthSpread({ element:el, selectedDay, track, release }, op
     gesture = undefined;
   };
   const start = e => {
-    if (e.touches.length !== 2 || el.querySelector(".sc-detail[open]")) { cancel(); return; }
+    if (el.dataset.calendarMode !== "month" || e.touches.length !== 2 || el.querySelector(".sc-detail[open]")) { cancel(); return; }
     const [a,b] = e.touches;
     const x = (a.clientX+b.clientX)/2, y = (a.clientY+b.clientY)/2;
     const cells = [...el.querySelectorAll(".sc-days [data-week-anchor]")].map(node => ({
@@ -72,15 +72,15 @@ export function watchMonthSpread({ element:el, selectedDay, track, release }, op
   };
   const move = e => {
     if (!gesture) return;
-    if (e.touches.length !== 2) { cancel(); return; }
+    if (el.dataset.calendarMode !== "month" || e.touches.length !== 2) { cancel(); return; }
     if (e.cancelable) e.preventDefault();
-    const change = distance(Array.from(e.touches));
-    gesture.expanded = change >= gesture.initial * 1.24 && change - gesture.initial >= 22;
-    // The fraction of the current span gained since touch-down tracks both
-    // fingers in either direction. The existing commit thresholds stay intact.
-    track(gesture.key, change > gesture.initial ? 1 - gesture.initial / change : 0);
+    const ratio = distance(Array.from(e.touches)) / gesture.initial;
+    const progress = Math.max(0, Math.min(1, (ratio - 1.06) / 0.4));
+    gesture.expanded = progress >= 0.55;
+    track(gesture.key, progress);
   };
   const finish = e => {
+    if (el.dataset.calendarMode !== "month") { cancel(); return; }
     if (!gesture || e.touches.length >= 2) return;
     const {key, expanded} = gesture;
     gesture = undefined;
