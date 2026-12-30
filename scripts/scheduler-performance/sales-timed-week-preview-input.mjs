@@ -141,6 +141,15 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  // Exact local Floor-only visual input, before the released month guard.
+  if (sha(source) === "1bac270d8560cbb45c5ab2048ee0065a95af32e246410d3b5c2ce5c11e6b755d") {
+    const lines = source.match(/[^\n]*\n|[^\n]+$/g);
+    for (const [start, end, previous] of [[18644, 18648, []], [13300, 13301, ["      <SageCurtain wiping={wiping} hold={held} />\n"]], [12788, 12791, []], [12775, 12782, ["            <span className={\"mcf-count\" + (isNext ? \" up\" : \"\")}><LedNumber value={isNext ? \"UP\" : availableAhead} color={isNext ? \"#8FD8AF\" : \"#E9CE96\"} cell={10} gap={4} dim=\"transparent\" /></span>\n", "            <div className=\"mcf-cap\">TO THE DOOR</div>\n", "            <McTrack line={line} meId={meId} roster={(row && row.roster) || []} />\n"]], [12612, 12613, ["  const eff = (shown === \"done\" && !me) ? (account ? \"home\" : \"name\") : shown;\n"]], [12197, 12198, ["  }, [liveKey, shownKey, screen]);\n"]], [12174, 12175, ["    if (liveKey === shownKey) return undefined;\n"]], [12171, 12173, []], [11698, 11698, ["  /* The shell's bar at the foot waits for this: the first time the curtain\n", "     lets go, the room is there. */\n", "  useEffect(() => { if (!held && onReady) onReady(); }, [held]); // eslint-disable-line react-hooks/exhaustive-deps\n"]]]) {
+      lines.splice(start, end - start, ...previous);
+    }
+    source = lines.join("");
+    if (sha(source) !== "4f321e4e8a1867fdfce639684fec2aab2d466a1ab9ef5bc030e62da4b87aca8b") throw Error("Floor visual inverse did not restore main");
+  }
   // Restore the exact pre-milestone draft before the month guard inverse.
   if (sha(source) === "4f321e4e8a1867fdfce639684fec2aab2d466a1ab9ef5bc030e62da4b87aca8b") {
     const edits = [
