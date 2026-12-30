@@ -1,0 +1,77 @@
+.room-cue-pix {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: var(--room-cue-size);
+  height: var(--room-cue-size);
+  background: currentColor;
+  -webkit-mask-image: var(--room-cue-pix);
+  mask-image: var(--room-cue-pix);
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  vertical-align: middle;
+}
+
+/* The room panes scroll horizontally inside their own viewport. */
+.sales-next-up-viewport {
+  position: fixed;
+  inset: 0;
+  z-index: 104;
+  pointer-events: none;
+}
+.sales-next-up-viewport .grab-next { pointer-events: auto; }
+/* Move the Floor console above Grab without changing its existing exit action. */
+.lpc .ar-room[data-room="floor"]:has(> .sales-next-up-viewport .grab-next:not([hidden])) .sf-pane-floor .sf-live.mcf {
+  padding-bottom: calc(155px + var(--sab, 0px));
+}
+button.grab-next {
+  z-index: 10;
+  /* Reserve the dock’s 59px height at the active Sales text scale. */
+  inset: auto 16px calc(max(26px, var(--sab, 0px)) + 17px + 59px * var(--sftxt, 1));
+  text-align: left;
+  border: 1px solid var(--badge-rim, #fff0bb);
+  min-height: 70px;
+  color: var(--badge-ink, #3b2b13);
+  background: linear-gradient(162deg, var(--badge-rim, #fff0bb), var(--badge-fill, #f1d789) 69%);
+  box-shadow: inset 0 2px #ffffffa0, inset 0 -4px color-mix(in srgb, currentColor 21%, transparent), 0 5px 0 color-mix(in srgb, var(--badge-fill, #f1d789) 53%, #0b261e), 0 11px 24px #041910b3;
+  border-radius: 15px;
+  grid-template-columns: 46px minmax(0,1fr) 30px;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 11px;
+  display: grid;
+  position: absolute;
+}
+button.grab-next[hidden] { display: none; }
+/* Prototype.tsx 1952–1957, mapped from Motion to equivalent CSS properties. */
+.sales-next-up-viewport:not([data-reduced-motion="true"]) .grab-next {
+  animation: v108-grab-enter .22s cubic-bezier(.22,.78,.24,1) backwards;
+  transition: transform .22s cubic-bezier(.22,.78,.24,1);
+}
+.sales-next-up-viewport:not([data-reduced-motion="true"]) .grab-next[data-pressed="true"]:not(:disabled) {
+  transform: translateY(4px) scale(.985);
+}
+@keyframes v108-grab-enter {
+  from { opacity: 0; translate: 0 8px; }
+  to { opacity: 1; translate: none; }
+}
+.grab-next strong { letter-spacing: -.046em; font: 800 calc(clamp(19px,5.6vw,26px) * var(--sftxt, 1))/1.05 "Plus Jakarta Sans", system-ui, sans-serif; }
+.grab-next-stamp, .grab-next-arrow { place-items: center; display: grid; }
+.grab-next-stamp {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: 10px;
+  width: 42px;
+  height: 42px;
+}
+.grab-next-arrow {
+  border-left: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  align-self: stretch;
+}
+button.grab-next:active:not(:disabled) {
+  box-shadow: inset 0 2px 6px color-mix(in srgb, currentColor 23%, transparent), 0 1px 0 color-mix(in srgb, var(--badge-fill, #f1d789) 53%, #0b261e);
+}
+button.grab-next:focus-visible { outline-offset: 4px; outline: 2px solid #fff9e2; }
