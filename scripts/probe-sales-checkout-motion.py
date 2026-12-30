@@ -75,6 +75,13 @@ with sync_playwright() as pw:
         if mode == "app":
             settings.get_by_role("switch", name="Reduce Motion").click()
         settings.get_by_role("button", name="Leave the floor", exact=False).click()
+        choice = page.locator(".sales-room-confirm")
+        expect(choice).to_be_visible()
+        assert not writes and not page.evaluate("window.checkoutTimers")
+        choice.get_by_role("button", name="Go back").click()
+        # Printed receipts still enter through the existing lot exit event.
+        page.evaluate("window.dispatchEvent(new Event('lpc:lot'))")
+        page.get_by_role("button", name="Yes, I'm done for the day").click()
         dialog = page.get_by_role("dialog", name="End-of-day checkout")
         page.wait_for_function("window.checkoutTimers.length === 1")
         assert page.evaluate("window.checkoutTimers") == [0 if mode in ("app", "system") else 940]

@@ -17,13 +17,13 @@ export async function checkCalendarMotion(page, reduced) {
       let blocked = true;
       if (old) {
         const candidate = old.querySelector("button");
-        const before = root.querySelector(".sc-body > :not(.sc-base) .sc-selected").textContent;
+        const before = root.querySelector(".sc-selected").textContent;
         candidate.focus();
         candidate.click();
         blocked = old.inert && old.hasAttribute("inert") && old.getAttribute("aria-hidden")==="true"
           && !old.contains(document.activeElement) && !root.querySelector(".sc-detail");
         await Promise.resolve();
-        blocked &&= before === root.querySelector(".sc-body > :not(.sc-base) .sc-selected").textContent;
+        blocked &&= before === root.querySelector(".sc-selected").textContent;
       }
       return { motion, sliding, blocked, old:!!old };
     };

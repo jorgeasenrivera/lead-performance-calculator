@@ -56,6 +56,7 @@ jobs:
             if curl -sf http://127.0.0.1:5590 >/dev/null; then break; fi
             sleep 1
           done
+          CHECK_DISABLED_SCHEDULE=1 node scripts/probe-sales-calendar-motion.mjs
           node scripts/probe-sales-home-week.mjs
           node scripts/probe-sales-home-activity.mjs
           # The layout journey joins the disposable floor. Keep it last in this fixture.

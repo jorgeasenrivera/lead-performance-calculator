@@ -1,4 +1,6 @@
 // On the Scheduler draft (#570) its own inverse runs first, as in the build; on main it changes nothing.
+import { salesIntegratedPreviewInput } from "../scripts/scheduler-performance/sales-integrated-preview-input.mjs";
+import { salesHomeParityPreviewInput } from "../scripts/scheduler-performance/sales-home-parity-preview-input.mjs";
 import { phoneOwnReadCoreInput } from "../scripts/scheduler-performance/phone-own-read-preview-input.mjs";
 import { salesLeaderboardPreviewInput } from "../scripts/scheduler-performance/sales-leaderboard-preview-input.mjs";
 import { salesSheetsPreviewInput } from "../scripts/scheduler-performance/sales-sheets-preview-input.mjs";
@@ -18,6 +20,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 
 const core = fs.readFileSync(new URL("../src/LeadPerformanceCalculator.jsx", import.meta.url), "utf8");
+const homeBeforeParity = salesHomeParityPreviewInput(salesIntegratedPreviewInput(core));
 const badgePicker = fs.readFileSync(new URL("../src/SalesBadgePicker.jsx", import.meta.url), "utf8");
 const mgr = fs.readFileSync(new URL("../src/Manager.jsx", import.meta.url), "utf8");
 const tv = fs.readFileSync(new URL("../src/leaderboard-template.mjs", import.meta.url), "utf8");
@@ -320,8 +323,8 @@ test("C29 and C74: Home and Live Floor are two pages of the floor page's own scr
   /* S2, S4 as before; A2 and A3 from the third recording. */
   assert.ok((core.match(/<MyCorner still=\{tab !== "corner"\} store=\{store\}/g) || []).length === 2 && /const \[arrived\] = useState\(!!still\);/.test(core),
     "the corner reads at birth whether it was born in the frame");
-  assert.ok(/const holdWhy = up \? "up" : corner \? null : "one";/.test(core) && /\+ \(up \? " sf-held" : ""\)/.test(core) && /if \(next === "corner" && holdRef\.current === "up"\) return;/.test(core),
-    "You're up locks the scroller and refuses Home from the bar until it is taken");
+  assert.ok(/const holdWhy = up && !account \? "up" : corner \? null : "one";/.test(core) && /\+ \(up && !account \? " sf-held" : ""\)/.test(core) && /if \(next === "corner" && holdRef\.current === "up"\) return;/.test(core),
+    "standalone next-up keeps the old navigation hold while authenticated rooms can reach Grab on both panes");
   assert.ok(/\.sf-pane > \.sf-scroll\{[^}]*margin:0 -1px; width:calc\(100% \+ 2px\);/.test(core), "A2: each pane's scroll box bleeds a pixel past its pane, so two panes overlap rather than meet at a fraction");
   assert.ok(/\.sf-pane > \.mc-aurora\{ -webkit-mask-image:linear-gradient\(90deg, transparent, #000 48px, #000 calc\(100% - 48px\), transparent\);/.test(core),
     "A3: the corner's lights fade out over the last 48 points at each side of the pane");
@@ -917,7 +920,7 @@ test("the corner's closing sheet prints points, not the stored fraction", () => 
     "the fraction becomes points to one decimal");
   assert.ok(/pct: asPoints\(ms\.internetPct\)/.test(core) && /pct: asPoints\(ms\.phonePct\)/.test(core) && /pct: asPoints\(ms\.showroomPct\)/.test(core),
     "for all three channels");
-  assert.ok(/const prev = Object\.fromEntries\(Object\.entries\(\(ms && ms\.prevPct\) \|\| \{\}\)\.map\(\(\[k, v\]\) => \[k, asPoints\(v\)\]\)\);/.test(core),
+  assert.ok(/const prev = Object\.fromEntries\(Object\.entries\(\(ms && ms\.prevPct\) \|\| \{\}\)\.map\(\(\[k, v\]\) => \[k, asPoints\(v\)\]\)\);/.test(homeBeforeParity),
     "and the previous reading is in the same unit, so the triangle's difference is real");
   assert.ok(/\.mc-rail\{ position:relative; display:block; height:34px; border-radius:0 999px 999px 0; background:#0E1812;/.test(core),
     "and the rail on Home sits on a solid dark ground, so the light's dots are not the backdrop's dots");
@@ -971,7 +974,9 @@ test("a room opens itself at the store's time, and says the time while it waits"
   assert.ok(/useScheduledOpen\(\{ cfg, store, room: "floor", row, refetch \}\)/.test(core)
     && /useScheduledOpen\(\{ cfg, store, room: variant\.kind === "line" \? "line" : "online", row, refetch \}\)/.test(core),
     "both rooms use it");
-  assert.ok(/\(opensAt \? `OPENS AT \$\{clockLabel\(opensAt\)\}` : "FLOOR NOT OPEN"\)/.test(core)
+  assert.ok(core.includes('open ? "Off the floor" : "The floor isn’t open yet"')
+    && core.includes('opensAt ? `Live Floor opens on its own at ${clockLabel(opensAt)}. Your corner is ready meanwhile.`')
+    && core.includes('"The desk opens Live Floor to start the day. Your corner is ready meanwhile."')
     && /\(opensAt \? `OPENS AT \$\{clockLabel\(opensAt\)\}` : "LINE NOT OPEN"\)/.test(core),
     "and both say the time while they wait, or the old words when the desk opens it");
   assert.ok(/<input type="time" value=\{hours\[k\]\[d\] \|\| ""\} onChange=\{\(e\) => setHour\(k, d, e\.target\.value\)\} \/>/.test(mgr),
@@ -991,10 +996,13 @@ test("the decisions of 18 September: the closing sheet and the floor's buttons",
     "A1: the standard sits on every bar and the rate is graded the way the wall grades it");
   assert.ok(/\.\.\.closing\.map\(\(c\) => stdOf\(c\.k\)\.green\)\);/.test(core),
     "and the bars are scaled so the standard is always on them");
-  assert.ok(/<div className="mc-clbig">/.test(core) && /target=\{stdOf\(openCh\)\.green\}/.test(core) && !/className="mc-clfoot"/.test(core),
+  assert.ok(/<div className="mc-clbig">/.test(homeBeforeParity) && /target=\{stdOf\(openCh\)\.green\}/.test(homeBeforeParity) && !/className="mc-clfoot"/.test(homeBeforeParity),
     "A2: the opened channel shows the month in figures and the line carries the standard; the sentence at the foot is gone");
-  assert.ok(/const need = Math\.ceil\(\(goal \/ 100\) \* c\.leads\) - \(c\.u \|\| 0\);/.test(core) && /<div className="mc-clcoach">/.test(core),
-    "A4: one line of coaching from the standard");
+  assert.ok(/const need = Math\.ceil\(\(goal \/ 100\) \* c\.leads\) - \(c\.u \|\| 0\);/.test(homeBeforeParity) && /<div className="mc-clcoach">/.test(homeBeforeParity),
+    "A4: the reviewed historical sheet had one line of coaching from the standard");
+  assert.ok(/configuredGoal=\{boardThr/.test(core), "the selected channel still uses the configured goal");
+  assert.ok(/className="sh-closing-kpis"/.test(core) && /series=\{channelSeries\(detailReport\.rows, selectedClosing\.k\)\}/.test(core),
+    "the current persistent trend shows real selected-channel figures and uses scoped daily rows");
   assert.ok(/\{st !== "customer" && \(\n\s+<SfStatusSelect value=\{st\} variant=\{FLOOR_SEG\}/.test(core),
     "B1: with a customer, no Here, Lunch or Away");
   assert.ok(/\.fba-seated\{display:flex;align-items:center;gap:8px;margin-top:6px;background:none;border:0;/.test(core),
@@ -1196,7 +1204,7 @@ test("the FlyBy row waits for the page's own writes before it changes the status
      later: every run left the server on "customer". The timeout is not the fix. */
   assert.ok(/const before = new Set\(\(await myAssists\(\)\)\.map\(\(a\) => a\.id\)\);\n\s*await p\.locator\('\.fba-go:has-text\("Request Flyby"\)'\)\.click\(\);/.test(feel),
     "the FlyBys already on the row are noted before the send, so an old finished one cannot pass the wait");
-  assert.ok(/await cancelLanded\(before, 8 \* LAG \+ 5000\);\n\s*await setMine\("waiting", null\); await p\.waitForSelector\("\.fba-btn\.fly", \{ state: "detached", timeout: 15000 \}\);/.test(feel),
+  assert.ok(/await cancelLanded\(before, 8 \* LAG \+ 5000\);\n\s*await setMine\("waiting", null\); await p\.getByRole\("button",\{name:"Flyby",exact:true\}\)\.waitFor\(\{state:"detached",timeout:15000\}\);/.test(feel),
     "the status changes only once the cancel is on the server, and the button's wait is still 15 s");
   assert.ok(/!before\.has\(a\.id\) && a\.doneAt/.test(feel), "the wait is for the new FlyBy, marked done");
 });

@@ -373,7 +373,7 @@ async function run(b) {
       window.__felt.pre = seen();
       el.addEventListener("click", () => {
         window.__felt.t0 = performance.now();
-        const isConfirmation = el.classList.contains("sales-room-confirm-go");
+        const isConfirmation = el.classList.contains("v108-floor-confirm-go");
         let observer;
         if (isConfirmation) {
           const elapsed = () => Math.round(performance.now() - window.__felt.t0);
@@ -435,8 +435,8 @@ async function run(b) {
   const lunch = [], here = [];
   for (let k = 0; k < 3; k++) {
     await p.locator(ROOM + " .sf-seg-btn").nth(lunchI).click();
-    await p.locator(".sales-room-confirm .sales-room-confirm-go").waitFor();
-    lunch.push(await clickFelt(".sales-room-confirm .sales-room-confirm-go", { kind: "classOn", sel: ROOM + " .sf-seg-btn", idx: lunchI, triggerIdx: null }));
+    await p.locator("dialog.v108-floor-action-confirm[open] .v108-floor-confirm-go").waitFor();
+    lunch.push(await clickFelt("dialog.v108-floor-action-confirm[open] .v108-floor-confirm-go", { kind: "classOn", sel: ROOM + " .sf-seg-btn", idx: lunchI, triggerIdx: null }));
     await segOn("Lunch"); await p.waitForTimeout(700);
     here.push(await clickFelt(ROOM + " .sf-seg-btn", { kind: "classOn", sel: ROOM + " .sf-seg-btn", idx: hereI }));
     await segOn("Here"); await p.waitForTimeout(700);
@@ -685,7 +685,7 @@ async function run(b) {
     }, { capture: true, once: true });
   });
   await p.locator('.ar-tab[aria-label*="Phone"]').click();
-  await p.waitForSelector(".sfl-title, .mcf-home", { timeout: 30000 });
+  await p.waitForSelector(".ar-room[data-room=line] .v108-phone-line, .ar-room[data-room=line] .sfl-title, .ar-room[data-room=line] .mcf-home", { timeout: 30000 });
   await p.waitForTimeout(900);
   const phonePaint = await washPaint();
   await p.locator('.ar-tab[aria-label="Live Floor"]').click();
@@ -730,8 +730,8 @@ async function run(b) {
   }
   const toPhone = [], toFloor = [];
   for (let k = 0; k < 3; k++) {
-    toPhone.push(await clickFelt('.ar-tab[aria-label*="Phone"]', { kind: "visible", sel: ".sfl-title" }));
-    await p.waitForSelector(".sfl-title, .mcf-home", { timeout: 30000 }); await p.waitForTimeout(900);
+    toPhone.push(await clickFelt('.ar-tab[aria-label*="Phone"]', { kind: "visible", sel: ".ar-room[data-room=line] .v108-phone-line .service-status h2" }));
+    await p.waitForSelector(".ar-room[data-room=line] .v108-phone-line, .ar-room[data-room=line] .sfl-title, .ar-room[data-room=line] .mcf-home", { timeout: 30000 }); await p.waitForTimeout(900);
     toFloor.push(await clickFelt('.ar-tab[aria-label="Live Floor"]', { kind: "visible", sel: ROOM + " .sf-seg-btn" }));
     await p.waitForSelector(ROOM + " .sf-seg-btn", { timeout: 30000 }); await p.waitForTimeout(900);
   }
@@ -772,7 +772,7 @@ async function run(b) {
     window.__segRaf = requestAnimationFrame(tick);
   });
   await p.locator(ROOM + ' .sf-seg-btn:has-text("Lunch")').click({ force: true });
-  await p.locator(".sales-room-confirm .sales-room-confirm-go").click(); await p.waitForTimeout(120);
+  await p.locator("dialog.v108-floor-action-confirm[open] .v108-floor-confirm-go").click(); await p.waitForTimeout(120);
   await p.locator(ROOM + ' .sf-seg-btn:has-text("Here")').click({ force: true });
   await p.waitForTimeout(1600);
   await p.evaluate(() => cancelAnimationFrame(window.__segRaf));
@@ -821,9 +821,9 @@ async function run(b) {
   /* FlyBy and T.O. are drawn only with a customer (18 September, B4), so the
      row puts me with one first, and back in line after, because the press
      below taps the segment, which is drawn only in line (B1). */
-  await setMine("customer", 3); await p.waitForSelector(".fba-btn.fly", { timeout: 15000 });
+  await setMine("customer", 3); await p.getByRole("button",{name:"Flyby",exact:true}).waitFor({timeout:15000});
   const beforeTO = new Set((await myAssists()).map((a) => a.id));
-  await p.locator(".fba-btn.to").click();
+  await p.getByRole("button",{name:"T.O.",exact:true}).click();
   await p.getByRole("button", { name: "Request T.O.", exact: true }).click();
   const toReceipt = p.locator('.fba-receipt[data-assist-kind="to"][data-assist-state="sent"]');
   await toReceipt.getByRole("status").filter({ hasText: "T.O. requested" }).waitFor();
@@ -838,7 +838,7 @@ async function run(b) {
   await cancelLanded(beforeTO, 8 * LAG + 5000);
 
   /* a FlyBy sent is a chip at once, and taken back at once */
-  await p.locator(".fba-btn.fly").click(); await p.waitForSelector(".fba-sheet.ask");
+  await p.getByRole("button",{name:"Flyby",exact:true}).click(); await p.getByRole("dialog",{name:"Ask for a Flyby",exact:true}).waitFor();
   const before = new Set((await myAssists()).map((a) => a.id));
   await p.locator('.fba-go:has-text("Request Flyby")').click(); t = Date.now(); await p.waitForSelector(".fba-chip", { timeout: 5000 }); row("FlyBy sent to chip", ms(t), BAR.chip);
   const flyReceipt = p.locator('.fba-receipt[data-assist-kind="fly"][data-assist-state="sent"]');
@@ -862,7 +862,7 @@ async function run(b) {
      when the wait gave up. So wait for the cancel to be on the server, which is
      the page's last write here, and only then change the status. */
   await cancelLanded(before, 8 * LAG + 5000);
-  await setMine("waiting", null); await p.waitForSelector(".fba-btn.fly", { state: "detached", timeout: 15000 });
+  await setMine("waiting", null); await p.getByRole("button",{name:"Flyby",exact:true}).waitFor({state:"detached",timeout:15000});
   await p.waitForTimeout(600);
 
   /* the press: held, the segment has given by the bar; let go, it is back; one

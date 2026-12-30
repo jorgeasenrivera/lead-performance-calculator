@@ -44,10 +44,9 @@ try {
     await p.waitForFunction(()=>{
       const card=document.querySelector(".sh-pace");
       const title=card?.querySelector(".sh-pace-title")?.textContent||"";
-      const legend=card?.querySelector(".mc-legend")?.textContent||"";
       const svg=card?.querySelector(".mc-trail svg");
       return /December Pace/.test(title) && /\d+(?:\.\d+)? sold/.test(title) &&
-        /Total \d/.test(legend) && svg?.querySelectorAll(".grid .sh-axis").length===5 &&
+        /Monthly sales: \d/.test(svg?.getAttribute("aria-label") || "") && svg?.querySelectorAll(".grid .sh-axis").length===5 &&
         svg.querySelector(".todaydot")!==null;
     });
     return p.locator(".sh-pace").evaluate(card=>{
@@ -55,7 +54,7 @@ try {
       const attrs=(node,keys)=>keys.map(key=>node.getAttribute(key));
       return {
         title:card.querySelector(".sh-pace-title").textContent,
-        legend:[...card.querySelectorAll(".mc-legend span")].map(node=>node.textContent),
+        monthlyMix:card.querySelector(".sales-pace-mix")?.textContent ?? null,
         chart:attrs(svg,["aria-label","viewBox"]),
         ticks:[...svg.querySelectorAll(".sh-axis")].map(node=>[node.textContent,...attrs(node,["x","y"])]),
         paths:[...svg.querySelectorAll("path")].map(node=>attrs(node,["class","d","fill"])),
@@ -66,9 +65,12 @@ try {
   };
   const pace=await readPace();
   assert.match(pace.title,/15 sold/);
-  assert(pace.legend.includes("Total 15"));
+  assert.match(pace.chart[0], /Monthly sales: 15 sold/);
   assert.equal(pace.ticks.length,12);
   await p.getByRole("button",{name:"Open schedule for today"}).click();
+  await p.locator(".sc-rest .stw-week-scroll").waitFor();
+  assert.equal(await p.getByRole("button",{name:"Week",exact:true}).getAttribute("aria-pressed"),"true");
+  await p.getByRole("button",{name:"Month",exact:true}).click();
   await p.locator('[data-week-anchor="2026-12-29"]').click();
   await p.getByRole("button",{name:"Close day"}).click();
   await p.getByRole("button",{name:"Week",exact:true}).click();

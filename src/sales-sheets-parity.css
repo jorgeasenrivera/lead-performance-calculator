@@ -71,3 +71,18 @@
   transition: none !important;
   scroll-behavior: auto !important;
 }
+
+/* Closing Rates keeps the selected channel in one persistent trend surface. */
+.mc-sales-paper .sh-closing-trend { margin-top:12px; padding:10px 11px; border-radius:14px; background:#e9eee2; }
+.mc-sales-paper .sh-closing-trend-phone { background:#e4edf2; }
+.mc-sales-paper .sh-closing-trend-showroom { background:#f4ebd6; }
+.sh-closing-trend header, .sh-closing-kpis { display:flex; flex-wrap:wrap; justify-content:space-between; gap:7px; }
+.sh-closing-trend h3 { margin:0; font-size:15px; }
+.sh-closing-trend header span, .sh-closing-kpis { font-size:10px; }
+.sh-closing-kpis { margin:7px 0; }
+.sh-closing-kpis b { font-size:14px; }
+.sh-closing-kpis strong { margin-inline-start:auto; font:740 19px var(--sfmono); }
+.sh-closing-trend .mc-cline-p { animation:sh-closing-line-in 190ms cubic-bezier(.22,.78,.24,1) both; }
+@keyframes sh-closing-line-in { from { opacity:.2; } to { opacity:1; } }
+.mc-sales-paper[data-sales-reduce-motion] .sh-closing-trend .mc-cline-p { animation:none; }
+@media(prefers-reduced-motion:reduce) { .sh-closing-trend .mc-cline-p { animation:none; } }

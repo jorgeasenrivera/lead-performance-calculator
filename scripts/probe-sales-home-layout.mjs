@@ -87,7 +87,7 @@ try {
       const light = rail.locator(".sh-rail-light").first();
       await light.waitFor();
       await pageLightCheck(p, light, text === "Large");
-      const profile = await p.locator(".owned-badge").evaluate(el=>({
+      const profile = await p.getByRole("button",{name:"You and help",exact:true}).evaluate(el=>({
         dimensions: [el.offsetWidth,el.offsetHeight], border:getComputedStyle(el).borderColor,
         background:getComputedStyle(el).backgroundColor, inner:el.querySelectorAll(".sbp-mark").length,
       }));
@@ -100,7 +100,7 @@ try {
           rim:css(".mc-rail").borderRightColor,
           leftStroke:css(".mc-rail").borderLeftWidth,
           dots:css(".sh-rail-light").backgroundSize,
-          thumb:css(".sh-mode","::before").boxShadow,
+          thumb:css(".sh-mode-thumb").boxShadow,
           day:css(".sh-week-day[aria-current]").boxShadow,
         };
       });
@@ -119,53 +119,48 @@ try {
       await p.mouse.up();
       assert.equal(await pace.evaluate(el=>getComputedStyle(el).filter),"none");
       await switcher.evaluate(el=>{
-        el.dataset.probeThumbRuns = "0";
-        el.addEventListener("transitionrun", event=>{
-          if (event.pseudoElement === "::before" && event.propertyName === "transform") {
-            el.dataset.probeThumbRuns = String(Number(el.dataset.probeThumbRuns) + 1);
-          }
-        },{once:true});
+        el.dataset.probeThumbTravel = "false";
+        const thumb=el.querySelector(".sh-mode-thumb");
+        const sample=()=>{
+          if (!thumb.isConnected) return;
+          const css=getComputedStyle(thumb);
+          const x=new DOMMatrix(css.transform).m41;
+          const width=Number.parseFloat(css.width);
+          if (x > 1 && x < width-1) el.dataset.probeThumbTravel = "true";
+          if (x < width-1) requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
       });
-      await switcher.evaluate(el=>{
-        const root=el.closest(".sh-home-v108");
-        const observer=new MutationObserver(()=>{
-          const position=root.querySelector(".sh-position");
-          if(position && !root.dataset.probePositionStart) {
-            const css=getComputedStyle(position);
-            root.dataset.probePositionStart=JSON.stringify([css.opacity,new DOMMatrix(css.transform).m41]);
-          }
-          const graph=root.querySelector(".mc-trail");
-          if(graph && root.dataset.probePositionStart && !root.dataset.probePaceReturn) {
-            root.dataset.probePaceReturn=JSON.stringify([getComputedStyle(graph).opacity,getComputedStyle(graph).transform,
-              ...Array.from(graph.querySelectorAll(".area,.todaydot"),el=>getComputedStyle(el).animationName)]);
-            observer.disconnect();
-          }
-        });
-        observer.observe(root,{childList:true,subtree:true});
-      });
+      const home=p.locator(".sh-home-v108");
+      const checkHero = mode => p.waitForFunction(({mode,moving}) => {
+        const track = document.querySelector(".sh-hero-track");
+        if (track?.dataset.mode !== mode) return false;
+        const x = new DOMMatrix(getComputedStyle(track).transform).m41;
+        const width = track.offsetWidth;
+        return moving ? x < -1 && x > 1 - width : Math.abs(x + (mode === "position" ? width : 0)) < 1;
+      }, {mode, moving:text === "Large"});
       await position.click();
       await position.and(p.locator("[aria-pressed=true]")).waitFor();
-      const thumbAtEnd = () => {
-        const thumb = getComputedStyle(document.querySelector(".sh-mode"),"::before");
-        return Math.abs(new DOMMatrix(thumb.transform).m41 - Number.parseFloat(thumb.width)) < 1;
-      };
-      await p.waitForFunction(thumbAtEnd);
-      assert.equal(await switcher.getAttribute("data-probe-thumb-runs"),text === "Large" ? "1" : "0");
-      const home=p.locator(".sh-home-v108");
-      const [opacity,x]=JSON.parse(await home.getAttribute("data-probe-position-start"));
-      if (text==="Large") { assert.equal(opacity,"0"); assert.ok(Math.abs(x-24)<.001); }
-      else { assert.equal(opacity,"1"); assert.equal(x,0); }
-      await pace.click();
+      await checkHero("position");
       await p.waitForFunction(() => {
-        const thumb = getComputedStyle(document.querySelector(".sh-mode"),"::before");
+        const thumb = getComputedStyle(document.querySelector(".sh-mode-thumb"));
+        return Math.abs(new DOMMatrix(thumb.transform).m41 - Number.parseFloat(thumb.width)) < 1;
+      });
+      assert.equal(await switcher.getAttribute("data-probe-thumb-travel"),text === "Large" ? "true" : "false");
+      await pace.click();
+      await checkHero("pace");
+      await p.waitForFunction(() => {
+        const thumb = getComputedStyle(document.querySelector(".sh-mode-thumb"));
         return Math.abs(new DOMMatrix(thumb.transform).m41) < 1;
       });
 
       assert.equal(await rail.locator(`[data-id="${identity}"]`).count(),0);
       for(const selector of [".mc-spine",".mc-aurora",".mc-pts"]) assert.equal(await p.locator(`.sh-home-v108 ${selector}`).count(),0);
-      const restored=JSON.parse(await home.getAttribute("data-probe-pace-return"));
-      assert.deepEqual(restored.slice(0,2),["1","none"]);
-      assert.ok(restored.slice(2).every(value=>value==="none"));
+      const graphAnimations = await home.locator(".mc-trail").evaluate(graph =>
+        Array.from(graph.querySelectorAll(".area,.todaydot"),el=>getComputedStyle(el).animationName));
+      assert.ok(graphAnimations.every(value=>value==="none"));
+      assert.equal(await home.locator(".sales-pace-readout").isVisible(),false);
+      assert.equal(await home.getByRole("button",{name:"Coaching",exact:true}).locator(".room-cue-pix").count(),1);
       const hero = await home.locator(".sh-pace").evaluate(el=>({
         background:getComputedStyle(el).backgroundImage,
         overlays:["::before","::after"].map(pseudo=>getComputedStyle(el,pseudo).content),
@@ -262,8 +257,18 @@ try {
         assert.equal(await wash.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(19, 45, 60)");
         await p.screenshot({path:file+"-phone.png",animations:"disabled"});
       }
-      await p.getByRole("tab",{name:"Home"}).click();
+      const homeTab = p.getByRole("tab",{name:"Home",selected:false});
+      await homeTab.click();
+      await p.getByRole("tab",{name:"Home",selected:true}).waitFor();
+      await p.waitForFunction(() => {
+        const pane = document.querySelector('.ar-room[data-room="floor"]:not([inert]) .sf-pane-home.on:not([inert])');
+        return pane && Math.abs(pane.parentElement.scrollLeft) <= 1 &&
+          Math.abs(pane.getBoundingClientRect().left) <= 1;
+      });
       await p.getByRole("button",{name:"Open schedule for today"}).click();
+      await p.locator(".sc-rest .stw-week-scroll").waitFor();
+      assert.equal(await p.getByRole("button",{name:"Week",exact:true}).getAttribute("aria-pressed"),"true");
+      await p.getByRole("button",{name:"Month",exact:true}).click();
       await p.getByRole("button",{name:"Next month"}).waitFor();
       measurements.push({width,height,text,scale,candidate});
       console.log(engine.name(),width,text,"Home, off-floor rail, Coaching, Floor routing, Schedule PASS");
@@ -324,11 +329,11 @@ try {
       assert.ok(Math.abs(dock.width-365)<2);
       await page.getByRole("button",{name:/Up line.*Open Live Floor/}).click();
       await page.getByRole("tab",{name:"Live Floor",selected:true}).waitFor();
-      const join = page.getByRole("button",{name:"Get me on",exact:true});
+      const join = page.getByRole("button",{name:"Join the floor",exact:true});
       await join.waitFor();
       assert.deepEqual([floorWrites.length,queueWrites.length],[0,0],"Opening Floor from Home only navigates");
       if (!refused) await page.screenshot({path:base+"/"+engine.name()+"-floor-entrance.png",animations:"disabled"});
-      const arrival = page.locator(".mcf-title").filter({hasText:/You're (on the floor|up)/});
+      const arrival = page.locator(".v108-floor-status h2").filter({hasText:/You're (on the floor|up)/});
       if (refused) {
         await join.click();
         await page.getByText("Not on the lot yet",{exact:true}).waitFor();

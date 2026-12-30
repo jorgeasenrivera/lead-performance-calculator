@@ -49,17 +49,21 @@ try {
     await opener.waitFor();
     assert.equal(await opener.count(),1);
     const segments=p.locator(".sh-mode");
-    assert.equal(await segments.evaluate(el=>getComputedStyle(el,"::before").transitionDuration),"0s");
+    const thumb = segments.locator(".sh-mode-thumb");
+    assert.equal(await thumb.evaluate(el=>el.style.transform),"translateX(100%)");
     await p.emulateMedia({reducedMotion:"no-preference"});
     await p.locator(".lpc > [data-sales-motion-root]").waitFor({state:"detached"});
     const widthOfThumb = await position.evaluate(el=>el.getBoundingClientRect().width);
-    assert.notEqual(await segments.evaluate(el=>getComputedStyle(el,"::before").transitionDuration),"0s");
     await pace.evaluate(el=>el.click());
     assert.equal(await pace.getAttribute("aria-pressed"),"true");
+    await p.waitForFunction(width => {
+      const x = new DOMMatrixReadOnly(getComputedStyle(document.querySelector(".sh-mode-thumb")).transform).m41;
+      return x > 1 && x < width - 1;
+    },widthOfThumb);
     await position.evaluate(el=>el.click());
     assert.equal(await position.getAttribute("aria-pressed"),"true");
     await p.waitForFunction(width=>{
-      const style=getComputedStyle(document.querySelector(".sh-mode"),"::before");
+      const style=getComputedStyle(document.querySelector(".sh-mode-thumb"));
       return Math.abs(new DOMMatrixReadOnly(style.transform).m41-width)<1;
     },widthOfThumb);
     await p.emulateMedia({reducedMotion:"reduce"});
@@ -210,7 +214,10 @@ try {
     await settings.getByRole("switch",{name:"Reduce Motion",exact:true}).click();
     await p.locator(".lpc > [data-sales-motion-root]").waitFor({state:"attached"});
     await settings.getByRole("button",{name:"Close",exact:true}).click();
-    assert.equal(await segments.evaluate(el=>getComputedStyle(el,"::before").transitionDuration),"0s");
+    await pace.evaluate(el=>el.click());
+    assert.equal(await thumb.evaluate(el=>el.style.transform),"translateX(0%)");
+    await position.evaluate(el=>el.click());
+    assert.equal(await thumb.evaluate(el=>el.style.transform),"translateX(100%)");
     await opener.click();
     assert.equal(await lb.evaluate(el=>el.getAnimations({subtree:true}).length),0);
     assert.equal(await back.evaluate(el=>{

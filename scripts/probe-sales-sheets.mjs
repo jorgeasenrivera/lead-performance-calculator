@@ -20,7 +20,10 @@ try {
     const page = await context.newPage();
     const errors = []; page.on("pageerror",e=>errors.push(e.message)); page.setDefaultTimeout(18000);
     await page.clock.setFixedTime(new Date("2026-12-18T16:00:00Z"));
-    await page.addInitScript(()=>localStorage.setItem("lpc:last-view","sage-demo"));
+    await page.addInitScript(() => {
+      localStorage.setItem("lpc:last-view", "sage-demo");
+      localStorage.setItem("lpcf:pref:mile", "0");
+    });
     await page.goto("http://127.0.0.1:5594/");
     await page.locator('input[type=email],input[autocomplete=username]').fill("demo@sageonline.app");
     await page.locator('input[type=password]').fill("x");
@@ -39,8 +42,15 @@ try {
     };
     await paper(closing);
     const internet = closing.getByRole("button",{name:/Internet/});
-    await internet.click(); assert.equal(await internet.getAttribute("aria-expanded"),"true");
-    await closing.getByText(/Internet · 30 days/).waitFor();
+    assert.equal(await internet.getAttribute("aria-pressed"),"true");
+    await closing.getByRole("region",{name:"Internet closing trend"}).waitFor();
+    const phone = closing.getByRole("button",{name:/Phone/});
+    await phone.click();
+    assert.equal(await phone.getAttribute("aria-pressed"),"true");
+    await closing.getByRole("region",{name:"Phone closing trend"}).waitFor();
+    assert.equal(await closing.locator(".sh-closing-trend").count(), 1);
+    await internet.click();
+    await closing.getByRole("region",{name:"Internet closing trend"}).waitFor();
     await page.screenshot({path:`${dir}/closing-${engine.name()}-${width}x${viewportHeight}.png`});
     await closing.getByRole("button",{name:"Close",exact:true}).click();
     await page.getByRole("button",{name:"You and help"}).click();

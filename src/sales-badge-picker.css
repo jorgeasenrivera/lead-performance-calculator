@@ -147,3 +147,155 @@
     padding-inline: 0;
   }
 }
+
+/* Proposed room-content geometry only. Shell, dock and canvas are left to #611. */
+.sf-pane.mc-floor .sf-live.mcf {
+  padding-inline: 17px; /* The Floor scroller deliberately bleeds one pixel. */
+}
+.ar-room[data-room="line"] .sf-live.sfl {
+  padding-inline: 16px;
+}
+.sf-pane.mc-floor .sf-live.mcf:not(.sf-off) .mcf-title {
+  font-size: 24px;
+}
+.sf-pane.mc-floor .sf-live.mcf > .mcf-top .mcf-track {
+  width: min(334px, calc(100% + 16px));
+  height: 88px;
+  --edge: 30px;
+  border-radius: 0 44px 44px 0;
+}
+.sf-pane.mc-floor .mcf-track .mcf-pip {
+  width: 32px;
+  height: 32px;
+}
+.sf-pane.mc-floor .mcf-track .mcf-pip.hd {
+  width: 52px;
+  height: 52px;
+}
+
+.sf-pane.mc-floor .mcf-top .sfr-pair > :is(.sfr-person, .sfr-object) {
+  width: clamp(58px, 21vw, 82px);
+  border-radius: 50%;
+}
+.sf-pane.mc-floor .mcf-top .sfr-guest-title {
+  font-size: clamp(28px, 11.2vw, 44px);
+}
+.sf-pane.mc-floor .sf-actions .mcf-left {
+  width: 100%;
+  min-height: 44px;
+  padding-block: 8px;
+}
+.sf-pane.mc-floor .sf-actions .fba-row .fba-btn {
+  display: grid;
+  grid-template-columns: 35px minmax(0, 1fr);
+  align-content: center;
+  align-items: center;
+  min-width: 0;
+  min-height: 61px;
+  gap: 2px 6px;
+  padding: 7px;
+  text-align: left;
+  color: #edf7e8;
+  background: #285949;
+  border: 1px solid #8cb8a2;
+  border-radius: 12px;
+  box-shadow: inset 0 1px #d3edbf30, inset 0 -3px #183d31, 0 3px #0d261f;
+}
+.sf-pane.mc-floor .sf-actions .fba-row .fba-btn.to {
+  color: #fff1d7;
+  background: #643d33;
+  border-color: #e0a979;
+  box-shadow: inset 0 1px #f9cd942e, inset 0 -3px #43281f, 0 3px #0d261f;
+}
+.sf-pane.mc-floor .sf-actions .fba-row .fba-btn > .pix {
+  color: #234434;
+  background: #c9e4c2;
+  box-shadow: inset 0 -2px #72a7888c;
+}
+.sf-pane.mc-floor .sf-actions .fba-row .fba-btn.to > .pix {
+  color: #4f2b23;
+  background: #edc396;
+  box-shadow: inset 0 -2px #a86e4f9a;
+}
+.sf-pane.mc-floor .sf-actions .fba-row .fba-btn b {
+  font-size: 14px;
+}
+.sf-pane.mc-floor .sf-actions .sf-seg-pill {
+  background: #dbedcb;
+  border-radius: 7px;
+  box-shadow: inset 0 1px #fffaf2, inset 0 -3px #819b767a;
+}
+
+.sf-pane.mc-floor .mcf-top .mcf-tmr,
+.ar-room[data-room="line"] .sfl-top .sfl-tmr {
+  display: flex;
+  justify-content: space-evenly;
+  width: 100%;
+  min-height: 31px;
+  gap: 8px;
+}
+.ar-room[data-room="line"] .sfl-top .sfd-row {
+  width: calc(100% - 10px);
+  align-self: center;
+}
+.ar-room[data-room="line"] .sfl-top .sfd {
+  min-height: 52px;
+}
+.ar-room[data-room="line"] .sf-live.sfl > .sft-row .sft {
+  min-height: 55px;
+  padding-block: 5px;
+  border-color: #94bfcc85;
+  border-radius: 7px;
+  color: #dfeee6;
+  background: #173d3f;
+}
+.ar-room[data-room="line"] .sf-live.sfl > .sft-row .sft:last-child {
+  color: #183844;
+  background: #c2ddeb;
+  border-color: #d7ecf6;
+  box-shadow: inset 0 -3px #7aa9bc94;
+}
+
+/* The legacy pair's <i> connector rule also matches the nested Pix mask. */
+.ar-room .sfr-pair .sbp-mark > i {
+  width: 57%;
+  height: 57%;
+  background: currentColor;
+  opacity: 1;
+}
+
+/* Style the existing entry affordance without adding an arrival cue. */
+.sf-pane.mc-floor .mcf-home .mcf-go,
+.ar-room[data-room="line"] .mcf-home .mcf-go {
+  min-height: 65px;
+  width: min(304px, 100%);
+  margin-top: 13px;
+  padding: 12px 17px;
+  border-radius: 17px;
+  font: 800 19px/1.18 var(--font-display);
+}
+.sf-pane.mc-floor .mcf-home .mcf-go:not(:disabled) {
+  color: #263d2c;
+  background: #ecd39b;
+  border: 1px solid #fce9ba;
+  box-shadow: inset 0 -5px #7d5a443d, 0 6px 17px #05221890;
+}
+.sf-pane.mc-floor .mcf-home .mcf-go:active:not(:disabled) {
+  box-shadow: inset 0 -2px #7d5a4466;
+}
+.sf-pane.mc-floor .mcf-home .mcf-go:disabled {
+  color: #bdd2be;
+  background: #314d3e;
+  border: 1px solid #678572;
+  box-shadow: none;
+  cursor: default;
+}
+.ar-room[data-room="line"] .mcf-home .mcf-go:not(:disabled) {
+  color: #18394e;
+  background: #b8dbef;
+  border: 1px solid #d2ecf8;
+  box-shadow: inset 0 -5px #37688449, 0 6px 17px #0b253b90;
+}
+.ar-room[data-room="line"] .mcf-home .mcf-go:active:not(:disabled) {
+  box-shadow: inset 0 -2px #37688463;
+}

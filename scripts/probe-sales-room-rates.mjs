@@ -5,7 +5,9 @@ const { chromium, webkit } = await import(process.env.FEEL_PLAYWRIGHT || "playwr
 const engine = process.env.FEEL_BROWSER === "webkit" ? webkit : chromium;
 const url = process.env.FEEL_URL || "http://127.0.0.1:5595/";
 assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\/?$/);
-const mock = "http://127.0.0.1:5433";
+const mock = process.env.FEEL_MOCK || "http://127.0.0.1:5433";
+assert.match(mock, /^http:\/\/127\.0\.0\.1:\d+$/);
+const guestMotion = process.env.FEEL_GUEST_MOTION === "1";
 const [{ person_id: id }] = await fetch(mock + "/rest/v1/floor_people").then(result => result.json());
 assert.ok(id);
 const evidence = process.env.PROBE_EVIDENCE_DIR;
@@ -18,16 +20,17 @@ const browser = await engine.launch(engine === webkit ? {} : {
 async function login(page) {
   page.setDefaultTimeout(14000);
   await page.clock.setFixedTime(new Date("2026-12-18T16:00:00Z"));
-  await page.addInitScript(() => {
+  await page.addInitScript(openOnFloor => {
     localStorage.setItem("lpc:last-view", "sage-demo");
     localStorage.setItem("lpcf:pref:mile", "0");
+    if (openOnFloor) localStorage.setItem("lpcf:pref:open:sage-demo", "floor");
     localStorage.setItem("lpcf:pref:buzz", "1");
     window.claimFeedback = [];
     Object.defineProperty(navigator, "vibrate", { configurable: true, value: pattern => {
       window.claimFeedback.push(pattern);
       return true;
     } });
-  });
+  }, guestMotion);
   await page.goto(url);
   await page.locator("input[type=email],input[autocomplete=username]").fill("demo@sageonline.app");
   await page.locator("input[type=password]").fill("x");
@@ -38,9 +41,9 @@ async function login(page) {
 }
 
 try {
-  for (const width of [320, 390]) {
+  for (const width of (guestMotion ? [393] : [320, 390])) {
     const options = { viewport: { width, height: 844 }, isMobile: true, hasTouch: true,
-      serviceWorkers: "block", reducedMotion: "reduce", timezoneId: "America/New_York" };
+      serviceWorkers: "block", reducedMotion: guestMotion ? "no-preference" : "reduce", timezoneId: "America/New_York" };
     for (const outcome of ["saved", "refused", "contested", "scope-saved", "scope-cas-lost"]) {
       const context = await browser.newContext(options);
       let row, writes = 0, staleReads = 0, signedOut = false, releaseResponse;
@@ -81,11 +84,26 @@ try {
       const errors = [];
       page.on("pageerror", error => errors.push(error.message));
       await login(page);
-      await page.getByRole("tab", { name: "Live Floor" }).press("Enter");
-      const take = page.getByRole("button", { name: "I've got it", exact: true });
-      const dialog = page.getByRole("dialog", { name: "Take this guest?" });
-      const cue = page.locator(".sales-guest-accepted");
-      await take.press("Enter");
+      const floorTab = page.getByRole("tab", { name: "Live Floor" });
+      if (await floorTab.getAttribute("aria-selected") !== "true") await floorTab.click();
+      await floorTab.and(page.locator('[aria-selected="true"]')).waitFor();
+      const take = page.getByRole("button", { name: "Grab the next up", exact: true });
+      assert.equal(await page.locator(".sf-uptake:visible").count(), 0);
+      const dialog = page.getByRole("dialog", { name: "Grab the next up?" });
+      const cue = page.getByRole("status").filter({hasText:"Guest accepted."});
+      if (guestMotion) await page.evaluate(() => {
+        const animate = Element.prototype.animate;
+        window.guestMotionTrace = [];
+        Element.prototype.animate = function (frames, options) {
+          const animation = animate.call(this, frames, options);
+          if (this.matches(".service-traveler,.service-trace path,.service-status,[data-guest-heading]")) {
+            window.guestMotionTrace.push({ selector:this.getAttribute("class") || this.tagName, options, frames, animation });
+          }
+          return animation;
+        };
+      });
+      if (guestMotion) await take.click();
+      else await take.press("Enter");
       await dialog.waitFor();
       const box = await dialog.boundingBox();
       assert(box.x >= 0 && box.x + box.width <= width && Math.abs(box.y + box.height / 2 - 422) < 3);
@@ -96,7 +114,7 @@ try {
       assert.equal(await cue.count(), 0);
       await take.press("Enter");
       const write = page.waitForRequest(request => request.method() === "PATCH" && request.url().includes("/floor_public?"));
-      const confirm = dialog.getByRole("button", { name: "Take guest" });
+      const confirm = dialog.getByRole("button", { name: "Grab the next up", exact: true });
       if (outcome === "saved") {
         await confirm.evaluate(button => { button.click(); button.click(); });
       } else {
@@ -123,11 +141,33 @@ try {
         assert.equal(staleReads, 0, "a retired scope cannot retry its CAS or refetch");
         assert.equal(row.data.line[0].status, outcome === "scope-saved" ? "customer" : "waiting");
       } else if (outcome === "saved") {
+        if (guestMotion) assert.deepEqual(await page.evaluate(() => window.guestMotionTrace), []);
         assert.equal(await cue.count(), 0);
         releaseResponse();
         await cue.waitFor({ state: "attached" });
         assert.equal(row.data.line[0].status, "customer");
         assert.equal(await cue.getAttribute("role"), "status");
+        if (guestMotion) {
+          await page.waitForFunction(() => window.guestMotionTrace.some(animation => animation.options.duration === 230));
+          const trace = await page.evaluate(() => window.guestMotionTrace
+            .filter(({ animation }) => animation.playState !== "idle")
+            .map(({ animation, ...entry }) => entry));
+          assert.deepEqual(trace.map(animation => animation.options.duration), [535, 555, 230]);
+          assert.deepEqual(trace[0].frames.map(frame => frame.offset), [0, .24, .65, 1]);
+          assert.equal(trace[2].selector, "service-status guest-visual");
+          assert.deepEqual(trace[2].frames.map(frame => frame.transform), ["scale(.982)", "scale(1.022)", "scale(1)"]);
+          const status = page.locator(".service-status.guest-visual[data-arrived=true]");
+          assert.equal(await status.locator(".guest-meeting .service-person").count(), 1);
+          assert.equal(await status.locator(".guest-meeting .guest-avatar").count(), 1);
+          assert.equal(await status.locator("[data-guest-heading]:focus").count(), 1);
+          assert.equal(await status.locator("[data-guest-heading][data-arrived]").count(), 0);
+          assert.equal(await status.locator(".guest-handshake").evaluate(node => getComputedStyle(node).animationName), "guest-hello-mark");
+          await page.emulateMedia({ reducedMotion: "reduce" });
+          await status.waitFor({ state: "detached" });
+          assert.equal(await cue.count(), 1);
+          assert.equal(await page.locator(".service-flight:visible").count(), 0);
+          console.log(engine.name(), width, "confirmed guest motion", JSON.stringify(trace));
+        } else assert.equal(await page.locator(".service-flight:visible").count(), 0);
         await page.getByRole("button", { name: "Guest left", exact: true }).waitFor();
       } else {
         await page.getByRole("alert").filter({ hasText: outcome === "contested" ? /line changed/ : /confirm the guest/ }).waitFor();
@@ -136,6 +176,7 @@ try {
       }
       assert.equal(writes, 1);
       assert.deepEqual(errors, []);
+      await context.unrouteAll({ behavior: "wait" });
       await context.close();
       console.log(engine.name(), width, "guest", outcome, "passed");
     }
@@ -170,8 +211,8 @@ try {
       await login(page);
       const home = page.getByRole("tab", { name: "Home", exact: true });
       await home.waitFor();
-      if (await home.getAttribute("aria-selected") !== "true") await home.press("Enter");
-      await page.getByRole("button", { name: "Closing detail" }).press("Enter");
+      if (await home.getAttribute("aria-selected") !== "true") await home.click();
+      await page.getByRole("button", { name: "Closing detail" }).click();
       const closing = page.getByRole("dialog", { name: "Closing rates" });
       await closing.getByRole("button", { name: /Internet/ }).press("Enter");
       const chart = closing.locator(".mc-cline");
@@ -189,14 +230,14 @@ try {
           const goalY = Number(el.querySelector(".mc-cline-thr").getAttribute("y1"));
           const points = [...el.querySelector(".mc-cline-p").getAttribute("d").matchAll(/[ML] [\d.]+ ([\d.]+)/g)]
             .map(point => Number(point[1]));
-          const greenBoundary = Number(el.querySelectorAll("stop")[1].getAttribute("offset")) * 96;
+          const greenBoundary = Number(el.querySelectorAll("stop")[1].getAttribute("offset")) * el.querySelector("svg").viewBox.baseVal.height;
           return { goalY, greenBoundary, points };
         });
         if (scenario === "crossing") {
           assert(geometry.points.some(y => y < geometry.goalY) && geometry.points.some(y => y > geometry.goalY));
         } else {
           assert.equal(await chart.getByText(`At the ${goal}% goal.`, { exact: true }).count(), 1);
-          assert.equal(await chart.getByText(`${goal}%`, { exact: true }).count(), 1);
+          assert.equal(await chart.locator(".mc-cline-foot").getByText(`${goal}%`, { exact: true }).count(), 1);
           assert(geometry.points.every(y => Math.abs(y - geometry.goalY) < 0.05));
           assert(geometry.greenBoundary > geometry.goalY);
         }
@@ -205,6 +246,7 @@ try {
       assert.match(path, /^M .*L /);
       if (scenario === "crossing" || scenario === "unknown") graphs.push(path);
       if (evidence) await page.screenshot({ path: `${evidence}/trend-${engine.name()}-${width}-${scenario}.png` });
+      await context.unrouteAll({ behavior: "wait" });
       await context.close();
       console.log(engine.name(), width, "trend", scenario, "goal", goal, "passed");
     }
