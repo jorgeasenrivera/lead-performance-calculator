@@ -15,6 +15,7 @@ import {
   detectReportType, parseReport, parseDeliverySummaryRows, parseStoreRollup,
   mapDailyActivityGrid, mapDeliverySummaryGrid, matchStoreByName,
 } from "./_report-parsers.mjs";
+import { videoTotalsOf } from "./_video-totals.mjs";
 /* Where a store's figures live and which of them travel, shared with the app for
    the same reason the reader is: both sides write these rows, and a field list
    that drifts writes a row of the right shape in the right place with one column
@@ -437,6 +438,10 @@ function applyToStore(data, entries, sourceLabel) {
     const raw = type === "delivery-summary"
       ? parseDeliverySummaryRows(rows)
       : parseReport(rows, type);
+    // Keep clearly dated prior-period CSVs out of the current store-rate snapshot.
+    // The existing per-person import and its filing rules stay independent.
+    const videoTotals = fileDay && fileDay.slice(0, 7) !== month ? null : videoTotalsOf(rows, type);
+    if (videoTotals) M.videoTotals = { ...(M.videoTotals || {}), ...videoTotals };
     const parsed = {};
     let skipped = 0;
     for (const [k, v] of Object.entries(raw)) {

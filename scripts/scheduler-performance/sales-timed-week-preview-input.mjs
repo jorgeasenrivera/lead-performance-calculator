@@ -1,3 +1,4 @@
+import { restoreVideoRatesSales } from "./manager-video-rates-preview-input.mjs";
 import { createHash } from "node:crypto";
 // Historical preview: restore only the exact reviewed input, not arbitrary phone edits.
 const sha = source => createHash("sha256").update(source).digest("hex");
@@ -141,6 +142,7 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  source = restoreVideoRatesSales(source);
   // The Home hero and Coaching icon are excluded from the frozen Scheduler preview.
   if (sha(source) === "4c90211f2c2234338acf5ac3045b444ef4d85068ad97005dabb215d5b736604a") {
     source = source.replace("        onClick={() => { buzz(8); setSheet(\"coaching\"); }}>\n        <span className=\"sh-coaching-label\"><i className=\"sh-coaching-target\" aria-hidden=\"true\" />Coaching</span>\n        <span aria-hidden=\"true\">\u203a</span>\n      </button>", "        onClick={() => { buzz(8); setSheet(\"coaching\"); }}>Coaching <span aria-hidden=\"true\">\u203a</span></button>");

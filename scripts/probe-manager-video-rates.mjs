@@ -1,0 +1,130 @@
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { chromium, webkit } from "playwright";
+
+const engine = process.env.FEEL_BROWSER === "webkit" ? webkit : chromium;
+const browser = await engine.launch(engine === webkit ? {} : {
+  executablePath: process.env.FEEL_CHROME || undefined, args: ["--no-sandbox", "--no-proxy-server"],
+});
+const origin = process.env.FEEL_URL || "http://127.0.0.1:5596";
+assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+\/?$/);
+const evidence = process.env.PROBE_EVIDENCE_DIR;
+if (evidence) await mkdir(evidence, { recursive: true });
+const totals = {
+  bhVideoPct: { videos: 217, of: 403 }, engagedVideoPct: { videos: 412, of: 717 },
+  apptVideoDayPct: { videos: 406, of: 1445 },
+};
+const colors = { apptVideoDayPct: "#E0A100", bhVideoPct: "#12A06E", engagedVideoPct: "#12A06E" };
+const names = ["Video Day of Appt %", "BH Lead Personalized Video %", "Engaged Personalized Video %"];
+try {
+  for (const [width, scenario] of [[390, "known"], [1440, "known"], [320, "unknown"]]) {
+    const mobile = width < 600;
+    const context = await browser.newContext({ viewport: { width, height: 900 }, isMobile: mobile, hasTouch: mobile,
+      reducedMotion: "reduce", timezoneId: "America/New_York", serviceWorkers: "block" });
+    try {
+      await context.route("**/rest/v1/app_data?**", async route => {
+        if (route.request().method() !== "GET") return route.continue();
+        const response = await route.fetch();
+        const body = await response.json();
+        const tweak = row => {
+          if (row?.key === "lpc:config:v2") {
+            const requirements = Object.keys(totals).map(metric => ({ metric, min: 40 }));
+            const standards = row.value.standards;
+            return { ...row, value: { ...row.value, standards: { ...standards,
+              "sage-demo": { ...standards["sage-demo"], sales: { tiers: [{ name: "Standard", requirements }] } },
+            } } };
+          }
+          if (row?.key?.startsWith("lpc:store:sage-demo:") && row.value?.months) {
+            const month = "2026-12";
+            const previous = "2026-11";
+            const snapshot = scenario === "known" ? totals : { bhVideoPct: { videos: 0, of: 0 },
+              engagedVideoPct: { videos: 0, of: 717 }, apptVideoDayPct: null };
+            return { ...row, value: { ...row.value, months: { ...row.value.months,
+              [month]: { ...row.value.months[month], videoTotals: snapshot },
+              [previous]: { ...row.value.months[previous], videoTotals: totals },
+            } } };
+          }
+          return row;
+        };
+        await route.fulfill({ response, json: Array.isArray(body) ? body.map(tweak) : tweak(body) });
+      });
+      const page = await context.newPage();
+      await page.clock.setFixedTime(new Date("2026-12-18T16:00:00Z"));
+      await page.addInitScript(() => {
+        localStorage.setItem("lpc:last-view", "sage-demo");
+        localStorage.setItem("lpc:roundup:sage-demo:2026-12-18", "1");
+      });
+      await page.goto(origin);
+      await page.locator('input[type=email],input[autocomplete=username]').fill("demo@sageonline.app");
+      await page.locator('input[type=password]').fill("fictional");
+      for (const name of ["Close the round-up", "Back to work"]) await page.addLocatorHandler(
+        page.getByRole("button", { name, exact: true }), button => button.click());
+      await page.getByRole("button", { name: "Sign in", exact: true }).click();
+      const dials = page.locator(mobile ? ".bp-dial" : ".s2-mark[aria-label]");
+      try { await dials.first().waitFor(); } catch (error) {
+        console.log(await dials.first().evaluate(node => {
+          const ancestors = [];
+          for (let item = node; item; item = item.parentElement) {
+            const style = getComputedStyle(item);
+            const box = item.getBoundingClientRect();
+            ancestors.push([item.className, style.display, style.visibility, box.width, box.height]);
+          }
+          return ancestors;
+        }, { timeout: 2000 }).catch(() => null));
+        throw error;
+      }
+      const shown = await dials.evaluateAll((nodes, mobile) => nodes.map(node => ({
+        label: node.getAttribute("aria-label"),
+        text: node.querySelector(mobile ? ".bp-ring span" : "svg text")?.textContent,
+        color: mobile ? node.style.getPropertyValue("--c") : node.querySelector(".s2-dialrev")?.getAttribute("stroke"),
+        arc: mobile ? Number(node.style.getPropertyValue("--v")) :
+          Number(node.querySelector(".s2-dialrev")?.getAttribute("stroke-dasharray")?.split(" ")[0]),
+      })), mobile);
+      assert.equal(shown.length, 3, JSON.stringify(shown));
+      for (const [i, key] of Object.keys(colors).entries()) {
+        const shownRing = shown.find(ring => ring.label?.startsWith(names[i] + ","));
+        assert.ok(shownRing, JSON.stringify(shown));
+        const pair = scenario === "known" ? totals[key] : key === "engagedVideoPct" ? { videos: 0, of: 717 } : null;
+        const percent = pair ? 100 * pair.videos / pair.of : null;
+        assert.equal(shownRing.text, percent === null ? "—" : Math.round(percent) + "%");
+        assert.ok(Math.abs(shownRing.arc - (percent ?? 0)) < 0.01);
+        assert.equal(shownRing.color, scenario === "known" ? colors[key] :
+          key === "engagedVideoPct" ? "#C8352B" : "rgba(255,255,255,.55)");
+      }
+      if (evidence) await dials.first().locator("..").screenshot({ path: `${evidence}/rings-${engine.name()}-${width}.png` });
+      if (mobile) {
+        await dials.first().click();
+        await page.getByText(scenario === "known" ? "28% store report rate" : "Store report rate unavailable", { exact: true }).waitFor();
+      }
+      console.log(engine.name(), width, scenario, "PASS Manager rate labels, exact arcs and standard colors");
+      if (!mobile) {
+        await page.locator("button.sage-page-import:visible").click();
+        const upload = page.locator(".dropzone.dz2 input[type=file]");
+        await upload.waitFor({ state: "attached" });
+        const target = request => request.method() === "PATCH" &&
+          new URL(request.url()).searchParams.get("key") === "eq.lpc:store:sage-demo:v2";
+        const saved = page.waitForResponse(response => target(response.request()));
+        await upload.setInputFiles({ name: "manager-video-fixture.csv", mimeType: "text/csv", buffer: Buffer.from([
+          "User,BH Lead,,,Engaged,,",
+          "User,Opps,Personalized Video,Personalized Video %,Opps,Personalized Video,Personalized Video %",
+          "Dev Okonjo,10,1,0.1,10,0,0",
+          "Fictional Unlinked,90,4,0.04,90,5,0.06",
+        ].join("\n")) });
+        const response = await saved;
+        assert.equal(response.ok(), true);
+        assert.equal((await response.json()).length, 1, "the local store revision accepted the CAS");
+        const value = response.request().postDataJSON().value;
+        assert.deepEqual(value.months["2026-12"].videoTotals, {
+          ...totals, bhVideoPct: { videos: 5, of: 100 }, engagedVideoPct: { videos: 5, of: 100 },
+        });
+        assert.deepEqual(value.months["2026-11"].videoTotals, totals);
+        console.log(engine.name(), "PASS actual manual upload reached private store compare-and-swap");
+      }
+    } finally {
+      await context.unrouteAll({ behavior: "wait" });
+      await context.close();
+    }
+  }
+} finally {
+  await browser.close();
+}

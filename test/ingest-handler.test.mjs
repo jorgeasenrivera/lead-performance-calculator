@@ -173,3 +173,36 @@ test("a refreshed board row lists every roster person under people, whatever the
   assert.deepEqual(board.people.map((r) => r.id).sort(), ["p-fin", "p-jo", "p-test"], "everyone still on the roster can claim a name");
   assert.ok(!board.people.some((r) => r.id === "p-old"), "the departed cannot");
 });
+
+test("video attachments replace the private store-month count pair without publishing it", async () => {
+  const initial = seeded();
+  const other = { id: "fictional-other", name: "Fictional Other" };
+  initial["lpc:config:v2"].stores.push(other);
+  initial[storeKey(other.id)] = { roster: [], months: { "2025-10": { stats: {} } } };
+  initial[storeKey(STORE.id)].months["2025-10"] = { stats: {}, videoTotals: { bhVideoPct: { videos: 8, of: 10 } } };
+  initial[boardKey(STORE.id)] = { roles: [{ id: "sales" }] };
+  const report = (value, filename = "video.csv") => message({
+    to: "lpc-classicmazda@hollercrmreports.com", subject: "Video", filename,
+    csv: ["User,BH Lead,,,Engaged,,",
+      "User,Opps,Personalized Video,Personalized Video %,Opps,Personalized Video,Personalized Video %",
+      `Fin Smith,403,${value},0.54,717,412,0.57`].join("\n"),
+  });
+  let seed = initial;
+  for (const [value, expected] of [["217", { videos: 217, of: 403 }], ["217", { videos: 217, of: 403 }],
+    ["0", { videos: 0, of: 403 }], ["", null]]) {
+    const { out, db } = await run(seed, report(value));
+    assert.equal(out.code, 200, JSON.stringify(out.body));
+    const doc = db.get(storeKey(STORE.id));
+    const month = Object.keys(doc.months).find(key => key !== "2025-10");
+    assert.deepEqual(doc.months[month].videoTotals, { bhVideoPct: expected, engagedVideoPct: { videos: 412, of: 717 } });
+    assert.deepEqual(doc.months["2025-10"], initial[storeKey(STORE.id)].months["2025-10"]);
+    assert.deepEqual(db.get(storeKey(other.id)), initial[storeKey(other.id)]);
+    assert.doesNotMatch(JSON.stringify(db.get(boardKey(STORE.id))), /videoTotals/);
+    seed = Object.fromEntries(db);
+  }
+  const late = await run(seed, report("217", "video-2025-10-01.csv"));
+  assert.equal(late.out.code, 200);
+  assert.deepEqual(late.db.get(storeKey(STORE.id)).months["2025-10"].videoTotals, { bhVideoPct: { videos: 8, of: 10 } });
+  assert.deepEqual(Object.values(late.db.get(storeKey(STORE.id)).months).find(value => value.videoTotals?.engagedVideoPct).videoTotals,
+    { bhVideoPct: null, engagedVideoPct: { videos: 412, of: 717 } });
+});
