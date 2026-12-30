@@ -5,13 +5,14 @@
 .v108-floor-stage[data-guest=true] .v108-floor-console{padding:0;background:none;border:0;box-shadow:none}
 .v108-floor-guest-actions{display:grid;gap:8px;width:100%}
 .v108-seat-open{
-  display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;gap:7px;width:100%;
+  display:grid;grid-template-columns:35px minmax(0,1fr) auto;align-items:center;gap:7px;width:100%;
   min-height:51px;padding:6px 9px;text-align:left;border:1px solid #c5ceae;border-radius:12px;
   background:#e6e6ce;color:#243b2b;box-shadow:inset 0 -3px #b6b995;
 }
-.v108-seat-open i,.v108-floor-assist-keys button>i{display:grid;place-items:center;width:32px;height:32px;border-radius:8px;background:#c9e4c2;color:#234434}
+.v108-floor-assist-keys button>i{display:grid;place-items:center;width:32px;height:32px;border-radius:8px;background:#c9e4c2;color:#234434}
+.v108-seat-open>i{display:grid;place-items:center;width:35px;height:35px;flex:none;border-radius:8px;font-style:normal;background:#334637;color:#f9e4af;box-shadow:inset 0 -2px #1b3025}
 .v108-seat-open strong{font-size:15px}
-.v108-seat-open>span{display:flex;align-items:center;gap:3px;font-size:10px;font-weight:760}
+.v108-seat-open>span{display:flex;align-items:center;gap:3px;color:#3c412c;font-size:10px;font-weight:760;white-space:nowrap}
 .v108-floor-assist-keys{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .v108-floor-assist-keys button{
   display:grid;grid-template-columns:35px minmax(0,1fr);align-items:center;text-align:left;gap:6px;
@@ -53,7 +54,7 @@
 .room-confirm-popup[data-claim=guest] .room-confirm-actions .room-confirm-back{border-radius:999px;background:#dfe9de;padding-inline:12px;min-width:88px}
 .room-confirm-popup[data-claim=guest] .hint{font-size:12px}
 .v108-floor-action-confirm .room-confirm-actions button{border-radius:12px}
-.v108-floor-action-confirm .v108-floor-confirm-go{background:#244b39;color:#fff3d8;display:flex;align-items:center;justify-content:center;gap:7px}
+.v108-floor-action-confirm .room-confirm-actions .v108-floor-confirm-go{background:#244b39;color:#fff3d8;display:flex;align-items:center;justify-content:center;gap:7px}
 .v108-floor-action-confirm .v108-floor-confirm-back{background:#dfe9de;color:#1c3d2d}
 dialog.room-confirm-popup[data-claim=guest]{
   color:#1c3d2d;font:400 13px/1.35 "Public Sans",system-ui,sans-serif;

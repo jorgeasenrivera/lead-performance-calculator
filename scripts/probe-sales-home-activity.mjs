@@ -111,7 +111,7 @@ try{
         assert.ok((light+0.05)/(dark+0.05)>=4.5);
         const count=i===0?calls:video;
         assert.equal(item.hint,goal==="met"?undefined:goal==="below"?"Below goal.":
-          Number.isFinite(count)?"No goal configured.":"Not reported.");
+          Number.isFinite(count)?"No goal configured.":"Not reported");
       }
       assert.equal(result[2].complete,true,"Tasks still completes at 8 / 10");
       assert.deepEqual(result[2].pair,colors.tasks);
