@@ -438,8 +438,10 @@ async function checkPinchLeadIn(page) {
 }
 
 async function watchSettlement(page, commit) {
-  await page.evaluate(commit=>{
-    const layer = document.querySelector(commit ? ".sc-transfer" : ".sc-base");
+  // Await the moving layer while the gesture is still held. The touch command
+  // can return before React mounts the transfer.
+  const layer = page.locator(commit ? ".sc-transfer" : ".sc-base");
+  await layer.evaluate(layer=>{
     const card = layer?.querySelector(".sc-selected");
     const row = layer?.querySelector(".sc-days [aria-pressed=true]");
     const samples = [];
@@ -459,7 +461,7 @@ async function watchSettlement(page, commit) {
       if (!samples.at(-1)?.settled) sample();
       return samples;
     };
-  },commit);
+  });
   return async () => {
     await page.locator(".sc-rest").waitFor();
     const samples = await page.evaluate(()=>window.readCalendarSettlement());
