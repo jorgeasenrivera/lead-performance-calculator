@@ -1067,6 +1067,11 @@ test('manager video rates route separate exact current and historical source tre
  const p = policyForPullRequest(629);
  assert.equal(p.branch, 'codex/manager-video-store-rates');
  assert.equal(p.base.commit, 'ef9781e05b19c6393b8f0e382271de4bf5880d2f');
+ assert.deepEqual(p.eventBaseSnapshot, {
+  commit:'8d444f0031a156ae0dcc40d25ec560ae6b227120',
+  tree:'62b590311719392b4f2ca00e717ae9929a054f09',
+  reviewedBaseParents:['4f63c2fedbf37177a1e37e4c2048456ab64d9785','d1de8a1cdddee8ba7ee814fcd589eaa46408af71'],
+ });
  assert.equal(p.current.commit, '2671eecf48efb7efbc7dbe0f69e86a32e358133c');
  assert.equal(p.current.tree, '1cd5dae2d227dd79efde777a4f7fdb0ebf5cfd97');
  assert.deepEqual(p.current.parents, ['e3f1d4f04b18c076d80e7735529ba5e6dfdda38c']);
