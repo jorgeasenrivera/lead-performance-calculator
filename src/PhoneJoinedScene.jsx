@@ -1,4 +1,6 @@
 import React from "react";
+import { useSalesBadge } from "./SalesBadgePicker.jsx";
+import { badgeColors } from "./sales-badge-choice.mjs";
 import { phoneRailSpring } from "./sales-phone-rail-spring.mjs";
 
 function PhoneWaitingBadge({ waiting, animate, badge }) {
@@ -89,7 +91,15 @@ export function PhoneClock({ label, elapsed, primary = false }) {
 
 // The desk cells describe the current stationLine projection. Only the
 // existing room controls can request a mutation.
+export function PhoneHeading({ Icon }) {
+  return <header className="sales-phone-heading">
+    <span aria-hidden="true"><Icon glyph="handset" size={21} /></span>
+    <h1>Phone Line</h1>
+  </header>;
+}
+
 export function PhoneJoinedScene({ title, guidance, status, seats, ownId, queuePosition, badge, Icon, clocks, controls, animatePresence }) {
+  const badgeFill = badgeColors[useSalesBadge()?.choice.color] || "#f1d789";
   const held = seats.find(seat => seat.taken && seat.id === ownId);
   const stateOf = seat => {
     if (seat.taken) return seat.id === ownId ? ["held", "You"] : ["busy", "In use"];
@@ -126,12 +136,12 @@ export function PhoneJoinedScene({ title, guidance, status, seats, ownId, queueP
       {!held && rail}
     </div>;
   return <section className="sales-phone-joined-scene" data-seated={!!held} aria-label="Phone Line">
-    <header className="sales-phone-heading"><Icon glyph="handset" size={20} /><strong>Phone Line</strong></header>
+    <PhoneHeading Icon={Icon} />
     <div className="sales-phone-stage">
       <div className="sales-phone-scene">
         {held ? <>
           <div className="sales-phone-service">
-            <div className="sales-phone-workstation" aria-hidden="true">
+            <div className="sales-phone-workstation" style={{ "--badge-fill": badgeFill }} aria-hidden="true">
               <span>{badge}</span><i /><span><Icon glyph="handset" size={32} /></span>
             </div>
             <h2 className="sfl-title">{title}</h2>
