@@ -17898,7 +17898,7 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
                 aria-label={`${METRICS[v.m].label}, ${value === null ? v.source : value + "% · " + v.source}`}
                 style={{ "--v": (v.rate ?? 0) * 100, "--c": color }}>
                 <span className="bp-ring"><span>{value === null ? "—" : value + "%"}</span></span>
-                <span className="bp-dl">{METRIC_TINY[v.m] || METRICS[v.m].short}</span><small className="video-rate-source">{v.source}</small><SignalQualifier />
+                <span className="bp-dl">{METRIC_TINY[v.m] || METRICS[v.m].short}</span>{v.source !== "Associate average" && <small className="video-rate-source">{v.source}</small>}<SignalQualifier />
               </button>
             );
           })}
@@ -18643,7 +18643,7 @@ function StoreHero({ config, store, data, session, schedulerPrincipalEpoch = nul
                       aria-label={`${METRICS[v.m].label}, ${v.rate === null ? v.source : Math.round(v.rate * 100) + "% · " + v.source}`}>
                       <S2Dial value={v.rate === null ? null : Math.round(v.rate * 100)} arc={v.rate} ratio={v.ratio} size={84} />
                       <span className="s2-mklbl">{METRIC_TINY[v.m] || METRICS[v.m].short}</span>
-                      <small className="video-rate-source">{v.source}</small>
+                      {v.source !== "Associate average" && <small className="video-rate-source">{v.source}</small>}
                       <BloopWin cls={i >= videoDials.length - 1 ? "r" : ""} style={{ "--bw": v.ratio === null ? "var(--mute)" : goalTier(v.ratio, 1).col }}>
                         <div className="bw-title">{METRICS[v.m].label}</div>
                         <div className="bw-big">{v.rate === null ? v.source : <>{Math.round(v.rate * 100)}% <small>{v.source}</small></>}</div>

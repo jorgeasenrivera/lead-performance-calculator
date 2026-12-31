@@ -34,6 +34,10 @@ export function restoreVideoRatesSales(source) {
 
 export function restoreVideoRatesManager(source) {
   const sha = text => createHash("sha256").update(text).digest("hex");
+  if (sha(source) === "1b24849ac0e493fcaea7231955c2fb72f3b61a31228554a11ef9904a9158ca55") {
+    source = source.replaceAll("{v.source !== \"Associate average\" && <small className=\"video-rate-source\">{v.source}</small>}", "<small className=\"video-rate-source\">{v.source}</small>");
+    if (sha(source) !== "ec49a48e49523b3ff8eb268614a377d5cc291be4965d4e392d3caa214bdf0f28") throw Error("Manager video caption inverse did not restore the reviewed source");
+  }
   // Remove the exact associate-rate presentation before the existing inverse.
   if (sha(source) === "ec49a48e49523b3ff8eb268614a377d5cc291be4965d4e392d3caa214bdf0f28") {
     const lines = source.match(/[^\n]*\n|[^\n]+$/g);
