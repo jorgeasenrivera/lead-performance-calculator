@@ -409,6 +409,7 @@ try {
       } else {
         const preRail=await entry.locator(".mcf-track").boundingBox();
         const center=preRail.y+preRail.height/2;
+        const scrollBefore=await pane.evaluate(el=>el.scrollTop);
         const response = page.waitForResponse(r=>r.url().includes("/rest/v1/floor_public") && r.request().method()==="PATCH");
         await join.click();
         assert.ok((await response).ok());
@@ -421,7 +422,9 @@ try {
           await page.waitForFunction(()=>window.joinRest);
           const samples=await page.evaluate(()=>window.joinFrames);
           const end=await self.boundingBox();
-          assert(samples.every(r=>Math.abs(r.center-center)<1 && Math.abs(r.rail-center)<1),"badge and rail stay on the entry centerline");
+          const scrollAfter=await pane.evaluate(el=>el.scrollTop);
+          assert(samples.every(r=>Math.abs(r.center-center)<1 && Math.abs(r.rail-center)<1),
+            "badge and rail stay on the entry centerline "+JSON.stringify({center,scrollBefore,scrollAfter,first:samples[0],last:samples.at(-1)}));
           assert(samples[0].right<=1,"badge starts beyond the left edge");
           assert(new Set(samples.filter(r=>r.left>0 && r.left<end.x-2).map(r=>Math.round(r.left))).size>=4,"distinct visible badge poses");
           assert(samples.every((r,i)=>!i||r.left>=samples[i-1].left-1),"no reverse jump");
