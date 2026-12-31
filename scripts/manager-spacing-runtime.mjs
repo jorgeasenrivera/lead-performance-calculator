@@ -296,7 +296,15 @@ export const MANAGER_VIDEO_RATES_POLICY = Object.freeze({
  historical:POLICY.historical,qualification:MANAGER_ROCKED_ICON_POLICY.qualification,
  manifest:POLICY.manifest,requireMerge:true,
 });
+export const MANAGER_VIDEO_QUIET_RINGS_POLICY = Object.freeze({
+ repository:POLICY.repository,pullRequest:647,branch:'codex/manager-video-quiet-rings',
+ base:{commit:'0c8536411765b7950c68a61976407d9d01967e94',tree:'bce0c9e21da0f0e0c0b328ac1504e4c35699339b'},
+ current:{commit:'fc0416c6f15061462273cb1751fc4a0af9c6d0f0',tree:'f476b976785cb446ff5bee79729a12c498f5ef7d',parents:['67198f9784cd4abe47f16e2fd11fe150f0e7966f'],definitionChanges:[".github/workflows/manager-spacing.yml", ".github/workflows/manager-hero-spacing.yml", "scripts/hero-freshness.mjs", "scripts/manager-nav-current/color-phone.mjs", "scripts/manager-nav-current/manager-selector.mjs", "scripts/manager-nav-current/manager-spacing.mjs", "scripts/manager-spacing-runtime.mjs", "test/manager-spacing-runtime.test.mjs"]},
+ historical:MANAGER_VIDEO_RATES_POLICY.historical,qualification:MANAGER_VIDEO_RATES_POLICY.qualification,
+ manifest:MANAGER_VIDEO_RATES_POLICY.manifest,requireMerge:true,
+});
 export function policyForPullRequest(number){
+ if(number===647)return MANAGER_VIDEO_QUIET_RINGS_POLICY;
  if(number===629)return MANAGER_VIDEO_RATES_POLICY;
  if(number===616)return MANAGER_ROCKED_ICON_POLICY;
  if(number===606)return MANAGER_RECAP_PRINT_POLICY;

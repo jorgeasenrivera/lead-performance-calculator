@@ -482,7 +482,7 @@ test('Manager Pages and motion kit use the current Pages lanes in Chromium and W
  const steps=runner.split('      - name: ');
  const heat=steps.find(s=>s.startsWith('Exercise Manager Pages navigation'));
  const plain=steps.find(s=>s.startsWith('Exercise the current Calendar entry'));
- const pagesWhen="matrix.runtime == 'current' && (github.event.pull_request.number == "+n+" || github.event.pull_request.number == "+MOTION_KIT_POLICY.pullRequest+" || github.event.pull_request.number == "+MONTH_END_RECAP_COPY_POLICY.pullRequest+" || github.event.pull_request.number == "+SAGE_FONT_PAIR_POLICY.pullRequest+" || github.event.pull_request.number == "+HERO_FRESHNESS_POLICY.pullRequest+" || github.event.pull_request.number == "+MONTH_END_RECAP_PRINT_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_DAILY_REPORT_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_DAILY_SUMMARY_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_DAILY_ROWS_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_MANAGER_ROOMS_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_MANAGER_ROOMS_PARITY_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_MANAGER_PILL_DOCK_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_MANAGER_ASSOCIATE_CARD_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_MANAGER_DASHBOARD_HERO_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_MANAGER_PEOPLE_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_MANAGER_TARGETS_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_MANAGER_COACH_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_MANAGER_IMPORT_POLICY.pullRequest+" || github.event.pull_request.number == "+SCHEDULER_PUBLISH_SPACING_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_MANAGER_DASHBOARD_PARITY_POLICY.pullRequest+" || github.event.pull_request.number == 604 || github.event.pull_request.number == 606 || github.event.pull_request.number == 616 || github.event.pull_request.number == 629)";
+ const pagesWhen="matrix.runtime == 'current' && (github.event.pull_request.number == "+n+" || github.event.pull_request.number == "+MOTION_KIT_POLICY.pullRequest+" || github.event.pull_request.number == "+MONTH_END_RECAP_COPY_POLICY.pullRequest+" || github.event.pull_request.number == "+SAGE_FONT_PAIR_POLICY.pullRequest+" || github.event.pull_request.number == "+HERO_FRESHNESS_POLICY.pullRequest+" || github.event.pull_request.number == "+MONTH_END_RECAP_PRINT_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_DAILY_REPORT_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_DAILY_SUMMARY_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_DAILY_ROWS_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_MANAGER_ROOMS_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_MANAGER_ROOMS_PARITY_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_MANAGER_PILL_DOCK_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_MANAGER_ASSOCIATE_CARD_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_MANAGER_DASHBOARD_HERO_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_MANAGER_PEOPLE_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_MANAGER_TARGETS_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_MANAGER_COACH_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_MANAGER_IMPORT_POLICY.pullRequest+" || github.event.pull_request.number == "+SCHEDULER_PUBLISH_SPACING_POLICY.pullRequest+" || github.event.pull_request.number == "+MOBILE_MANAGER_DASHBOARD_PARITY_POLICY.pullRequest+" || github.event.pull_request.number == 604 || github.event.pull_request.number == 606 || github.event.pull_request.number == 616 || github.event.pull_request.number == 629 || github.event.pull_request.number == 647)";
  assert.ok(heat.includes("if: "+pagesWhen));
  assert.ok(heat.includes("PROBE_SCHEDULER_FLAG: '0'")&&heat.includes("PROBE_MANAGER_PAGES: '1'"));
  assert.ok(heat.includes('/manager-pages-integration')&&plain.includes('/hero-integration'));
@@ -1082,4 +1082,20 @@ test('manager video rates route separate exact current and historical source tre
  assert.equal(caller.split("number == 629 && github.head_ref == '" + p.branch + "' && github.base_ref == 'main'").length - 1, 2);
  assert.ok(runner.includes("number == 629 && '" + p.current.commit + "'"));
  assert.equal(p.requireMerge, true);
+});
+
+test('Manager caption cleanup uses the exact routed hero qualification', () => {
+ const p = policyForPullRequest(647);
+ assert.equal(p.branch, 'codex/manager-video-quiet-rings');
+ assert.equal(p.base.commit, '0c8536411765b7950c68a61976407d9d01967e94');
+ assert.equal(p.current.commit, 'fc0416c6f15061462273cb1751fc4a0af9c6d0f0');
+ assert.equal(p.current.tree, 'f476b976785cb446ff5bee79729a12c498f5ef7d');
+ assert.deepEqual(p.current.parents, ['67198f9784cd4abe47f16e2fd11fe150f0e7966f']);
+ assert.deepEqual(p.historical, policyForPullRequest(629).historical);
+ assert.deepEqual(p.manifest, policyForPullRequest(629).manifest);
+ assert.equal(p.requireMerge, true);
+ const caller = fs.readFileSync('.github/workflows/manager-spacing.yml', 'utf8');
+ const runner = fs.readFileSync('.github/workflows/manager-hero-spacing.yml', 'utf8');
+ assert.equal(caller.split("number == 647 && github.head_ref == '" + p.branch + "' && github.base_ref == 'main'").length - 1, 2);
+ assert.ok(runner.includes("number == 647 && '" + p.current.commit + "'"));
 });
