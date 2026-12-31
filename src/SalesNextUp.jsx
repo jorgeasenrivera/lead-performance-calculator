@@ -43,7 +43,7 @@ function railBadge(room, pane) {
 }
 
 // CSS cubic-bezier samples are parameterized by time (x), not by curve t.
-function irisEase(progress, [x1, y1, x2, y2]) {
+export function irisEase(progress, [x1, y1, x2, y2]) {
   if (progress <= 0 || progress >= 1) return progress;
   const curve = (t, a, b) => 3 * (1 - t) ** 2 * t * a + 3 * (1 - t) * t ** 2 * b + t ** 3;
   let lo = 0, hi = 1;

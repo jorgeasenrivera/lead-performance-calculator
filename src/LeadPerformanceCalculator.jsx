@@ -1,3 +1,4 @@
+import { SalesFloorEntry, arriveOnFloor } from "./SalesFloorEntry.jsx";
 import { FloorActionConfirmation, FloorGuestSheet, FloorTableKey } from "./SalesFloorGuestControls.jsx";
 import { SalesRoomToolbar, SalesLiveFloor, floorPresenceIcon } from "./SalesLiveFloor.jsx";
 import { RoomCuePix, SalesNextUp } from "./SalesNextUp.jsx";
@@ -10997,10 +10998,16 @@ function SeatBlock({ store, meId, plan, row, commit, sage = false, reduced, acti
    only transform animations stay on the compositor. */
 function McTrack({ line, meId, roster, showSelfName = false, pausedSelf, showClear, selfInitials }) {
   const ref = useRef(null);
+  const motion = React.useContext(SalesMotion);
   const waiting = (line || []).filter((p2) => p2.status === "waiting");
   const meIdx = waiting.findIndex((p2) => p2.id === meId);
   const ahead = meIdx >= 0 ? waiting.slice(0, meIdx) : waiting;
   const behind = meIdx >= 0 ? waiting.slice(meIdx + 1) : [];
+  const named = showSelfName && !pausedSelf;
+  const nameOf = person => {
+    const entry = roster?.find(r => r.id === person.id);
+    return String(entry?.name || entry?.label || person.name || person.label || "").trim();
+  };
   const labelOf = (id) => {
     const r = (roster || []).find((x) => x.id === id);
     const nm = (r && (r.label || r.name)) || "";
@@ -11010,19 +11017,24 @@ function McTrack({ line, meId, roster, showSelfName = false, pausedSelf, showCle
      short of the rounded end, whatever size it is drawn at, and everyone
      behind steps back from there, --p percent of the rail; the CSS turns
      that into a place, with --edge the head's radius plus that gap. */
-  const headL = (i) => i * 15;
-  const youL = ahead.length * 15;
-  const behindL = (k) => ahead.length * 15 + (k + 1) * 13;
+  const step = named ? Math.min(15, 80 / Math.max(1, waiting.length - 1)) : 15;
+  const headL = (i) => i * step;
+  const youL = ahead.length * step;
+  const behindL = (k) => ahead.length * step + (k + 1) * Math.min(step, 13);
   useTrackLight(ref, waiting.map((p2) => p2.id).join(","), ".mcf-pip, .mcf-you");
   useLineArrivals(ref, waiting.map((p2) => p2.id), ".mcf-pip, .mcf-you");
   return (
     <div className="mcf-track" ref={ref}>
-      <s className="lt" /><s className="lt" />
+      {named ? <span className="floor-stream" aria-hidden="true" data-still={motion?.effective}
+        style={{ right: waiting.length ? `calc(48px + ${headL(waiting.length - 1)}%)` : "18px" }} /> :
+        <><s className="lt" /><s className="lt" /></>}
       {/* A departure at the door is a shuffle, not a jump: each person moves
           40 ms after the one in front, from the door backwards. The delay
           rides every move, which on a join reads as the line making room. */}
       {ahead.map((p2, i) => (
-        <span key={p2.id} data-id={p2.id} className={"mcf-pip" + (i === 0 ? " hd" : "")} style={{ "--p": headL(i), transitionDelay: `${i * 40}ms` }}>{labelOf(p2.id)}</span>
+        <span key={p2.id} data-id={p2.id} className={"mcf-pip" + (i === 0 ? " hd" : "")} style={{ "--p": headL(i), transitionDelay: `${i * 40}ms` }}>
+          {named && nameOf(p2) ? <>{initialsOf(nameOf(p2))}<small data-floor-name="">{nameOf(p2).split(/\s+/)[0]}</small></> : labelOf(p2.id)}
+        </span>
       ))}
       {behind.map((p2, k) => (
         <span key={p2.id} data-id={p2.id} className="mcf-pip bh" style={{ "--p": behindL(k), transitionDelay: `${(ahead.length + 1 + k) * 40}ms` }}>{labelOf(p2.id)}</span>
@@ -12461,34 +12473,75 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
 
   const readPosition = () => (storeFence && canFix() ? readFix({ timeoutMs: 8000 }) : Promise.resolve(null));
 
+  const floorJoin = useRef(null);
+  const joinedTurn = useRef(null);
+  const [joinFailure, setJoinFailure] = useState("");
   async function joinAs(person) {
+    if (floorJoin.current || busy) return;
+    const scope = guestScope.current;
+    const epoch = authEpoch;
+    const current = () => epoch === authEpoch && guestScope.current === scope && date === today();
+    const operation = {};
+    floorJoin.current = operation;
     setBusy(true);
     setDoorNote(null);
-    const reading = await readPosition();
-    const door = doorCheck(reading, storeFence);
-    if (!door.allow) {
-      setDoorNote(door);
-      setBusy(false);
-      return;
-    }
-    try { localStorage.setItem(`lpcq:name:${store}`, person.label); } catch {}
-    remember(person.id);
-    commit((cur) => {
-      if (!cur) return null;
-      cur.line = cur.line || [];
-      if (!cur.line.some((p) => p.id === person.id)) {
-        cur.line.push({ id: person.id, label: person.label, joinedAt: qNowIso(), status: "waiting", statusAt: qNowIso() });
-        cur.history = cur.history || [];
-        /* How they got on is worth keeping. "Signed on from the lot" and "signed
-           on with a phone that would not say" are the same event to everybody
-           except the person reviewing an odd day later. */
-        cur.history.push({ t: qNowIso(), action: "signed-in", id: person.id, who: person.label, by: "self",
-          detail: door.why === "inside" ? "on the lot" : door.why });
+    setJoinFailure("");
+    try {
+      const reading = await readPosition();
+      if (account && !current()) return;
+      const door = doorCheck(reading, storeFence);
+      if (!door.allow) { setDoorNote(door); return; }
+      const add = cur => {
+        if (!cur) return null;
+        cur.line = cur.line || [];
+        if (!cur.line.some((p) => p.id === person.id)) {
+          cur.line.push({ id: person.id, label: person.label, joinedAt: qNowIso(), status: "waiting", statusAt: qNowIso() });
+          cur.history = cur.history || [];
+          /* How they got on is worth keeping. "Signed on from the lot" and "signed
+             on with a phone that would not say" are the same event to everybody
+             except the person reviewing an odd day later. */
+          cur.history.push({ t: qNowIso(), action: "signed-in", id: person.id, who: person.label, by: "self",
+            detail: door.why === "inside" ? "on the lot" : door.why });
+        }
+        return cur;
+      };
+      if (account) {
+        // Only a successful insert into this turn can start the entrance.
+        // An already-present member on a fresh CAS read needs no second write.
+        let inserted = false;
+        writes.current++;
+        let saved;
+        try {
+          saved = await mutateRow(cur => {
+            inserted = false;
+            if (!cur || cur.line?.some(p => p.id === person.id)) return null;
+            inserted = true;
+            return add(cur);
+          }, current);
+        } finally { writes.current--; }
+        if (!current()) return;
+        const member = saved?.line?.find(p => p.id === person.id);
+        if (!member) { await refetch(true, current); return; }
+        if (inserted) joinedTurn.current = { id: member.id, at: member.joinedAt, scope };
+        setRow(saved);
+      } else commit(add);
+      try { localStorage.setItem(`lpcq:name:${store}`, person.label); } catch {}
+      remember(person.id);
+      if (door.why !== "inside") setDoorNote(door);
+      setStep("done");
+    } catch (error) {
+      if (!account || current()) {
+        report("write", error);
+        buzz("refused");
+        setJoinFailure("Couldn’t confirm your place. Check the Up line before trying again.");
+        await refetch(true, current);
       }
-      return cur;
-    });
-    if (door.why !== "inside") setDoorNote(door);
-    setStep("done"); setBusy(false);
+    } finally {
+      if (floorJoin.current === operation) {
+        floorJoin.current = null;
+        setBusy(false);
+      }
+    }
   }
 
   function submitName() {
@@ -12916,6 +12969,20 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   /* One spine for every screen on the way in: the queue as it stands right now,
      which is the thing the person is actually here to find out. */
   const pageRef = useRef(null);
+  useLayoutEffect(() => {
+    const receipt = joinedTurn.current;
+    if (!receipt) return;
+    joinedTurn.current = null;
+    if (!account || !active || tab !== "floor" || eff !== "done" || !me || me.id !== receipt.id ||
+        me.joinedAt !== receipt.at || me.status !== "waiting" || receipt.scope !== guestScope.current) return;
+    const page = pageRef.current;
+    const heading = page?.querySelector(".sf-pane-floor.on .v108-floor-status h2");
+    if (heading && document.activeElement === document.body) {
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll:true });
+    }
+    if (!guestReduced) return arriveOnFloor(page);
+  }, [account, active, tab, store, date, eff, me?.joinedAt, me?.status, me?.id, guestReduced, guestReview, leaveChoice, helpOpen, helpPanel, line.map(p => p.id + ":" + p.status).join("|")]);
   useKeyboardInset(pageRef);
   /* The corner's lights and spine are drawn into the Home pane, see MyCorner.
      A state rather than a ref, because the corner has to render again once
@@ -12980,34 +13047,24 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     /* Through the account door, not on the line yet. The corner needs no line;
        the floor tab is the way on, with the line drawn so they can see what they
        are joining, and a plain word when the desk has not opened the day. */
-    const who = String(meFull || meLabel || "").split(/\s+/)[0];
     const open = !!row;
-    const onCount = line.filter((p) => p.status === "waiting").length;
+    const initials = initialsOf(meFull || meLabel);
     content = (
-      <div className="sf-live mcf sf-off mcf-home">
-        <div className="mcf-top">
-          <div className="mcf-cap">{open ? (onCount ? `${onCount} ON THE FLOOR` : "NOBODY ON YET") : (opensAt ? `OPENS AT ${clockLabel(opensAt)}` : "FLOOR NOT OPEN")}</div>
-          {open && <McTrack line={line} meId={null} roster={(row && row.roster) || []} />}
-          <div className="mcf-title">{open ? (who ? `Morning, ${who}` : "Morning") : "The floor isn't open yet"}</div>
-          <div className="mcf-sub">{open
-            ? (onCount ? "Get on and take your place in the line." : "You would be first.")
-            : (opensAt ? `Live Floor opens on its own at ${clockLabel(opensAt)}. Your corner is ready meanwhile.`
-              : "The desk opens Live Floor to start the day. Your corner is ready meanwhile.")}</div>
-          {doorNote && !doorNote.allow && (
-            <div className="sf-door sf-door-no">
-              <b>Not on the lot yet</b>
-              <span>{doorNote.note}</span>
-            </div>
-          )}
-          {open && accountPerson && (
-            <button className="sf-go mcf-go" disabled={busy} onClick={() => { buzz(10); joinAs({ id: accountPerson.id, label: accountPerson.label || shortLabel(accountPerson.name || "") }); }}>
-              {busy ? "Checking\u2026" : "Get me on"}
-            </button>
-          )}
-          {open && !accountPerson && (
-            <div className="mcf-sub">Your name is not on today's roster. Ask the desk.</div>
-          )}
-        </div>
+      <div className="sf-live mcf mcf-home v108-floor-live">
+        <SalesRoomToolbar tone="floor" title="Live Floor" icon={<PixIcon glyph="door" size={20} />}
+          badge={<SalesOwnBadge initials={initials} />}
+          onProfile={() => { buzz(8); setHelpOpen(true); }} />
+        <SalesFloorEntry active={active && tab === "floor"} reduced={guestReduced} busy={busy}
+          badge={<SalesOwnBadge initials={initials} />} doorNote={doorNote}
+          closed={!open && (opensAt ? `OPENS AT ${clockLabel(opensAt)}` : "FLOOR NOT OPEN")}
+          closedHint={opensAt ? `Live Floor opens on its own at ${clockLabel(opensAt)}. Your corner is ready meanwhile.`
+            : "The desk opens Live Floor to start the day. Your corner is ready meanwhile."}
+          rail={open && <McTrack line={line} meId={null} roster={row.roster || []} showSelfName showClear />}
+          join={open && accountPerson ? () => {
+            buzz(10);
+            joinAs({ id: accountPerson.id, label: accountPerson.label || shortLabel(accountPerson.name || "") });
+          } : null} />
+        {joinFailure && <p role="alert">{joinFailure}</p>}
       </div>
     );
     corner = (
