@@ -10,7 +10,9 @@ const src = readFileSync(new URL("../src/LeadPerformanceCalculator.jsx",import.m
 test("sales milestones stay above clocks without rewriting room state", () => {
   const phone = src.slice(src.indexOf("function SfLineLive"),src.indexOf("function QueueSignIn"));
   assert.match(phone,/kind === "seat" \? \([\s\S]*?glyph="handset"/);
-  assert.match(phone,/className="sfl-title"[\s\S]*<SfLineTimers[\s\S]*<SfDeskRow[\s\S]*<SfStatusSelect/);
+  assert.match(phone,/className="sfl-title"[\s\S]*<SfLineTimers[\s\S]*<SfDeskRow[\s\S]*\{controls\}/);
+  assert.match(phone,/const controls = mine[\s\S]*<SfTiles[\s\S]*<SfStatusSelect[\s\S]*action === "waiting" \? pick\(action\) : setRoomConfirm/);
+  assert.match(phone,/<PhoneJoinedScene[\s\S]*controls=\{controls\}/);
   const floor = src.slice(src.indexOf("function FloorSignIn"));
   assert.match(floor,/className="mcf-title sfr-guest-title"[\s\S]*?<McTimers/);
   const old = salesRoomsStatePreviewInput(salesSheetsPreviewInput(salesLeaderboardPreviewInput(phoneOwnReadCoreInput(src))));

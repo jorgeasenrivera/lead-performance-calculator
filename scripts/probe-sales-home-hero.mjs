@@ -172,7 +172,7 @@ try {
       return { width: node.offsetWidth, height: node.offsetHeight, left: bounds.left === label.left,
         mask: getComputedStyle(node).maskImage, decorative: node.getAttribute("aria-hidden") };
     });
-    assert.deepEqual([icon.width, icon.height, icon.left, icon.decorative], [16, 16, true, "true"]);
+    assert.deepEqual([icon.width, icon.height, icon.left, icon.decorative], [18, 18, true, "true"]);
     assert.match(icon.mask, /\/sage\/target\.png/);
     assert.ok(await page.evaluate(async () => {
       const asset = new Image();
