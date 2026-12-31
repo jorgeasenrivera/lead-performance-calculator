@@ -1,3 +1,4 @@
+import { SalesFloorRoster } from "./SalesFloorRoster.jsx";
 import { SalesFloorEntry, arriveOnFloor } from "./SalesFloorEntry.jsx";
 import { FloorActionConfirmation, FloorGuestSheet, FloorTableKey } from "./SalesFloorGuestControls.jsx";
 import { SalesRoomToolbar, SalesLiveFloor, floorPresenceIcon } from "./SalesLiveFloor.jsx";
@@ -11003,7 +11004,7 @@ function SeatBlock({ store, meId, plan, row, commit, sage = false, reduced, acti
    enters from the left and dies at the back of the line, one leaves your dot
    for the front. Their distances are pixels measured off the track, because
    only transform animations stay on the compositor. */
-function McTrack({ line, meId, roster, showSelfName = false, pausedSelf, showClear, selfInitials }) {
+function McTrack({ line, meId, roster, showSelfName = false, rosterActive, ownId, pausedSelf, showClear, selfInitials }) {
   const ref = useRef(null);
   const motion = React.useContext(SalesMotion);
   const waiting = (line || []).filter((p2) => p2.status === "waiting");
@@ -11031,7 +11032,8 @@ function McTrack({ line, meId, roster, showSelfName = false, pausedSelf, showCle
   useTrackLight(ref, waiting.map((p2) => p2.id).join(","), ".mcf-pip, .mcf-you");
   useLineArrivals(ref, waiting.map((p2) => p2.id), ".mcf-pip, .mcf-you");
   return (
-    <div className="mcf-track" ref={ref}>
+    <>
+    <div className="mcf-track" ref={ref} aria-hidden={named || undefined}>
       {named ? <span className="floor-stream" aria-hidden="true" data-still={motion?.effective}
         style={{ right: waiting.length ? `calc(48px + ${headL(waiting.length - 1)}%)` : "18px" }} /> :
         <><s className="lt" /><s className="lt" /></>}
@@ -11051,6 +11053,9 @@ function McTrack({ line, meId, roster, showSelfName = false, pausedSelf, showCle
       {showClear && !pausedSelf && !waiting.length && <span className="v108-floor-line-clear">Line clear</span>}
       {meIdx >= 0 && <span data-id={meId} className="mcf-you" style={{ "--p": youL, transitionDelay: `${ahead.length * 40}ms` }}><SalesOwnBadge initials={selfInitials || labelOf(meId)} />{showSelfName && <small data-queue-name aria-hidden="true">You</small>}</span>}
     </div>
+    {named && <SalesFloorRoster active={rosterActive} reduced={systemOrSalesMotion(motion?.enabled)}
+      line={line || []} nameOf={nameOf} initials={initialsOf} ownId={ownId} icon={<PixIcon glyph="users" size={17} />} />}
+    </>
   );
 }
 
@@ -13066,7 +13071,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
           closed={!open && (opensAt ? `OPENS AT ${clockLabel(opensAt)}` : "FLOOR NOT OPEN")}
           closedHint={opensAt ? `Live Floor opens on its own at ${clockLabel(opensAt)}. Your corner is ready meanwhile.`
             : "The desk opens Live Floor to start the day. Your corner is ready meanwhile."}
-          rail={open && <McTrack line={line} meId={null} roster={row.roster || []} showSelfName showClear />}
+          rail={open && <McTrack line={line} meId={null} roster={row.roster || []} showSelfName showClear rosterActive={active && tab === "floor"} ownId={meId} />}
           join={open && accountPerson ? () => {
             buzz(10);
             joinAs({ id: accountPerson.id, label: accountPerson.label || shortLabel(accountPerson.name || "") });
@@ -13137,7 +13142,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
           onProfile={() => { buzz(8); setHelpOpen(true); }} />} status={st} title={title}
           joinedAt={me.joinedAt} guestAt={me.statusAt} active={active && tab === "floor"} reduced={guestReduced}
           rail={<McTrack line={line} meId={st === "waiting" ? meId : null} roster={roster}
-            showSelfName showClear selfInitials={initialsOf(meFull || meLabel)} />}
+            showSelfName showClear rosterActive={active && tab === "floor"} ownId={meId} selfInitials={initialsOf(meFull || meLabel)} />}
           guest={st === "customer" ? <SalesGuestVisual badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />}
             reduced={guestReduced} cue={active && tab === "floor" && guestPresentation?.identity === guestClaimIdentity &&
               guestPresentation.at === me.statusAt ? guestPresentation : null} /> : null}
@@ -13164,7 +13169,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
             joinedAt={me.joinedAt} guestAt={me.statusAt} active={active && tab === "floor"} reduced={guestReduced}
             railLabel={`Up line, ${availableAhead} available ahead of you`}
             rail={<McTrack line={line} meId={meId} roster={roster}
-              showSelfName showClear selfInitials={initialsOf(meFull || meLabel)} />} />
+              showSelfName showClear rosterActive={active && tab === "floor"} ownId={meId} selfInitials={initialsOf(meFull || meLabel)} />} />
         ) : st === "waiting" ? (
           <div className="mcf-top">
             {account ? <div className="floor-up-compact" role="group" aria-label={isNext ? "Up line, you’re next" : `Up line, ${availableAhead} available ahead of you`}>

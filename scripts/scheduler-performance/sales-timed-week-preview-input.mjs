@@ -142,6 +142,19 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  // Restore the exact slim-rail source before applying its archived inverse.
+  if (sha(source) === "e74f137c11db4b92d21c85b8cedb00802f275b765b9b29cfd0e1b1df7fe27325") {
+    const lines = source.match(/[^\n]*\n|[^\n]+$/g);
+    for (const [start, end, previous] of [
+      [3488, 3489, ["      else ready.push({ rows, type, fileName: file.name });\n"]],
+      [3473, 3474, ["      const rows = (await loadPapa()).parse(text.replace(/^\\uFEFF/, \"\"), { skipEmptyLines: true }).data;\n"]],
+      [3147, 3153, []],
+      [3118, 3119, ["    for (const { rows, type, fileName } of entries) {\n"]],
+      [58, 59, []]
+    ]) lines.splice(start, end - start, ...previous);
+    source = lines.join("");
+    if (sha(source) !== "0ae2c6c6fa8b3bb06b61f0cc0d889287d3dc19180068ccaa293eaaf2d6081527") throw new Error("Manager video rates inverse did not restore the reviewed slim rail source");
+  }
   // Unstack the exact Manager import changes before restoring the Sales refresh.
   if (sha(source) === "c9b630dae9d6f2f99f65e7ab1cbc4a1565af8e3010c8e287df5162631e04479b") {
     const lines = source.match(/[^\n]*\n|[^\n]+$/g);
@@ -156,6 +169,21 @@ export function salesTimedWeekPreviewInput(source) {
     if (sha(source) !== "e76925ffd1de994e7be05e994582ff9c334e486aeaae9c6cf6b7ef8656769c42") throw new Error("Manager video rates inverse did not restore the reviewed Sales refresh");
   }
   source = restoreVideoRatesSales(source);
+  // The slimmer Up line must restore the exact #644 input.
+  if (sha(source) === "0ae2c6c6fa8b3bb06b61f0cc0d889287d3dc19180068ccaa293eaaf2d6081527") {
+    const lines = source.match(/[^\n]*\n|[^\n]+$/g);
+    for (const [start, end, previous] of [
+      [13164, 13165, ["              showSelfName showClear selfInitials={initialsOf(meFull || meLabel)} />} />\n"]],
+      [13137, 13138, ["            showSelfName showClear selfInitials={initialsOf(meFull || meLabel)} />}\n"]],
+      [13066, 13067, ["          rail={open && <McTrack line={line} meId={null} roster={row.roster || []} showSelfName showClear />}\n"]],
+      [11048, 11051, []],
+      [11027, 11029, ["    <div className=\"mcf-track\" ref={ref}>\n"]],
+      [10999, 11000, ["function McTrack({ line, meId, roster, showSelfName = false, pausedSelf, showClear, selfInitials }) {\n"]],
+      [0, 1, []]
+    ]) lines.splice(start, end - start, ...previous);
+    source = lines.join("");
+    if (sha(source) !== "e76925ffd1de994e7be05e994582ff9c334e486aeaae9c6cf6b7ef8656769c42") throw new Error("Up line inverse drift");
+  }
   // The explicit Floor arrival must restore the exact integrated #639 bytes.
   if (sha(source) === "e76925ffd1de994e7be05e994582ff9c334e486aeaae9c6cf6b7ef8656769c42") {
     const lines = source.match(/[^\n]*\n|[^\n]+$/g);
