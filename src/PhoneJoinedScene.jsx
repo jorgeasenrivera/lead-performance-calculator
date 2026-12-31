@@ -74,21 +74,21 @@ export function PhoneDaySummary({ joinedAt, session, onClose, onDetails }) {
     const timer = setInterval(() => { if (!document.hidden) setNow(Date.now()); }, 1000);
     return () => clearInterval(timer);
   }, []);
-  const duration = (from, to) => {
+  const duration = (from, end = now) => {
     const start = Date.parse(from);
-    const end = to ? Date.parse(to) : now;
-    if (!Number.isFinite(start) || !Number.isFinite(end)) return "Unavailable";
-    const seconds = Math.max(0, Math.floor((end - start) / 1000));
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end < start || end > now) return "Unavailable";
+    const seconds = Math.floor((end - start) / 1000);
     return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
   };
+  const deskEnded = session?.out != null;
   return <dialog ref={dialog} className="sales-phone-day" aria-labelledby="sales-phone-day-heading"
     onCancel={event => { event.preventDefault(); onClose(); }}>
     <header><h2 id="sales-phone-day-heading">My day at the desk</h2>
       <button type="button" aria-label="Close" onClick={onClose}>×</button></header>
     <dl>
-      <div><dt>On the line</dt><dd>{duration(joinedAt, session && !session.out ? session.in : null)}</dd></div>
-      {session && <div><dt>{session.out ? "Last desk session" : "At the desk"}</dt>
-        <dd>{duration(session.in, session.out)}</dd></div>}
+      <div><dt>Since joining</dt><dd>{duration(joinedAt)}</dd></div>
+      {session && <div><dt>{deskEnded ? "Last desk session" : "At the desk"}</dt>
+        <dd>{duration(session.in, deskEnded ? Date.parse(session.out) : now)}</dd></div>}
     </dl>
     <button type="button" onClick={onDetails}>Activity details</button>
   </dialog>;
