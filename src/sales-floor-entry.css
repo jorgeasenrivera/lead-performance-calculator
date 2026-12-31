@@ -1,3 +1,6 @@
+.lpc .sf-pane-floor.mc-floor > .sf-scroll[style*="--floor-join-offset"] > .q-stage {
+  min-block-size:calc(100% + var(--floor-join-offset));
+}
 .floor-entry{display:grid;justify-items:center;gap:9px;text-align:center;padding:clamp(15px,4vh,32px) 4px 18px}
 .floor-entry-pass{display:flex;align-items:center;justify-content:center;gap:17px;margin-bottom:8px;color:#eddbad}
 .floor-entry-lamps{display:flex;gap:7px;align-items:center}
@@ -18,7 +21,8 @@
 .v108-floor-live .floor-entry .floor-join:disabled{background:#314d3e;color:#bdd2be;border-color:#678572;box-shadow:none;cursor:default}
 @keyframes floor-entry-badge{from{opacity:.45;transform:translateY(9px) scale(.91)}to{opacity:1;transform:none}}
 @keyframes floor-entry-lamp{0%{opacity:.21}48%{opacity:1;background:#f1d9a5}100%{opacity:.58}}
-.v108-floor-entry-stage{margin-block:calc(clamp(18px,(var(--dvh,100dvh) - 566px)*.29,91px) + 21px) auto}
+/* Balance the remaining arrow without inserting a second icon. */
+.floor-entry .floor-join::before{content:"";flex:0 0 19px}
 .v108-floor-entry-stage .v108-floor-rail{margin-bottom:44px}
 .v108-floor-live .floor-entry :is(p,h2){margin:0}
 .v108-floor-live .floor-entry h2{font:800 clamp(26px,8.65vw,34px)/1.15 var(--font-display);letter-spacing:-.045em}
@@ -28,7 +32,6 @@
 .floor-entry-badge .sbp-mark i{width:56%;height:56%}
 .floor-entry[data-still=false] .floor-join:active{transform:translateY(2px) scale(.969)}
 @media(max-height:680px){
- .v108-floor-entry-stage{margin-block:6px auto}
  .v108-floor-entry-stage .v108-floor-rail{margin-bottom:0}
  .v108-floor-live .floor-entry{gap:5px;padding:8px 0}
  .v108-floor-live .floor-entry .floor-join{margin-top:0}

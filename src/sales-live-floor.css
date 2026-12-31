@@ -53,7 +53,11 @@
 .v108-floor-live > .v108-room-toolbar { margin:0; min-height:41px; }
 .v108-floor-live > .v108-room-toolbar .v108-room-profile { width:41px; height:41px; padding:2.5px; }
 .v108-floor-stage { width:100%; min-width:0; margin-block:auto; padding-block:8px 10px; }
-.v108-floor-stage[data-guest=false] { margin-block:calc(clamp(38px,(var(--dvh,100dvh) - 566px)*.36,132px) + 44px) auto; }
+/* Like the shared v108 room scene, keep the rail anchored while the content below it changes. */
+.v108-floor-entry-stage, .v108-floor-stage[data-guest=false] {
+  margin-block:calc(clamp(18px,(var(--dvh,100dvh) - 566px)*.29,91px) + 21px) auto;
+  padding-top:0;
+}
 .v108-floor-rail { margin:7px clamp(32px,12%,53px) 7px -16px; min-height:calc(62px / var(--sftxt,1)); }
 .v108-floor-rail .mcf-track {
   margin:0; height:calc(62px / var(--sftxt,1)); --edge:24px; background:#000; border:1.5px solid #829c82; border-left:0;
@@ -138,6 +142,7 @@
   .sf-live.mcf.v108-floor-live { padding-inline:12px; padding-top:calc(var(--sat,0px) + 4px); }
   .v108-floor-live .v108-room-heading h2 { font-size:22px; }
   .v108-floor-live .v108-floor-stage { margin-block:0; padding-block:2px; }
+  .v108-floor-entry-stage { margin-block:0 auto; }
   .v108-floor-live .v108-floor-status { min-height:0; }
   .v108-floor-live .floor-status-swipe > :is(h2,span) { margin:3px 0; font-size:21px; }
   .v108-floor-live .v108-floor-clocks { margin:3px 0; }
@@ -182,6 +187,7 @@
  .v108-floor-live > .v108-room-toolbar .v108-room-heading>span{width:calc(35px / var(--sftxt,1));height:calc(35px / var(--sftxt,1))}
  .v108-floor-live .v108-floor-stage[data-guest=false]{padding-block:0}
  .v108-floor-stage[data-guest=false] .v108-floor-rail{margin-block:1px}
+ .v108-floor-live .v108-floor-entry-stage .v108-floor-rail{margin-top:1px}
  .v108-floor-live .v108-floor-console .sf-seg-btn .room-cue-pix{width:20px;height:20px}
  .v108-floor-live .v108-floor-console .sf-seg{padding-block:1px}
 }
