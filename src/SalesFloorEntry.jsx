@@ -16,7 +16,7 @@ export function SalesFloorEntry({ active, reduced, busy, badge, rail, closed, cl
         outside ? "Return to the lot to join." : "Take your spot in the Up line.")}</p>
       {outside && <div className="sf-door sf-door-no" role="status"><b>Not on the lot yet</b><span>{doorNote.note}</span></div>}
       {join && <button type="button" className="floor-join" disabled={busy} onClick={join}>
-        <RoomCuePix glyph="walk" size={25} /><strong>{busy ? "Checking…" : "Join the floor"}</strong>
+        <strong>{busy ? "Checking…" : "Join the floor"}</strong>
         <RoomCuePix glyph="arrow" size={19} />
       </button>}
     </div>
