@@ -193,3 +193,7 @@
   transform:translate(calc(-1 * var(--edge,19px) - var(--p,0) * 1cqw - 50%),-50%);
  }
 }
+
+.v108-floor-waiting .v108-floor-stage[data-guest=false] { margin-bottom:0; padding-bottom:0; }
+.v108-floor-waiting .v108-floor-console { margin-bottom:auto; }
+.v108-floor-stage[data-reduced=true] + .v108-floor-console .sf-seg-pill { transition:none; }
