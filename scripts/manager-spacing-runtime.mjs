@@ -287,7 +287,17 @@ export const MANAGER_ROCKED_ICON_POLICY=Object.freeze({
  workLogBlob:'5c7881ca89bad8c514b2f7032364ad8f0f9a9e12',
  manifest:POLICY.manifest,requireMerge:true,
 });
+export const MANAGER_VIDEO_RATES_POLICY = Object.freeze({
+ repository:POLICY.repository,pullRequest:629,branch:'codex/manager-video-store-rates',
+ base:{commit:'78745b37fd55b659e4c8bc5f023fa2f6211b88f5',tree:'f45c207f7671f7d2b76c024e5a7f3b6792b77a88'},
+ eventBaseSnapshot:{commit:'8d444f0031a156ae0dcc40d25ec560ae6b227120',tree:'62b590311719392b4f2ca00e717ae9929a054f09',
+  reviewedBaseParents:['ef9781e05b19c6393b8f0e382271de4bf5880d2f','83d65c0e8759d57a38121a79955d0006471da07e']},
+ current:{commit:'fcad5d166fd5f5be7cc4ab6905c4d7bcdc37e415',tree:'80d4155c9ae4e08c2606cdd1ee875aa76b1ddbc9',parents:['30c756869bc158ec5925f1b4d79e159a3bd49f17','78745b37fd55b659e4c8bc5f023fa2f6211b88f5'],definitionChanges:[".github/workflows/manager-hero-spacing.yml", "scripts/hero-freshness.mjs", "scripts/manager-nav-current/color-phone.mjs", "scripts/manager-nav-current/manager-selector.mjs", "scripts/manager-nav-current/manager-spacing.mjs", "scripts/manager-spacing-runtime.mjs", "test/manager-spacing-runtime.test.mjs"]},
+ historical:POLICY.historical,qualification:MANAGER_ROCKED_ICON_POLICY.qualification,
+ manifest:POLICY.manifest,requireMerge:true,
+});
 export function policyForPullRequest(number){
+ if(number===629)return MANAGER_VIDEO_RATES_POLICY;
  if(number===616)return MANAGER_ROCKED_ICON_POLICY;
  if(number===606)return MANAGER_RECAP_PRINT_POLICY;
  if(number===604)return MANAGER_GOAL_ROLLOVER_POLICY;
@@ -359,7 +369,12 @@ function verifyDefinition(root,pr,policy){
  if(policy.current.parents)assert.deepEqual(git(root,'show','-s','--format=%P',policy.current.commit).split(' '),policy.current.parents,'exact source anchor parents');
  if(pr.base.sha!==policy.base.commit){
   assert.equal(git(root,'rev-parse',pr.base.sha+'^{tree}'),policy.eventBaseSnapshot.tree,'immutable PR event snapshot tree');
-  assert.deepEqual(git(root,'show','-s','--format=%P',policy.base.commit).split(' '),[pr.base.sha],'pinned snapshot is the exact parent of the current base');
+  const baseParents=git(root,'show','-s','--format=%P',policy.base.commit).split(' ');
+  const reviewedParents=policy.eventBaseSnapshot.reviewedBaseParents;
+  if(reviewedParents){
+   assert.deepEqual(baseParents,reviewedParents,'exact reviewed parents of the current base');
+   git(root,'merge-base','--is-ancestor',pr.base.sha,policy.base.commit);
+  }else assert.deepEqual(baseParents,[pr.base.sha],'pinned snapshot is the exact parent of the current base');
  }
  git(root,'merge-base','--is-ancestor',policy.base.commit,policy.current.commit);git(root,'merge-base','--is-ancestor',policy.current.commit,pr.head.sha);
  const changed=git(root,'diff','--name-only',policy.current.commit,pr.head.sha).split('\n').filter(Boolean).sort();

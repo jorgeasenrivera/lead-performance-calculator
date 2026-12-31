@@ -46,6 +46,7 @@ import {
   detectReportType, parseReport, parseDeliverySummaryRows, parseStoreRollup,
   mapDailyActivityGrid, mapDeliverySummaryGrid, reportBelongsElsewhere,
 } from "../api/_report-parsers.mjs";
+import { videoCoverageUpdates } from "../api/_video-totals.mjs";
 import {
   storeKey, actKey, floorStatsKey, boardKey, reportFileKey, restoreKey,
   BOARD_STAT_FIELDS, slimFloorStats, withChannels,
@@ -3105,7 +3106,7 @@ export default function LeadPerformanceCalculator() {
     const aliases = next.aliases || {};
     const canon = (k) => aliases[k] || k; // a renamed person folds into their existing record
 
-    for (const { rows, type, fileName } of entries) {
+    for (const { rows, type, fileName, cleanCsv } of entries) {
       const tickDay = tickDayFor(type);
       /* ---- The store's own line, which is not a person and never becomes one ----
          The Delivery Summary exports twice: one row per user, and one row for the
@@ -3134,6 +3135,12 @@ export default function LeadPerformanceCalculator() {
       // The PDF Delivery Summary is one grid holding all four channels, so it has
       // its own reader. Everything else is the familiar column-per-metric export.
       const raw = type === "delivery-summary" ? parseDeliverySummaryRows(rows) : parseReport(rows, type);
+      const videoTotals = cleanCsv ? videoCoverageUpdates(M.videoTotals, rows, type, fileName, month, today()) : {};
+      const videoMetrics = Object.keys(videoTotals);
+      if (videoMetrics.length) {
+        M.videoTotals = { ...M.videoTotals, ...videoTotals };
+        for (const metric of videoMetrics) reportedFields.push([month, "videoTotals", metric]);
+      }
       // fold every incoming name through the alias map, and drop anything on the
       // exclusion list. Reports contain roll-up rows like "Team A" that are not
       // people, and letting them through skews every average on the board.
@@ -3454,7 +3461,7 @@ export default function LeadPerformanceCalculator() {
         continue;
       }
       const text = await file.text();
-      const rows = (await loadPapa()).parse(text.replace(/^\uFEFF/, ""), { skipEmptyLines: true }).data;
+      const { data: rows, errors } = (await loadPapa()).parse(text.replace(/^\uFEFF/, ""), { skipEmptyLines: true });
       const type = detectReportType(rows, file.name);
       if (type === "wrong-channel-report") {
         // A per-channel delivery report was pulled instead of the Delivery Summary.
@@ -3469,7 +3476,7 @@ export default function LeadPerformanceCalculator() {
       // "delivery" means we saw a delivery report but couldn't tell which channel from the filename.
       // Rather than guess (and silently mis-file it), ask.
       if (type === "delivery") ambiguous.push({ rows, fileName: file.name });
-      else ready.push({ rows, type, fileName: file.name });
+      else ready.push({ rows, type, fileName: file.name, cleanCsv: errors.length === 0 });
     }
 
     if (log.length) setImportLog(log);
