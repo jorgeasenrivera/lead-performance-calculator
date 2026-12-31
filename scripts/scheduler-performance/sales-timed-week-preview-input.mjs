@@ -142,6 +142,23 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  // Only the exact shared Up line source can restore the reviewed #656 input.
+  if (sha(source) === "a549619e493304bea155e97a556ddb39be103f0752fc30a33328d1e3ca720143") {
+    const lines = source.match(/[^\n]*\n|[^\n]+$/g);
+    for (const [start, end, previous] of [
+      [13445, 13446, []],
+      [13342, 13348, []],
+      [13330, 13331, []],
+      [11055, 11056, ["      {meIdx >= 0 && <span data-id={meId} className=\"mcf-you\" style={{ \"--p\": youL, transitionDelay: `${ahead.length * 40}ms` }}><SalesOwnBadge initials={selfInitials || labelOf(meId)} />{showSelfName && <small data-queue-name aria-hidden=\"true\">You</small>}</span>}\n"]],
+      [11050, 11051, ["        <span key={p2.id} data-id={p2.id} className=\"mcf-pip bh\" style={{ \"--p\": behindL(k), transitionDelay: `${(ahead.length + 1 + k) * 40}ms` }}>{labelOf(p2.id)}</span>\n"]],
+      [11045, 11046, ["        <span key={p2.id} data-id={p2.id} className={\"mcf-pip\" + (i === 0 ? \" hd\" : \"\")} style={{ \"--p\": headL(i), transitionDelay: `${i * 40}ms` }}>\n"]],
+      [11039, 11040, ["        style={{ right: waiting.length ? `calc(48px + ${headL(waiting.length - 1)}%)` : \"18px\" }} /> :\n"]],
+      [11036, 11038, ["    <div className=\"mcf-track\" ref={ref} aria-hidden={named || undefined}>\n"]],
+      [0, 1, []]
+    ]) lines.splice(start, end - start, ...previous);
+    source = lines.join("");
+    if (sha(source) !== "e74f137c11db4b92d21c85b8cedb00802f275b765b9b29cfd0e1b1df7fe27325") throw new Error("Up line inverse drift");
+  }
   // Restore the exact slim-rail source before applying its archived inverse.
   if (sha(source) === "e74f137c11db4b92d21c85b8cedb00802f275b765b9b29cfd0e1b1df7fe27325") {
     const lines = source.match(/[^\n]*\n|[^\n]+$/g);

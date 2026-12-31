@@ -14,7 +14,7 @@ export function SalesFloorRoster({ active, reduced, line, nameOf, initials, ownI
   useLayoutEffect(() => {
     const rail = trigger.current.parentElement.querySelector(".mcf-track");
     const size = () => {
-      if (rail.clientWidth) rail.style.setProperty("--slot", rail.clientWidth / 100 + "px");
+      if (!rail.parentElement?.dataset.carry && rail.clientWidth) rail.style.setProperty("--slot", rail.clientWidth / 100 + "px");
     };
     // Install the initial width before enabling the queue's position
     // transitions. Otherwise the join flight targets the uncorrected slot.

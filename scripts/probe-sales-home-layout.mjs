@@ -211,8 +211,33 @@ try {
       await p.screenshot({path:file+"-coaching.png",animations:"disabled"});
       await p.keyboard.press("Escape");
       assert.equal(await p.getByRole("button",{name:"Coaching"}).evaluate(el=>document.activeElement===el),true);
+      if (text === "Large") await p.evaluate(() => {
+        window.carry = [];
+        const observe = () => {
+          const rail = document.querySelector(".sf-pane-floor.on .mcf-track");
+          if (rail) {
+            const r = rail.getBoundingClientRect();
+            window.carry.push([r.x, r.width, r.height]);
+            if (!rail.parentElement.dataset.carry) return;
+          }
+          requestAnimationFrame(observe);
+        };
+        requestAnimationFrame(observe);
+      });
       await rail.click();
       await p.getByRole("tab",{name:"Live Floor"}).and(p.locator("[aria-selected=true]")).waitFor();
+      await p.waitForFunction(() => !document.querySelector(".sf-pane-floor.on [data-carry]"));
+      const expanded = p.locator(".sf-pane-floor.on .v108-floor-rail .mcf-track");
+      const strip = await expanded.boundingBox();
+      assert(Math.abs(strip.x)<1 && Math.abs(strip.height-88)<1);
+      const lead = expanded.locator(".mcf-pip.hd");
+      assert(Math.abs((await lead.boundingBox()).width-52)<1);
+      assert.equal(await lead.locator("[data-floor-name]:visible").innerText(),"Morgan");
+      if (text === "Large") {
+        const frames = await p.evaluate(() => window.carry);
+        assert(frames.some(([x,w,h])=>Math.abs(x)<1 && w<strip.width && h>47 && h<87.9),
+          "real expanding Up line between Home and Floor " + JSON.stringify(frames));
+      }
       if(text==="Normal") {
         const dock = p.locator(".sales-room-dock");
         const dockStyle = await dock.evaluate(el=>({
@@ -360,9 +385,9 @@ try {
         const roster=page.getByRole("region",{name:"On the floor",exact:true});
         await roster.waitFor();
         const rail=await entry.locator(".mcf-track").boundingBox();
-        assert(Math.abs(rail.x)<1 && Math.abs(rail.height-40)<1,"slim rail reaches left edge");
+        assert(Math.abs(rail.x)<1 && Math.abs(rail.height-88)<1,"expanded Floor rail reaches left edge");
         assert((await entry.getByRole("button",{name:/Up line.*Hide names/}).boundingBox()).height>=44);
-        assert.equal(await entry.locator("[data-floor-name]:visible").count(),0);
+        assert.equal(await entry.locator("[data-floor-name]:visible").count(),await entry.locator(".mcf-pip").count());
         assert((await roster.locator("li strong").count())>0);
         await page.keyboard.press("Escape");
         await roster.waitFor({state:"hidden"});
