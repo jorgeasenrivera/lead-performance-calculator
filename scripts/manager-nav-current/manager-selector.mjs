@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {chromium,webkit} from 'playwright';
 import * as pagesNav from './pages-nav.mjs';
-const targetsRuntime=['42d838a3e363005c0ff6b94a121b705c21f379ce','77543bae26b6d88b08dd10f9a1e31f9102ca2cb9','38168fd65c5fed0572f8b5a566e5ca16e57d1df3','bf5a71fbfd9fa5718a2eef45c26d8c7e38af0c6d','ef5c5d550aeb479c842eaf157ff6b88f2b3f7d0c','568d272af3044f2a8539572bc9ae1c16c388339d','8ac967c34d7262e95504152f600ceaf6f69280a4','7eb514dae1ae55eb5f3e866ac766ade1a4f0910f','fcad5d166fd5f5be7cc4ab6905c4d7bcdc37e415','fc0416c6f15061462273cb1751fc4a0af9c6d0f0'].includes(process.env.SEARCH_RUNTIME_SHA);
+const targetsRuntime=['42d838a3e363005c0ff6b94a121b705c21f379ce','77543bae26b6d88b08dd10f9a1e31f9102ca2cb9','38168fd65c5fed0572f8b5a566e5ca16e57d1df3','bf5a71fbfd9fa5718a2eef45c26d8c7e38af0c6d','ef5c5d550aeb479c842eaf157ff6b88f2b3f7d0c','568d272af3044f2a8539572bc9ae1c16c388339d','8ac967c34d7262e95504152f600ceaf6f69280a4','7eb514dae1ae55eb5f3e866ac766ade1a4f0910f','fcad5d166fd5f5be7cc4ab6905c4d7bcdc37e415','fc0416c6f15061462273cb1751fc4a0af9c6d0f0','aff5f1b3d33ac5ace45df822c789ef1a5aa3a4bb'].includes(process.env.SEARCH_RUNTIME_SHA);
 const expectedPages=['Dashboard','Summary','History','Targets','People',...(targetsRuntime?['Monthly goal']:[])];
 const engine = process.env.FEEL_BROWSER || 'chromium';
 const url = process.env.FEEL_URL || 'http://127.0.0.1:5178/';
