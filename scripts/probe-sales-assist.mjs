@@ -38,7 +38,7 @@ async function waitForOwnRequest() {
   assert.fail("the fictional report never recorded the request");
 }
 const guest = (row) => ({...row,assists:[],line:[...row.line.filter(x=>x.id!==id),
-  {id,label:"Dev Demo",name:"Dev Demo",joinedAt:day + "T14:00:00Z",status:"customer",table:3}]});
+  {id,label:"Dev Demo",name:"Dev Demo",joinedAt:day + "T14:00:00Z",status:"customer",statusAt:day+"T15:51:00Z",table:3}]});
 function luminance(rgb) {
   const linear = rgb.match(/\d+/g).map(Number).map((channel) => {
     const value = channel / 255;
@@ -82,6 +82,54 @@ try {
     await p.getByRole("button",{name:"Sign in",exact:true}).click();
     for(const name of ["Close the round-up","Back to work"]) await p.addLocatorHandler(p.getByRole("button",{name,exact:true}),x=>x.click());
     await p.getByRole("tab",{name:"Live Floor"}).click();
+    if (kind === "to" && width === 390) {
+      // Same person and status, different customer. Poll the real room clock.
+      let attempts = 0, loseNext = false;
+      const replace = minute => changeFloor(row => ({...row, line:row.line.map(person =>
+        person.id === id ? {...person,statusAt:day+"T15:"+minute+":00Z"} : person)}));
+      await p.route("**/rest/v1/floor_public?**", async route => {
+        if (route.request().method() === "PATCH") {
+          attempts++;
+          if (loseNext) {
+            loseNext = false;
+            await replace(55);
+            return route.fulfill({json:[]}); // the original CAS lost
+          }
+        }
+        return route.continue();
+      });
+      const clock = minute => p.locator('.v108-floor-clock[data-primary=true] time[datetime="PT'+(60-minute)*60+'S"]').waitFor();
+      const request = async () => {
+        await p.locator(".fba-btn.to").click();
+        await p.locator('.sales-ask [data-n="2"]').click();
+        return p.getByRole("button",{name:"Request T.O.",exact:true});
+      };
+      await clock(51);
+      for (const [selector,minute] of [[".sales-ask",52],[".v108-floor-guest-sheet",53],[".v108-floor-action-confirm",54]]) {
+        if (minute === 52) await request();
+        if (minute === 53) {
+          await p.locator(".v108-seat-open").click();
+          await p.locator('.v108-floor-guest-sheet [data-n="2"]').click();
+        }
+        if (minute === 54) await p.locator(".v108-guest-return").click();
+        const dialog = p.locator(selector);
+        await dialog.waitFor();
+        await replace(minute);
+        await clock(minute);
+        assert.equal(await dialog.count(),0,selector+" must close on the new turn");
+        assert.equal(attempts,0);
+      }
+      loseNext = true;
+      await (await request()).click();
+      await clock(55);
+      await p.locator(".fba-receipt").waitFor({state:"detached"});
+      assert.equal(attempts,1,"no replay on replacement after CAS loss");
+      assert.equal(await ownRequest(),undefined);
+      const person = (await readFloor()).data.line.find(x=>x.id===id);
+      assert.equal(person.status,"customer");
+      assert.equal(person.table,3);
+      console.log(engine.name(),"guest changes close all drafts and fence CAS replay PASS");
+    }
     const label=kind==="to"?"T.O.":"FlyBy";
     let writes = 0;
     if (checkLocation) {

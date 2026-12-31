@@ -10624,7 +10624,19 @@ function AssistReceiptCue({ kind, claimed, spot, sage }) {
     {spot && <span className="sales-ask-spot">{spot}</span>}
   </div>;
 }
+// A customer's turn starts at the existing Floor status transition, not at
+// dialog submission. Never substitute a later occupant of the same line slot.
+function captureCustomerTurn(person) {
+  if (person?.status !== "customer" || !person.id || !Number.isFinite(Date.parse(person.joinedAt)) ||
+      !Number.isFinite(Date.parse(person.statusAt))) return null;
+  return { id: person.id, joinedAt: person.joinedAt, statusAt: person.statusAt, auth: authEpoch };
+}
+function sameCustomerTurn(person, turn) {
+  return !!turn && turn.auth === authEpoch && person?.id === turn.id && person.status === "customer" &&
+    person.joinedAt === turn.joinedAt && person.statusAt === turn.statusAt;
+}
 function AssistBlock({ meId, meName, fence, plan, row, commit, active = true, sage = false }) {
+  const reviewed = useRef(null);
   const reduce = React.useContext(SalesMotion)?.effective;
   const [open, setOpen] = useState(null);          // "fly" | "to" | null
   const [where, setWhere] = useState(null);        // table n, or "lot"
@@ -10648,6 +10660,7 @@ function AssistBlock({ meId, meName, fence, plan, row, commit, active = true, sa
      (fence.building); without one drawn, nothing is guessed. The lot ring
      cannot answer this question -- the showroom is inside the lot. */
   const sheetFor = (kind) => {
+    if (sage) reviewed.current = captureCustomerTurn(row?.line?.find(person => person.id === meId));
     const draft = ++suggestion.current;
     setOpen(kind); setWhere(null); setNote("");
     try {
@@ -10663,14 +10676,14 @@ function AssistBlock({ meId, meName, fence, plan, row, commit, active = true, sa
 
   const send = () => {
     if (!open || (sage && !active)) return;
-    const expected = row?.line?.find(person => person.id === meId);
+    const expected = reviewed.current;
+    if (sage && !sameCustomerTurn(row?.line?.find(person => person.id === meId), expected)) return dismissAsk();
     const ask = { id: uid(), t: qNowIso(), kind: open, byId: meId, byName: meName,
       table: where === "lot" ? null : where, spot: where === "lot" ? "lot" : "floor",
       note: note || null };
     commit((cur) => {
       if (!cur) return null;
-      if (sage && !(cur.line || []).some(person => person.id === meId && person.status === "customer" &&
-        person.statusAt === expected?.statusAt && person.joinedAt === expected?.joinedAt)) return null;
+      if (sage && !sameCustomerTurn(cur.line?.find(person => person.id === meId), expected)) return null;
       // one live ask per person: a second press replaces, never stacks
       cur.assists = [ask, ...((cur.assists || []).filter((a) => !(a.byId === meId && !a.doneAt)))].slice(0, 40);
       return cur;
@@ -10765,16 +10778,18 @@ function SeatBlock({ store, meId, plan, row, commit, sage = false, reduced, acti
   const me = ((row && row.line) || []).find((p) => p.id === meId);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(null);
+  const reviewed = useRef(null);
   const submitted = useRef(false);
   useEffect(() => { if (sage && !active) { setOpen(false); setDraft(null); } }, [sage, active]);
   if (!me || me.status !== "customer") return null;
   const seat = (n) => {
-    if (sage && (!active || submitted.current)) return;
+    const expected = reviewed.current;
+    if (sage && (!active || submitted.current || !sameCustomerTurn(me, expected))) return;
     if (sage) submitted.current = true;
     commit((cur) => {
       if (!cur) return null;
       const p = (cur.line || []).find((x) => x.id === meId);
-      if (sage && (!p || p.status !== "customer" || p.statusAt !== me.statusAt || p.joinedAt !== me.joinedAt ||
+      if (sage && (!sameCustomerTurn(p, expected) ||
         !(plan?.tables || []).some(table => String(table.n) === String(n)))) return null;
       if (p) p.table = n;
       return cur;
@@ -10789,6 +10804,7 @@ function SeatBlock({ store, meId, plan, row, commit, sage = false, reduced, acti
     const verify = (plan?.tables || []).find(table => String(table.n) === String(draft));
     return <>
       <FloorTableKey label={me.table == null ? null : label(me.table)} onOpen={() => {
+        reviewed.current = captureCustomerTurn(me);
         submitted.current = false; setDraft(me.table ?? null); setOpen(true);
       }} />
       {open && active && <FloorGuestSheet title="Tap your table" reduced={reduced} onClose={() => setOpen(false)}>
@@ -12376,7 +12392,9 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     joinAs(p);
   }
   const [floorPause, setFloorPause] = useState(null);
-  const pauseKey = [store, date, meId, me?.status].join("|");
+  const pauseKey = account && me?.status === "customer"
+    ? JSON.stringify([account, store, date, meId, me.status, me.joinedAt, me.statusAt, authEpoch])
+    : [store, date, meId, me?.status].join("|");
   const confirmingPause = floorPause?.key === pauseKey ? floorPause.action : null;
   useEffect(() => { setFloorPause(null); }, [pauseKey]);
   const [guestReview, setGuestReview] = useState(null);
@@ -12512,7 +12530,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     commit((cur) => {
       if (!cur) return null;
       const p = (cur.line || []).find((x) => x.id === meId);
-      if (expected && (!p || p.status !== expected.status || p.statusAt !== expected.statusAt || p.joinedAt !== expected.joinedAt)) return null;
+      if (expected && !sameCustomerTurn(p, expected)) return null;
       if (p) {
         cur.history = cur.history || [];
         if (status === "waiting") {
@@ -12529,11 +12547,12 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     });
   }
   // accidental check-in: reverse the auto-flip (within the store's window)
-  function undoCheckin() {
+  function undoCheckin(expected) {
     if (!meId) return;
     commit((cur) => {
       if (!cur) return null;
       const p = (cur.line || []).find((x) => x.id === meId);
+      if (expected && (!sameCustomerTurn(p, expected) || !p.autoFlip || !(Date.parse(p.accidentalUntil) > Date.now()))) return null;
       if (p) {
         p.status = "waiting"; p.statusAt = qNowIso(); p.autoFlip = false; p.accidentalUntil = null;
         cur.history = cur.history || [];
@@ -12905,12 +12924,14 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     }
     const configuredPlan = cfg?.stores?.find(item => item?.id === store)?.floorPlan;
     const guestPlan = configuredPlan?.tables?.length ? floorPlanOf(cfg, store) : null;
-    const authControls = st === "customer" ? <div className="v108-floor-guest-actions">
+    const authControls = st === "customer" && !captureCustomerTurn(me)
+      ? <p role="status">Guest timing unavailable. Check the current guest with the desk.</p>
+      : st === "customer" ? <div className="v108-floor-guest-actions">
       <SeatBlock key={pauseKey} store={store} meId={meId} plan={guestPlan} row={row} commit={commit} active={active && tab === "floor"} sage reduced={guestReduced} />
       <AssistBlock key={"assist:"+pauseKey} meId={meId} meName={meFull || meLabel} fence={storeFence}
         plan={guestPlan} row={row} commit={commit} active={active && tab === "floor"} sage />
-      {canUndo && <button type="button" onClick={event => setFloorPause({ action:"undo", key:pauseKey, origin:event.currentTarget })}>That is not my customer. Put me back in line.</button>}
-      <button type="button" className="v108-guest-return" onClick={event => setFloorPause({ action:"guest-left", key:pauseKey, origin:event.currentTarget })}>
+      {canUndo && <button type="button" onClick={event => setFloorPause({ action:"undo", key:pauseKey, turn:captureCustomerTurn(me), origin:event.currentTarget })}>That is not my customer. Put me back in line.</button>}
+      <button type="button" className="v108-guest-return" onClick={event => setFloorPause({ action:"guest-left", key:pauseKey, turn:captureCustomerTurn(me), origin:event.currentTarget })}>
         <RoomCuePix glyph="door" size={19} />Guest left
       </button>
     </div> : <SfStatusSelect value={st} variant={FLOOR_SEG} flags={FLOOR_SELF_FLAGS} deferPause renderIcon={floorPresenceIcon}
@@ -13282,9 +13303,11 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
         const onClose = () => setFloorPause(null);
         const onConfirm = () => {
           setFloorPause(null);
+          const expected = floorPause.turn;
+          if (!sameCustomerTurn(me, expected)) return;
           if (confirmingPause === "undo") {
-            if (me?.status === "customer" && me.autoFlip && Date.parse(me.accidentalUntil) > Date.now()) undoCheckin();
-          } else setFlag("waiting", me);
+            if (me.autoFlip && Date.parse(me.accidentalUntil) > Date.now()) undoCheckin(expected);
+          } else setFlag("waiting", expected);
         };
         const review = {
           "guest-left": ["Did the guest leave?", "You’ll return to the Up line.", "Guest left", "door"],

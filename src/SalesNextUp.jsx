@@ -146,7 +146,14 @@ function NextUpTakeover({ pulse, roomRef, finish, badge, particleMask }) {
           railBadge(roomRef.current, pulse.pane) !== original) return end();
       startAt = now;
       delete layer.dataset.irisPriming;
-      fallback = window.setTimeout(end, irisDuration);
+      // A stalled frame can cross the safety deadline before the 515ms
+      // return paints its endpoint. Use the same live landing and cleanup
+      // path as a normal finish instead of detaching a still-open aperture.
+      fallback = window.setTimeout(() => {
+        if (!target.isConnected || document.hidden) return end();
+        cancelAnimationFrame(frame);
+        paint(startAt + irisDuration);
+      }, irisDuration);
       paint(now);
     }
     frame = requestAnimationFrame(() => { frame = requestAnimationFrame(begin); });
