@@ -141,6 +141,13 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  // Strip the reviewed Home Closing control before applying the released inverse.
+  if (sha(source) === "08e7e0d159bd11d3bb25aa6cb197f57eafa0b0d9147d859fad33dc5601aab2f6") {
+    const closing = "          <span>Closing rates <b aria-hidden=\"true\">›</b></span>\n          <PixIcon glyph=\"chart\" size={19} />";
+    if (source.split(closing).length !== 2) throw Error("Home Closing control inverse anchor changed.");
+    source = source.replace(closing, "          <span><PixIcon glyph=\"chart\" size={14} />Closing rates</span>\n          <PixIcon glyph=\"arrow\" size={12} />");
+    if (sha(source) !== "97af1e8c12bda1d9b3819bc785bc0b1408c9226e2536695b874254a3d2682da3") throw Error("Home Closing control inverse did not restore released source.");
+  }
   // Restore the exact released source before inverting the frozen Sales preview.
   if (sha(source) === "97af1e8c12bda1d9b3819bc785bc0b1408c9226e2536695b874254a3d2682da3") {
     const edits = [

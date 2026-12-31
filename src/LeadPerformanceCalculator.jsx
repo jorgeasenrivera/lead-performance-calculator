@@ -11481,8 +11481,8 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
       {canOpenClosingDetail(closing, closingVideo) && (
         <button type="button" className="sh-rates" ref={closingTrigger} aria-haspopup="dialog"
           onClick={() => { buzz(8); setOpenCh(null); setSheet("closing"); }} aria-label="Closing detail">
-          <span><PixIcon glyph="chart" size={14} />Closing rates</span>
-          <PixIcon glyph="arrow" size={12} />
+          <span>Closing rates <b aria-hidden="true">›</b></span>
+          <PixIcon glyph="chart" size={19} />
         </button>
       )}
       <div className="sh-mode" aria-label="Monthly sales view">
