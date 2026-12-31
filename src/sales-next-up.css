@@ -1,0 +1,234 @@
+.room-cue-pix {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: var(--room-cue-size);
+  height: var(--room-cue-size);
+  background: currentColor;
+  -webkit-mask-image: var(--room-cue-pix);
+  mask-image: var(--room-cue-pix);
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  vertical-align: middle;
+}
+
+/* The room panes scroll horizontally inside their own viewport. */
+.sales-next-up-viewport {
+  position: fixed;
+  inset: 0;
+  z-index: 104;
+  pointer-events: none;
+}
+.sales-next-up-viewport .grab-next { pointer-events: auto; }
+/* Move the Floor console above Grab without changing its existing exit action. */
+.lpc .ar-room[data-room="floor"]:has(> .sales-next-up-viewport .grab-next:not([hidden])) .sf-pane-floor .sf-live.mcf {
+  padding-bottom: calc(155px + var(--sab, 0px));
+}
+
+.next-up-takeover {
+  z-index: 9;
+  pointer-events: none;
+  color: #e7edff;
+  place-items: center;
+  animation: next-iris-hold 2.16s ease both;
+  display: grid;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.next-iris-backdrop {
+  background: radial-gradient(at 50% 44%, var(--badge-night), color-mix(in srgb, var(--badge-night) 56%, #080a0c) 40%, #06080d 75%);
+  position: absolute;
+  inset: 0;
+}
+.next-iris-pix {
+  color: var(--badge-fill, #f1d789);
+  opacity: .3;
+  animation: next-iris-pix-drift .9s cubic-bezier(.18,.65,.26,1) var(--float-delay) both;
+  place-items: center;
+  display: grid;
+  position: absolute;
+  transform: translate(-50%,-50%);
+}
+.next-iris-owned-pix {
+  width: var(--next-iris-size);
+  height: var(--next-iris-size);
+  background: currentColor;
+  mask: var(--next-iris-mask) center / contain no-repeat;
+}
+.next-iris-pix:nth-child(3n) { color: var(--badge-rim, #fff0bb); }
+.next-up-board {
+  isolation: isolate;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  width: min(95%,450px);
+  min-height: clamp(265px,45%,330px);
+  display: flex;
+  position: relative;
+}
+.next-iris-emblem {
+  aspect-ratio: 1;
+  z-index: -1;
+  width: 188px;
+  position: absolute;
+  top: 46%;
+  left: 50%;
+  transform: translate(-50%,-54%) rotate(45deg);
+}
+.next-iris-emblem i {
+  border: 1px solid color-mix(in srgb, var(--badge-rim, #fff0bb) 49%, transparent);
+  border-radius: 7px;
+  animation: .6s ease-out .1s both iris-frame;
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 6px color-mix(in srgb, var(--badge-fill, #f1d789) 18%, transparent);
+}
+.next-iris-emblem i + i { opacity: .55; animation-delay: .22s; inset: 19px; transform: rotate(19deg); }
+.next-up-badge {
+  color: var(--badge-ink, #3b2b13);
+  background: var(--badge-fill, #f1d789);
+  border: 1px solid var(--badge-rim, #fff0bb);
+  border-radius: 50%;
+  place-items: center;
+  width: 83px;
+  height: 83px;
+  box-sizing: border-box;
+  margin-top: -23px;
+  font: 850 29px/1 "Sales Badge Mono", monospace;
+  display: grid;
+  position: relative;
+  box-shadow: inset 0 -5px color-mix(in srgb, currentColor 30%, transparent), 0 0 0 3px color-mix(in srgb, var(--badge-rim, #fff0bb) 42%, transparent), 0 0 34px color-mix(in srgb, var(--badge-fill, #f1d789) 51%, transparent);
+}
+.next-up-badge .sbp-mark {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  font: inherit;
+  color: inherit;
+}
+.next-iris-queue-name {
+  white-space: nowrap;
+  color: #dfede0;
+  letter-spacing: .02em;
+  font: 710 15px/1 "Plus Jakarta Sans", system-ui, sans-serif;
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 50%;
+  translate: -50%;
+}
+.next-up-wordmark {
+  text-align: center;
+  text-shadow: 0 3px #18273d;
+  margin-top: 23px;
+  animation: .46s cubic-bezier(.21,.75,.25,1) .29s both next-up-wordmark;
+}
+.next-up-wordmark span {
+  color: var(--badge-fill, #f1d789);
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  font: 800 10px "Sales Badge Mono", monospace;
+  display: flex;
+}
+.next-up-wordmark strong {
+  color: var(--badge-rim, #fff0bb);
+  text-transform: uppercase;
+  letter-spacing: -.045em;
+  margin-top: 4px;
+  font: 850 clamp(35px,10.8vw,64px)/1 "Plus Jakarta Sans", system-ui, sans-serif;
+  display: block;
+}
+button.grab-next {
+  z-index: 10;
+  /* Reserve the dock’s 59px height at the active Sales text scale. */
+  inset: auto 16px calc(max(26px, var(--sab, 0px)) + 17px + 59px * var(--sftxt, 1));
+  text-align: left;
+  border: 1px solid var(--badge-rim, #fff0bb);
+  min-height: 70px;
+  color: var(--badge-ink, #3b2b13);
+  background: linear-gradient(162deg, var(--badge-rim, #fff0bb), var(--badge-fill, #f1d789) 69%);
+  box-shadow: inset 0 2px #ffffffa0, inset 0 -4px color-mix(in srgb, currentColor 21%, transparent), 0 5px 0 color-mix(in srgb, var(--badge-fill, #f1d789) 53%, #0b261e), 0 11px 24px #041910b3;
+  border-radius: 15px;
+  grid-template-columns: 46px minmax(0,1fr) 30px;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 11px;
+  display: grid;
+  position: absolute;
+}
+button.grab-next[hidden] { display: none; }
+/* Prototype.tsx 1952–1957, mapped from Motion to equivalent CSS properties. */
+.sales-next-up-viewport:not([data-reduced-motion="true"]) .grab-next {
+  animation: v108-grab-enter .22s cubic-bezier(.22,.78,.24,1) backwards;
+  transition: transform .22s cubic-bezier(.22,.78,.24,1);
+}
+.sales-next-up-viewport:not([data-reduced-motion="true"]) .grab-next[data-pressed="true"]:not(:disabled) {
+  transform: translateY(4px) scale(.985);
+}
+@keyframes v108-grab-enter {
+  from { opacity: 0; translate: 0 8px; }
+  to { opacity: 1; translate: none; }
+}
+.grab-next strong { letter-spacing: -.046em; font: 800 calc(clamp(19px,5.6vw,26px) * var(--sftxt, 1))/1.05 "Plus Jakarta Sans", system-ui, sans-serif; }
+.grab-next-stamp, .grab-next-arrow { place-items: center; display: grid; }
+.grab-next-stamp {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: 10px;
+  width: 42px;
+  height: 42px;
+}
+.grab-next-arrow {
+  border-left: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  align-self: stretch;
+}
+button.grab-next:active:not(:disabled) {
+  box-shadow: inset 0 2px 6px color-mix(in srgb, currentColor 23%, transparent), 0 1px 0 color-mix(in srgb, var(--badge-fill, #f1d789) 53%, #0b261e);
+}
+button.grab-next:focus-visible { outline-offset: 4px; outline: 2px solid #fff9e2; }
+
+@media (prefers-reduced-motion: reduce) {
+  .next-up-takeover { display: none; }
+}
+
+[data-iris-lifted="true"] { visibility: hidden; }
+.next-up-takeover[data-round-trip="true"] { opacity: 1; animation: none; }
+.next-up-takeover[data-round-trip="true"] .next-up-badge { transform-origin: 0 0; font-size: 25px; }
+.sf-pane-floor .mcf-you [data-queue-name] {
+  position: absolute; top: calc(100% + 3px); left: 50%; transform: translateX(-50%);
+  white-space: nowrap; color: #dfede0;
+}
+.next-iris-queue-name:empty { display: none; }
+.next-up-horizon { display: none; }
+@keyframes next-iris-hold { 0%, 84% { opacity: 1; } 100% { opacity: 0; } }
+
+@keyframes iris-frame {
+  from { opacity: 0; scale: .72; }
+  to { opacity: .75; scale: 1; }
+}
+@keyframes next-iris-pix-drift {
+  from {
+    opacity: 0;
+    transform: translate(-50%,-50%) translate(calc(var(--float-x) * -.7),8px) scale(.76);
+  }
+  55% { opacity: .42; }
+  to {
+    opacity: .3;
+    transform: translate(-50%,-50%) translate(var(--float-x),var(--float-y)) scale(1);
+  }
+}
+@keyframes next-up-wordmark {
+  from { opacity: 0; transform: translateY(8px) scale(.97); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Publish the source pose for one paint before running the Iris artwork. */
+.next-up-takeover[data-iris-priming=true] :is(.next-up-wordmark,.next-iris-emblem i,.next-iris-pix){
+  animation-play-state:paused;
+}

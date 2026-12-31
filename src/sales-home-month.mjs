@@ -5,17 +5,23 @@ export function salesHomeMonthScope(store, month, account) {
   return JSON.stringify([store, month, account]);
 }
 
+export function linkedSalesFullName(people, account) {
+  const ownNames = new Set(people.filter(person => person.id === account).map(person => norm(person.name)));
+  if (ownNames.size !== 1) return null;
+  const [full] = ownNames;
+  if (people.some(person => person.id !== account && norm(person.name) === full)) return null;
+  return full;
+}
+
 export function salesHomeMonthSnapshot(board, store, month, account) {
   if (!account || board?.storeId !== store || board.ym !== month) return null;
   const stats = board.months?.[month]?.stats ?? null;
   const goals = board.goals ?? null;
   const people = [board.roster, board.people].flatMap(list => Array.isArray(list) ? list : [])
     .filter(person => person?.id && typeof person.name === "string" && norm(person.name));
-  const ownNames = new Set(people.filter(person => person.id === account).map(person => norm(person.name)));
-  if (ownNames.size !== 1) return null;
-  const [full] = ownNames;
+  const full = linkedSalesFullName(people, account);
+  if (!full) return null;
   const peers = people.filter(person => person.id !== account);
-  if (peers.some(person => norm(person.name) === full)) return null;
 
   // Resolve one published key for the entire screen, including goals and the
   // rank lookup. Similar-looking keys belonging to another ID never fill gaps.
@@ -29,7 +35,7 @@ export function salesHomeMonthSnapshot(board, store, month, account) {
     if (!peers.some(person => matchesAlias(person.name)) && aliases.length === 1 && norm(aliases[0]) === alias)
       reportKey = aliases[0];
   }
-  return { scope: salesHomeMonthScope(store, month, account), month, reportKey, stats, goals,
+  return { scope: salesHomeMonthScope(store, month, account), month, reportKey, stats, goals, linkedFullName: full,
     thresholds: board.thresholds ?? null };
 }
 
