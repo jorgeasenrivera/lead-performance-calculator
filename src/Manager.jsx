@@ -1,5 +1,6 @@
 import "./manager-mobile-people.css";
 import "./manager-dashboard-parity.css";
+import { VIDEO_RATE_FIELDS, videoRing } from "../api/_video-totals.mjs";
 import { selectedDayActivitySummary } from "./daily-activity-top-strip.mjs";
 import "./daily-activity-summary.css";
 import { selectedDayReportFormats, copyDailyReport, mobileReportImageNotice } from "./daily-report-email.mjs";
@@ -779,16 +780,16 @@ function installBloopManager() {
 /* A small goal dial for the hero: the ring is the value against its bar, the
    colour and glow are the tier, and at goal the stroke thickens like a needle
    pressed to the peg. Drawn for a dark ground. */
-function S2Dial({ value, ratio, size = 56 }) {
-  const t = goalTier(ratio, 1);
-  const p = Math.min(100, ratio * 100);
+function S2Dial({ value, ratio, size = 56, arc = ratio }) {
+  const t = ratio == null ? { cls: "", col: "rgba(255,255,255,.55)" } : goalTier(ratio, 1);
+  const p = Math.min(100, (arc ?? 0) * 100);
   const sw = ratio >= 1 ? 4.6 : 3.4;
   return (
     <svg className={t.cls} viewBox="0 0 36 36" style={{ width: size, height: size, display: "block" }}>
       <circle cx="18" cy="18" r="15.9" fill="none" stroke="rgba(255,255,255,.28)" strokeWidth={sw} />
       <circle className="s2-dialrev" cx="18" cy="18" r="15.9" fill="none" stroke={t.col} strokeWidth={sw}
-        strokeLinecap="round" strokeDasharray={`${p} 100`} transform="rotate(-90 18 18)" />
-      <text x="18" y="21.2" textAnchor="middle" style={{ font: "700 8px var(--font-mono)", fill: "#fff" }}>{value}%</text>
+        strokeLinecap={p === 0 ? "butt" : "round"} strokeDasharray={`${p} 100`} transform="rotate(-90 18 18)" />
+      <text x="18" y="21.2" textAnchor="middle" style={{ font: "700 8px var(--font-mono)", fill: "#fff" }}>{value == null ? "—" : `${value}%`}</text>
     </svg>
   );
 }
@@ -17567,8 +17568,7 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
     stamps.sort();
     return stamps.length ? stamps[stamps.length - 1] : null;
   })();
-  /* The three video standards, averaged the way the hero does it: each person
-     against the target their tier sets, capped at the target. */
+  // Individual qualifiers use each person's existing standard. The ring uses the store report.
   const videoDials = (() => {
     const roll = {};
     for (const role of config.roles || []) {
@@ -17580,18 +17580,22 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
         const own = new Map((ev?.tier?.requirements || []).map((r) => [r.metric, r.min]));
         const all = new Map();
         for (const t of tiers) for (const r of t.requirements || []) all.set(r.metric, Math.min(all.has(r.metric) ? all.get(r.metric) : Infinity, r.min));
-        for (const m of ["apptVideoDayPct", "engagedVideoPct", "bhVideoPct"]) {
+        for (const m of VIDEO_RATE_FIELDS) {
           if (!all.has(m)) continue;
           const min = own.has(m) ? own.get(m) : all.get(m);
           const need = min / 100;
           if (need <= 0) continue;
           const got = Math.min(1, (st?.[m] ?? 0) / need);
-          const r = roll[m] || (roll[m] = { below: 0, total: 0, sum: 0, min });
-          r.total++; r.sum += got; if (got < 1) r.below++;
+          const r = roll[m] || (roll[m] = { below: 0, total: 0, goals: [] });
+          r.total++; r.goals.push(min); if (got < 1) r.below++;
         }
       }
     }
-    return ["apptVideoDayPct", "engagedVideoPct", "bhVideoPct"].map((m) => (roll[m] ? { m, mean: roll[m].sum / roll[m].total, below: roll[m].below, total: roll[m].total, min: roll[m].min } : null)).filter(Boolean);
+    return ["apptVideoDayPct", "engagedVideoPct", "bhVideoPct"].flatMap(m => {
+      const record = roll[m];
+      const ring = videoRing(M, m, record?.goals || []);
+      return record || ring.rate !== null ? [{ m, ...ring, below: record?.below, total: record?.total }] : [];
+    });
   })();
 
   /* ---- the people ---- */
@@ -17682,9 +17686,8 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
     if (pop.k === "dial") {
       const v = videoDials.find((x) => x.m === pop.m);
       if (!v) return null;
-      const under = Math.round(v.mean * 100) < 100;
       return (<>
-        {hd(METRICS[pop.m].label, <><span className={"fr-st " + (under ? "away" : "in")}>{Math.round(v.mean * 100)}% of target</span><span className="fr-w">{v.below} of {v.total} below</span><span className="fr-w">target {v.min}%</span></>)}
+        {hd(METRICS[pop.m].label, <><span className="fr-st">{v.rate === null ? "Store report rate unavailable" : `${Math.round(v.rate * 100)}% store report rate`}</span>{v.total != null && <span className="fr-w">{v.below} of {v.total} below</span>}{v.goal !== null && <span className="fr-w">target {v.goal}%</span>}</>)}
         <div className="bp-defn">{METRIC_DESC[pop.m] || "Measured month to date."}</div>
         <div className="fr-acts"><button type="button" className="fr-b pri" onClick={() => { setDrill({ kind: "below", id: pop.m, label: "Below " + (METRIC_TINY[pop.m] || METRICS[pop.m].short) }); setLimitOnly(false); close(); }}>Who is below</button></div>
       </>);
@@ -17886,12 +17889,15 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
             );
           })}
           <span className="bp-sep" aria-hidden="true" />
-          {videoDials.length > 0 && <div className="bp-metric-title">Video standards <span>% of target</span></div>}
+          {videoDials.length > 0 && <div className="bp-metric-title">Video standards <span>Store report rates</span></div>}
           {videoDials.map((v) => {
-            const t = goalTier(v.mean, 1);
+            const color = v.ratio === null ? "rgba(255,255,255,.55)" : goalTier(v.ratio, 1).col;
+            const value = v.rate === null ? null : Math.round(v.rate * 100);
             return (
-              <button type="button" key={v.m} className="bp-dial" onClick={() => setPop({ k: "dial", m: v.m })} style={{ "--v": Math.round(v.mean * 100), "--c": t.col }}>
-                <span className="bp-ring"><span>{Math.round(v.mean * 100)}%</span></span>
+              <button type="button" key={v.m} className="bp-dial" onClick={() => setPop({ k: "dial", m: v.m })}
+                aria-label={`${METRICS[v.m].label}, ${value === null ? "store report rate unavailable" : value + "% store report rate"}`}
+                style={{ "--v": (v.rate ?? 0) * 100, "--c": color }}>
+                <span className="bp-ring"><span>{value === null ? "—" : value + "%"}</span></span>
                 <span className="bp-dl">{METRIC_TINY[v.m] || METRICS[v.m].short}</span><SignalQualifier />
               </button>
             );
@@ -18032,6 +18038,7 @@ function StoreHero({ config, store, data, session, schedulerPrincipalEpoch = nul
   // a manager nothing; this moves smoothly and shows ground being gained.
   // Each metric is capped at its target so one runaway number can't hide a gap.
   const metricRoll = {};
+  const videoGoals = {};
   let attSum = 0, attN = 0;
   for (const role of config.roles) {
     const tiers = config.standards?.[store.id]?.[role.id]?.tiers;
@@ -18059,6 +18066,7 @@ function StoreHero({ config, store, data, session, schedulerPrincipalEpoch = nul
         const got = Math.min(1, (st?.[req.metric] ?? 0) / need);
         sum += got; n++;
         const roll = metricRoll[req.metric] || (metricRoll[req.metric] = { below: 0, total: 0, sum: 0 });
+        if (VIDEO_RATE_FIELDS.includes(req.metric)) (videoGoals[req.metric] ||= []).push(req.min);
         roll.total++; roll.sum += got;
         if (got < 1) roll.below++;
       }
@@ -18321,11 +18329,11 @@ function StoreHero({ config, store, data, session, schedulerPrincipalEpoch = nul
     return { mk, dim, off, dNow, satsLeft, best };
   }, [dayUnits]);
   const lastImport = (data.importLog || [])[0] || null;
-  const videoDials = ["apptVideoDayPct", "bhVideoPct", "engagedVideoPct"]
-    .map((m) => metricRoll[m]
-      ? { m, mean: metricRoll[m].sum / metricRoll[m].total, below: metricRoll[m].below, total: metricRoll[m].total }
-      : null)
-    .filter(Boolean);
+  const videoDials = VIDEO_RATE_FIELDS.flatMap(m => {
+    const record = metricRoll[m];
+    const ring = videoRing(M, m, videoGoals[m] || []);
+    return record || ring.rate !== null ? [{ m, ...ring, below: record?.below, total: record?.total }] : [];
+  });
   const [dayPick, setDayPick] = useState(null);
   /* The delivery-against-target chart: every channel's close rate, month by
      month, against the store's targets. Built from the month documents so the
@@ -18631,17 +18639,14 @@ function StoreHero({ config, store, data, session, schedulerPrincipalEpoch = nul
                 <span className="s2-gcap"><PixIcon glyph="check" size={10} /> <SignalCopy full={"The video standards"} short={"Video standards"} /></span>
                 <div className="s2-marks">
                   {videoDials.map((v, i) => (
-                    <div key={v.m} className="s2-mark bloop-host" tabIndex={0}>
-                      {/* Ring grown from 54px and the "of target" line under it dropped on
-                         18 November at Jorge's word: the percentage in the ring
-                         says it. Three 84px rings still fit side by side at
-                         phone width. */}
-                      <S2Dial value={Math.round(v.mean * 100)} ratio={v.mean} size={84} />
+                    <div key={v.m} className="s2-mark bloop-host" tabIndex={0}
+                      aria-label={`${METRICS[v.m].label}, ${v.rate === null ? "store report rate unavailable" : Math.round(v.rate * 100) + "% store report rate"}`}>
+                      <S2Dial value={v.rate === null ? null : Math.round(v.rate * 100)} arc={v.rate} ratio={v.ratio} size={84} />
                       <span className="s2-mklbl">{METRIC_TINY[v.m] || METRICS[v.m].short}</span>
-                      <BloopWin cls={i >= videoDials.length - 1 ? "r" : ""} style={{ "--bw": goalTier(v.mean, 1).col }}>
+                      <BloopWin cls={i >= videoDials.length - 1 ? "r" : ""} style={{ "--bw": v.ratio === null ? "var(--mute)" : goalTier(v.ratio, 1).col }}>
                         <div className="bw-title">{METRICS[v.m].label}</div>
-                        <div className="bw-big">{Math.round(v.mean * 100)}% <small>of target on average</small></div>
-                        <div className="bw-sub">{v.below} of {v.total} below target</div>
+                        <div className="bw-big">{v.rate === null ? "Store report rate unavailable" : <>{Math.round(v.rate * 100)}% <small>store report rate</small></>}</div>
+                        {v.total != null && <div className="bw-sub">{v.below} of {v.total} below target</div>}
                         <div className="bw-desc">{METRIC_DESC[v.m] || "Measured month to date."}</div>
                       </BloopWin>
                     </div>

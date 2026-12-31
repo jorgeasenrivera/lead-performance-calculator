@@ -1,3 +1,4 @@
+import { restoreVideoRatesManager } from "./manager-video-rates-preview-input.mjs";
 import {createHash} from "node:crypto";
 const sha=source=>createHash("sha256").update(source).digest("hex");
 
@@ -137,6 +138,7 @@ const rockedIconSlots = [
   ]
 ];
 export function scheduleRoomSaveManagerInput(source) {
+  source = restoreVideoRatesManager(source);
   if (sha(source) === rockedIconCandidate) {
     for (const [from, to] of rockedIconSlots) {
       if (source.split(from).length !== 2) throw Error("Manager RockEd icon preview anchor changed.");

@@ -1,0 +1,119 @@
+export const VIDEO_RATE_FIELDS = ["apptVideoDayPct", "bhVideoPct", "engagedVideoPct"];
+
+const clean = value => String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+const validCount = value => Number.isSafeInteger(value) && value >= 0;
+
+function readCount(value) {
+  const text = String(value ?? "").trim();
+  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(text)) return null;
+  const count = Number(text.replaceAll(",", ""));
+  return validCount(count) ? count : null;
+}
+
+function sectionColumns(header, band, section, labels) {
+  const start = band.indexOf(section);
+  if (start < 0 || band.indexOf(section, start + 1) >= 0) return labels.map(() => -1);
+  const next = band.findIndex((cell, index) => index > start && cell);
+  const end = next < 0 ? header.length : next;
+  return labels.map(label => column(header, label, start, end));
+}
+
+function column(header, label, start, end) {
+  const index = header.indexOf(label, start);
+  return index >= start && index < end && (header.indexOf(label, index + 1) < 0 ||
+    header.indexOf(label, index + 1) >= end) ? index : -1;
+}
+
+const reportTotal = /^(?:grand |store |report |overall )?totals?$/;
+const groupTotal = /^(?:team|group|department)\b|\bsubtotals?$|\btotals?$/;
+
+function validDate(value) {
+  if (typeof value !== "string" || !/^20\d{2}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + "T00:00:00Z");
+  return Number.isFinite(date.valueOf()) && date.toISOString().slice(0, 10) === value;
+}
+
+function monthToDate(from, through) {
+  return validDate(from) && validDate(through) &&
+    from.endsWith("-01") && from.slice(0, 7) === through.slice(0, 7) && from <= through;
+}
+
+// Only a single explicit range establishes coverage. A month or lone date
+// says nothing about the first day actually included in the file.
+export function videoFilenameCoverage(filename) {
+  const range = /^[^\d/\\]*(20\d{2}-\d{2}-\d{2})(?:[-_ ]*to[-_ ]*|[-_ –—]+)(20\d{2}-\d{2}-\d{2})\.csv$/i;
+  const match = range.exec(String(filename ?? ""));
+  if (!match) return null;
+  const [, from, through] = match;
+  return monthToDate(from, through) ? { from, through } : null;
+}
+
+function total(rows, header, videosAt, ofAt) {
+  if (videosAt < 0 || ofAt < 0) return null;
+  let videos = 0, of = 0, declared = null;
+  const detail = new Set();
+  for (const row of rows) {
+    if (!row.some(value => clean(value))) continue;
+    const name = clean(row[0]);
+    if (header.every((cell, i) => clean(row[i]) === cell)) continue;
+    if (!reportTotal.test(name) && groupTotal.test(name)) continue;
+    const videoCount = readCount(row[videosAt]);
+    const opportunities = readCount(row[ofAt]);
+    if (!name || videoCount === null || opportunities === null || videoCount > opportunities) return null;
+    if (reportTotal.test(name)) {
+      if (declared) return null;
+      declared = { videos: videoCount, of: opportunities };
+      continue;
+    }
+    if (detail.has(name)) return null;
+    detail.add(name);
+    videos += videoCount;
+    of += opportunities;
+    if (!validCount(videos) || !validCount(of)) return null;
+  }
+  return detail.size && declared?.videos === videos && declared.of === of ? declared : null;
+}
+
+// Each recognized file owns only its metrics. A null result does not establish counts.
+export function videoTotalsOf(rows, type) {
+  if (type !== "video" && type !== "appointment") return null;
+  const header = (rows?.[1] || []).map(clean);
+  const band = (rows?.[0] || []).map(clean);
+  const records = rows?.slice(2) || [];
+  if (type === "appointment") {
+    const [ofAt] = sectionColumns(header, band, "appt data", ["total scheduled"]);
+    const [videosAt] = sectionColumns(header, band, "appt video", ["video day of appt"]);
+    return { apptVideoDayPct: total(records, header, videosAt, ofAt) };
+  }
+  return Object.fromEntries([["bhVideoPct", "bh lead"], ["engagedVideoPct", "engaged"]].map(([metric, section]) => {
+    const [videosAt, ofAt] = sectionColumns(header, band, section, ["personalized video", "opps"]);
+    return [metric, total(records, header, videosAt, ofAt)];
+  }));
+}
+
+// A filename and reconciled counts qualify coverage, but do not establish a
+// revision within an identical range. Keep the saved snapshot in that case.
+export function videoCoverageUpdates(previous, rows, type, filename, month, today) {
+  const coverage = videoFilenameCoverage(filename);
+  if (!coverage || coverage.from.slice(0, 7) !== month || coverage.through > today) return {};
+  const updates = {};
+  for (const [metric, pair] of Object.entries(videoTotalsOf(rows, type) || {})) {
+    const saved = previous?.[metric];
+    if (!pair || (monthToDate(saved?.from, saved?.through) && saved?.from === coverage.from &&
+      saved.through >= coverage.through)) continue;
+    updates[metric] = { ...pair, ...coverage };
+  }
+  return updates;
+}
+
+export function videoRing(month, metric, goals) {
+  const frequencies = new Map();
+  for (const goal of goals) {
+    if (Number.isFinite(goal) && goal > 0) frequencies.set(goal, (frequencies.get(goal) || 0) + 1);
+  }
+  const goal = [...frequencies].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? null;
+  const pair = month?.videoTotals?.[metric];
+  const rate = monthToDate(pair?.from, pair?.through) && validCount(pair?.videos) && validCount(pair?.of) && pair.of > 0 && pair.videos <= pair.of
+    ? pair.videos / pair.of : null;
+  return { rate, goal, ratio: rate !== null && goal !== null ? rate / (goal / 100) : null };
+}

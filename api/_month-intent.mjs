@@ -18,7 +18,8 @@ function reconcile(base, intended, current, path = []) {
   if (isDeepStrictEqual(base, current) || isDeepStrictEqual(intended, current)) return copy(intended);
   // A reported aggregate and its metadata describe one snapshot. Never merge
   // independently changed pieces into a synthetic source observation.
-  const snapshot = path.length === 2 && ['stated','reportInputs'].includes(path[1]);
+  const snapshot = (path.length === 2 && ['stated','reportInputs'].includes(path[1])) ||
+    (path.length === 3 && path[1] === 'videoTotals');
   if (!snapshot && (object(base) || base === absent) && object(intended) && object(current)) {
     const out = {};
     for (const k of new Set([...Object.keys(base === absent ? {} : base), ...Object.keys(intended), ...Object.keys(current)])) {

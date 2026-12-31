@@ -1,3 +1,4 @@
+import { restoreVideoRatesSales } from "./manager-video-rates-preview-input.mjs";
 import { createHash } from "node:crypto";
 // Historical preview: restore only the exact reviewed input, not arbitrary phone edits.
 const sha = source => createHash("sha256").update(source).digest("hex");
@@ -141,6 +142,7 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  source = restoreVideoRatesSales(source);
   // Restore the exact released source before inverting the frozen Sales preview.
   if (sha(source) === "97af1e8c12bda1d9b3819bc785bc0b1408c9226e2536695b874254a3d2682da3") {
     const edits = [
