@@ -60,6 +60,15 @@ try {
     await changeFloor(guest);
     const c=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,
       serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
+    await c.route("**/rest/v1/app_data?**", async route => {
+      if (route.request().method() !== "GET" || !decodeURIComponent(route.request().url()).includes("lpc:config:v2")) return route.continue();
+      const response = await route.fetch();
+      const data = await response.json();
+      const floorPlan = { tables: [{n:"2",x:20,y:20},{n:"3",x:40,y:20}], zones:[], doors:[] };
+      const seed = row => row?.value?.stores ? {...row,value:{...row.value,stores:row.value.stores.map(
+        store => store.id === "sage-demo" ? {...store,floorPlan} : store)}} : row;
+      return route.fulfill({response,json:Array.isArray(data) ? data.map(seed) : seed(data)});
+    });
     const p=await c.newPage(),errors=[];
     p.on("pageerror",e=>errors.push(e.message));
     p.setDefaultTimeout(20000);
@@ -72,8 +81,9 @@ try {
     for(const name of ["Close the round-up","Back to work"]) await p.addLocatorHandler(p.getByRole("button",{name,exact:true}),x=>x.click());
     await p.getByRole("tab",{name:"Live Floor"}).click();
     const label=kind==="to"?"T.O.":"FlyBy";
-    await p.locator(".fba-btn."+kind).click();
-    const picker=p.locator(".fba-sheet.ask");
+    const trigger = p.getByRole("button",{name:kind==="to"?"T.O.":"Flyby",exact:true});
+    await trigger.click();
+    const picker=p.getByRole("dialog",{name:kind==="to"?"Ask for a T.O.":"Ask for a Flyby",exact:true});
     const send=picker.getByRole("button",{name:kind==="to"?"Request T.O.":"Request Flyby",exact:true});
     const unselected = kind === "to" ? ["rgb(72, 44, 36)", "rgb(241, 199, 163)"]
       : ["rgb(27, 56, 44)", "rgb(192, 227, 187)"];
@@ -95,7 +105,7 @@ try {
       await p.getByRole("button", {name:"Cancel request", exact:true}).click();
       await p.locator(".fba-receipt").waitFor({state:"hidden"});
       await p.waitForFunction(() => !document.querySelector(".fba-receipt"));
-      await p.locator(".fba-btn."+kind).click();
+      await trigger.click();
     }
     // The current guest table is 3. Select another pin and check the write.
     const pin = picker.locator('.fbp-tbl[data-n="2"]');
