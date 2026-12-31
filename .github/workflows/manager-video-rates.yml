@@ -1,0 +1,54 @@
+name: Manager video rates
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'api/_video-totals.mjs'
+      - 'api/_month-intent.mjs'
+      - 'api/ingest.mjs'
+      - 'src/LeadPerformanceCalculator.jsx'
+      - 'src/Manager.jsx'
+      - 'scripts/probe-manager-video-rates.mjs'
+      - '.github/workflows/manager-video-rates.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  rings:
+    name: Manager video rates (${{ matrix.engine }})
+    runs-on: ubuntu-latest
+    container: mcr.microsoft.com/playwright:v1.63.0-noble
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    env:
+      FEEL_BROWSER: ${{ matrix.engine }}
+      VITE_SUPABASE_URL: http://127.0.0.1:5433
+      VITE_SUPABASE_ANON_KEY: mock-anon-key
+      SAGE_MOCK_SEED_AT: 2026-12-18T16:00:00Z
+      PROBE_EVIDENCE_DIR: manager-video-rate-evidence
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci
+      - run: npm i --no-save playwright@1.63.0
+      - name: Measure the Manager rings with fictional reports
+        shell: bash
+        run: |
+          node scripts/mock-supabase.mjs &
+          mock=$!
+          node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5596 --strictPort --config scripts/sales-browser/vite.config.js &
+          app=$!
+          trap 'kill "$mock" "$app" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:5596 >/dev/null; then break; fi
+            sleep 1
+          done
+          node scripts/probe-manager-video-rates.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: manager-video-rates-${{ matrix.engine }}
+          path: manager-video-rate-evidence

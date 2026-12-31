@@ -173,3 +173,54 @@ test("a refreshed board row lists every roster person under people, whatever the
   assert.deepEqual(board.people.map((r) => r.id).sort(), ["p-fin", "p-jo", "p-test"], "everyone still on the roster can claim a name");
   assert.ok(!board.people.some((r) => r.id === "p-old"), "the departed cannot");
 });
+
+test("video attachments only advance qualified private MTD counts and never publish them", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-31T18:00:00Z") });
+  const initial = seeded();
+  const other = { id: "fictional-other", name: "Fictional Other" };
+  initial["lpc:config:v2"].stores.push(other);
+  initial[storeKey(other.id)] = { roster: [], months: { "2025-10": { stats: {} } } };
+  initial[storeKey(STORE.id)].months["2025-10"] = { stats: {}, videoTotals: { bhVideoPct: { videos: 8, of: 10 } } };
+  initial[boardKey(STORE.id)] = { roles: [{ id: "sales" }] };
+  const month = "2026-12";
+  const file = (start, end) => `video-${start}_to_${end}.csv`;
+  const pair = (videos, of, through = "2026-12-30") => ({ videos, of, from: "2026-12-01", through });
+  const report = (value, filename = file("2026-12-01", "2026-12-30"), tail = []) => message({
+    to: "lpc-classicmazda@hollercrmreports.com", subject: "Video", filename,
+    csv: ["User,BH Lead,,,Engaged,,",
+      "User,Opps,Personalized Video,Personalized Video %,Opps,Personalized Video,Personalized Video %",
+      `Fin Smith,717,${value},0.57,1445,${value === "" ? "" : "406"},0.28`,
+      `Grand Total,717,${value},0.57,1445,${value === "" ? "" : "406"},0.28`, ...tail].join("\n"),
+  });
+  const appointment = await run(initial, message({
+    to: "lpc-classicmazda@hollercrmreports.com", subject: "Appointment video", filename: "appointment-2026-12-01_to_2026-12-30.csv",
+    csv: ["User,Appt Data,Appt Video", "User,Total Scheduled,Video Day of Appt",
+      "Fin Smith,3,1", "Fictional Unlinked,400,216", "Grand Total,403,217"].join("\n"),
+  }));
+  assert.equal(appointment.out.code, 200, JSON.stringify(appointment.out.body));
+  let seed = Object.fromEntries(appointment.db);
+  for (const [value, name, through, expected, tail] of [
+    ["412", undefined, "2026-12-30", 412],
+    ["412", undefined, "2026-12-30", 412],
+    ["1", undefined, "2026-12-30", 412], // no verified revision for the same window
+    ["1", file("2026-12-10", "2026-12-11"), "2026-12-30", 412],
+    ["1", file("2026-12-31", "2026-12-01"), "2026-12-30", 412],
+    ["1", file("2026-12-01", "2026-12-29"), "2026-12-30", 412],
+    ["", file("2026-12-01", "2026-12-31"), "2026-12-30", 412],
+    ["2", file("2026-12-01", "2026-12-31"), "2026-12-30", 412, ['"Team subtotal']],
+    ["0", file("2026-12-01", "2026-12-31"), "2026-12-31", 0],
+    ["412", undefined, "2026-12-31", 0],
+    ["412", "video.csv", "2026-12-31", 0],
+    ["412", "video-2025-10-01_to_2025-10-31.csv", "2026-12-31", 0],
+  ]) {
+    const { out, db } = await run(seed, report(value, name, tail));
+    assert.equal(out.code, 200, JSON.stringify(out.body));
+    const doc = db.get(storeKey(STORE.id));
+    assert.deepEqual(doc.months[month].videoTotals,
+      { apptVideoDayPct: pair(217, 403), bhVideoPct: pair(expected, 717, through), engagedVideoPct: pair(406, 1445, through) });
+    assert.deepEqual(doc.months["2025-10"], initial[storeKey(STORE.id)].months["2025-10"]);
+    assert.deepEqual(db.get(storeKey(other.id)), initial[storeKey(other.id)]);
+    assert.doesNotMatch(JSON.stringify(db.get(boardKey(STORE.id))), /videoTotals/);
+    seed = Object.fromEntries(db);
+  }
+});
