@@ -141,6 +141,23 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  // Restore the exact integrated source before inverting the waiting scene.
+  if (sha(source) === "4cfad6ac2a5e1b16d18d9f743e7e7b8455d265a2fa835158be94183e3e565491") {
+    const lines = source.match(/[^\n]*\n|[^\n]+$/g);
+    for (const [start, end, previous] of [
+      [13168, 13169, []],
+      [13161, 13162, ["          {!up && <div className=\"sf-links\">\n"]],
+      [13153, 13154, ["            <SfStatusSelect value={st} variant={FLOOR_SEG} flags={FLOOR_SELF_FLAGS} deferPause\n"]],
+      [13137, 13138, ["        <div className=\"sf-actions\">\n"]],
+      [13095, 13104, ["        {st === \"waiting\" ? (\n"]],
+      [13082, 13083, ["      <div className={\"sf-live mcf\" + (st !== \"waiting\" ? \" sf-off\" : \"\")}>\n"]],
+      [13066, 13067, []],
+      [7806, 7807, ["          <SfIcon name={st} size={22} />\n"]],
+      [7761, 7762, ["function SfStatusSelect({ value, variant, flags, onPick, deferPause = false }) {\n"]]
+    ]) lines.splice(start, end - start, ...previous);
+    source = lines.join("");
+    if (sha(source) !== "a8f7342337f2ea5837482d7520c0cebc10a3ee46b80c8faa939d6e93b7332844") throw Error("Integrated waiting scene inverse mismatch.");
+  }
   // Restore the exact Home and Phone composition before its existing inverse.
   if (sha(source) === "a8f7342337f2ea5837482d7520c0cebc10a3ee46b80c8faa939d6e93b7332844") {
     const lines = source.match(/[^\n]*\n|[^\n]+$/g);

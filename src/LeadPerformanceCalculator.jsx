@@ -7759,7 +7759,7 @@ function SfIcon({ name, size = 26 }) {
    Same mechanic as the bottom bar on the manager side: measured off the live
    segment rather than placed by index, because "On a call" is a wider word than
    "Away" and the labels differ per queue. */
-function SfStatusSelect({ value, variant, flags, onPick, deferPause = false }) {
+function SfStatusSelect({ value, variant, flags, onPick, deferPause = false, renderIcon }) {
   /* "Here" is always the first segment; the rest are whichever ways this queue
      lets you stand down. Live Floor has no "with customer" state of its own, so
      its track is three wide, not four. */
@@ -7804,7 +7804,7 @@ function SfStatusSelect({ value, variant, flags, onPick, deferPause = false }) {
           ref={(el) => { segRefs.current[st] = el; }}
           className={"sf-seg-btn" + (st === value ? " on" : "")}
           onClick={() => { if (st !== want.current) { if (!deferPause || st === "waiting") want.current = st; buzz(12); onPick(st); } }}>
-          <SfIcon name={st} size={22} />
+          {renderIcon ? renderIcon(st) : <SfIcon name={st} size={22} />}
           <span>{label(st)}</span>
         </button>
       ))}
@@ -13064,6 +13064,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
             </button>
           </div>
     );
+    const waitingFloor = account && st === "waiting" && !isNext;
     content = account && (isNext || st === "customer") ? (
       <div className="sf-live mcf v108-floor-live">
         {nudgeOn && <div className="sf-nudge"><PixIcon glyph="nudge" size={13} /> The desk is asking for you on the floor</div>}
@@ -13079,7 +13080,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
           actions={authControls} leave={floorLeave} safety={doorAside} />
       </div>
     ) : (
-      <div className={"sf-live mcf" + (st !== "waiting" ? " sf-off" : "")}>
+      <div className={"sf-live mcf" + (waitingFloor ? " v108-floor-live v108-floor-waiting" : st !== "waiting" ? " sf-off" : "")}>
         {nudgeOn && (
           <div className="sf-nudge"><PixIcon glyph="nudge" size={13} /> The desk is asking for you on the floor</div>
         )}
@@ -13092,7 +13093,15 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
             duration and a position, and the floor is not run on either of
             those: it is run on who is between you and the door. The controls
             below it are the new ones and they stayed. */}
-        {st === "waiting" ? (
+        {waitingFloor ? (
+          <SalesLiveFloor toolbar={<SalesRoomToolbar tone="floor" title="Live Floor" icon={<PixIcon glyph="door" size={20} />}
+            badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />}
+            onProfile={() => { buzz(8); setHelpOpen(true); }} />} status={st} title={title}
+            joinedAt={me.joinedAt} guestAt={me.statusAt} active={active && tab === "floor"} reduced={guestReduced}
+            railLabel={`Up line, ${availableAhead} available ahead of you`}
+            rail={<McTrack line={line} meId={meId} roster={roster}
+              showSelfName showClear selfInitials={initialsOf(meFull || meLabel)} />} />
+        ) : st === "waiting" ? (
           <div className="mcf-top">
             {account ? <div className="floor-up-compact" role="group" aria-label={isNext ? "Up line, you’re next" : `Up line, ${availableAhead} available ahead of you`}>
               <McTrack line={line} meId={meId} roster={roster} />
@@ -13126,7 +13135,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
             </>}
           </div>
         )}
-        <div className="sf-actions">
+        <div className={waitingFloor ? "v108-floor-console" : "sf-actions"}>
           {canUndo && <button className="sf-leave" onClick={() => { buzz(12); undoCheckin(); }} style={{ color: "var(--led)" }}>That is not my customer. Put me back in line.</button>}
           {st === "customer" && (
             <button type="button" className="sf-go mcf-go mcf-left" onClick={() => { buzz("taken"); setFlag("waiting"); }}>
@@ -13142,7 +13151,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
               they are drawn only while there is one. Jorge's decisions of 18
               September, B1 and B4. */}
           {st !== "customer" && (
-            <SfStatusSelect value={st} variant={FLOOR_SEG} flags={FLOOR_SELF_FLAGS} deferPause
+            <SfStatusSelect value={st} variant={FLOOR_SEG} flags={FLOOR_SELF_FLAGS} deferPause renderIcon={waitingFloor ? floorPresenceIcon : undefined}
               onPick={(action) => action === "waiting" ? setFlag(action) : setFloorPause({ action, key: pauseKey })} />
           )}
           <SeatBlock store={store} meId={meId} plan={floorPlanOf(cfg, store)} row={row} commit={commit} />
@@ -13150,13 +13159,14 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
             <AssistBlock meId={meId} meName={meFull || meLabel}
               fence={storeFence} plan={floorPlanOf(cfg, store)} row={row} commit={commit} active={active && (!account || tab === "floor")} />
           )}
-          {!up && <div className="sf-links">
+          {!waitingFloor && !up && <div className="sf-links">
             <button type="button" className="sf-link sf-link-quiet" onClick={askFloorExit}>
               <SfIcon name="door" size={14} /><span>Leave the floor</span>
             </button>
           </div>}
         </div>
         <MyStationDay row={row} meId={meId} store={store} date={date} />
+        {waitingFloor && <footer className="v108-floor-links">{floorLeave}</footer>}
         {up && (
           <div className={"sf-uptake" + (leaveChoice ? " sf-uptake-quiet" : "")}>
             {/* The ring is wrapped around the number rather than dropped into
