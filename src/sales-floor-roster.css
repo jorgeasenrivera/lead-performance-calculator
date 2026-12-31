@@ -20,7 +20,6 @@
 /* Keep Iris's separate lifted label available only during the reveal. */
 .v108-floor-rail [data-floor-name] { display:none }
 .v108-floor-rail [data-queue-name] { clip-path:inset(50%); overflow:hidden; height:1px }
-.v108-floor-rail .floor-stream { top:50%; transform:translateY(-50%) }
 .lpc .v108-floor-rail button.floor-roster-toggle {
   position:absolute; left:0; width:100%; top:50%; transform:translateY(-50%);
   /* Keep at least 44px during the shared press scale, including zoom rounding. */
