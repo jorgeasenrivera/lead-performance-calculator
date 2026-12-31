@@ -1,3 +1,5 @@
+import "./sales-phone-entry.css";
+import { PhoneDaySummary, PhoneJoinedScene } from "./PhoneJoinedScene.jsx";
 import { currentSalesHomeMonth, salesHomeMonthScope, salesHomeMonthSnapshot } from "./sales-home-month.mjs";
 import { SalesHomeHero } from "./SalesHomeHero.jsx";
 import { SalesActivitySheet } from "./SalesActivitySheet.jsx";
@@ -9512,7 +9514,7 @@ function useSalesBothDeparture(scopeRef, open, person, onDone) {
   return { available: !!start, checking: open && !fresh && !!account && person === account, pending, failure, run };
 }
 
-function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
+function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease, styled = false }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -9585,8 +9587,20 @@ function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
     else onFlag(k);
   };
 
+  const controls = mine
+        ? <SfTiles value={null} options={options} onPick={(action) => setRoomConfirm({ action, key: roomKey })} />
+        : <SfStatusSelect value={st} variant={LEAD_VARIANTS.line} flags={LINE_SELF_FLAGS} deferPause
+          onPick={(action) => action === "waiting" ? pick(action) : setRoomConfirm({ action, key: roomKey })} />;
+
   return (
     <>
+      {styled ? <PhoneJoinedScene title={kind === "offer" ? `Desk ${n} offered` : title}
+        guidance={kind === "offer" ? `Ask a manager to seat you at Desk ${n}.`
+          : kind === "free" ? "Ask a manager to seat you." : null}
+        status={st} seats={board.seats} ownId={meId}
+        queuePosition={myIdx >= 0 ? myIdx + 1 : null}
+        badge={<SalesOwnBadge initials={sfInitials(me.label || me.name)} />} Icon={PixIcon}
+        clocks={<SfLineTimers onLine={onLine} atDesk={atDesk} today={today} />} controls={controls} /> : (<>
       <div className={"sfl-top" + (kind === "seat" ? " sfl-seated" : "")}>
         <div className="sfl-hero">
           {st !== "waiting" ? (
@@ -9621,14 +9635,10 @@ function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
         <div className="sfl-title" key={title}>{title}</div>
         <SfLineTimers onLine={onLine} atDesk={atDesk} today={today} />
         <SfDeskRow seats={board.seats} meId={meId} />
-      </div>
+      </div>{controls}</>)}
       {/* One status control (consistency pass, item 3): the same pill the floor
           has, in the line's own colour; the tiles stay only for the two actions
           a seated person has, which are verbs, not states. */}
-      {mine
-        ? <SfTiles value={null} options={options} onPick={(action) => setRoomConfirm({ action, key: roomKey })} />
-        : <SfStatusSelect value={st} variant={LEAD_VARIANTS.line} flags={LINE_SELF_FLAGS} deferPause
-          onPick={(action) => action === "waiting" ? pick(action) : setRoomConfirm({ action, key: roomKey })} />}
       {confirming && <SalesRoomConfirm tone="phone" glyph={confirming === "leave" ? "handset" : "clock"}
         title={confirming === "leave" ? "Leave this desk?" : confirming === "lunch" ? "Going to lunch?" : "Stepping away?"}
         action={confirming === "leave" ? "Leave the desk" : confirming === "lunch" ? "Confirm lunch" : "Confirm away"}
@@ -9640,6 +9650,7 @@ function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
 
 function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = false,
   account = null, onSignOut = null, rooms = null, onRoom = null, active = true , onReady = null, dualDeparture = null }) {
+  const directPhone = !!account && variant.kind === "line";
   const [row, setRow] = useState(undefined);
   const [leaveChoice, setLeaveChoice] = useState(false);
   const [leftLine, setLeftLine] = useState(null);
@@ -9663,7 +9674,8 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
   const wipeT = useRef({ swap: null, end: null });
   /* The shell's bar at the foot waits for this: the first time the curtain
      lets go, the room is there. */
-  useEffect(() => { if (!held && onReady) onReady(); }, [held]); // eslint-disable-line react-hooks/exhaustive-deps
+  const readyForShell = directPhone ? row !== undefined : !held;
+  useEffect(() => { if (readyForShell) onReady?.(); }, [readyForShell, onReady]);
   /* The curtain's exit clears itself here, on its own effect, because the
      screen-change effect below re-runs the moment the first page is swapped
      in, and its cleanup would cancel the timer before it fired. */
@@ -9680,6 +9692,8 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
   const [selected, setSelected] = useState(null);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  const [phoneDaySummary, setPhoneDaySummary] = useState(false);
+  useEffect(() => { if (!active) setPhoneDaySummary(false); }, [active]);
   const [myDay, setMyDay] = useState(false);
   // The store's config (for standards and the support contact) and this person's own
   // numbers. Read only, and only their own row.
@@ -9825,7 +9839,7 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
   /* A stale code is a stale code; an account is never stale, so a line the
      desk has not opened is a plain word on home rather than a refusal. */
   else if (!isToday || (!valid && !account)) screen = "invalid";
-  else if (step === "done" && me) screen = "done";
+  else if (me && (directPhone || step === "done")) screen = "done";
   /* Through the account door and not on the line: one button, no typing,
      the same screen the floor gives them. */
   else if (account && !me) screen = "home";
@@ -9840,7 +9854,7 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
   // live screen (which don't change `screen`). Key it on screen + live status.
   const liveKey = (screen === "done" && me) ? `done:${me.status}${me.appt ? ":a" : ""}` : screen;
   useEffect(() => {
-    if (liveKey === shownKey) return undefined;
+    if (directPhone || liveKey === shownKey) return undefined;
     /* The curtain sat over the page while the line loaded, so the first page
        is already behind it: swap it in and let the curtain leave, rather than
        sweeping a second curtain in from the side. The line and the person
@@ -9863,7 +9877,7 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
     wipeT.current.swap = setTimeout(() => { setShown(screen); setShownKey(liveKey); }, MOTION.swap);
     wipeT.current.end = setTimeout(() => setWiping(false), MOTION.wipe);
     return undefined;
-  }, [liveKey, shownKey, screen]);
+  }, [directPhone, liveKey, shownKey, screen]);
   useEffect(() => () => { clearTimeout(wipeT.current.swap); clearTimeout(wipeT.current.end); }, []);
 
   /* Getting on is the screen changing under the finger, not a wait for the
@@ -9980,7 +9994,7 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
   const storeName = (row && row.storeName) || "Phone Line";
 
   // content is chosen by `shown`, which lags `screen` and swaps behind the curtain
-  const eff = (shown === "done" && !me) ? (account ? "home" : "name") : shown;
+  const eff = directPhone ? screen : (shown === "done" && !me) ? (account ? "home" : "name") : shown;
 
   /* One spine for every screen on the way in: the queue as it stands right now,
      which is the thing the person is actually here to find out. */
@@ -10018,7 +10032,27 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
     const onCount = line.filter((p) => p.status === "waiting").length;
     const roomOn = open && roomInUse(cfg, store, row);
     const seats = roomOn ? stationLine(stationPlanOf(cfg, store), row, { now: Date.now(), offers: stationModeOf(cfg, store) === "rotation" }).seats : [];
-    content = (
+    content = account && variant.kind === "line" ? (
+      <section className="sf-live sales-phone-entry" aria-label="Phone Line">
+        <header><PixIcon glyph="handset" size={20} /> <strong>Phone Line</strong></header>
+        {roomOn && <div className="sales-phone-entry-deck"><SfDeskRow seats={seats} meId={meId} /></div>}
+        {open && !roomOn && <McTrack line={line} meId={null} roster={row.roster || []} />}
+        <div className="sales-phone-entry-card">
+          {open && meEntry && <div className="sales-phone-entry-pass" aria-hidden="true">
+            <SalesOwnBadge initials={sfInitials(meEntry.label || meEntry.name || "")} />
+          </div>}
+          <h2>{open ? "Off the phone line" : "The line isn’t open yet"}</h2>
+          <p>{!open
+            ? opensAt ? `Opens at ${clockLabel(opensAt)}` : "The desk opens the Phone Line to start the day."
+            : meEntry ? "Take your spot in the queue for a desk." : "Your name is not on today’s roster. Ask the desk."}</p>
+          {open && <p className="sales-phone-entry-count">{onCount ? `${onCount} on the line` : "Nobody on yet"}</p>}
+          {open && meEntry && <button type="button" className="sales-phone-entry-join"
+            onClick={() => { buzz(10); joinAs({ id: meEntry.id, label: meEntry.label || meEntry.name || "" }); }}>
+            <PixIcon glyph="handset" size={25} /><strong>Join the line</strong><PixIcon glyph="arrow" size={19} />
+          </button>}
+        </div>
+      </section>
+    ) : (
       <div className="sf-live mcf sf-off mcf-home">
         <div className="mcf-top">
           <div className="mcf-cap">{open ? (onCount ? `${onCount} ON THE LINE` : "NOBODY ON YET") : (opensAt ? `OPENS AT ${clockLabel(opensAt)}` : "LINE NOT OPEN")}</div>
@@ -10060,7 +10094,7 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
     );
     const links = (
       <div className="sf-links">
-        <button type="button" className="sf-link" onClick={() => { buzz(10); setMyDay(true); }}>
+        <button type="button" className="sf-link" onClick={() => { buzz(10); if (account && variant.kind === "line") setPhoneDaySummary(true); else setMyDay(true); }}>
           <SfIcon name="mine" size={14} /><span>My day</span>
         </button>
         <button type="button" className="sf-link sf-link-quiet" onClick={variant.kind === "line" ? () => { setLeaveNotice(""); setLeaveChoice(true); } : leave}>
@@ -10072,17 +10106,17 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
        cord, the desk that is yours. Without one it is the queue it always was. */
     const roomOn = variant.kind === "line" && roomInUse(cfg, store, row);
     content = roomOn ? (
-      <div className={"sf-live sfl" + (st !== "waiting" ? " sf-off" : "")}>
+      <div className={"sf-live sfl" + (st !== "waiting" ? " sf-off" : "") + (account ? " sales-phone-joined" : "")}>
         {/* No mark up here: the floor's screen has none, and the bar at the
             foot already says which room this is. */}
         {nudge}
         <SfLineLive cfg={cfg} store={store} row={row} meId={meId} me={me}
-          onFlag={setFlag} onRelease={releaseSeat} />
+          onFlag={setFlag} onRelease={releaseSeat} styled={!!account} />
         <div className="sf-actions">{links}</div>
         <MyStationDay row={row} meId={meId} store={store} date={date} />
       </div>
     ) : (
-      <div className={"sf-live" + (st !== "waiting" ? " sf-off" : "")}>
+      <div className={"sf-live" + (st !== "waiting" ? " sf-off" : "") + (account && variant.kind === "line" ? " sales-phone-joined sales-phone-queue" : "")}>
         {mark}
         {nudge}
         <div className="sf-poswrap">
@@ -10155,10 +10189,14 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
       {active && leaveChoice && (me || bothDeparture?.pending || bothDeparture?.failure) && <SalesDepartureChoice tone="phone" onClose={() => setLeaveChoice(false)} onChoose={finishLineExit} dual={bothDeparture} />}
       {active && leftLine && <SalesDepartureDone tone="phone" forDay={leftLine.forDay} onDone={clearLeftLine} />}
       {active && leaveNotice && <div className="sales-departure-notice" role="alert">{leaveNotice}</div>}
-      <div className="q-stage" key={eff + (eff === "done" && me ? ":" + me.status : "")}>{content}</div>
-      <SageCurtain wiping={wiping} hold={held} />
+      <div className="q-stage" key={directPhone ? undefined : eff + (eff === "done" && me ? ":" + me.status : "")}>{content}</div>
+      {!directPhone && <SageCurtain wiping={wiping} hold={held} />}
       {/* Everyone gets a way out of a problem, including the people with no account. */}
       <HelpButton config={cfg} who={meLabel} store={store} context={`${variant.label} sign-in, ${store}, ${date}`} dark />
+      {active && phoneDaySummary && me && <PhoneDaySummary
+        joinedAt={me.joinedAt} session={sitsFor(row, meId).at(-1)}
+        onClose={() => setPhoneDaySummary(false)}
+        onDetails={() => { setPhoneDaySummary(false); setMyDay(true); }} />}
       {myDay && (
         <MyDay store={store} date={date} meId={meId} meName={meFull || meLabel} stats={mine} std={std} variant={variant}
           config={cfg} updatedAt={mineAt} monthStats={monthStats} thresholds={boardThr}
