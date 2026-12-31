@@ -1,29 +1,43 @@
 /* The centered stage is inside the zoomed Sales scrollport. Keep its far
    end inset but extend the flat end all the way to the pane edge. */
 .v108-floor-live .v108-floor-rail.floor-up-compact {
-  position:relative; min-height:0; width:auto;
+  position:relative; min-height:0;
   margin-left:calc(50% - 50vw / var(--sftxt,1));
-  height:calc(40px / var(--sftxt,1));
+  width:calc((100vw - 16px - clamp(32px, 12vw - 3.84px, 53px)) / var(--sftxt,1));
+  height:calc(88px / var(--sftxt,1)); --face:32px; --front:52px; --cap:41px; --gap:10px;
 }
 .v108-floor-live .v108-floor-guest-header .v108-floor-rail.floor-up-guest {
-  margin-right:42px; height:calc(36px / var(--sftxt,1));
+  margin-right:42px; width:calc((100vw - 80px) / var(--sftxt,1)); flex-shrink:0;
+  height:calc(40px / var(--sftxt,1)); --face:25px; --front:32px; --cap:19px; --gap:9px;
 }
 .sf-pane-floor .v108-floor-live .v108-floor-rail.floor-up-compact .mcf-track {
-  height:100%; min-height:0; --edge:calc(22px / var(--sftxt,1));
+  height:100%; min-height:0; --edge:calc(var(--cap) / var(--sftxt,1));
+  --rim:calc((var(--front) - var(--face)) / 2 / var(--sftxt,1));
+  --front-space:calc((var(--front) / 2 + var(--gap)) / var(--sftxt,1));
+  --pitch:min(calc((var(--face) + var(--gap)) / var(--sftxt,1)),
+    calc((100 * var(--slot,1cqw) - var(--edge) - var(--rim) - 26px) / var(--tail,1)));
+  --label-space:calc(var(--pitch) - 1px);
 }
 .v108-floor-live .v108-floor-rail.floor-up-compact .mcf-track :is(.mcf-pip,.mcf-you) {
-  top:50%; max-width:calc(32px / var(--sftxt,1)); max-height:calc(32px / var(--sftxt,1));
+  --diameter:calc(var(--face) / var(--sftxt,1));
+  top:50%; width:var(--diameter); height:var(--diameter); max-width:none; max-height:none;
 }
-.v108-floor-live .v108-floor-rail.floor-up-guest .mcf-track .mcf-pip {
-  max-width:calc(28px / var(--sftxt,1)); max-height:calc(28px / var(--sftxt,1));
+.v108-floor-live .v108-floor-rail.floor-up-compact .mcf-track :is(.mcf-pip.hd,.mcf-you[data-front]) {
+  --diameter:calc(var(--front) / var(--sftxt,1)); --label-space:calc(var(--pitch) + var(--rim));
+  font-size:calc(15px / var(--sftxt,1));
+  border:1px solid #f3db9c;
+  box-shadow:inset 0 1px #fff5de6e,inset 0 -2px #3625104d,0 0 0 1px #eacd8a55,0 0 6px #f3cb7548;
 }
-/* Keep Iris's separate lifted label available only during the reveal. */
-.v108-floor-rail [data-floor-name] { display:none }
-.v108-floor-rail [data-queue-name] { clip-path:inset(50%); overflow:hidden; height:1px }
+.v108-floor-live .v108-floor-rail .mcf-track :is([data-floor-name],[data-queue-name]) {
+  position:absolute; top:calc(100% + 3px); left:50%; transform:translateX(-50%);
+  font:710 9px/1 var(--font-ui); color:#dfede0; letter-spacing:.02em; text-align:center;
+  white-space:nowrap; max-width:min(5.3em, var(--label-space,5.3em)); overflow:hidden; text-overflow:ellipsis;
+}
+.v108-floor-live .v108-floor-rail.floor-up-guest [data-floor-name] { display:none }
 .lpc .v108-floor-rail button.floor-roster-toggle {
   position:absolute; left:0; width:100%; top:50%; transform:translateY(-50%);
   /* Keep at least 44px during the shared press scale, including zoom rounding. */
-  height:calc(46px / var(--sftxt,1)); background:transparent; border:0; border-radius:0 99px 99px 0;
+  height:max(100%,46px / var(--sftxt,1)); background:transparent; border:0; border-radius:0 99px 99px 0;
   box-shadow:none; padding:0; cursor:pointer;
 }
 .floor-roster-toggle:focus-visible,.floor-roster-pop ul:focus-visible {outline:2px solid #ffe39c;outline-offset:-2px}
@@ -49,7 +63,24 @@
 @keyframes roster-trace{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
 @supports (width:1cqw){
  .v108-floor-live .v108-floor-rail .mcf-track :is(.mcf-you,.mcf-pip) {
-  transform:translate(calc(-1 * var(--edge) - var(--p,0) * var(--slot,1cqw) - 50%),-50%);
+  transform:translate(calc(-1 * var(--edge) - min(1,var(--rank,0)) * var(--rim) - var(--rank,0) * var(--pitch) - 50%),-50%);
  }
 }
 .v108-floor-rail .mcf-track[data-measuring] :is(.mcf-you,.mcf-pip){transition:none}
+.lpc [data-carry] :is(.mc-pip,.mcf-pip,.mcf-you,.mc-rail,.mcf-track) { transition:none!important }
+/* A pressed Home strip remains flush with the viewport as it leaves. */
+.sh-home-v108 button.mc-railw { scale:1!important }
+.sh-home-v108 .mc-rail .mc-pip.hd { width:32px; height:32px; font-size:10px }
+.sh-home-v108 .mc-rail { --edge:18px }
+.v108-floor-rail .mcf-you[data-front] > .sbp-mark { font-size:15px }
+
+.v108-floor-live .v108-floor-rail.floor-up-guest .mcf-track .mcf-pip.hd { font-size:calc(10px / var(--sftxt,1)) }
+.sh-home-v108 .mc-rail .mc-pip {
+  left:100%; transform:translate(calc(-1 * var(--edge) - var(--p,0) * var(--home-slot,var(--slot,1cqw)) - 50%), -50%);
+}
+
+/* At 320px/Largest, a 13% stride would overlap even two visible people.
+   Allow space for the leading face while keeping a long queue on the strip. */
+.sh-home-v108 .mc-rail:not(:has(.mc-pip:nth-of-type(6))) {
+  --home-slot:max(var(--slot,1cqw), min(36px, calc((100 * var(--slot,1cqw) - 31px) / 4)) / 13);
+}

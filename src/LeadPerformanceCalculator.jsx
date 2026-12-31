@@ -1,3 +1,4 @@
+import { carryUpLine } from "./sales-up-line.mjs";
 import { SalesFloorRoster } from "./SalesFloorRoster.jsx";
 import { SalesFloorEntry, arriveOnFloor } from "./SalesFloorEntry.jsx";
 import { FloorActionConfirmation, FloorGuestSheet, FloorTableKey } from "./SalesFloorGuestControls.jsx";
@@ -11033,25 +11034,26 @@ function McTrack({ line, meId, roster, showSelfName = false, rosterActive, ownId
   useLineArrivals(ref, waiting.map((p2) => p2.id), ".mcf-pip, .mcf-you");
   return (
     <>
-    <div className="mcf-track" ref={ref} aria-hidden={named || undefined}>
+    <div className="mcf-track" ref={ref} aria-hidden={named || undefined}
+      style={named ? { "--tail": Math.max(1, waiting.length - 1) } : undefined}>
       {named ? <span className="floor-stream" aria-hidden="true" data-still={motion?.effective}
-        style={{ right: waiting.length ? `calc(48px + ${headL(waiting.length - 1)}%)` : "18px" }} /> :
+        style={{ right: waiting.length ? `calc(var(--edge) + var(--front-space) + ${waiting.length - 1} * var(--pitch))` : "18px" }} /> :
         <><s className="lt" /><s className="lt" /></>}
       {/* A departure at the door is a shuffle, not a jump: each person moves
           40 ms after the one in front, from the door backwards. The delay
           rides every move, which on a join reads as the line making room. */}
       {ahead.map((p2, i) => (
-        <span key={p2.id} data-id={p2.id} className={"mcf-pip" + (i === 0 ? " hd" : "")} style={{ "--p": headL(i), transitionDelay: `${i * 40}ms` }}>
+        <span key={p2.id} data-id={p2.id} className={"mcf-pip" + (i === 0 ? " hd" : "")} style={{ "--p": headL(i), transitionDelay: `${i * 40}ms`, "--rank": i }}>
           {named && nameOf(p2) ? <>{initialsOf(nameOf(p2))}<small data-floor-name="">{nameOf(p2).split(/\s+/)[0]}</small></> : labelOf(p2.id)}
         </span>
       ))}
       {behind.map((p2, k) => (
-        <span key={p2.id} data-id={p2.id} className="mcf-pip bh" style={{ "--p": behindL(k), transitionDelay: `${(ahead.length + 1 + k) * 40}ms` }}>{labelOf(p2.id)}</span>
+        <span key={p2.id} data-id={p2.id} className="mcf-pip bh" style={{ "--p": behindL(k), "--rank": ahead.length + 1 + k, transitionDelay: `${(ahead.length + 1 + k) * 40}ms` }}>{named && nameOf(p2) ? <>{initialsOf(nameOf(p2))}<small data-floor-name="">{nameOf(p2).split(/\s+/)[0]}</small></> : labelOf(p2.id)}</span>
       ))}
       {pausedSelf && <span className="v108-floor-paused-self"><SalesOwnBadge initials={selfInitials} />
         <span>{pausedSelf === "lunch" ? "At lunch" : "Away"}</span></span>}
       {showClear && !pausedSelf && !waiting.length && <span className="v108-floor-line-clear">Line clear</span>}
-      {meIdx >= 0 && <span data-id={meId} className="mcf-you" style={{ "--p": youL, transitionDelay: `${ahead.length * 40}ms` }}><SalesOwnBadge initials={selfInitials || labelOf(meId)} />{showSelfName && <small data-queue-name aria-hidden="true">You</small>}</span>}
+      {meIdx >= 0 && <span data-id={meId} className="mcf-you" data-front={meIdx === 0 || undefined} style={{ "--p": youL, "--rank": ahead.length, transitionDelay: `${ahead.length * 40}ms` }}><SalesOwnBadge initials={selfInitials || labelOf(meId)} />{showSelfName && <small data-queue-name aria-hidden="true">You</small>}</span>}
     </div>
     {named && <SalesFloorRoster active={rosterActive} reduced={systemOrSalesMotion(motion?.enabled)}
       line={line || []} nameOf={nameOf} initials={initialsOf} ownId={ownId} icon={<PixIcon glyph="users" size={17} />} />}
@@ -13326,6 +13328,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     const el = pageRef.current;
     const r = rail.current;
     if (!el || !corner) return undefined;
+    if (!active) r.handoff = null;
     const w = el.clientWidth;
     if (!w) { r.shown = false; return undefined; }   // hidden on the way to the line: nothing to do until it is back
     const want = at * w;
@@ -13337,6 +13340,12 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     if (!r.shown || !active || reduce) { el.scrollLeft = want; r.shown = true; return undefined; }
     cancelAnimationFrame(r.ramp);
     el.classList.add("sf-ramp");
+    // Only a direct Home/Floor tap with a visible Up line has a shared origin.
+    // Native scroll, swipe settlement and the other room keep their own path.
+    if (account && Math.abs(el.scrollLeft - (w - want)) < 2) {
+      const stop = carryUpLine(el, r, at, onSlide);
+      if (stop) return stop;
+    }
     const from = el.scrollLeft, t0 = performance.now();
     /* The ramp reports where it is putting the page, itself, on every step.
        On the phone the scroller lives in another process and the scroll
@@ -13434,6 +13443,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
            every move (Jorge's sixth recording: the pill stood on Live Floor
            through the drag and jumped at the end). */
         if (f.s0 - dx / f.w < 0 || f.s0 - dx / f.w > 1) { f.on = false; return; }
+        r.stopCarry?.();
         f.moved = true; r.driving = true;
       }
       const w = f.w;

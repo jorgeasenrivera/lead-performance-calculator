@@ -105,7 +105,7 @@
 .v108-floor-safety { margin:0; color:#dfe9cd; font-size:.8em; }
 .v108-floor-rail .mcf-you > .sbp-mark { width:100%; height:100%; font-size:11px; }
 .v108-floor-stage[data-guest=false] .v108-floor-rail .mcf-you { top:calc(50% - 7px); width:min(32px,calc(38px / var(--sftxt,1))); height:min(32px,calc(38px / var(--sftxt,1))); }
-.mc-shell .v108-floor-links .sf-link-quiet { color:#dfe9cd; }
+.mc-shell .v108-floor-links .sf-link-quiet { color:#eac6ae; font-weight:720; gap:6px; padding-inline:4px; }
 .v108-floor-rail .mcf-you, .v108-floor-rail .mcf-pip { width:32px; height:32px; font-size:10px; }
 .v108-floor-stage[data-guest=true] .v108-floor-rail { min-height:40px; }
 .v108-floor-stage[data-guest=true] .mcf-track { height:40px; }
