@@ -338,6 +338,8 @@ try {
       await page.getByRole("tab",{name:"Live Floor",selected:true}).waitFor();
       const join = page.getByRole("button",{name:"Join the floor",exact:true});
       await join.waitFor();
+      assert.equal(await join.locator('.room-cue-pix[style*="walk.png"]').count(),0);
+      assert.equal(await join.locator('.room-cue-pix[style*="arrow.png"]').count(),1);
       const entry=page.locator(".sf-pane-floor.on .v108-floor-entry-stage");
       await entry.getByRole("heading",{name:"Off the floor",exact:true}).waitFor();
       assert.equal(await entry.locator(".floor-entry-lamps i").count(),6);
@@ -368,7 +370,8 @@ try {
           watch.disconnect();
           function read(){
             const r=badge.getBoundingClientRect();
-            window.joinFrames.push({left:r.left,right:r.right});
+            const rail=badge.closest(".mcf-track").getBoundingClientRect();
+            window.joinFrames.push({left:r.left,right:r.right,center:r.y+r.height/2,rail:rail.y+rail.height/2});
             if(badge.style.translate)requestAnimationFrame(read);
             else window.joinRest=true;
           }
@@ -385,6 +388,8 @@ try {
         assert.equal(await arrival.count(),0);
         assert.deepEqual([floorWrites.length,queueWrites.length],[0,0]);
       } else {
+        const preRail=await entry.locator(".mcf-track").boundingBox();
+        const center=preRail.y+preRail.height/2;
         const response = page.waitForResponse(r=>r.url().includes("/rest/v1/floor_public") && r.request().method()==="PATCH");
         await join.click();
         assert.ok((await response).ok());
@@ -397,12 +402,15 @@ try {
           await page.waitForFunction(()=>window.joinRest);
           const samples=await page.evaluate(()=>window.joinFrames);
           const end=await self.boundingBox();
+          assert(samples.every(r=>Math.abs(r.center-center)<1 && Math.abs(r.rail-center)<1),"badge and rail stay on the entry centerline");
           assert(samples[0].right<=1,"badge starts beyond the left edge");
           assert(new Set(samples.filter(r=>r.left>0 && r.left<end.x-2).map(r=>Math.round(r.left))).size>=4,"distinct visible badge poses");
           assert(samples.every((r,i)=>!i||r.left>=samples[i-1].left-1),"no reverse jump");
           assert(Math.abs(samples.at(-1).left-end.x)<2,"badge settles in the real slot");
           assert.deepEqual([floorWrites.length,queueWrites.length],[1,0]);
         } else assert.equal(await self.evaluate(el=>el.style.translate),"");
+        const joined=await page.locator(".sf-pane-floor.on .mcf-track").boundingBox();
+        assert(Math.abs(joined.y+joined.height/2-center)<1,"joining keeps the rail level");
       }
       await page.screenshot({path:base+"/"+engine.name()+"-"+name+".png",animations:"disabled"});
     } else {
