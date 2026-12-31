@@ -1066,10 +1066,10 @@ test("Manager RockEd icon qualifies the exact product and preserves the frozen r
 test('manager video rates route separate exact current and historical source trees', () => {
  const p = policyForPullRequest(629);
  assert.equal(p.branch, 'codex/manager-video-store-rates');
- assert.equal(p.base.commit, '8d444f0031a156ae0dcc40d25ec560ae6b227120');
- assert.equal(p.current.commit, 'c59c9a7bba6c7acef2e6ca316b9f59719156ba70');
- assert.equal(p.current.tree, '515e84e0911ca1151cab406f663e5373628c8076');
- assert.deepEqual(p.current.parents, ['a5bba5e6a4c5f7e2d45201f2d102560c196159c8']);
+ assert.equal(p.base.commit, 'ef9781e05b19c6393b8f0e382271de4bf5880d2f');
+ assert.equal(p.current.commit, '2671eecf48efb7efbc7dbe0f69e86a32e358133c');
+ assert.equal(p.current.tree, '1cd5dae2d227dd79efde777a4f7fdb0ebf5cfd97');
+ assert.deepEqual(p.current.parents, ['e3f1d4f04b18c076d80e7735529ba5e6dfdda38c']);
  assert.deepEqual(p.historical, policyForPullRequest(616).historical);
  assert.deepEqual(p.manifest, policyForPullRequest(616).manifest);
  const caller  = fs.readFileSync('.github/workflows/manager-spacing.yml', 'utf8');
