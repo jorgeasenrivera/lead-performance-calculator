@@ -21,7 +21,7 @@ function ActivityMetrics({ activity, row, goal, icon }) {
     <dl className="sales-activity-metrics">
       {rows.map(([label, value, icon], index) => <div key={label} data-goal={index === 0 ? state : undefined}>
         <dt>{icon && <span className="sales-activity-icon" data-activity={activity} aria-hidden="true">{icon}</span>}{label}</dt>
-        <dd>{value}</dd>
+        <dd className={index === 0 && isCount(count) ? "sales-activity-count" : undefined}>{value}</dd>
       </div>)}
     </dl>
     {state !== "neutral" && <p className="sales-activity-status" data-goal={state}>
@@ -31,6 +31,25 @@ function ActivityMetrics({ activity, row, goal, icon }) {
 }
 
 const reducedQuery = "(prefers-reduced-motion: reduce)";
+
+// Match sh-coaching-enter (320ms, cubic-bezier(.22, 1, .36, 1)) on
+// first entry. Invert its time axis for the same direct frames as the springs.
+function coachingEntry(height) {
+  const duration = 320;
+  const frames = [height];
+  for (let ms = 8; ms < duration; ms += 8) {
+    let low = 0, high = 1;
+    for (let i = 0; i < 16; i++) {
+      const t = (low + high) / 2;
+      const x = t * (0.66 + t * (-0.24 + 0.58 * t));
+      if (x < ms / duration) low = t;
+      else high = t;
+    }
+    frames.push(height * (1 - (low + high) / 2) ** 3);
+  }
+  frames.push(0);
+  return { frames, duration };
+}
 
 // Solve the reference spring at each frame and settle at the reference rest thresholds.
 function springFrames(from, to, opening) {
@@ -74,9 +93,9 @@ export function SalesActivitySheet({ activity, report, goal, icon, reduceMotion,
   const translate = () => new DOMMatrixReadOnly(getComputedStyle(surface.current).transform).m42;
   // Start offscreen before the first paint. WebKit can hold the first
   // compositor keyframe even while the animation timeline advances.
-  function shift(from, to, opening) {
+  function shift(from, to, opening, entry = false) {
     cancelAnimationFrame(animation.current);
-    const { frames, duration } = springFrames(from, to, opening);
+    const { frames, duration } = entry ? coachingEntry(from) : springFrames(from, to, opening);
     const node = surface.current;
     node.style.transform = `translateY(${from}px)`;
     let start;
@@ -136,7 +155,7 @@ export function SalesActivitySheet({ activity, report, goal, icon, reduceMotion,
     node.querySelector("[data-close]").focus({ preventScroll: true });
     if (!motionOff()) {
       fade(0, 1);
-      shift(offscreen(), 0, true);
+      shift(Math.ceil(parseFloat(getComputedStyle(surface.current).height)), 0, true, true);
     }
     const media = matchMedia(reducedQuery);
     media.addEventListener("change", settle);

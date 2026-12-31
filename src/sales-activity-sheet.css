@@ -36,6 +36,10 @@
   min-width: 0; margin: 0; text-align: right; overflow-wrap: anywhere;
   font-size: 16px; font-weight: 750; font-variant-numeric: tabular-nums;
 }
+.sales-activity-metrics div:first-child { flex-wrap: wrap; }
+.sales-activity-metrics dd.sales-activity-count {
+  margin-left: auto; font-size: 38px; font-weight: 800; line-height: 1.1;
+}
 .sales-activity-icon {
   width: 31px; height: 31px; flex: none; display: grid; place-items: center; border-radius: 9px;
   background: #d6e7db; color: #204331;
