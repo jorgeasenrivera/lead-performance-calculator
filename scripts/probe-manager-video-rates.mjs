@@ -21,7 +21,7 @@ const colors = { apptVideoDayPct: "#12A06E", bhVideoPct: "#12A06E", engagedVideo
 const fallback = { apptVideoDayPct: .4996, bhVideoPct: .5441, engagedVideoPct: .2832 };
 const names = ["Video Day of Appt %", "BH Lead Personalized Video %", "Engaged Personalized Video %"];
 try {
-  for (const [width, scenario] of [[390, "known"], [1440, "known"], [320, "unknown"], [1440, "unknown"], [390, "mixed"], [1280, "mixed"], [390, "fallback"], [1440, "fallback"]]) {
+  for (const [width, scenario] of [[390, "known"], [1440, "known"], [320, "unknown"], [1440, "unknown"], [390, "mixed"], [1280, "mixed"], [1440, "mixed"], [390, "fallback"], [1440, "fallback"]]) {
     const mobile = width < 600;
     const context = await browser.newContext({ viewport: { width, height: 900 }, isMobile: mobile, hasTouch: mobile,
       reducedMotion: "reduce", timezoneId: "America/New_York", serviceWorkers: "block" });
