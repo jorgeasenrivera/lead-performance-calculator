@@ -141,6 +141,28 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  // The explicit Floor arrival must restore the exact integrated #639 bytes.
+  if (sha(source) === "e76925ffd1de994e7be05e994582ff9c334e486aeaae9c6cf6b7ef8656769c42") {
+    const lines = source.match(/[^\n]*\n|[^\n]+$/g);
+    for (const [start, end, previous] of [
+      [13052, 13067, ["      <div className=\"sf-live mcf sf-off mcf-home\">\n", "        <div className=\"mcf-top\">\n", "          <div className=\"mcf-cap\">{open ? (onCount ? `${onCount} ON THE FLOOR` : \"NOBODY ON YET\") : (opensAt ? `OPENS AT ${clockLabel(opensAt)}` : \"FLOOR NOT OPEN\")}</div>\n", "          {open && <McTrack line={line} meId={null} roster={(row && row.roster) || []} />}\n", "          <div className=\"mcf-title\">{open ? (who ? `Morning, ${who}` : \"Morning\") : \"The floor isn't open yet\"}</div>\n", "          <div className=\"mcf-sub\">{open\n", "            ? (onCount ? \"Get on and take your place in the line.\" : \"You would be first.\")\n", "            : (opensAt ? `Live Floor opens on its own at ${clockLabel(opensAt)}. Your corner is ready meanwhile.`\n", "              : \"The desk opens Live Floor to start the day. Your corner is ready meanwhile.\")}</div>\n", "          {doorNote && !doorNote.allow && (\n", "            <div className=\"sf-door sf-door-no\">\n", "              <b>Not on the lot yet</b>\n", "              <span>{doorNote.note}</span>\n", "            </div>\n", "          )}\n", "          {open && accountPerson && (\n", "            <button className=\"sf-go mcf-go\" disabled={busy} onClick={() => { buzz(10); joinAs({ id: accountPerson.id, label: accountPerson.label || shortLabel(accountPerson.name || \"\") }); }}>\n", "              {busy ? \"Checking\\u2026\" : \"Get me on\"}\n", "            </button>\n", "          )}\n", "          {open && !accountPerson && (\n", "            <div className=\"mcf-sub\">Your name is not on today's roster. Ask the desk.</div>\n", "          )}\n", "        </div>\n"]],
+      [13050, 13051, ["    const onCount = line.filter((p) => p.status === \"waiting\").length;\n"]],
+      [13049, 13049, ["    const who = String(meFull || meLabel || \"\").split(/\\s+/)[0];\n"]],
+      [12971, 12985, []],
+      [12538, 12544, ["      return cur;\n", "    });\n", "    if (door.why !== \"inside\") setDoorNote(door);\n", "    setStep(\"done\"); setBusy(false);\n"]],
+      [12487, 12537, ["    const reading = await readPosition();\n", "    const door = doorCheck(reading, storeFence);\n", "    if (!door.allow) {\n", "      setDoorNote(door);\n", "      setBusy(false);\n", "      return;\n", "    }\n", "    try { localStorage.setItem(`lpcq:name:${store}`, person.label); } catch {}\n", "    remember(person.id);\n", "    commit((cur) => {\n", "      if (!cur) return null;\n", "      cur.line = cur.line || [];\n", "      if (!cur.line.some((p) => p.id === person.id)) {\n", "        cur.line.push({ id: person.id, label: person.label, joinedAt: qNowIso(), status: \"waiting\", statusAt: qNowIso() });\n", "        cur.history = cur.history || [];\n", "        /* How they got on is worth keeping. \"Signed on from the lot\" and \"signed\n", "           on with a phone that would not say\" are the same event to everybody\n", "           except the person reviewing an odd day later. */\n", "        cur.history.push({ t: qNowIso(), action: \"signed-in\", id: person.id, who: person.label, by: \"self\",\n", "          detail: door.why === \"inside\" ? \"on the lot\" : door.why });\n"]],
+      [12479, 12485, []],
+      [12475, 12478, []],
+      [11034, 11037, ["        <span key={p2.id} data-id={p2.id} className={\"mcf-pip\" + (i === 0 ? \" hd\" : \"\")} style={{ \"--p\": headL(i), transitionDelay: `${i * 40}ms` }}>{labelOf(p2.id)}</span>\n"]],
+      [11027, 11030, ["      <s className=\"lt\" /><s className=\"lt\" />\n"]],
+      [11019, 11023, ["  const headL = (i) => i * 15;\n", "  const youL = ahead.length * 15;\n", "  const behindL = (k) => ahead.length * 15 + (k + 1) * 13;\n"]],
+      [11005, 11010, []],
+      [11000, 11001, []],
+      [0, 1, []]
+    ]) lines.splice(start, end - start, ...previous);
+    source = lines.join("");
+    if (sha(source) !== "4cfad6ac2a5e1b16d18d9f743e7e7b8455d265a2fa835158be94183e3e565491") throw new Error("Floor arrival inverse drift");
+  }
   // Restore the exact integrated source before inverting the waiting scene.
   if (sha(source) === "4cfad6ac2a5e1b16d18d9f743e7e7b8455d265a2fa835158be94183e3e565491") {
     const lines = source.match(/[^\n]*\n|[^\n]+$/g);
