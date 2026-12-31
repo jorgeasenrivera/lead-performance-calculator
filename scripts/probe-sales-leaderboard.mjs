@@ -75,14 +75,31 @@ try {
       await opener.evaluate(el=>el.addEventListener("click",()=>{
         const rect = el.getBoundingClientRect();
         window.leaderboardTapOrigin = [rect.x + rect.width/2, rect.y + rect.height/2];
+        // Hold the actual opening iris before WebKit can finish and remove
+        // it during the round trip to Back. StrictMode may remount the panel.
+        const animate = Element.prototype.animate;
+        Element.prototype.animate = function (...args) {
+          const animation = animate.apply(this,args);
+          if (this.matches(".sales-ranking[role=dialog]") && animation.effect.getKeyframes()[0]?.clipPath) {
+            animation.pause();
+            window.leaderboardOpening = animation;
+          }
+          return animation;
+        };
+        window.restoreLeaderboardAnimate = () => { Element.prototype.animate = animate; };
       },{capture:true,once:true}));
     }
-    await opener.click();
     const lb = p.getByRole("dialog",{name:"Leaderboard"}), back = lb.getByRole("button",{name:"Back"});
-    await back.waitFor();
+    try {
+      await opener.click();
+      await back.waitFor();
+    } finally {
+      if (matched) await p.evaluate(()=>window.restoreLeaderboardAnimate?.());
+    }
     if (matched) {
       const motion = await lb.evaluate(el=>{
         const iris=el.getAnimations().find(animation=>animation.effect.getKeyframes()[0].clipPath);
+        if (!iris || iris !== window.leaderboardOpening) throw Error("Expected the live captured Leaderboard iris");
         const start=iris?.effect.getKeyframes()[0].clipPath;
         const duration=iris?.effect.getTiming().duration;
         const easing=iris?.effect.getTiming().easing;
