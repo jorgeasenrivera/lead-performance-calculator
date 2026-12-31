@@ -3,9 +3,25 @@ import { RoomCuePix, irisEase } from "./SalesNextUp.jsx";
 import "./sales-floor-entry.css";
 
 export function SalesFloorEntry({ active, reduced, busy, badge, rail, closed, closedHint, join, doorNote }) {
+  const entry = React.useRef(null);
+  React.useLayoutEffect(() => {
+    const pane = entry.current.closest(".sf-scroll");
+    if (!pane) return;
+    // The pane survives the keyed scene change. Keep only the range in use
+    // so the browser cannot clamp a scrolled Join to the top on acknowledgment.
+    const remember = () => {
+      const offset = active && busy ? Math.min(pane.scrollTop, pane.scrollHeight - pane.clientHeight) : 0;
+      if (offset > 0) pane.style.setProperty("--floor-join-offset", offset + "px");
+      else pane.style.removeProperty("--floor-join-offset");
+    };
+    remember();
+    if (!active || !busy) return;
+    pane.addEventListener("scroll", remember);
+    return () => pane.removeEventListener("scroll", remember);
+  }, [active, busy]);
   const outside = !!doorNote && !doorNote.allow;
   const lamps = <span className="floor-entry-lamps"><i /><i /><i /></span>;
-  return <section className="v108-floor-entry-stage">
+  return <section ref={entry} className="v108-floor-entry-stage">
     {rail && <div className="v108-floor-rail floor-up-compact" role="group" aria-label="Up line">{rail}</div>}
     <div className="floor-entry" data-still={!active || reduced} data-outside={outside}>
       <div className="floor-entry-pass" aria-hidden="true">
