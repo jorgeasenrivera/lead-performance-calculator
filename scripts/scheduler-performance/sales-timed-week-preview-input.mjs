@@ -141,6 +141,40 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  if (sha(source) === "e5124db9f1c64ccf6130e1324a936f3035a0ce2748c0c9cd60fa12ec144362f9") {
+    const slots = [
+  [
+    "import \"./sales-phone-entry.css\";\nimport { PhoneClock, PhoneDaySummary, PhoneJoinedScene, phoneElapsed } from \"./PhoneJoinedScene.jsx\";\nimport { currentSalesHomeMonth, salesHomeMonthScope, salesHomeMonthSnapshot } from \"./sales-home-month.mjs\";\nimport { SalesHomeHero } from \"./SalesHomeHero.jsx\";\nimport { SalesActivitySheet } from \"./SalesActivitySheet.jsx\";\n",
+    "import \"./sales-phone-entry.css\";\nimport { PhoneDaySummary, PhoneJoinedScene } from \"./PhoneJoinedScene.jsx\";\nimport { currentSalesHomeMonth, salesHomeMonthScope, salesHomeMonthSnapshot } from \"./sales-home-month.mjs\";\nimport { SalesHomeHero } from \"./SalesHomeHero.jsx\";\nimport { SalesActivitySheet } from \"./SalesActivitySheet.jsx\";\n"
+  ],
+  [
+    "        status={st} seats={board.seats} ownId={meId}\n        queuePosition={myIdx >= 0 ? myIdx + 1 : null}\n        badge={<SalesOwnBadge initials={sfInitials(me.label || me.name)} />} Icon={PixIcon}\n        clocks={<div className=\"sales-phone-clocks\">\n          <PhoneClock label=\"Since joining\" elapsed={phoneElapsed(me.joinedAt, now)} primary={!mine} />\n          {mine && <PhoneClock label=\"At the desk\" elapsed={phoneElapsed(mine.at, now)} primary />}\n        </div>} controls={controls} /> : (<>\n      <div className={\"sfl-top\" + (kind === \"seat\" ? \" sfl-seated\" : \"\")}>\n        <div className=\"sfl-hero\">\n          {st !== \"waiting\" ? (\n",
+    "        status={st} seats={board.seats} ownId={meId}\n        queuePosition={myIdx >= 0 ? myIdx + 1 : null}\n        badge={<SalesOwnBadge initials={sfInitials(me.label || me.name)} />} Icon={PixIcon}\n        clocks={<SfLineTimers onLine={onLine} atDesk={atDesk} today={today} />} controls={controls} /> : (<>\n      <div className={\"sfl-top\" + (kind === \"seat\" ? \" sfl-seated\" : \"\")}>\n        <div className=\"sfl-hero\">\n          {st !== \"waiting\" ? (\n"
+  ]
+];
+    for (const [from, to] of slots) {
+      if (source.split(from).length !== 2) throw Error("Phone clock inverse slot changed");
+      source = source.replace(from, () => to);
+    }
+    if (sha(source) !== "921aa73b2d7716d8a070832e6ee5649196535883a173f5d72053f144c05362e2") throw Error("Phone clock inverse did not restore the entry composition");
+  }
+  if (sha(source) === "921aa73b2d7716d8a070832e6ee5649196535883a173f5d72053f144c05362e2") {
+    const slots = [
+  [
+    "\nfunction QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = false,\n  account = null, onSignOut = null, rooms = null, onRoom = null, active = true , onReady = null, dualDeparture = null }) {\n  const entryMotion = React.useContext(SalesMotion);\n  const directPhone = !!account && variant.kind === \"line\";\n  const [row, setRow] = useState(undefined);\n  const [leaveChoice, setLeaveChoice] = useState(false);\n",
+    "\nfunction QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = false,\n  account = null, onSignOut = null, rooms = null, onRoom = null, active = true , onReady = null, dualDeparture = null }) {\n  const directPhone = !!account && variant.kind === \"line\";\n  const [row, setRow] = useState(undefined);\n  const [leaveChoice, setLeaveChoice] = useState(false);\n"
+  ],
+  [
+    "        <header><PixIcon glyph=\"handset\" size={20} /> <strong>Phone Line</strong></header>\n        {roomOn && <div className=\"sales-phone-entry-deck\"><SfDeskRow seats={seats} meId={meId} /></div>}\n        {open && !roomOn && <McTrack line={line} meId={null} roster={row.roster || []} />}\n        <div className=\"sales-phone-entry-card\" data-eligible={!!(open && meEntry)}\n          data-still={!active || !!entryMotion?.effective}>\n          {open && meEntry && <div className=\"sales-phone-entry-pass\" aria-hidden=\"true\">\n            <span className=\"sales-phone-entry-lamps\"><i /><i /><i /></span>\n            <span className=\"sales-phone-entry-badge\">\n              <SalesOwnBadge initials={sfInitials(meEntry.label || meEntry.name || \"\")} />\n            </span>\n            <span className=\"sales-phone-entry-lamps\"><i /><i /><i /></span>\n          </div>}\n          <h2>{open ? \"Off the phone line\" : \"The line isn\u2019t open yet\"}</h2>\n          <p>{!open\n",
+    "        <header><PixIcon glyph=\"handset\" size={20} /> <strong>Phone Line</strong></header>\n        {roomOn && <div className=\"sales-phone-entry-deck\"><SfDeskRow seats={seats} meId={meId} /></div>}\n        {open && !roomOn && <McTrack line={line} meId={null} roster={row.roster || []} />}\n        <div className=\"sales-phone-entry-card\">\n          {open && meEntry && <div className=\"sales-phone-entry-pass\" aria-hidden=\"true\">\n            <SalesOwnBadge initials={sfInitials(meEntry.label || meEntry.name || \"\")} />\n          </div>}\n          <h2>{open ? \"Off the phone line\" : \"The line isn\u2019t open yet\"}</h2>\n          <p>{!open\n"
+  ]
+];
+    for (const [from, to] of slots) {
+      if (source.split(from).length !== 2) throw Error("Phone entry pass inverse slot changed");
+      source = source.replace(from, () => to);
+    }
+    if (sha(source) !== "b706fa693470efb244434e05b863bca48f0fa00ab4734b54e9f7225f6e129d44") throw Error("Phone entry pass inverse did not restore #633");
+  }
   if (sha(source) === "b706fa693470efb244434e05b863bca48f0fa00ab4734b54e9f7225f6e129d44") {
     const slots = [
       ["   keeps working whatever transform, filter or containment an ancestor later grows. */\nconst SalesMotion = React.createContext(null);\nconst systemOrSalesMotion = preference => reduceSalesMotion(preference, query => window.matchMedia(query));\n\nconst SalesOverlayContainer = React.createContext(null);\n\nfunction Overlay({ children }) {\n  const container = React.useContext(SalesOverlayContainer);\n  const motion = React.useContext(SalesMotion);\n  if (typeof document === \"undefined\") return children;\n  return createPortal(motion?.effective && React.isValidElement(children) && typeof children.type === \"string\"\n    ? React.cloneElement(children, { \"data-sales-reduce-motion\": \"\" }) : children, container?.current || document.body);\n}\n\n/* ---- Your account, and deleting it (C91) ----------------------------------\n   Apple requires any app with sign-up to let a person delete their account\n", "   keeps working whatever transform, filter or containment an ancestor later grows. */\nconst SalesMotion = React.createContext(null);\nconst systemOrSalesMotion = preference => reduceSalesMotion(preference, query => window.matchMedia(query));\n\nfunction Overlay({ children }) {\n  const motion = React.useContext(SalesMotion);\n  if (typeof document === \"undefined\") return children;\n  return createPortal(motion?.effective && React.isValidElement(children) && typeof children.type === \"string\"\n    ? React.cloneElement(children, { \"data-sales-reduce-motion\": \"\" }) : children, document.body);\n}\n\n/* ---- Your account, and deleting it (C91) ----------------------------------\n   Apple requires any app with sign-up to let a person delete their account\n"],

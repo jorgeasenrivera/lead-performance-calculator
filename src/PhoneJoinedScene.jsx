@@ -1,5 +1,32 @@
 import React from "react";
 
+export function phoneElapsed(start, end) {
+  const from = Date.parse(start);
+  return Number.isFinite(from) && Number.isFinite(end) && end >= from ? end - from : null;
+}
+
+export function PhoneClock({ label, elapsed, primary = false }) {
+  const seconds = elapsed == null ? null : Math.floor(elapsed / 1000);
+  const pair = value => String(value).padStart(2, "0");
+  const minutes = seconds == null ? 0 : Math.floor(seconds / 60);
+  const face = seconds == null ? "Unavailable" :
+    minutes >= 60 ? `${Math.floor(minutes / 60)}:${pair(minutes % 60)}:${pair(seconds % 60)}` :
+      `${pair(minutes)}:${pair(seconds % 60)}`;
+  return <div className="sales-phone-clock" data-primary={primary}>
+    <svg viewBox="0 0 36 36" aria-hidden="true">
+      <circle className="phone-clock-ticks" cx="18" cy="18" r="15" />
+      <circle className="phone-clock-track" cx="18" cy="18" r="11" />
+      {seconds != null && <>
+        <circle className="phone-clock-fill" cx="18" cy="18" r="11" pathLength="1"
+          strokeDasharray={`${(seconds % 3600) / 3600} 1`} transform="rotate(-90 18 18)" />
+        <path d="M18 18v-6" transform={`rotate(${(seconds % 60) * 6} 18 18)`} />
+      </>}
+      <circle className="phone-clock-pin" cx="18" cy="18" r="1.45" />
+    </svg>
+    <div><span>{label}</span>{seconds == null ? <b>{face}</b> : <time dateTime={`PT${seconds}S`}>{face}</time>}</div>
+  </div>;
+}
+
 // The desk cells describe the current stationLine projection. Only the
 // existing room controls can request a mutation.
 export function PhoneJoinedScene({ title, guidance, status, seats, ownId, queuePosition, badge, Icon, clocks, controls }) {
@@ -74,22 +101,17 @@ export function PhoneDaySummary({ joinedAt, session, onClose, onDetails }) {
     const timer = setInterval(() => { if (!document.hidden) setNow(Date.now()); }, 1000);
     return () => clearInterval(timer);
   }, []);
-  const duration = (from, end = now) => {
-    const start = Date.parse(from);
-    if (!Number.isFinite(start) || !Number.isFinite(end) || end < start || end > now) return "Unavailable";
-    const seconds = Math.floor((end - start) / 1000);
-    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-  };
   const deskEnded = session?.out != null;
+  const deskEnd = deskEnded ? Date.parse(session.out) : now;
   return <dialog ref={dialog} className="sales-phone-day" aria-labelledby="sales-phone-day-heading"
     onCancel={event => { event.preventDefault(); onClose(); }}>
     <header><h2 id="sales-phone-day-heading">My day at the desk</h2>
       <button type="button" aria-label="Close" onClick={onClose}>×</button></header>
-    <dl>
-      <div><dt>Since joining</dt><dd>{duration(joinedAt)}</dd></div>
-      {session && <div><dt>{deskEnded ? "Last desk session" : "At the desk"}</dt>
-        <dd>{duration(session.in, deskEnded ? Date.parse(session.out) : now)}</dd></div>}
-    </dl>
+    <div className="sales-phone-clocks">
+      <PhoneClock label="Since joining" elapsed={phoneElapsed(joinedAt, now)} />
+      {session && <PhoneClock label={deskEnded ? "Last desk session" : "At the desk"}
+        elapsed={deskEnd <= now ? phoneElapsed(session.in, deskEnd) : null} primary />}
+    </div>
     <button type="button" onClick={onDetails}>Activity details</button>
   </dialog>;
 }
