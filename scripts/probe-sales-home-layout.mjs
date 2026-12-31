@@ -283,19 +283,27 @@ try {
   }
   // Home belongs to the Floor room; the existing room switches have no Home-only value.
   for(const [name,rooms] of [
+    ["floor-only-badge-arrival",{floor:true,line:false}],
     ["floor-only-lot-refusal",{floor:true,line:false}],
     ["floor-only",{floor:true,line:false}],
     ["phone-only",{floor:false,line:true}],
     ["no-room",{floor:false,line:false}],
   ]) {
+    const movingJoin = name === "floor-only-badge-arrival";
     const refused = name.endsWith("lot-refusal");
     const floorWrites = [];
     const queueWrites = [];
-    const context=await browser.newContext({viewport:{width:393,height:852},isMobile:true,hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block"});
+    const context=await browser.newContext({viewport:{width:393,height:852},isMobile:true,hasTouch:true,reducedMotion:movingJoin?"no-preference":"reduce",serviceWorkers:"block"});
     await context.route(/\/rest\/v1\/(floor_public|queue_public)(?:\?|$)/,async route=>{
       if (!["GET","HEAD","OPTIONS"].includes(route.request().method())) {
         const target = route.request().url().includes("/floor_public") ? floorWrites : queueWrites;
         target.push(route.request().postDataJSON());
+        // Keep this extra normal-motion scenario independent of the real
+        // fixture write exercised by the following reduced-motion scenario.
+        if (movingJoin && target === floorWrites) {
+          assert.equal(route.request().method(),"PATCH");
+          return route.fulfill({json:[{id:"fixture"}]});
+        }
       }
       await route.continue();
     });
@@ -328,8 +336,29 @@ try {
       assert.ok(Math.abs(dock.width-365)<2);
       await page.getByRole("button",{name:/Up line.*Open Live Floor/}).click();
       await page.getByRole("tab",{name:"Live Floor",selected:true}).waitFor();
-      const join = page.getByRole("button",{name:"Get me on",exact:true});
+      const join = page.getByRole("button",{name:"Join the floor",exact:true});
       await join.waitFor();
+      const entry=page.locator(".sf-pane-floor.on .v108-floor-entry-stage");
+      await entry.getByRole("heading",{name:"Off the floor",exact:true}).waitFor();
+      assert.equal(await entry.locator(".floor-entry-lamps i").count(),6);
+      assert.equal(await entry.locator(".floor-entry-badge").count(),1);
+      assert.equal(await entry.locator(".mcf-you").count(),0);
+      if (movingJoin) await page.evaluate(()=>{
+        window.joinFrames=[];
+        const watch=new MutationObserver(()=>{
+          const badge=document.querySelector(".sf-pane-floor.on .mcf-you");
+          if(!badge)return;
+          watch.disconnect();
+          function read(){
+            const r=badge.getBoundingClientRect();
+            window.joinFrames.push({left:r.left,right:r.right});
+            if(badge.style.translate)requestAnimationFrame(read);
+            else window.joinRest=true;
+          }
+          read();
+        });
+        watch.observe(document.body,{childList:true,subtree:true});
+      });
       assert.deepEqual([floorWrites.length,queueWrites.length],[0,0],"Opening Floor from Home only navigates");
       if (!refused) await page.screenshot({path:base+"/"+engine.name()+"-floor-entrance.png",animations:"disabled"});
       const arrival = page.locator(".sf-pane-floor .mcf-title, .sf-pane-floor .v108-floor-status h2").filter({hasText:/You're (on the floor|up)/});
@@ -346,6 +375,17 @@ try {
         assert.deepEqual([floorWrites.length,queueWrites.length],[1,0]);
         const signedIn = floorWrites[0].data.history.filter(entry=>entry.action==="signed-in" && entry.id===identity);
         assert.equal(signedIn.length,1);
+        const self=page.locator(".sf-pane-floor.on .mcf-you");
+        if (movingJoin) {
+          await page.waitForFunction(()=>window.joinRest);
+          const samples=await page.evaluate(()=>window.joinFrames);
+          const end=await self.boundingBox();
+          assert(samples[0].right<=1,"badge starts beyond the left edge");
+          assert(new Set(samples.filter(r=>r.left>0 && r.left<end.x-2).map(r=>Math.round(r.left))).size>=4,"distinct visible badge poses");
+          assert(samples.every((r,i)=>!i||r.left>=samples[i-1].left-1),"no reverse jump");
+          assert(Math.abs(samples.at(-1).left-end.x)<2,"badge settles in the real slot");
+          assert.deepEqual([floorWrites.length,queueWrites.length],[1,0]);
+        } else assert.equal(await self.evaluate(el=>el.style.translate),"");
       }
       await page.screenshot({path:base+"/"+engine.name()+"-"+name+".png",animations:"disabled"});
     } else {
