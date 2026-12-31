@@ -1,3 +1,6 @@
+.lpc .sf-pane-floor.mc-floor > .sf-scroll[style*="--floor-join-offset"] > .q-stage {
+  min-block-size:calc(100% + var(--floor-join-offset));
+}
 .floor-entry{display:grid;justify-items:center;gap:9px;text-align:center;padding:clamp(15px,4vh,32px) 4px 18px}
 .floor-entry-pass{display:flex;align-items:center;justify-content:center;gap:17px;margin-bottom:8px;color:#eddbad}
 .floor-entry-lamps{display:flex;gap:7px;align-items:center}

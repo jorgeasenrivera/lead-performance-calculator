@@ -284,16 +284,18 @@ try {
   // Home belongs to the Floor room; the existing room switches have no Home-only value.
   for(const [name,rooms] of [
     ["floor-only-badge-arrival",{floor:true,line:false}],
+    ["floor-only-scrolled",{floor:true,line:false}],
     ["floor-only-lot-refusal",{floor:true,line:false}],
     ["floor-only",{floor:true,line:false}],
     ["phone-only",{floor:false,line:true}],
     ["no-room",{floor:false,line:false}],
   ]) {
-    const movingJoin = name === "floor-only-badge-arrival";
+    const scrolled = name === "floor-only-scrolled";
+    const movingJoin = scrolled || name === "floor-only-badge-arrival";
     const refused = name.endsWith("lot-refusal");
     const floorWrites = [];
     const queueWrites = [];
-    const context=await browser.newContext({viewport:{width:393,height:852},isMobile:true,hasTouch:true,reducedMotion:movingJoin?"no-preference":"reduce",serviceWorkers:"block"});
+    const context=await browser.newContext({viewport:{width:scrolled?320:393,height:852},isMobile:true,hasTouch:true,reducedMotion:movingJoin?"no-preference":"reduce",serviceWorkers:"block"});
     await context.route(/\/rest\/v1\/(floor_public|queue_public)(?:\?|$)/,async route=>{
       if (!["GET","HEAD","OPTIONS"].includes(route.request().method())) {
         const target = route.request().url().includes("/floor_public") ? floorWrites : queueWrites;
@@ -320,10 +322,17 @@ try {
     });
     const page=await context.newPage();
     await page.clock.setFixedTime(new Date("2026-12-18T16:00:00Z"));
-    await page.addInitScript(()=>{
+    await page.addInitScript(scrolled=>{
       localStorage.setItem("lpc:last-view","sage-demo");
       localStorage.setItem("lpcf:pref:open:sage-demo","line");
-    });
+      if (scrolled) {
+        localStorage.setItem("lpcf:pref:text","1.3");
+        document.addEventListener("DOMContentLoaded",()=>{
+          document.documentElement.style.setProperty("--shell-inset-top","54px");
+          document.documentElement.style.setProperty("--shell-inset-bottom","34px");
+        });
+      }
+    },scrolled);
     await page.goto(appUrl);
     await page.locator('input[type=email],input[autocomplete=username]').fill("demo@sageonline.app");
     await page.locator('input[type=password]').fill("x");
@@ -333,7 +342,7 @@ try {
       await page.getByRole("button",{name:/Up line.*Open Live Floor/}).waitFor();
       assert.equal(await page.locator(".sales-room-dock [role=tab]").count(),2);
       const dock=await page.locator(".sales-room-dock").boundingBox();
-      assert.ok(Math.abs(dock.width-365)<2);
+      assert.ok(Math.abs(dock.width-(scrolled?292:365))<2);
       await page.getByRole("button",{name:/Up line.*Open Live Floor/}).click();
       await page.getByRole("tab",{name:"Live Floor",selected:true}).waitFor();
       const join = page.getByRole("button",{name:"Join the floor",exact:true});
@@ -362,6 +371,16 @@ try {
         await roster.waitFor();
         await page.keyboard.press("Escape");
       }
+      const pane=page.locator(".sf-pane-floor.on > .sf-scroll");
+      if (scrolled) {
+        // Mobile WebKit has no Playwright wheel input. Scroll the same real overflow pane.
+        if (engine===webkit) await pane.evaluate(el=>el.scrollBy(0,38));
+        else {
+          await page.mouse.move(130,310);
+          await page.mouse.wheel(0,50);
+        }
+        await page.waitForFunction(()=>document.querySelector(".sf-pane-floor.on > .sf-scroll").scrollTop>30);
+      }
       if (movingJoin) await page.evaluate(()=>{
         window.joinFrames=[];
         const watch=new MutationObserver(()=>{
@@ -380,7 +399,7 @@ try {
         watch.observe(document.body,{childList:true,subtree:true});
       });
       assert.deepEqual([floorWrites.length,queueWrites.length],[0,0],"Opening Floor from Home only navigates");
-      if (!refused) await page.screenshot({path:base+"/"+engine.name()+"-floor-entrance.png",animations:"disabled"});
+      if (!refused) await page.screenshot({path:base+"/"+engine.name()+(scrolled?"-scrolled":"")+"-floor-entrance.png",animations:"disabled"});
       const arrival = page.locator(".sf-pane-floor .mcf-title, .sf-pane-floor .v108-floor-status h2").filter({hasText:/You're (on the floor|up)/});
       if (refused) {
         await join.click();
@@ -390,6 +409,7 @@ try {
       } else {
         const preRail=await entry.locator(".mcf-track").boundingBox();
         const center=preRail.y+preRail.height/2;
+        const scrollBefore=await pane.evaluate(el=>el.scrollTop);
         const response = page.waitForResponse(r=>r.url().includes("/rest/v1/floor_public") && r.request().method()==="PATCH");
         await join.click();
         assert.ok((await response).ok());
@@ -402,7 +422,9 @@ try {
           await page.waitForFunction(()=>window.joinRest);
           const samples=await page.evaluate(()=>window.joinFrames);
           const end=await self.boundingBox();
-          assert(samples.every(r=>Math.abs(r.center-center)<1 && Math.abs(r.rail-center)<1),"badge and rail stay on the entry centerline");
+          const scrollAfter=await pane.evaluate(el=>el.scrollTop);
+          assert(samples.every(r=>Math.abs(r.center-center)<1 && Math.abs(r.rail-center)<1),
+            "badge and rail stay on the entry centerline "+JSON.stringify({center,scrollBefore,scrollAfter,first:samples[0],last:samples.at(-1)}));
           assert(samples[0].right<=1,"badge starts beyond the left edge");
           assert(new Set(samples.filter(r=>r.left>0 && r.left<end.x-2).map(r=>Math.round(r.left))).size>=4,"distinct visible badge poses");
           assert(samples.every((r,i)=>!i||r.left>=samples[i-1].left-1),"no reverse jump");
@@ -411,6 +433,11 @@ try {
         } else assert.equal(await self.evaluate(el=>el.style.translate),"");
         const joined=await page.locator(".sf-pane-floor.on .mcf-track").boundingBox();
         assert(Math.abs(joined.y+joined.height/2-center)<1,"joining keeps the rail level");
+        if (scrolled) {
+          assert(await pane.evaluate(el=>el.scrollTop>30),"join retains the visible scroll position");
+          await pane.evaluate(el=>el.scrollTo(0,0));
+          await page.waitForFunction(()=>document.querySelector(".sf-pane-floor.on > .sf-scroll").scrollTop===0);
+        }
       }
       await page.screenshot({path:base+"/"+engine.name()+"-"+name+".png",animations:"disabled"});
     } else {

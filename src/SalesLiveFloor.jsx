@@ -28,6 +28,36 @@ function FloorClock({ label, start, now, primary }) {
 }
 
 export function SalesLiveFloor({ toolbar, rail, railLabel, status, title, joinedAt, guestAt, guest, actions, leave, safety, active, reduced }) {
+  const stage = React.useRef(null);
+  useEffect(() => {
+    const scene = stage.current;
+    const pane = scene.closest(".sf-scroll");
+    if (!pane?.style.getPropertyValue("--floor-join-offset")) return;
+    const { clientWidth, clientHeight } = pane;
+    const resize = new ResizeObserver(() => {
+      if (clientWidth !== pane.clientWidth || clientHeight !== pane.clientHeight) release();
+    });
+    function stop() {
+      pane.removeEventListener("scroll", onScroll);
+      resize.disconnect();
+    }
+    function release() {
+      stop();
+      pane.style.removeProperty("--floor-join-offset");
+    }
+    function onScroll() {
+      if (pane.scrollTop <= 0) release();
+    }
+    if (status !== "waiting" || pane.scrollTop <= 0) return release();
+    pane.addEventListener("scroll", onScroll);
+    resize.observe(pane);
+    return () => {
+      // Passive cleanup runs after DOM removal. An effect replay keeps the
+      // same scene connected, so it owns the same visible scroll range.
+      if (scene.isConnected) stop();
+      else release();
+    };
+  }, [status, joinedAt]);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (!active) return;
@@ -55,7 +85,7 @@ export function SalesLiveFloor({ toolbar, rail, railLabel, status, title, joined
   const upLine = <div className={"v108-floor-rail floor-up-compact" + (guest ? " floor-up-guest" : "")} role={railLabel ? "group" : undefined} aria-label={railLabel || "Up line"}>{rail}</div>;
   return <>
     {guest ? <div className="v108-floor-guest-header">{upLine}{toolbar}</div> : toolbar}
-    <section className="v108-floor-stage" data-status={status} data-guest={Boolean(guest)} data-reduced={reduced}>
+    <section ref={stage} className="v108-floor-stage" data-status={status} data-guest={Boolean(guest)} data-reduced={reduced}>
       {!guest && upLine}
       {!guest && clocks}
       <div className="v108-floor-status">{guest || <div className="floor-status-swipe"><h2>{title}</h2></div>}</div>

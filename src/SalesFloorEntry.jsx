@@ -2,10 +2,34 @@ import React from "react";
 import { RoomCuePix, irisEase } from "./SalesNextUp.jsx";
 import "./sales-floor-entry.css";
 
+// Capture before React swaps the wrapped Join label for a shorter pending
+// label. scrollTop can be fractional at text zoom, unlike scrollHeight.
+function retainScroll(pane) {
+  if (!pane) return;
+  const offset = Math.min(pane.scrollTop, pane.scrollHeight - pane.clientHeight + 1);
+  if (offset > 0) pane.style.setProperty("--floor-join-offset", Math.ceil(offset) + "px");
+  else pane.style.removeProperty("--floor-join-offset");
+}
+
 export function SalesFloorEntry({ active, reduced, busy, badge, rail, closed, closedHint, join, doorNote }) {
+  const entry = React.useRef(null);
+  React.useLayoutEffect(() => {
+    const pane = entry.current.closest(".sf-scroll");
+    if (!pane) return;
+    // The pane survives the keyed scene change. Keep only the range in use
+    // so the browser cannot clamp a scrolled Join to the top on acknowledgment.
+    if (!active || !busy) {
+      pane.style.removeProperty("--floor-join-offset");
+      return;
+    }
+    const remember = () => retainScroll(pane);
+    remember();
+    pane.addEventListener("scroll", remember);
+    return () => pane.removeEventListener("scroll", remember);
+  }, [active, busy]);
   const outside = !!doorNote && !doorNote.allow;
   const lamps = <span className="floor-entry-lamps"><i /><i /><i /></span>;
-  return <section className="v108-floor-entry-stage">
+  return <section ref={entry} className="v108-floor-entry-stage">
     {rail && <div className="v108-floor-rail floor-up-compact" role="group" aria-label="Up line">{rail}</div>}
     <div className="floor-entry" data-still={!active || reduced} data-outside={outside}>
       <div className="floor-entry-pass" aria-hidden="true">
@@ -15,7 +39,8 @@ export function SalesFloorEntry({ active, reduced, busy, badge, rail, closed, cl
       <p>{closed ? closedHint : (!join ? "Your name is not on today's roster. Ask the desk." :
         outside ? "Return to the lot to join." : "Take your spot in the Up line.")}</p>
       {outside && <div className="sf-door sf-door-no" role="status"><b>Not on the lot yet</b><span>{doorNote.note}</span></div>}
-      {join && <button type="button" className="floor-join" disabled={busy} onClick={join}>
+      {join && <button type="button" className="floor-join" disabled={busy}
+        onClickCapture={event => retainScroll(event.currentTarget.closest(".sf-scroll"))} onClick={join}>
         <strong>{busy ? "Checking…" : "Join the floor"}</strong>
         <RoomCuePix glyph="arrow" size={19} />
       </button>}
