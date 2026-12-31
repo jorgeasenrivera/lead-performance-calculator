@@ -141,6 +141,61 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  if (sha(source) === "eea1cc018e23a4389d5b34ec462e2f189a973b3f5a30dbbfe8258915d5d98d63") {
+    const slots = [
+  [
+    "  return { available: !!start, checking: open && !fresh && !!account && person === account, pending, failure, run };\n}\n\nfunction SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease, styled = false, active = false }) {\n  const phoneMotion = React.useContext(SalesMotion);\n  const [now, setNow] = useState(() => Date.now());\n  useEffect(() => {\n    const t = setInterval(() => setNow(Date.now()), 1000);\n",
+    "  return { available: !!start, checking: open && !fresh && !!account && person === account, pending, failure, run };\n}\n\nfunction SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease, styled = false }) {\n  const [now, setNow] = useState(() => Date.now());\n  useEffect(() => {\n    const t = setInterval(() => setNow(Date.now()), 1000);\n"
+  ],
+  [
+    "        clocks={<div className=\"sales-phone-clocks\">\n          <PhoneClock label=\"Since joining\" elapsed={phoneElapsed(me.joinedAt, now)} primary={!mine} />\n          {mine && <PhoneClock label=\"At the desk\" elapsed={phoneElapsed(mine.at, now)} primary />}\n        </div>} controls={controls} animatePresence={active && !systemOrSalesMotion(phoneMotion?.enabled)} /> : (<>\n      <div className={\"sfl-top\" + (kind === \"seat\" ? \" sfl-seated\" : \"\")}>\n        <div className=\"sfl-hero\">\n          {st !== \"waiting\" ? (\n",
+    "        clocks={<div className=\"sales-phone-clocks\">\n          <PhoneClock label=\"Since joining\" elapsed={phoneElapsed(me.joinedAt, now)} primary={!mine} />\n          {mine && <PhoneClock label=\"At the desk\" elapsed={phoneElapsed(mine.at, now)} primary />}\n        </div>} controls={controls} /> : (<>\n      <div className={\"sfl-top\" + (kind === \"seat\" ? \" sfl-seated\" : \"\")}>\n        <div className=\"sfl-hero\">\n          {st !== \"waiting\" ? (\n"
+  ],
+  [
+    "            foot already says which room this is. */}\n        {nudge}\n        <SfLineLive cfg={cfg} store={store} row={row} meId={meId} me={me}\n          onFlag={setFlag} onRelease={releaseSeat} styled={!!account} active={active} />\n        <div className=\"sf-actions\">{links}</div>\n        <MyStationDay row={row} meId={meId} store={store} date={date} />\n      </div>\n",
+    "            foot already says which room this is. */}\n        {nudge}\n        <SfLineLive cfg={cfg} store={store} row={row} meId={meId} me={me}\n          onFlag={setFlag} onRelease={releaseSeat} styled={!!account} />\n        <div className=\"sf-actions\">{links}</div>\n        <MyStationDay row={row} meId={meId} store={store} date={date} />\n      </div>\n"
+  ]
+];
+    for (const [from, to] of slots) {
+      if (source.split(from).length !== 2) throw Error("Phone rail inverse slot changed");
+      source = source.replace(from, () => to);
+    }
+    if (sha(source) !== "88085f98311775031ba1483b8c2768eccd1cc127fc06c1591afddb3f14bf9a81") throw Error("Phone rail inverse did not restore the pre-rail integration input");
+  }
+  if (sha(source) === "88085f98311775031ba1483b8c2768eccd1cc127fc06c1591afddb3f14bf9a81") {
+    const slots = [
+  [
+    "import \"./sales-phone-entry.css\";\nimport { PhoneClock, PhoneDaySummary, PhoneJoinedScene, phoneElapsed } from \"./PhoneJoinedScene.jsx\";\nimport { currentSalesHomeMonth, linkedSalesFullName, salesHomeMonthScope, salesHomeMonthSnapshot } from \"./sales-home-month.mjs\";\nimport { SalesHomeHero } from \"./SalesHomeHero.jsx\";\nimport { SalesPaceSelection } from \"./SalesPaceSelection.jsx\";\nimport { SalesActivitySheet } from \"./SalesActivitySheet.jsx\";\n",
+    "import \"./sales-phone-entry.css\";\nimport { PhoneDaySummary, PhoneJoinedScene } from \"./PhoneJoinedScene.jsx\";\nimport { currentSalesHomeMonth, linkedSalesFullName, salesHomeMonthScope, salesHomeMonthSnapshot } from \"./sales-home-month.mjs\";\nimport { SalesHomeHero } from \"./SalesHomeHero.jsx\";\nimport { SalesPaceSelection } from \"./SalesPaceSelection.jsx\";\nimport { SalesActivitySheet } from \"./SalesActivitySheet.jsx\";\n"
+  ],
+  [
+    "        status={st} seats={board.seats} ownId={meId}\n        queuePosition={myIdx >= 0 ? myIdx + 1 : null}\n        badge={<SalesOwnBadge initials={sfInitials(me.label || me.name)} />} Icon={PixIcon}\n        clocks={<div className=\"sales-phone-clocks\">\n          <PhoneClock label=\"Since joining\" elapsed={phoneElapsed(me.joinedAt, now)} primary={!mine} />\n          {mine && <PhoneClock label=\"At the desk\" elapsed={phoneElapsed(mine.at, now)} primary />}\n        </div>} controls={controls} /> : (<>\n      <div className={\"sfl-top\" + (kind === \"seat\" ? \" sfl-seated\" : \"\")}>\n        <div className=\"sfl-hero\">\n          {st !== \"waiting\" ? (\n",
+    "        status={st} seats={board.seats} ownId={meId}\n        queuePosition={myIdx >= 0 ? myIdx + 1 : null}\n        badge={<SalesOwnBadge initials={sfInitials(me.label || me.name)} />} Icon={PixIcon}\n        clocks={<SfLineTimers onLine={onLine} atDesk={atDesk} today={today} />} controls={controls} /> : (<>\n      <div className={\"sfl-top\" + (kind === \"seat\" ? \" sfl-seated\" : \"\")}>\n        <div className=\"sfl-hero\">\n          {st !== \"waiting\" ? (\n"
+  ]
+];
+    for (const [from, to] of slots) {
+      if (source.split(from).length !== 2) throw Error("Phone clock inverse slot changed");
+      source = source.replace(from, () => to);
+    }
+    if (sha(source) !== "f9228d5198420134a5c51701d526002abb71d608fa5bd1759f8811e2a070e3f5") throw Error("Phone clock inverse did not restore the entry composition");
+  }
+  if (sha(source) === "f9228d5198420134a5c51701d526002abb71d608fa5bd1759f8811e2a070e3f5") {
+    const slots = [
+  [
+    "\nfunction QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = false,\n  account = null, onSignOut = null, rooms = null, onRoom = null, active = true , onReady = null, dualDeparture = null }) {\n  const entryMotion = React.useContext(SalesMotion);\n  const directPhone = !!account && variant.kind === \"line\";\n  const [row, setRow] = useState(undefined);\n  const [leaveChoice, setLeaveChoice] = useState(false);\n",
+    "\nfunction QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = false,\n  account = null, onSignOut = null, rooms = null, onRoom = null, active = true , onReady = null, dualDeparture = null }) {\n  const directPhone = !!account && variant.kind === \"line\";\n  const [row, setRow] = useState(undefined);\n  const [leaveChoice, setLeaveChoice] = useState(false);\n"
+  ],
+  [
+    "        <header><PixIcon glyph=\"handset\" size={20} /> <strong>Phone Line</strong></header>\n        {roomOn && <div className=\"sales-phone-entry-deck\"><SfDeskRow seats={seats} meId={meId} /></div>}\n        {open && !roomOn && <McTrack line={line} meId={null} roster={row.roster || []} />}\n        <div className=\"sales-phone-entry-card\" data-eligible={!!(open && meEntry)}\n          data-still={!active || !!entryMotion?.effective}>\n          {open && meEntry && <div className=\"sales-phone-entry-pass\" aria-hidden=\"true\">\n            <span className=\"sales-phone-entry-lamps\"><i /><i /><i /></span>\n            <span className=\"sales-phone-entry-badge\">\n              <SalesOwnBadge initials={sfInitials(meEntry.label || meEntry.name || \"\")} />\n            </span>\n            <span className=\"sales-phone-entry-lamps\"><i /><i /><i /></span>\n          </div>}\n          <h2>{open ? \"Off the phone line\" : \"The line isn\u2019t open yet\"}</h2>\n          <p>{!open\n",
+    "        <header><PixIcon glyph=\"handset\" size={20} /> <strong>Phone Line</strong></header>\n        {roomOn && <div className=\"sales-phone-entry-deck\"><SfDeskRow seats={seats} meId={meId} /></div>}\n        {open && !roomOn && <McTrack line={line} meId={null} roster={row.roster || []} />}\n        <div className=\"sales-phone-entry-card\">\n          {open && meEntry && <div className=\"sales-phone-entry-pass\" aria-hidden=\"true\">\n            <SalesOwnBadge initials={sfInitials(meEntry.label || meEntry.name || \"\")} />\n          </div>}\n          <h2>{open ? \"Off the phone line\" : \"The line isn\u2019t open yet\"}</h2>\n          <p>{!open\n"
+  ]
+];
+    for (const [from, to] of slots) {
+      if (source.split(from).length !== 2) throw Error("Phone entry pass inverse slot changed");
+      source = source.replace(from, () => to);
+    }
+    if (sha(source) !== "d2ff2a7050168cad2592158cd5bb6d4e903261795fb817cb912e684a44c7f77a") throw Error("Phone entry pass inverse did not restore the exact Home draft input");
+  }
   if (sha(source) === "d2ff2a7050168cad2592158cd5bb6d4e903261795fb817cb912e684a44c7f77a") {
     const from = "                      <PixIcon glyph={label === \"Calls\" ? \"salesHandset\" : \"video\"} size={18} />";
     const to = "                      <PixIcon glyph={label === \"Calls\" ? \"handset\" : \"video\"} size={18} />";

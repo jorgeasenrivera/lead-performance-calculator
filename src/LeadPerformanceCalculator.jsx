@@ -1,5 +1,5 @@
 import "./sales-phone-entry.css";
-import { PhoneDaySummary, PhoneJoinedScene } from "./PhoneJoinedScene.jsx";
+import { PhoneClock, PhoneDaySummary, PhoneJoinedScene, phoneElapsed } from "./PhoneJoinedScene.jsx";
 import { currentSalesHomeMonth, linkedSalesFullName, salesHomeMonthScope, salesHomeMonthSnapshot } from "./sales-home-month.mjs";
 import { SalesHomeHero } from "./SalesHomeHero.jsx";
 import { SalesPaceSelection } from "./SalesPaceSelection.jsx";
@@ -9556,7 +9556,8 @@ function useSalesBothDeparture(scopeRef, open, person, onDone) {
   return { available: !!start, checking: open && !fresh && !!account && person === account, pending, failure, run };
 }
 
-function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease, styled = false }) {
+function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease, styled = false, active = false }) {
+  const phoneMotion = React.useContext(SalesMotion);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -9642,7 +9643,10 @@ function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease, styled = fal
         status={st} seats={board.seats} ownId={meId}
         queuePosition={myIdx >= 0 ? myIdx + 1 : null}
         badge={<SalesOwnBadge initials={sfInitials(me.label || me.name)} />} Icon={PixIcon}
-        clocks={<SfLineTimers onLine={onLine} atDesk={atDesk} today={today} />} controls={controls} /> : (<>
+        clocks={<div className="sales-phone-clocks">
+          <PhoneClock label="Since joining" elapsed={phoneElapsed(me.joinedAt, now)} primary={!mine} />
+          {mine && <PhoneClock label="At the desk" elapsed={phoneElapsed(mine.at, now)} primary />}
+        </div>} controls={controls} animatePresence={active && !systemOrSalesMotion(phoneMotion?.enabled)} /> : (<>
       <div className={"sfl-top" + (kind === "seat" ? " sfl-seated" : "")}>
         <div className="sfl-hero">
           {st !== "waiting" ? (
@@ -9692,6 +9696,7 @@ function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease, styled = fal
 
 function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = false,
   account = null, onSignOut = null, rooms = null, onRoom = null, active = true , onReady = null, dualDeparture = null }) {
+  const entryMotion = React.useContext(SalesMotion);
   const directPhone = !!account && variant.kind === "line";
   const [row, setRow] = useState(undefined);
   const [leaveChoice, setLeaveChoice] = useState(false);
@@ -10082,9 +10087,14 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
         <header><PixIcon glyph="handset" size={20} /> <strong>Phone Line</strong></header>
         {roomOn && <div className="sales-phone-entry-deck"><SfDeskRow seats={seats} meId={meId} /></div>}
         {open && !roomOn && <McTrack line={line} meId={null} roster={row.roster || []} />}
-        <div className="sales-phone-entry-card">
+        <div className="sales-phone-entry-card" data-eligible={!!(open && meEntry)}
+          data-still={!active || !!entryMotion?.effective}>
           {open && meEntry && <div className="sales-phone-entry-pass" aria-hidden="true">
-            <SalesOwnBadge initials={sfInitials(meEntry.label || meEntry.name || "")} />
+            <span className="sales-phone-entry-lamps"><i /><i /><i /></span>
+            <span className="sales-phone-entry-badge">
+              <SalesOwnBadge initials={sfInitials(meEntry.label || meEntry.name || "")} />
+            </span>
+            <span className="sales-phone-entry-lamps"><i /><i /><i /></span>
           </div>}
           <h2>{open ? "Off the phone line" : "The line isn’t open yet"}</h2>
           <p>{!open
@@ -10160,7 +10170,7 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
             foot already says which room this is. */}
         {nudge}
         <SfLineLive cfg={cfg} store={store} row={row} meId={meId} me={me}
-          onFlag={setFlag} onRelease={releaseSeat} styled={!!account} />
+          onFlag={setFlag} onRelease={releaseSeat} styled={!!account} active={active} />
         <div className="sf-actions">{links}</div>
         <MyStationDay row={row} meId={meId} store={store} date={date} />
       </div>
