@@ -756,6 +756,11 @@ test("a restore point survives leaving the store row: one writer, one reader, an
     "an undo only uses the restore point that was taken for that upload");
   assert.ok(/if \(restorePoint === undefined\) onLoadRestorePoint\?\.\(\)/.test(mgr),
     "the panel fetches it when it opens, and undefined is not the same as none");
+  /* The Undo button lives one component down, so the point and its writer have
+     to be handed to it: reading them unpassed threw on every tap. */
+  assert.ok(/function UploadHistory\(\{[^}]*\brestorePoint, onSaveRestorePoint\b/.test(mgr), "the history takes the point and its writer");
+  assert.equal((mgr.match(/<UploadHistory [^\n]*restorePoint=\{restorePoint\} onSaveRestorePoint=\{onSaveRestorePoint\}/g) || []).length, 2,
+    "both layouts hand them down");
 
   // The pipeline hands it out rather than writing it, because applyToStore runs
   // inside a compare-and-set retry and has to stay synchronous.

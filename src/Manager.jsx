@@ -14304,7 +14304,7 @@ function BaselineImport({ data, onChange }) {
 }
 
 /* ---------------- Upload history ---------------- */
-function UploadHistory({ data, onChange, storeId }) {
+function UploadHistory({ data, onChange, storeId, restorePoint, onSaveRestorePoint }) {
   const log = data.importLog || [];
   const [busy, setBusy] = useState(false);
   const [fileBusy, setFileBusy] = useState("");
@@ -19269,7 +19269,7 @@ function ImportPanel({ store, config, data, log, dropActive, setDropActive, onFi
         {xcheck && <CrossCheck store={store} data={data} config={config} onClose={() => setXcheck(false)} />}
         {log.length > 0 && <div className="import-log">{log.map((l, i) => <div key={i} className={l.ok ? "log-ok" : "log-err"}><PixIcon glyph={l.ok ? "check" : "nope"} size={12} /> {l.msg}</div>)}</div>}
         <BaselineImport data={data} onChange={onChange} />
-        <UploadHistory data={data} onChange={onChange} storeId={store.id} />
+        <UploadHistory data={data} onChange={onChange} storeId={store.id} restorePoint={restorePoint} onSaveRestorePoint={onSaveRestorePoint} />
 
       </div>
     );
@@ -19397,7 +19397,7 @@ function ImportPanel({ store, config, data, log, dropActive, setDropActive, onFi
             <div className="s2-cw"><PixIcon glyph="clock" size={11} style={{ color: "#8B93A2" }} />
               <span>Yesterday's landed <b>{stampAt(ydayStamp)}</b></span></div>
           )}
-          <UploadHistory data={data} onChange={onChange} storeId={store.id} />
+          <UploadHistory data={data} onChange={onChange} storeId={store.id} restorePoint={restorePoint} onSaveRestorePoint={onSaveRestorePoint} />
         </div>
       </div>
 
