@@ -391,7 +391,7 @@ jobs:
           PROBE_EVIDENCE_DIR: ${{ github.workspace }}/spacing-runtime/manager-runtime-qualification/manager-pages-integration
           PROBE_SCHEDULER_FLAG: '0'
           PROBE_MANAGER_PAGES: '1'
-          TARGETS_PAGES_RUNTIME: ${{ github.event.pull_request.number == 570 || github.event.pull_request.number == 573 || github.event.pull_request.number == 574 || github.event.pull_request.number == 575 || github.event.pull_request.number == 588 || github.event.pull_request.number == 604 || github.event.pull_request.number == 606 || github.event.pull_request.number == 616 || github.event.pull_request.number == 629 }}
+          TARGETS_PAGES_RUNTIME: ${{ github.event.pull_request.number == 570 || github.event.pull_request.number == 573 || github.event.pull_request.number == 574 || github.event.pull_request.number == 575 || github.event.pull_request.number == 588 || github.event.pull_request.number == 604 || github.event.pull_request.number == 606 || github.event.pull_request.number == 616 || github.event.pull_request.number == 629 || github.event.pull_request.number == 647 }}
         run: |
           if [ "$FEEL_BROWSER" = "chromium" ]; then
             FEEL_CHROME="$(node -e "const {chromium}=require('playwright');const fs=require('node:fs');const binary=chromium.executablePath();fs.accessSync(binary,fs.constants.X_OK);process.stdout.write(binary);")"

@@ -952,7 +952,7 @@ test('mobile Coach qualifies only the reviewed product and exact branch',()=>{
  assert.equal(caller.split("(github.event_name == 'pull_request' && github.event.pull_request.number == 574 && github.head_ref == 'codex/mobile-manager-coaching-return' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.repo.full_name == github.repository)").length-1,2);
  const runner=fs.readFileSync(new URL('../.github/workflows/manager-hero-spacing.yml',import.meta.url),'utf8');
  assert.ok(runner.includes("github.event.pull_request.number == 574 && '77543bae26b6d88b08dd10f9a1e31f9102ca2cb9'"));
- assert.ok(runner.includes("TARGETS_PAGES_RUNTIME: ${{ github.event.pull_request.number == 570 || github.event.pull_request.number == 573 || github.event.pull_request.number == 574 || github.event.pull_request.number == 575 || github.event.pull_request.number == 588 || github.event.pull_request.number == 604 || github.event.pull_request.number == 606 || github.event.pull_request.number == 616 || github.event.pull_request.number == 629 }}"));
+ assert.ok(runner.includes("TARGETS_PAGES_RUNTIME: ${{ github.event.pull_request.number == 570 || github.event.pull_request.number == 573 || github.event.pull_request.number == 574 || github.event.pull_request.number == 575 || github.event.pull_request.number == 588 || github.event.pull_request.number == 604 || github.event.pull_request.number == 606 || github.event.pull_request.number == 616 || github.event.pull_request.number == 629 || github.event.pull_request.number == 647 }}"));
 });
 
 test('mobile Import qualifies only the reviewed product and exact branch',()=>{
@@ -970,7 +970,7 @@ test('mobile Import qualifies only the reviewed product and exact branch',()=>{
  assert.equal(caller.split("(github.event_name == 'pull_request' && github.event.pull_request.number == 575 && github.head_ref == 'codex/mobile-manager-import' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.repo.full_name == github.repository)").length-1,2);
  const runner=fs.readFileSync(new URL('../.github/workflows/manager-hero-spacing.yml',import.meta.url),'utf8');
  assert.ok(runner.includes("github.event.pull_request.number == 575 && '38168fd65c5fed0572f8b5a566e5ca16e57d1df3'"));
- assert.ok(runner.includes("TARGETS_PAGES_RUNTIME: ${{ github.event.pull_request.number == 570 || github.event.pull_request.number == 573 || github.event.pull_request.number == 574 || github.event.pull_request.number == 575 || github.event.pull_request.number == 588 || github.event.pull_request.number == 604 || github.event.pull_request.number == 606 || github.event.pull_request.number == 616 || github.event.pull_request.number == 629 }}"));
+ assert.ok(runner.includes("TARGETS_PAGES_RUNTIME: ${{ github.event.pull_request.number == 570 || github.event.pull_request.number == 573 || github.event.pull_request.number == 574 || github.event.pull_request.number == 575 || github.event.pull_request.number == 588 || github.event.pull_request.number == 604 || github.event.pull_request.number == 606 || github.event.pull_request.number == 616 || github.event.pull_request.number == 629 || github.event.pull_request.number == 647 }}"));
 });
 
 test('Scheduler publish spacing uses the exact product snapshot and existing flag-off history',()=>{
@@ -1098,4 +1098,6 @@ test('Manager caption cleanup uses the exact routed hero qualification', () => {
  const runner = fs.readFileSync('.github/workflows/manager-hero-spacing.yml', 'utf8');
  assert.equal(caller.split("number == 647 && github.head_ref == '" + p.branch + "' && github.base_ref == 'main'").length - 1, 2);
  assert.ok(runner.includes("number == 647 && '" + p.current.commit + "'"));
+ const targets = runner.split('\n').find(line=>line.includes('TARGETS_PAGES_RUNTIME:'));
+ assert.ok(targets.includes('github.event.pull_request.number == 647'));
 });
