@@ -259,6 +259,14 @@ try {
         await p.screenshot({path:file+"-phone.png",animations:"disabled"});
       }
       await p.getByRole("tab",{name:"Home"}).click();
+      // Hit-test Schedule only after Home finishes sliding into place.
+      await p.waitForFunction(() => {
+        const rail = document.querySelector(".sf-panes");
+        const home = rail?.querySelector(".sf-pane-home.on");
+        const selected = document.querySelector('[role="tab"][aria-label="Home"][aria-selected="true"]');
+        return selected && home && !home.closest("[inert]") && Math.abs(rail.scrollLeft) <= 2 &&
+          !rail.classList.contains("sf-ramp") && !document.querySelector(".ar-stack.x");
+      });
       await p.getByRole("button",{name:"Open schedule for today"}).click();
       await p.getByRole("button",{name:"Next month"}).waitFor();
       measurements.push({width,height,text,scale,candidate});

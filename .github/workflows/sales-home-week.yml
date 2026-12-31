@@ -39,6 +39,7 @@ jobs:
   salesperson-week:
     name: Sales Home week (${{ matrix.engine }})
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     container: mcr.microsoft.com/playwright:v1.63.0-noble
     strategy:
       fail-fast: false
@@ -67,14 +68,28 @@ jobs:
             if curl -sf http://127.0.0.1:5590 >/dev/null; then break; fi
             sleep 1
           done
+          echo "Starting Sales home-week probe"
           node scripts/probe-sales-home-week.mjs
+          echo "Completed Sales home-week probe"
+          echo "Starting Sales home-activity probe"
           node scripts/probe-sales-home-activity.mjs
+          echo "Completed Sales home-activity probe"
+          echo "Starting Sales home-month probe"
           node scripts/probe-sales-home-month.mjs
+          echo "Completed Sales home-month probe"
+          echo "Starting Sales home-hero probe"
           node scripts/probe-sales-home-hero.mjs
+          echo "Completed Sales home-hero probe"
+          echo "Starting Sales today-details probe"
           node scripts/probe-sales-today-details.mjs
+          echo "Completed Sales today-details probe"
+          echo "Starting Sales pace-selection probe"
           node scripts/probe-sales-pace-selection.mjs
+          echo "Completed Sales pace-selection probe"
           # The layout journey joins the disposable floor. Keep it last in this fixture.
+          echo "Starting Sales home-layout probe"
           node scripts/probe-sales-home-layout.mjs
+          echo "Completed Sales home-layout probe"
       - name: Exercise published cross-month Sales schedule
         shell: bash
         env:
