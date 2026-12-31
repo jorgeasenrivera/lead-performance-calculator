@@ -1,4 +1,64 @@
 import React from "react";
+import { phoneRailSpring } from "./sales-phone-rail-spring.mjs";
+
+function PhoneWaitingBadge({ waiting, animate, badge }) {
+  const marker = React.useRef(null);
+  const previous = React.useRef(waiting);
+  const position = React.useRef(waiting ? 7 : -15);
+  const entryOpacity = React.useRef(1);
+  React.useLayoutEffect(() => {
+    const node = marker.current;
+    const changed = previous.current !== waiting;
+    previous.current = waiting;
+    const place = percent => {
+      position.current = percent;
+      node.style.transform = `translateX(${percent}%)`;
+    };
+    if (!animate || !changed || typeof node.animate !== "function") {
+      node.hidden = !waiting;
+      entryOpacity.current = 1;
+      place(waiting ? 7 : -15);
+      return;
+    }
+
+    const timing = { duration: 280, easing: "cubic-bezier(.22,.78,.24,1)" };
+    node.hidden = false;
+    let frame;
+    let animation;
+    if (waiting) {
+      const started = performance.now();
+      place(-12);
+      animation = node.animate([{ opacity: .26 }, { opacity: 1 }], timing);
+      const tick = timestamp => {
+        const sample = phoneRailSpring(Math.max(0, timestamp - started));
+        place(sample.position);
+        if (!sample.done) frame = requestAnimationFrame(tick);
+      };
+      frame = requestAnimationFrame(tick);
+    } else {
+      animation = node.animate([
+        { opacity: entryOpacity.current, transform: `translateX(${position.current}%)` },
+        { opacity: 0, transform: "translateX(-15%)" },
+      ], timing);
+      animation.onfinish = () => {
+        node.hidden = true;
+        place(-15);
+      };
+    }
+    return () => {
+      cancelAnimationFrame(frame);
+      if (waiting) {
+        const progress = animation.effect.getComputedTiming().progress ?? 1;
+        entryOpacity.current = .26 + .74 * progress;
+      }
+      animation.onfinish = null;
+      animation.cancel();
+    };
+  }, [waiting, animate]);
+  return <span ref={marker} className="sales-phone-badge-plane">
+    <span className="sales-phone-badge-traveler">{badge}</span>
+  </span>;
+}
 
 export function phoneElapsed(start, end) {
   const from = Date.parse(start);
@@ -29,7 +89,7 @@ export function PhoneClock({ label, elapsed, primary = false }) {
 
 // The desk cells describe the current stationLine projection. Only the
 // existing room controls can request a mutation.
-export function PhoneJoinedScene({ title, guidance, status, seats, ownId, queuePosition, badge, Icon, clocks, controls }) {
+export function PhoneJoinedScene({ title, guidance, status, seats, ownId, queuePosition, badge, Icon, clocks, controls, animatePresence }) {
   const held = seats.find(seat => seat.taken && seat.id === ownId);
   const stateOf = seat => {
     if (seat.taken) return seat.id === ownId ? ["held", "You"] : ["busy", "In use"];
@@ -39,7 +99,9 @@ export function PhoneJoinedScene({ title, guidance, status, seats, ownId, queueP
 
   const rail = <div className="sales-phone-queue-rail" data-status={status}>
       <header><span>Waiting line</span><span>{status === "waiting" && queuePosition != null ? `Position ${queuePosition}` : title}</span></header>
-      {status === "waiting" && <div className="sales-phone-queue-track" aria-hidden="true">{badge}</div>}
+      <div className="sales-phone-queue-track" aria-hidden="true">
+        <PhoneWaitingBadge waiting={status === "waiting"} animate={animatePresence} badge={badge} />
+      </div>
     </div>;
 
   const deck = seats.length > 0 && <div className="sales-phone-station-deck">

@@ -141,6 +141,27 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  if (sha(source) === "390a94bbeba4e395e0ff923a203bab3641971602d716bc9c04d770ab40d4c2e2") {
+    const slots = [
+  [
+    "  return { available: !!start, checking: open && !fresh && !!account && person === account, pending, failure, run };\n}\n\nfunction SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease, styled = false, active = false }) {\n  const phoneMotion = React.useContext(SalesMotion);\n  const [now, setNow] = useState(() => Date.now());\n  useEffect(() => {\n    const t = setInterval(() => setNow(Date.now()), 1000);\n",
+    "  return { available: !!start, checking: open && !fresh && !!account && person === account, pending, failure, run };\n}\n\nfunction SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease, styled = false }) {\n  const [now, setNow] = useState(() => Date.now());\n  useEffect(() => {\n    const t = setInterval(() => setNow(Date.now()), 1000);\n"
+  ],
+  [
+    "        clocks={<div className=\"sales-phone-clocks\">\n          <PhoneClock label=\"Since joining\" elapsed={phoneElapsed(me.joinedAt, now)} primary={!mine} />\n          {mine && <PhoneClock label=\"At the desk\" elapsed={phoneElapsed(mine.at, now)} primary />}\n        </div>} controls={controls} animatePresence={active && !systemOrSalesMotion(phoneMotion?.enabled)} /> : (<>\n      <div className={\"sfl-top\" + (kind === \"seat\" ? \" sfl-seated\" : \"\")}>\n        <div className=\"sfl-hero\">\n          {st !== \"waiting\" ? (\n",
+    "        clocks={<div className=\"sales-phone-clocks\">\n          <PhoneClock label=\"Since joining\" elapsed={phoneElapsed(me.joinedAt, now)} primary={!mine} />\n          {mine && <PhoneClock label=\"At the desk\" elapsed={phoneElapsed(mine.at, now)} primary />}\n        </div>} controls={controls} /> : (<>\n      <div className={\"sfl-top\" + (kind === \"seat\" ? \" sfl-seated\" : \"\")}>\n        <div className=\"sfl-hero\">\n          {st !== \"waiting\" ? (\n"
+  ],
+  [
+    "            foot already says which room this is. */}\n        {nudge}\n        <SfLineLive cfg={cfg} store={store} row={row} meId={meId} me={me}\n          onFlag={setFlag} onRelease={releaseSeat} styled={!!account} active={active} />\n        <div className=\"sf-actions\">{links}</div>\n        <MyStationDay row={row} meId={meId} store={store} date={date} />\n      </div>\n",
+    "            foot already says which room this is. */}\n        {nudge}\n        <SfLineLive cfg={cfg} store={store} row={row} meId={meId} me={me}\n          onFlag={setFlag} onRelease={releaseSeat} styled={!!account} />\n        <div className=\"sf-actions\">{links}</div>\n        <MyStationDay row={row} meId={meId} store={store} date={date} />\n      </div>\n"
+  ]
+];
+    for (const [from, to] of slots) {
+      if (source.split(from).length !== 2) throw Error("Phone rail inverse slot changed");
+      source = source.replace(from, () => to);
+    }
+    if (sha(source) !== "e5124db9f1c64ccf6130e1324a936f3035a0ce2748c0c9cd60fa12ec144362f9") throw Error("Phone rail inverse did not restore #635");
+  }
   if (sha(source) === "e5124db9f1c64ccf6130e1324a936f3035a0ce2748c0c9cd60fa12ec144362f9") {
     const slots = [
   [

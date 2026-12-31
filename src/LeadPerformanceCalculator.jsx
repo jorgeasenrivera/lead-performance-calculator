@@ -9529,7 +9529,8 @@ function useSalesBothDeparture(scopeRef, open, person, onDone) {
   return { available: !!start, checking: open && !fresh && !!account && person === account, pending, failure, run };
 }
 
-function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease, styled = false }) {
+function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease, styled = false, active = false }) {
+  const phoneMotion = React.useContext(SalesMotion);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -9618,7 +9619,7 @@ function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease, styled = fal
         clocks={<div className="sales-phone-clocks">
           <PhoneClock label="Since joining" elapsed={phoneElapsed(me.joinedAt, now)} primary={!mine} />
           {mine && <PhoneClock label="At the desk" elapsed={phoneElapsed(mine.at, now)} primary />}
-        </div>} controls={controls} /> : (<>
+        </div>} controls={controls} animatePresence={active && !systemOrSalesMotion(phoneMotion?.enabled)} /> : (<>
       <div className={"sfl-top" + (kind === "seat" ? " sfl-seated" : "")}>
         <div className="sfl-hero">
           {st !== "waiting" ? (
@@ -10142,7 +10143,7 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
             foot already says which room this is. */}
         {nudge}
         <SfLineLive cfg={cfg} store={store} row={row} meId={meId} me={me}
-          onFlag={setFlag} onRelease={releaseSeat} styled={!!account} />
+          onFlag={setFlag} onRelease={releaseSeat} styled={!!account} active={active} />
         <div className="sf-actions">{links}</div>
         <MyStationDay row={row} meId={meId} store={store} date={date} />
       </div>
