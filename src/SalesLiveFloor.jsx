@@ -29,17 +29,21 @@ function FloorClock({ label, start, now, primary }) {
 
 export function SalesLiveFloor({ toolbar, rail, railLabel, status, title, joinedAt, guestAt, guest, actions, leave, safety, active, reduced }) {
   const stage = React.useRef(null);
-  React.useLayoutEffect(() => {
-    const pane = stage.current.closest(".sf-scroll");
+  useEffect(() => {
+    const scene = stage.current;
+    const pane = scene.closest(".sf-scroll");
     if (!pane?.style.getPropertyValue("--floor-join-offset")) return;
     const { clientWidth, clientHeight } = pane;
     const resize = new ResizeObserver(() => {
       if (clientWidth !== pane.clientWidth || clientHeight !== pane.clientHeight) release();
     });
-    function release() {
-      pane.style.removeProperty("--floor-join-offset");
+    function stop() {
       pane.removeEventListener("scroll", onScroll);
       resize.disconnect();
+    }
+    function release() {
+      stop();
+      pane.style.removeProperty("--floor-join-offset");
     }
     function onScroll() {
       if (pane.scrollTop <= 0) release();
@@ -47,7 +51,12 @@ export function SalesLiveFloor({ toolbar, rail, railLabel, status, title, joined
     if (status !== "waiting" || pane.scrollTop <= 0) return release();
     pane.addEventListener("scroll", onScroll);
     resize.observe(pane);
-    return release;
+    return () => {
+      // Passive cleanup runs after DOM removal. An effect replay keeps the
+      // same scene connected, so it owns the same visible scroll range.
+      if (scene.isConnected) stop();
+      else release();
+    };
   }, [status, joinedAt]);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
