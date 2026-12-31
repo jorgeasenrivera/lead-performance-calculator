@@ -82,9 +82,9 @@ try {
       page.on("pageerror", error => errors.push(error.message));
       await login(page);
       await page.getByRole("tab", { name: "Live Floor" }).press("Enter");
-      const take = page.getByRole("button", { name: "I've got it", exact: true });
-      const dialog = page.getByRole("dialog", { name: "Take this guest?" });
-      const cue = page.locator(".sales-guest-accepted");
+      const take = page.getByRole("button", { name: "Grab the next up", exact: true });
+      const dialog = page.getByRole("dialog", { name: "Grab the next up?" });
+      const cue = page.getByRole("status").filter({hasText:"Guest accepted."});
       await take.press("Enter");
       await dialog.waitFor();
       const box = await dialog.boundingBox();
@@ -96,7 +96,7 @@ try {
       assert.equal(await cue.count(), 0);
       await take.press("Enter");
       const write = page.waitForRequest(request => request.method() === "PATCH" && request.url().includes("/floor_public?"));
-      const confirm = dialog.getByRole("button", { name: "Take guest" });
+      const confirm = dialog.getByRole("button", { name: "Grab the next up", exact: true });
       if (outcome === "saved") {
         await confirm.evaluate(button => { button.click(); button.click(); });
       } else {

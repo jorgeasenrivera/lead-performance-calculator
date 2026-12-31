@@ -1,5 +1,15 @@
-import { currentSalesHomeMonth, salesHomeMonthScope, salesHomeMonthSnapshot } from "./sales-home-month.mjs";
+import { SalesFloorRoster } from "./SalesFloorRoster.jsx";
+import { SalesFloorEntry, arriveOnFloor } from "./SalesFloorEntry.jsx";
+import { FloorActionConfirmation, FloorGuestSheet, FloorTableKey } from "./SalesFloorGuestControls.jsx";
+import { SalesRoomToolbar, SalesLiveFloor, floorPresenceIcon } from "./SalesLiveFloor.jsx";
+import { RoomCuePix, SalesNextUp } from "./SalesNextUp.jsx";
+import { captureGuestMove, SalesGuestClaim, SalesGuestVisual } from "./SalesGuestClaim.jsx";
+import { SalesAssistSheet } from "./SalesAssistSheet.jsx";
+import "./sales-phone-entry.css";
+import { PhoneClock, PhoneDaySummary, PhoneJoinedScene, phoneElapsed } from "./PhoneJoinedScene.jsx";
+import { currentSalesHomeMonth, linkedSalesFullName, salesHomeMonthScope, salesHomeMonthSnapshot } from "./sales-home-month.mjs";
 import { SalesHomeHero } from "./SalesHomeHero.jsx";
+import { SalesPaceSelection } from "./SalesPaceSelection.jsx";
 import { SalesActivitySheet } from "./SalesActivitySheet.jsx";
 import { useSalesHomeRail } from "./sales-home-rail.mjs";
 import { SalesBadgePicker, SalesBadgeProvider, SalesOwnBadge, SalesProfileButton, useSalesBadge } from "./SalesBadgePicker.jsx";
@@ -4704,11 +4714,14 @@ function useBuildWatchdog() {
 const SalesMotion = React.createContext(null);
 const systemOrSalesMotion = preference => reduceSalesMotion(preference, query => window.matchMedia(query));
 
+const SalesOverlayContainer = React.createContext(null);
+
 function Overlay({ children }) {
+  const container = React.useContext(SalesOverlayContainer);
   const motion = React.useContext(SalesMotion);
   if (typeof document === "undefined") return children;
   return createPortal(motion?.effective && React.isValidElement(children) && typeof children.type === "string"
-    ? React.cloneElement(children, { "data-sales-reduce-motion": "" }) : children, document.body);
+    ? React.cloneElement(children, { "data-sales-reduce-motion": "" }) : children, container?.current || document.body);
 }
 
 /* ---- Your account, and deleting it (C91) ----------------------------------
@@ -4848,7 +4861,19 @@ function SfWorthKnowing({ values, days, target }) {
   );
 }
 
-function MyDay({ store, date, meId, meName, stats, std, config, updatedAt, monthStats, thresholds, list, variant, onClose, light = false }) {
+function MyDay({ store, date, meId, meName, stats, std, config, updatedAt, monthStats, thresholds, list, variant, onClose, light = false, phoneOrigin = null }) {
+  const modal = useRef(null);
+  useLayoutEffect(() => {
+    if (!phoneOrigin) return;
+    const node = modal.current;
+    node.showModal();
+    node.querySelector(".sf-back")?.focus({ preventScroll: true });
+    return () => {
+      node.close();
+      if (phoneOrigin.isConnected && phoneOrigin.getClientRects().length && !phoneOrigin.closest("[inert]"))
+        phoneOrigin.focus({ preventScroll: true });
+    };
+  }, [phoneOrigin]);
   const LIST = (Array.isArray(list) && list.length) ? list : DEFAULT_CHECKLIST;
   /* Three of these tick themselves. If the report says the calls were made, asking
      someone to also tell us they were made is busywork, and worse, it invites a tick
@@ -5338,15 +5363,15 @@ function MyDay({ store, date, meId, meName, stats, std, config, updatedAt, month
     );
   }
 
-  return (
-    <Overlay>
-      <div className={"q-page sf sf-day-root mc-shell mc-day " + ((variant && variant.sf) || "") + (light ? " mc-light" : "")}
-        role="dialog" aria-label="My day">
-        <div className="mc-aurora" aria-hidden="true"><i /><i /><i /><i /><u /><u /></div>
-        {inner}
-      </div>
-    </Overlay>
-  );
+  const page = <div className={"q-page sf sf-day-root mc-shell mc-day " + ((variant && variant.sf) || "") + (light ? " mc-light" : "")}
+    role={phoneOrigin ? undefined : "dialog"} aria-label={phoneOrigin ? undefined : "My day"}>
+    <div className="mc-aurora" aria-hidden="true"><i /><i /><i /><i /><u /><u /></div>
+    {inner}
+  </div>;
+  return <Overlay>{phoneOrigin ? <dialog className="sales-phone-day-details" ref={modal} aria-label="My day"
+    onCancel={event => { event.preventDefault(); onClose(); }}>
+    <SalesOverlayContainer.Provider value={modal}>{page}</SalesOverlayContainer.Provider>
+  </dialog> : page}</Overlay>;
 }
 
 /* ---------------- Help and tickets ----------------
@@ -7743,7 +7768,7 @@ function SfIcon({ name, size = 26 }) {
    Same mechanic as the bottom bar on the manager side: measured off the live
    segment rather than placed by index, because "On a call" is a wider word than
    "Away" and the labels differ per queue. */
-function SfStatusSelect({ value, variant, flags, onPick, deferPause = false }) {
+function SfStatusSelect({ value, variant, flags, onPick, deferPause = false, renderIcon }) {
   /* "Here" is always the first segment; the rest are whichever ways this queue
      lets you stand down. Live Floor has no "with customer" state of its own, so
      its track is three wide, not four. */
@@ -7788,7 +7813,7 @@ function SfStatusSelect({ value, variant, flags, onPick, deferPause = false }) {
           ref={(el) => { segRefs.current[st] = el; }}
           className={"sf-seg-btn" + (st === value ? " on" : "")}
           onClick={() => { if (st !== want.current) { if (!deferPause || st === "waiting") want.current = st; buzz(12); onPick(st); } }}>
-          <SfIcon name={st} size={22} />
+          {renderIcon ? renderIcon(st) : <SfIcon name={st} size={22} />}
           <span>{label(st)}</span>
         </button>
       ))}
@@ -7989,7 +8014,7 @@ async function writeGoalNote(store, date, note) {
   });
 }
 
-async function loadMyDays(store, endDay, nameKeys) {
+async function loadMyDays(store, endDay, nameKeys, pace = null, cancelled = () => false) {
   /* Back to the first of the month at least: the corner draws the month as a
      line, and ten days of a thirty-day month is a stub. Thirty at least as
      well, now that the closing sheet draws a thirty-day channel line — on the
@@ -8003,6 +8028,7 @@ async function loadMyDays(store, endDay, nameKeys) {
   const days = lastDays(Math.max(30, dayOfMonth), endDay);
   if (!supabase) return null;
   const keys = days.map((d) => floorStatsKey(store, d));
+  const month = pace ? endDay.slice(0, 7) : null;
   /* A day row holds the whole store's numbers for that day, and this asked for
      every day of the month to read one person's line out of each. On a floor of
      thirty that is close to a megabyte, per salesperson, every time the corner
@@ -8017,27 +8043,52 @@ async function loadMyDays(store, endDay, nameKeys) {
   try { cache = JSON.parse(localStorage.getItem(cacheKey) || "{}") || {}; } catch (e) { cache = {}; }
   try {
     const { data: stamps, error } = await supabase.from("app_data").select("key,updated_at").in("key", keys);
+    if (cancelled()) return null;
     if (error) throw error;
     const stampOf = {};
     for (const r of stamps || []) stampOf[r.key] = r.updated_at || "none";
-    const need = keys.filter((k) => !cache[k] || cache[k].s !== (stampOf[k] || "missing"));
+    const stamp = key => stampOf[key] || "missing";
+    const legacyNeed = new Set(keys.filter(key => cache[key]?.s !== stamp(key)));
+    // Pace shares the existing day requests, but can never adopt the legacy name cache.
+    const paceNeed = pace ? new Set(keys.filter((key, index) =>
+      days[index].startsWith(month) && pace.cache.get(key)?.s !== stamp(key))) : new Set();
+    const need = keys.filter(key => legacyNeed.has(key) || (paceNeed.has(key) && stampOf[key]));
+    const got = {};
+
     if (need.length) {
       const { data, error: e2 } = await supabase.from("app_data").select("key,value").in("key", need);
-      if (e2) throw e2;
-      const got = {};
-      for (const r of data || []) got[r.key] = r.value;
-      for (const k of need) {
+      if (cancelled()) return null;
+      if (e2 && legacyNeed.size) throw e2;
+      if (!e2) for (const r of data || []) got[r.key] = r.value;
+    }
+    if (legacyNeed.size) {
+      for (const k of legacyNeed) {
         const v = got[k];
         let row = null;
         if (v) for (const nk of nameKeys) { if (nk && v[nk]) { row = v[nk]; break; } }
-        cache[k] = { s: stampOf[k] || "missing", r: row };
+        cache[k] = { s: stamp(k), r: row };
       }
       // Days that have scrolled out of the month are weight on the phone.
       const want = new Set(keys);
       for (const k of Object.keys(cache)) if (!want.has(k)) delete cache[k];
       try { localStorage.setItem(cacheKey, JSON.stringify(cache)); } catch (e) {}
     }
-    return days.map((d, i) => ({ day: d, row: (cache[keys[i]] || {}).r || null }));
+    const legacy = days.map((d, i) => ({ day: d, row: (cache[keys[i]] || {}).r || null }));
+    if (!pace) return legacy;
+    for (const key of paceNeed) {
+      const value = stampOf[key] ? got[key] : null;
+      // A publication stamped but missing from the value response is unavailable.
+      const entry = Object.keys(value || {}).filter(name => norm(name) === pace.fullKey);
+      const alias = pace.labelKey && pace.labelKey !== pace.fullKey &&
+        Object.keys(value || {}).some(name => norm(name) === pace.labelKey);
+      const unavailable = Boolean((stampOf[key] && !value) || entry.length > 1 || (!entry.length && alias));
+      const units = entry.length === 1 ? value[entry[0]]?.units : undefined;
+      const row = entry.length === 1 ? { units } : null;
+      if (!unavailable) pace.cache.set(key, { s: stamp(key), row });
+    }
+    const rows = days.map((day, i) => ({ day, row: pace.cache.get(keys[i])?.row ?? null,
+      unavailable: days[i].startsWith(month) && pace.cache.get(keys[i])?.s !== stamp(keys[i]) }));
+    return { legacy, rows };
   } catch (e) { return null; }
 }
 
@@ -8634,7 +8685,7 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
      release, which committed the switch on a gesture that had already been
      taken away. Touch events are not affected by pointer capture. */
   const onDown = (t, target) => {
-    if (tabs.length < 2 || cross) return;
+    if (tabs.length < 2 || cross || target?.closest?.("[data-sales-pace-scrub]")) return;
     if (t.clientX <= EDGE || t.clientX >= window.innerWidth - EDGE) return;
     if (overScroller(target)) return;
     g.current = { x0: t.clientX, y0: t.clientY, t0: Date.now(), live: false, to: null, slide: false };
@@ -8836,7 +8887,7 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
         inert={room === "line" ? "" : undefined}>
         {list.includes("floor") && seen.current.floor && (<RoomBoundary name="floor">
           <FloorSignIn key={"floor:" + store + ":" + date} store={store} date={date} token={null}
-            account={account} onSignOut={onSignOut} tab={tab} onTab={chooseTab} onHold={onHold} onSlide={onSlide} active={room !== "line"} onReady={onReady} dualDeparture={dualDeparture} /></RoomBoundary>)}
+            account={account} paceAccount={motionAccount} onSignOut={onSignOut} tab={tab} onTab={chooseTab} onHold={onHold} onSlide={onSlide} active={room !== "line"} onReady={onReady} dualDeparture={dualDeparture} /></RoomBoundary>)}
       </div>
       </div>
       {tabs.length > 1 && (
@@ -9519,7 +9570,8 @@ function useSalesBothDeparture(scopeRef, open, person, onDone) {
   return { available: !!start, checking: open && !fresh && !!account && person === account, pending, failure, run };
 }
 
-function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
+function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease, styled = false, active = false }) {
+  const phoneMotion = React.useContext(SalesMotion);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -9592,8 +9644,23 @@ function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
     else onFlag(k);
   };
 
+  const controls = mine
+        ? <SfTiles value={null} options={options} onPick={(action) => setRoomConfirm({ action, key: roomKey })} />
+        : <SfStatusSelect value={st} variant={LEAD_VARIANTS.line} flags={LINE_SELF_FLAGS} deferPause
+          onPick={(action) => action === "waiting" ? pick(action) : setRoomConfirm({ action, key: roomKey })} />;
+
   return (
     <>
+      {styled ? <PhoneJoinedScene title={kind === "offer" ? `Desk ${n} offered` : title}
+        guidance={kind === "offer" ? `Ask a manager to seat you at Desk ${n}.`
+          : kind === "free" ? "Ask a manager to seat you." : null}
+        status={st} seats={board.seats} ownId={meId}
+        queuePosition={myIdx >= 0 ? myIdx + 1 : null}
+        badge={<SalesOwnBadge initials={sfInitials(me.label || me.name)} />} Icon={PixIcon}
+        clocks={<div className="sales-phone-clocks">
+          <PhoneClock label="Since joining" elapsed={phoneElapsed(me.joinedAt, now)} primary={!mine} />
+          {mine && <PhoneClock label="At the desk" elapsed={phoneElapsed(mine.at, now)} primary />}
+        </div>} controls={controls} animatePresence={active && !systemOrSalesMotion(phoneMotion?.enabled)} /> : (<>
       <div className={"sfl-top" + (kind === "seat" ? " sfl-seated" : "")}>
         <div className="sfl-hero">
           {st !== "waiting" ? (
@@ -9628,14 +9695,10 @@ function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
         <div className="sfl-title" key={title}>{title}</div>
         <SfLineTimers onLine={onLine} atDesk={atDesk} today={today} />
         <SfDeskRow seats={board.seats} meId={meId} />
-      </div>
+      </div>{controls}</>)}
       {/* One status control (consistency pass, item 3): the same pill the floor
           has, in the line's own colour; the tiles stay only for the two actions
           a seated person has, which are verbs, not states. */}
-      {mine
-        ? <SfTiles value={null} options={options} onPick={(action) => setRoomConfirm({ action, key: roomKey })} />
-        : <SfStatusSelect value={st} variant={LEAD_VARIANTS.line} flags={LINE_SELF_FLAGS} deferPause
-          onPick={(action) => action === "waiting" ? pick(action) : setRoomConfirm({ action, key: roomKey })} />}
       {confirming && <SalesRoomConfirm tone="phone" glyph={confirming === "leave" ? "handset" : "clock"}
         title={confirming === "leave" ? "Leave this desk?" : confirming === "lunch" ? "Going to lunch?" : "Stepping away?"}
         action={confirming === "leave" ? "Leave the desk" : confirming === "lunch" ? "Confirm lunch" : "Confirm away"}
@@ -9647,6 +9710,8 @@ function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease }) {
 
 function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = false,
   account = null, onSignOut = null, rooms = null, onRoom = null, active = true , onReady = null, dualDeparture = null }) {
+  const entryMotion = React.useContext(SalesMotion);
+  const directPhone = !!account && variant.kind === "line";
   const [row, setRow] = useState(undefined);
   const [leaveChoice, setLeaveChoice] = useState(false);
   const [leftLine, setLeftLine] = useState(null);
@@ -9670,7 +9735,8 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
   const wipeT = useRef({ swap: null, end: null });
   /* The shell's bar at the foot waits for this: the first time the curtain
      lets go, the room is there. */
-  useEffect(() => { if (!held && onReady) onReady(); }, [held]); // eslint-disable-line react-hooks/exhaustive-deps
+  const readyForShell = directPhone ? row !== undefined : !held;
+  useEffect(() => { if (readyForShell) onReady?.(); }, [readyForShell, onReady]);
   /* The curtain's exit clears itself here, on its own effect, because the
      screen-change effect below re-runs the moment the first page is swapped
      in, and its cleanup would cancel the timer before it fired. */
@@ -9687,7 +9753,12 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
   const [selected, setSelected] = useState(null);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  const [phoneDaySummary, setPhoneDaySummary] = useState(false);
+  const phoneDayOrigin = useRef(null);
   const [myDay, setMyDay] = useState(false);
+  useEffect(() => {
+    if (!active && directPhone) { setPhoneDaySummary(false); setMyDay(false); }
+  }, [active, directPhone]);
   // The store's config (for standards and the support contact) and this person's own
   // numbers. Read only, and only their own row.
   const [cfg, setCfg] = useState(null);
@@ -9832,7 +9903,7 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
   /* A stale code is a stale code; an account is never stale, so a line the
      desk has not opened is a plain word on home rather than a refusal. */
   else if (!isToday || (!valid && !account)) screen = "invalid";
-  else if (step === "done" && me) screen = "done";
+  else if (me && (directPhone || step === "done")) screen = "done";
   /* Through the account door and not on the line: one button, no typing,
      the same screen the floor gives them. */
   else if (account && !me) screen = "home";
@@ -9847,7 +9918,7 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
   // live screen (which don't change `screen`). Key it on screen + live status.
   const liveKey = (screen === "done" && me) ? `done:${me.status}${me.appt ? ":a" : ""}` : screen;
   useEffect(() => {
-    if (liveKey === shownKey) return undefined;
+    if (directPhone || liveKey === shownKey) return undefined;
     /* The curtain sat over the page while the line loaded, so the first page
        is already behind it: swap it in and let the curtain leave, rather than
        sweeping a second curtain in from the side. The line and the person
@@ -9870,7 +9941,7 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
     wipeT.current.swap = setTimeout(() => { setShown(screen); setShownKey(liveKey); }, MOTION.swap);
     wipeT.current.end = setTimeout(() => setWiping(false), MOTION.wipe);
     return undefined;
-  }, [liveKey, shownKey, screen]);
+  }, [directPhone, liveKey, shownKey, screen]);
   useEffect(() => () => { clearTimeout(wipeT.current.swap); clearTimeout(wipeT.current.end); }, []);
 
   /* Getting on is the screen changing under the finger, not a wait for the
@@ -9987,7 +10058,7 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
   const storeName = (row && row.storeName) || "Phone Line";
 
   // content is chosen by `shown`, which lags `screen` and swaps behind the curtain
-  const eff = (shown === "done" && !me) ? (account ? "home" : "name") : shown;
+  const eff = directPhone ? screen : (shown === "done" && !me) ? (account ? "home" : "name") : shown;
 
   /* One spine for every screen on the way in: the queue as it stands right now,
      which is the thing the person is actually here to find out. */
@@ -10025,7 +10096,32 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
     const onCount = line.filter((p) => p.status === "waiting").length;
     const roomOn = open && roomInUse(cfg, store, row);
     const seats = roomOn ? stationLine(stationPlanOf(cfg, store), row, { now: Date.now(), offers: stationModeOf(cfg, store) === "rotation" }).seats : [];
-    content = (
+    content = account && variant.kind === "line" ? (
+      <section className="sf-live sales-phone-entry" aria-label="Phone Line">
+        <header><PixIcon glyph="handset" size={20} /> <strong>Phone Line</strong></header>
+        {roomOn && <div className="sales-phone-entry-deck"><SfDeskRow seats={seats} meId={meId} /></div>}
+        {open && !roomOn && <McTrack line={line} meId={null} roster={row.roster || []} />}
+        <div className="sales-phone-entry-card" data-eligible={!!(open && meEntry)}
+          data-still={!active || !!entryMotion?.effective}>
+          {open && meEntry && <div className="sales-phone-entry-pass" aria-hidden="true">
+            <span className="sales-phone-entry-lamps"><i /><i /><i /></span>
+            <span className="sales-phone-entry-badge">
+              <SalesOwnBadge initials={sfInitials(meEntry.label || meEntry.name || "")} />
+            </span>
+            <span className="sales-phone-entry-lamps"><i /><i /><i /></span>
+          </div>}
+          <h2>{open ? "Off the phone line" : "The line isn’t open yet"}</h2>
+          <p>{!open
+            ? opensAt ? `Opens at ${clockLabel(opensAt)}` : "The desk opens the Phone Line to start the day."
+            : meEntry ? "Take your spot in the queue for a desk." : "Your name is not on today’s roster. Ask the desk."}</p>
+          {open && <p className="sales-phone-entry-count">{onCount ? `${onCount} on the line` : "Nobody on yet"}</p>}
+          {open && meEntry && <button type="button" className="sales-phone-entry-join"
+            onClick={() => { buzz(10); joinAs({ id: meEntry.id, label: meEntry.label || meEntry.name || "" }); }}>
+            <PixIcon glyph="handset" size={25} /><strong>Join the line</strong><PixIcon glyph="arrow" size={19} />
+          </button>}
+        </div>
+      </section>
+    ) : (
       <div className="sf-live mcf sf-off mcf-home">
         <div className="mcf-top">
           <div className="mcf-cap">{open ? (onCount ? `${onCount} ON THE LINE` : "NOBODY ON YET") : (opensAt ? `OPENS AT ${clockLabel(opensAt)}` : "LINE NOT OPEN")}</div>
@@ -10067,7 +10163,11 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
     );
     const links = (
       <div className="sf-links">
-        <button type="button" className="sf-link" onClick={() => { buzz(10); setMyDay(true); }}>
+        <button type="button" className="sf-link" onClick={event => {
+          buzz(10);
+          if (directPhone) { phoneDayOrigin.current = event.currentTarget; setPhoneDaySummary(true); }
+          else setMyDay(true);
+        }}>
           <SfIcon name="mine" size={14} /><span>My day</span>
         </button>
         <button type="button" className="sf-link sf-link-quiet" onClick={variant.kind === "line" ? () => { setLeaveNotice(""); setLeaveChoice(true); } : leave}>
@@ -10079,17 +10179,17 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
        cord, the desk that is yours. Without one it is the queue it always was. */
     const roomOn = variant.kind === "line" && roomInUse(cfg, store, row);
     content = roomOn ? (
-      <div className={"sf-live sfl" + (st !== "waiting" ? " sf-off" : "")}>
+      <div className={"sf-live sfl" + (st !== "waiting" ? " sf-off" : "") + (account ? " sales-phone-joined" : "")}>
         {/* No mark up here: the floor's screen has none, and the bar at the
             foot already says which room this is. */}
         {nudge}
         <SfLineLive cfg={cfg} store={store} row={row} meId={meId} me={me}
-          onFlag={setFlag} onRelease={releaseSeat} />
+          onFlag={setFlag} onRelease={releaseSeat} styled={!!account} active={active} />
         <div className="sf-actions">{links}</div>
         <MyStationDay row={row} meId={meId} store={store} date={date} />
       </div>
     ) : (
-      <div className={"sf-live" + (st !== "waiting" ? " sf-off" : "")}>
+      <div className={"sf-live" + (st !== "waiting" ? " sf-off" : "") + (account && variant.kind === "line" ? " sales-phone-joined sales-phone-queue" : "")}>
         {mark}
         {nudge}
         <div className="sf-poswrap">
@@ -10162,12 +10262,16 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
       {active && leaveChoice && (me || bothDeparture?.pending || bothDeparture?.failure) && <SalesDepartureChoice tone="phone" onClose={() => setLeaveChoice(false)} onChoose={finishLineExit} dual={bothDeparture} />}
       {active && leftLine && <SalesDepartureDone tone="phone" forDay={leftLine.forDay} onDone={clearLeftLine} />}
       {active && leaveNotice && <div className="sales-departure-notice" role="alert">{leaveNotice}</div>}
-      <div className="q-stage" key={eff + (eff === "done" && me ? ":" + me.status : "")}>{content}</div>
-      <SageCurtain wiping={wiping} hold={held} />
+      <div className="q-stage" key={directPhone ? undefined : eff + (eff === "done" && me ? ":" + me.status : "")}>{content}</div>
+      {!directPhone && <SageCurtain wiping={wiping} hold={held} />}
       {/* Everyone gets a way out of a problem, including the people with no account. */}
       <HelpButton config={cfg} who={meLabel} store={store} context={`${variant.label} sign-in, ${store}, ${date}`} dark />
-      {myDay && (
-        <MyDay store={store} date={date} meId={meId} meName={meFull || meLabel} stats={mine} std={std} variant={variant}
+      {active && phoneDaySummary && me && <PhoneDaySummary
+        joinedAt={me.joinedAt} session={sitsFor(row, meId).at(-1)}
+        onClose={() => setPhoneDaySummary(false)}
+        onDetails={() => { setPhoneDaySummary(false); setMyDay(true); }} />}
+      {myDay && (!directPhone || active && me) && (
+        <MyDay phoneOrigin={directPhone ? phoneDayOrigin.current : null} store={store} date={date} meId={meId} meName={meFull || meLabel} stats={mine} std={std} variant={variant}
           config={cfg} updatedAt={mineAt} monthStats={monthStats} thresholds={boardThr}
           list={(row && row.checklist) || null} onClose={() => setMyDay(false)} />
       )}
@@ -10597,7 +10701,7 @@ function PlanMap({ plan, cls = "", deco, onTap, children }) {
       {(plan.seats || plan.tables || []).map((t) => {
         const d = deco ? deco(t) : {};
         return (
-          <button key={t.n} type="button" data-n={t.n}
+          <button key={t.n} type="button" data-n={t.n} aria-pressed={d.selected} aria-label={d.label}
             className={"fbp-tbl" + (t.r ? " round" : "") + (t.s === "s" ? " sz-s" : t.s === "l" ? " sz-l" : "") + (d.cls ? " " + d.cls : "")}
             style={{ left: t.x + "%", top: t.y + "%" }}
             onMouseEnter={d.onHover || undefined} onMouseLeave={d.onLeave || undefined}
@@ -10616,18 +10720,37 @@ function PlanMap({ plan, cls = "", deco, onTap, children }) {
 
 /* ---- the salesperson's side: two buttons, a where, and the chip that waits
    with you. Lives on the floor phone screen, under the status control. ---- */
-function AssistReceiptCue({ kind, claimed }) {
+function AssistReceiptCue({ kind, claimed, spot, sage }) {
   const fly = kind !== "to";
   return <div className="fba-cue" aria-hidden="true">
     {fly && !claimed && <span className="fba-cue-halo" />}
     {!fly && !claimed && <><span className="fba-cue-person" data-side="left"><PixIcon glyph="user" size={18} /></span>
       <span className="fba-cue-person" data-side="right"><PixIcon glyph="user" size={18} /></span></>}
-    <span className="fba-cue-mark"><PixIcon glyph={claimed ? "check" : fly ? "target" : "handshake"} size={22} /></span>
+    <span className="fba-cue-mark">{sage && fly && !claimed ? <i className="sales-ask-target" /> : <PixIcon glyph={claimed ? "check" : fly ? "target" : "handshake"} size={22} />}</span>
+    {spot && <span className="sales-ask-spot">{spot}</span>}
   </div>;
 }
-function AssistBlock({ meId, meName, fence, plan, row, commit, active = true }) {
+// A customer's turn starts at the existing Floor status transition, not at
+// dialog submission. Never substitute a later occupant of the same line slot.
+function captureCustomerTurn(person) {
+  if (person?.status !== "customer" || !person.id || !Number.isFinite(Date.parse(person.joinedAt)) ||
+      !Number.isFinite(Date.parse(person.statusAt))) return null;
+  return { id: person.id, joinedAt: person.joinedAt, statusAt: person.statusAt, auth: authEpoch };
+}
+function sameCustomerTurn(person, turn) {
+  return !!turn && turn.auth === authEpoch && person?.id === turn.id && person.status === "customer" &&
+    person.joinedAt === turn.joinedAt && person.statusAt === turn.statusAt;
+}
+function AssistBlock({ meId, meName, fence, plan, row, commit, active = true, sage = false }) {
+  const reviewed = useRef(null);
+  const reduce = React.useContext(SalesMotion)?.effective;
   const [open, setOpen] = useState(null);          // "fly" | "to" | null
   const [where, setWhere] = useState(null);        // table n, or "lot"
+  // Only the current untouched draft may accept an automatic lot suggestion.
+  const suggestion = useRef(0);
+  const dismissAsk = () => { ++suggestion.current; setOpen(null); };
+  const choosePin = pin => { ++suggestion.current; setWhere(pin); };
+  useLayoutEffect(() => () => { ++suggestion.current; }, []);
   const [note, setNote] = useState("");
   const mine = activeAssists(row).find((a) => a.byId === meId) || null;
   const [cancelTarget, setCancelTarget] = useState(null);
@@ -10636,18 +10759,21 @@ function AssistBlock({ meId, meName, fence, plan, row, commit, active = true }) 
     if (cancelTarget && !mayCancel) setCancelTarget(null);
   }, [cancelTarget, mayCancel]);
   useAssistTick(!!mine);
+  useEffect(() => { if (sage && (!active || mine)) dismissAsk(); }, [sage, active, mine]);
 
   /* The refinement: a phone confidently outside the BUILDING outline defaults
      the pin to the lot. The building is its own ring on the store's fence
      (fence.building); without one drawn, nothing is guessed. The lot ring
      cannot answer this question -- the showroom is inside the lot. */
   const sheetFor = (kind) => {
+    if (sage) reviewed.current = captureCustomerTurn(row?.line?.find(person => person.id === meId));
+    const draft = ++suggestion.current;
     setOpen(kind); setWhere(null); setNote("");
     try {
       const bld = fence && fence.building && Array.isArray(fence.building.ring) ? { ring: fence.building.ring } : null;
       if (!bld || !canFix()) return;
       readFix({ timeoutMs: 6000 }).then((r) => {
-        if (!r) return;
+        if (!r || draft !== suggestion.current) return;
         const v = readingVerdict(r, bld);
         if (v === "out") setWhere((w) => (w == null ? "lot" : w));
       });
@@ -10655,17 +10781,20 @@ function AssistBlock({ meId, meName, fence, plan, row, commit, active = true }) 
   };
 
   const send = () => {
-    if (!open) return;
+    if (!open || (sage && !active)) return;
+    const expected = reviewed.current;
+    if (sage && !sameCustomerTurn(row?.line?.find(person => person.id === meId), expected)) return dismissAsk();
     const ask = { id: uid(), t: qNowIso(), kind: open, byId: meId, byName: meName,
       table: where === "lot" ? null : where, spot: where === "lot" ? "lot" : "floor",
       note: note || null };
     commit((cur) => {
       if (!cur) return null;
+      if (sage && !sameCustomerTurn(cur.line?.find(person => person.id === meId), expected)) return null;
       // one live ask per person: a second press replaces, never stacks
       cur.assists = [ask, ...((cur.assists || []).filter((a) => !(a.byId === meId && !a.doneAt)))].slice(0, 40);
       return cur;
     });
-    setOpen(null);
+    dismissAsk();
     buzz("sent");
   };
   const cancel = () => {
@@ -10696,49 +10825,54 @@ function AssistBlock({ meId, meName, fence, plan, row, commit, active = true }) 
           </div>
           {!claimed && <span className="fba-age" aria-hidden="true">{fmtAssistAge(assistAge(mine))}</span>}
         </div>
-        <AssistReceiptCue key={`${mine.id}:${claimed}`} kind={kind} claimed={claimed} />
+        <AssistReceiptCue key={`${mine.id}:${claimed}`} kind={kind} claimed={claimed} sage={sage} />
         {!claimed && <button type="button" className="fba-x" onClick={() => setCancelTarget(mine.id)}>Never mind</button>}
       </div>
-      {mayCancel && <SalesRoomConfirm glyph="close" title={`Cancel ${label} request?`}
-        description="Your table and guest status stay the same." action="Cancel request" backLabel="Keep request"
+      {mayCancel && <SalesRoomConfirm glyph="close" tone={sage ? "floor sales-ask-cancel" : "floor"} title={`Cancel ${label} request?`}
+        description="Your table and guest status stay the same." backLabel="Keep request"
+        action={sage ? <><PixIcon glyph="close" size={20} />Cancel request</> : "Cancel request"}
         onClose={() => setCancelTarget(null)} onConfirm={cancel} />}
     </>;
   }
 
+  const fields = open && <>
+    {!sage && <div className="fba-cap">{open === "to" ? "T.O. · where are you?" : "FlyBy · where are you?"}</div>}
+    {plan ? <PlanMap plan={plan} cls="mini"
+      deco={(t) => ({ cls: where === t.n ? "sel" : "", selected: sage ? where === t.n : undefined })}
+      onTap={(t) => choosePin(t.n)} /> : <p>No floor plan is configured for this store.</p>}
+    <button type="button" className={"fba-lot" + (where === "lot" ? " sel" : "")}
+      aria-pressed={sage ? where === "lot" : undefined} onClick={() => choosePin(where === "lot" ? null : "lot")}>Out on the lot</button>
+    <div className="fba-cap">{sage ? <>Add a reason <small>Optional</small></> : "Tell them why · optional"}</div>
+    <div className="fba-notes">
+      {ASSIST_NOTES.map((n) => (
+        <button key={n} type="button" className={note === n ? "sel" : ""}
+          aria-pressed={sage ? note === n : undefined} onClick={() => setNote(note === n ? "" : n)}>{n}</button>
+      ))}
+    </div>
+    <div className="fba-send">
+      {sage && where != null && <AssistReceiptCue key={where} sage kind={open} spot={where === "lot" ? "Out on the lot" : String(where).startsWith("O") ? "Office " + String(where).slice(1) : "Table " + where} />}
+      <button type="button" className="fba-go" data-spot-selected={where != null ? "true" : undefined}
+        onClick={send}>{sage && <PixIcon glyph={open === "to" ? "swap" : "bolt"} size={18} />}{open === "to" ? "Request T.O." : "Request Flyby"}</button>
+      {!sage && <button type="button" className="fba-back" onClick={dismissAsk}>Back</button>}
+    </div>
+  </>;
+
   return (
     <>
-      <div className="fba-row">
+      <div className="fba-row" data-sales-ask={sage || undefined}>
         <button type="button" className="fba-btn fly" onClick={() => sheetFor("fly")}>
-          <PixIcon glyph="bolt" size={22} /><b>FlyBy</b>
+          {sage ? <i><PixIcon glyph="bolt" size={23} /></i> : <PixIcon glyph="bolt" size={22} />}<b>FlyBy</b>
         </button>
         <button type="button" className="fba-btn to" onClick={() => sheetFor("to")}>
-          <PixIcon glyph="swap" size={22} /><b>T.O.</b>
+          {sage ? <i><PixIcon glyph="swap" size={23} /></i> : <PixIcon glyph="swap" size={22} />}<b>T.O.</b>
         </button>
       </div>
-      {open && (
+      {open && (!sage || active) && (
         <Overlay>
-        <div className="fba-sheetwrap" onClick={() => setOpen(null)}>
-          <div className="fba-sheet ask" data-assist-kind={open} onClick={(e) => e.stopPropagation()}>
-            <div className="fba-cap">{open === "to" ? "T.O. · where are you?" : "FlyBy · where are you?"}</div>
-            <PlanMap plan={plan} cls="mini"
-              deco={(t) => ({ cls: where === t.n ? "sel" : "" })}
-              onTap={(t) => setWhere(t.n)} />
-            <button type="button" className={"fba-lot" + (where === "lot" ? " sel" : "")}
-              onClick={() => setWhere(where === "lot" ? null : "lot")}>Out on the lot</button>
-            <div className="fba-cap">Tell them why · optional</div>
-            <div className="fba-notes">
-              {ASSIST_NOTES.map((n) => (
-                <button key={n} type="button" className={note === n ? "sel" : ""}
-                  onClick={() => setNote(note === n ? "" : n)}>{n}</button>
-              ))}
-            </div>
-            <div className="fba-send">
-              <button type="button" className="fba-go" data-spot-selected={where != null ? "true" : undefined}
-                onClick={send}>{open === "to" ? "Request T.O." : "Request Flyby"}</button>
-              <button type="button" className="fba-back" onClick={() => setOpen(null)}>Back</button>
-            </div>
-          </div>
-        </div>
+          {sage ? <SalesAssistSheet kind={open} reduce={reduce} dismiss={dismissAsk}>{fields}</SalesAssistSheet> :
+            <div className="fba-sheetwrap" onClick={dismissAsk}>
+              <div className="fba-sheet ask" data-assist-kind={open} onClick={(e) => e.stopPropagation()}>{fields}</div>
+            </div>}
         </Overlay>
       )}
     </>
@@ -10746,14 +10880,23 @@ function AssistBlock({ meId, meName, fence, plan, row, commit, active = true }) 
 }
 
 /* ---- the seat: one tap when you take a guest, and the map is true ---- */
-function SeatBlock({ store, meId, plan, row, commit }) {
+function SeatBlock({ store, meId, plan, row, commit, sage = false, reduced, active = true }) {
   const me = ((row && row.line) || []).find((p) => p.id === meId);
   const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(null);
+  const reviewed = useRef(null);
+  const submitted = useRef(false);
+  useEffect(() => { if (sage && !active) { setOpen(false); setDraft(null); } }, [sage, active]);
   if (!me || me.status !== "customer") return null;
   const seat = (n) => {
+    const expected = reviewed.current;
+    if (sage && (!active || submitted.current || !sameCustomerTurn(me, expected))) return;
+    if (sage) submitted.current = true;
     commit((cur) => {
       if (!cur) return null;
       const p = (cur.line || []).find((x) => x.id === meId);
+      if (sage && (!sameCustomerTurn(p, expected) ||
+        !(plan?.tables || []).some(table => String(table.n) === String(n)))) return null;
       if (p) p.table = n;
       return cur;
     });
@@ -10762,6 +10905,30 @@ function SeatBlock({ store, meId, plan, row, commit }) {
     buzz(12);
   };
   const remembered = (() => { try { return localStorage.getItem(`lpcf:seat:${store}`); } catch (e) { return null; } })();
+  if (sage) {
+    const label = n => String(n).startsWith("O") ? "Office " + String(n).slice(1) : "Table " + n;
+    const verify = (plan?.tables || []).find(table => String(table.n) === String(draft));
+    return <>
+      <FloorTableKey label={me.table == null ? null : label(me.table)} onOpen={() => {
+        reviewed.current = captureCustomerTurn(me);
+        submitted.current = false; setDraft(me.table ?? null); setOpen(true);
+      }} />
+      {open && active && <FloorGuestSheet title="Tap your table" reduced={reduced} onClose={() => setOpen(false)}>
+        {dismiss => <>
+        {plan ? <PlanMap plan={plan} cls="mini" deco={table => ({
+          cls: String(table.n) === String(draft) ? "sel" : "",
+          selected: String(table.n) === String(draft),
+          label: label(table.n),
+        })} onTap={table => setDraft(table.n)} /> : <p>No floor plan is configured for this store.</p>}
+        <div className="fba-send">
+          <button type="button" className="fba-go" disabled={!verify || String(verify.n) === String(me.table)}
+            onClick={() => { if (verify && String(verify.n) !== String(me.table)) seat(verify.n); }}>Confirm table</button>
+          <button type="button" className="fba-back" onClick={dismiss}>Not now</button>
+        </div>
+        </>}
+      </FloorGuestSheet>}
+    </>;
+  }
   if (me.table && !open) {
     return (
       <div className="fba-seated">
@@ -10837,12 +11004,18 @@ function SeatBlock({ store, meId, plan, row, commit }) {
    enters from the left and dies at the back of the line, one leaves your dot
    for the front. Their distances are pixels measured off the track, because
    only transform animations stay on the compositor. */
-function McTrack({ line, meId, roster }) {
+function McTrack({ line, meId, roster, showSelfName = false, rosterActive, ownId, pausedSelf, showClear, selfInitials }) {
   const ref = useRef(null);
+  const motion = React.useContext(SalesMotion);
   const waiting = (line || []).filter((p2) => p2.status === "waiting");
   const meIdx = waiting.findIndex((p2) => p2.id === meId);
   const ahead = meIdx >= 0 ? waiting.slice(0, meIdx) : waiting;
   const behind = meIdx >= 0 ? waiting.slice(meIdx + 1) : [];
+  const named = showSelfName && !pausedSelf;
+  const nameOf = person => {
+    const entry = roster?.find(r => r.id === person.id);
+    return String(entry?.name || entry?.label || person.name || person.label || "").trim();
+  };
   const labelOf = (id) => {
     const r = (roster || []).find((x) => x.id === id);
     const nm = (r && (r.label || r.name)) || "";
@@ -10852,25 +11025,37 @@ function McTrack({ line, meId, roster }) {
      short of the rounded end, whatever size it is drawn at, and everyone
      behind steps back from there, --p percent of the rail; the CSS turns
      that into a place, with --edge the head's radius plus that gap. */
-  const headL = (i) => i * 15;
-  const youL = ahead.length * 15;
-  const behindL = (k) => ahead.length * 15 + (k + 1) * 13;
+  const step = named ? Math.min(15, 80 / Math.max(1, waiting.length - 1)) : 15;
+  const headL = (i) => i * step;
+  const youL = ahead.length * step;
+  const behindL = (k) => ahead.length * step + (k + 1) * Math.min(step, 13);
   useTrackLight(ref, waiting.map((p2) => p2.id).join(","), ".mcf-pip, .mcf-you");
   useLineArrivals(ref, waiting.map((p2) => p2.id), ".mcf-pip, .mcf-you");
   return (
-    <div className="mcf-track" ref={ref}>
-      <s className="lt" /><s className="lt" />
+    <>
+    <div className="mcf-track" ref={ref} aria-hidden={named || undefined}>
+      {named ? <span className="floor-stream" aria-hidden="true" data-still={motion?.effective}
+        style={{ right: waiting.length ? `calc(48px + ${headL(waiting.length - 1)}%)` : "18px" }} /> :
+        <><s className="lt" /><s className="lt" /></>}
       {/* A departure at the door is a shuffle, not a jump: each person moves
           40 ms after the one in front, from the door backwards. The delay
           rides every move, which on a join reads as the line making room. */}
       {ahead.map((p2, i) => (
-        <span key={p2.id} data-id={p2.id} className={"mcf-pip" + (i === 0 ? " hd" : "")} style={{ "--p": headL(i), transitionDelay: `${i * 40}ms` }}>{labelOf(p2.id)}</span>
+        <span key={p2.id} data-id={p2.id} className={"mcf-pip" + (i === 0 ? " hd" : "")} style={{ "--p": headL(i), transitionDelay: `${i * 40}ms` }}>
+          {named && nameOf(p2) ? <>{initialsOf(nameOf(p2))}<small data-floor-name="">{nameOf(p2).split(/\s+/)[0]}</small></> : labelOf(p2.id)}
+        </span>
       ))}
       {behind.map((p2, k) => (
         <span key={p2.id} data-id={p2.id} className="mcf-pip bh" style={{ "--p": behindL(k), transitionDelay: `${(ahead.length + 1 + k) * 40}ms` }}>{labelOf(p2.id)}</span>
       ))}
-      {meIdx >= 0 && <span data-id={meId} className="mcf-you" style={{ "--p": youL, transitionDelay: `${ahead.length * 40}ms` }}><SalesOwnBadge initials={labelOf(meId)} /></span>}
+      {pausedSelf && <span className="v108-floor-paused-self"><SalesOwnBadge initials={selfInitials} />
+        <span>{pausedSelf === "lunch" ? "At lunch" : "Away"}</span></span>}
+      {showClear && !pausedSelf && !waiting.length && <span className="v108-floor-line-clear">Line clear</span>}
+      {meIdx >= 0 && <span data-id={meId} className="mcf-you" style={{ "--p": youL, transitionDelay: `${ahead.length * 40}ms` }}><SalesOwnBadge initials={selfInitials || labelOf(meId)} />{showSelfName && <small data-queue-name aria-hidden="true">You</small>}</span>}
     </div>
+    {named && <SalesFloorRoster active={rosterActive} reduced={systemOrSalesMotion(motion?.enabled)}
+      line={line || []} nameOf={nameOf} initials={initialsOf} ownId={ownId} icon={<PixIcon glyph="users" size={17} />} />}
+    </>
   );
 }
 
@@ -11102,7 +11287,7 @@ function CornerMilestone({ mile, goalMade, units, daysLeft, onClose }) {
 }
 
 function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, cfg,
-                    homeMonth, off, scheduleOff, scheduleAccount, days, activityScope, activityReport, offToday, offState, activityNow, onOffAnswer, onHelp, onYou = null,
+                    homeMonth, off, scheduleOff, scheduleAccount, days, activityScope, activityReport, paceDay, setPaceDay, dailyReport, offToday, offState, activityNow, onOffAnswer, onHelp, onYou = null,
                     line, toFloor, upsToday = 0, roster = [], still = false }) {
   const [sheet, setSheet] = useState(null);
   const coachingTrigger = useRef(null);
@@ -11446,7 +11631,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
             {units != null ? (
               <>
                 <div className="mc-trail">
-                  <svg viewBox={`-25 0 ${trail.W + 36} ${trail.H + 15}`} role="img" aria-label={`Monthly sales: ${units} sold${goal != null ? ` of ${goal}` : ""}${paceLabel ? `, ${paceLabel.toLowerCase()}` : ""}`}>
+                  <svg viewBox={`-25 0 ${trail.W + 36} ${trail.H + 15}`} role="group" aria-label={`Monthly sales: ${units} sold${goal != null ? ` of ${goal}` : ""}${paceLabel ? `, ${paceLabel.toLowerCase()}` : ""}. Trend and dated New/Used mix are estimates.`}>
                     <defs>
                       <linearGradient id="mcgN" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#E4C98D" stopOpacity=".95" /><stop offset="1" stopColor="#E4C98D" stopOpacity=".35" /></linearGradient>
                       <linearGradient id="mcgU" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#91C6EC" stopOpacity=".95" /><stop offset="1" stopColor="#91C6EC" stopOpacity=".3" /></linearGradient>
@@ -11465,6 +11650,8 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                     {[1, 5, 10, 15, 20, daysInMonth > 29 ? 25 : 24, daysInMonth].map(d => <text key={d} className="sh-axis" x={trail.x(d)} y={trail.bottom + 15} textAnchor="middle">{d}</text>)}
                     <rect className="sh-current-bg" rx="4" width="39" height="17" x={Math.max(0, Math.min(trail.W - 39, trail.todayX + 6))} y={Math.max(0, trail.todayY - 21)} />
                     <text className="sh-current" x={Math.max(0, Math.min(trail.W - 39, trail.todayX + 6)) + 19.5} y={Math.max(0, trail.todayY - 21) + 8.5}>{units}</text>
+                    <SalesPaceSelection date={date} daysInMonth={daysInMonth} trail={trail} report={dailyReport}
+                      selection={paceDay} onSelect={setPaceDay} />
                   </svg>
                 </div>
                 <div className="mc-legend">
@@ -11488,8 +11675,8 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
       {canOpenClosingDetail(closing, closingVideo) && (
         <button type="button" className="sh-rates" ref={closingTrigger} aria-haspopup="dialog"
           onClick={() => { buzz(8); setOpenCh(null); setSheet("closing"); }} aria-label="Closing detail">
-          <span><PixIcon glyph="chart" size={14} />Closing rates</span>
-          <PixIcon glyph="arrow" size={12} />
+          <span>Closing rates <b aria-hidden="true">›</b></span>
+          <PixIcon glyph="chart" size={19} />
         </button>
       )}
       <div className="sh-mode" aria-label="Monthly sales view">
@@ -11558,7 +11745,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                 {rows.slice(0, 2).map(({ label, got, need }) => (
                   <div className="mc-li" key={label}>
                     <span><span className={`sh-coaching-icon${label === "Videos" ? " gold" : ""}`}>
-                      <PixIcon glyph={label === "Calls" ? "handset" : "video"} size={18} />
+                      <PixIcon glyph={label === "Calls" ? "salesHandset" : "video"} size={18} />
                     </span>{label}</span>
                     <span>{got == null ? "Not reported" : need > 0 ? `${got} / ${need}` : got}</span>
                   </div>
@@ -11719,7 +11906,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
    identity and the day is always today, so there is no token to check, no name
    to type; the corner is home whether or not they are on the line
    yet, and the floor tab is where they get on. */
-function FloorSignIn({ store, date, token, tag = null, test = false, account = null, onSignOut = null, active = true,
+function FloorSignIn({ store, date, token, tag = null, test = false, account = null, paceAccount = null, onSignOut = null, active = true,
   tab: tabFrom = null, onTab = null, onHold = null, onSlide = null, onReady = null, dualDeparture = null }) {
   const salesMotion = React.useContext(SalesMotion);
   const [row, setRow] = useState(undefined);
@@ -11788,6 +11975,8 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
      desk; a milestone takes the screen once; a scheduled day off asks whether
      they are working before the day starts counting; Help is one sheet. */
   const [days, setDays] = useState(null);
+  const [dailySnapshot, setDailySnapshot] = useState(null);
+  const [paceSelection, setPaceSelection] = useState(null);
   const ticketPrintDelay = useRef(CHECKOUT_PRINT_MS);
   const [ticket, setTicket] = useState(null);       // null | "printing" | "sending" | "sent" | "failed"
   const [mile, setMile] = useState(null);           // the unit count that just landed
@@ -12006,6 +12195,22 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   // Reports are keyed by the full name, never the short label.
   const meFull = (meEntry && meEntry.name) || "";
   const activityScope = JSON.stringify([account, store, date, meId, meFull, meLabel]);
+  const fullKey = norm(meFull);
+  const labelKey = norm(meLabel);
+  const paceScope = paceAccount && account && account === meId && fullKey
+    ? JSON.stringify([paceAccount, store, account, fullKey, homePeriod]) : null;
+  const floorPeople = row?.roster || [];
+  const rosterVerified = (!floorPeople.some(person => person.id === meId)
+    || linkedSalesFullName(floorPeople, account) === fullKey)
+    && !floorPeople.some(person => person.id !== meId && norm(person.name || "") === fullKey);
+  const verifiedPaceScope = homeMonth?.linkedFullName === fullKey && rosterVerified ? paceScope : null;
+  const paceReader = useMemo(() => verifiedPaceScope
+    ? { fullKey, labelKey, cache: new Map() } : null, [verifiedPaceScope, fullKey, labelKey]);
+  const paceDay = paceScope && paceSelection?.scope === paceScope && paceSelection.day <= Number(date.slice(-2))
+    ? paceSelection.day : null;
+  const setPaceDay = day => setPaceSelection({ scope: paceScope, day });
+  const dailyReport = !paceReader ? { rows: null }
+    : dailySnapshot?.reader === paceReader && dailySnapshot.date === date ? dailySnapshot : null;
   const activityReport = activitySnapshot?.scope === activityScope ? activitySnapshot.row : null;
   // One small row, not the whole store, thanks to the per-day activity split.
   useEffect(() => {
@@ -12037,9 +12242,13 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   useEffect(() => {
     if (!meFull && !meLabel) return;
     let dead = false;
-    loadMyDays(store, date, [norm(meFull || ""), norm(meLabel || "")]).then((d) => { if (!dead) setDays(d); }).catch(() => {});
+    loadMyDays(store, date, [fullKey, labelKey], paceReader, () => dead).then(result => {
+      if (dead) return;
+      setDays(paceReader ? result?.legacy ?? null : result);
+      setDailySnapshot({ reader: paceReader, date, rows: result?.rows ?? null });
+    }).catch(() => { if (!dead) setDailySnapshot({ reader: paceReader, date, rows: null }); });
     return () => { dead = true; };
-  }, [store, date, meFull, meLabel, mineAt]);   // eslint-disable-line
+  }, [store, date, fullKey, labelKey, mineAt, paceReader]);
 
   // A milestone is every fifth unit and the goal itself, seen once. The last
   // one celebrated is remembered per month so a reload never replays it.
@@ -12276,34 +12485,75 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
 
   const readPosition = () => (storeFence && canFix() ? readFix({ timeoutMs: 8000 }) : Promise.resolve(null));
 
+  const floorJoin = useRef(null);
+  const joinedTurn = useRef(null);
+  const [joinFailure, setJoinFailure] = useState("");
   async function joinAs(person) {
+    if (floorJoin.current || busy) return;
+    const scope = guestScope.current;
+    const epoch = authEpoch;
+    const current = () => epoch === authEpoch && guestScope.current === scope && date === today();
+    const operation = {};
+    floorJoin.current = operation;
     setBusy(true);
     setDoorNote(null);
-    const reading = await readPosition();
-    const door = doorCheck(reading, storeFence);
-    if (!door.allow) {
-      setDoorNote(door);
-      setBusy(false);
-      return;
-    }
-    try { localStorage.setItem(`lpcq:name:${store}`, person.label); } catch {}
-    remember(person.id);
-    commit((cur) => {
-      if (!cur) return null;
-      cur.line = cur.line || [];
-      if (!cur.line.some((p) => p.id === person.id)) {
-        cur.line.push({ id: person.id, label: person.label, joinedAt: qNowIso(), status: "waiting", statusAt: qNowIso() });
-        cur.history = cur.history || [];
-        /* How they got on is worth keeping. "Signed on from the lot" and "signed
-           on with a phone that would not say" are the same event to everybody
-           except the person reviewing an odd day later. */
-        cur.history.push({ t: qNowIso(), action: "signed-in", id: person.id, who: person.label, by: "self",
-          detail: door.why === "inside" ? "on the lot" : door.why });
+    setJoinFailure("");
+    try {
+      const reading = await readPosition();
+      if (account && !current()) return;
+      const door = doorCheck(reading, storeFence);
+      if (!door.allow) { setDoorNote(door); return; }
+      const add = cur => {
+        if (!cur) return null;
+        cur.line = cur.line || [];
+        if (!cur.line.some((p) => p.id === person.id)) {
+          cur.line.push({ id: person.id, label: person.label, joinedAt: qNowIso(), status: "waiting", statusAt: qNowIso() });
+          cur.history = cur.history || [];
+          /* How they got on is worth keeping. "Signed on from the lot" and "signed
+             on with a phone that would not say" are the same event to everybody
+             except the person reviewing an odd day later. */
+          cur.history.push({ t: qNowIso(), action: "signed-in", id: person.id, who: person.label, by: "self",
+            detail: door.why === "inside" ? "on the lot" : door.why });
+        }
+        return cur;
+      };
+      if (account) {
+        // Only a successful insert into this turn can start the entrance.
+        // An already-present member on a fresh CAS read needs no second write.
+        let inserted = false;
+        writes.current++;
+        let saved;
+        try {
+          saved = await mutateRow(cur => {
+            inserted = false;
+            if (!cur || cur.line?.some(p => p.id === person.id)) return null;
+            inserted = true;
+            return add(cur);
+          }, current);
+        } finally { writes.current--; }
+        if (!current()) return;
+        const member = saved?.line?.find(p => p.id === person.id);
+        if (!member) { await refetch(true, current); return; }
+        if (inserted) joinedTurn.current = { id: member.id, at: member.joinedAt, scope };
+        setRow(saved);
+      } else commit(add);
+      try { localStorage.setItem(`lpcq:name:${store}`, person.label); } catch {}
+      remember(person.id);
+      if (door.why !== "inside") setDoorNote(door);
+      setStep("done");
+    } catch (error) {
+      if (!account || current()) {
+        report("write", error);
+        buzz("refused");
+        setJoinFailure("Couldn’t confirm your place. Check the Up line before trying again.");
+        await refetch(true, current);
       }
-      return cur;
-    });
-    if (door.why !== "inside") setDoorNote(door);
-    setStep("done"); setBusy(false);
+    } finally {
+      if (floorJoin.current === operation) {
+        floorJoin.current = null;
+        setBusy(false);
+      }
+    }
   }
 
   function submitName() {
@@ -12328,7 +12578,9 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     joinAs(p);
   }
   const [floorPause, setFloorPause] = useState(null);
-  const pauseKey = [store, date, meId, me?.status].join("|");
+  const pauseKey = account && me?.status === "customer"
+    ? JSON.stringify([account, store, date, meId, me.status, me.joinedAt, me.statusAt, authEpoch])
+    : [store, date, meId, me?.status].join("|");
   const confirmingPause = floorPause?.key === pauseKey ? floorPause.action : null;
   useEffect(() => { setFloorPause(null); }, [pauseKey]);
   const [guestReview, setGuestReview] = useState(null);
@@ -12338,6 +12590,11 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   const guestScope = useRef(null);
   const guestTurn = useRef(null);
   const guestKey = JSON.stringify([pauseKey, me?.joinedAt, me?.statusAt]);
+  const [guestPresentation, setGuestPresentation] = useState(null);
+  const guestGrab = useRef(null);
+  const guestClaimIdentity = JSON.stringify([account, store, date, meId]);
+  const guestReduced = systemOrSalesMotion(salesMotion?.enabled);
+  const guestPane = tab === "floor" || (!!account && tab === "corner");
   const guestScopeKey = JSON.stringify([account, store, date, meId, active, tab]);
   const releaseGuestWrite = (scope, operation) => {
     if (!operation || scope.pending !== operation) return;
@@ -12374,9 +12631,30 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     return () => clearTimeout(timer);
   }, [guestCue]);
 
+  useEffect(() => {
+    if (!guestPresentation) return;
+    if (!active || tab !== "floor" || guestPresentation.identity !== guestClaimIdentity) {
+      setGuestPresentation(null);
+      return;
+    }
+    const timer = setTimeout(() => setGuestPresentation(null), 1040);
+    return () => clearTimeout(timer);
+  }, [guestPresentation, active, tab, guestClaimIdentity]);
+
+  function closeGuestReview() {
+    const scope = guestScope.current;
+    setGuestReview(null);
+    requestAnimationFrame(() => {
+      const grab = guestGrab.current;
+      if (guestScope.current === scope && document.activeElement === document.body && grab && !grab.hidden) {
+        grab.focus({ preventScroll: true });
+      }
+    });
+  }
+
   async function confirmGuest() {
     const scope = guestScope.current;
-    if (!scope || scope.key !== guestScopeKey || scope.pending || !active || tab !== "floor" ||
+    if (!scope || scope.key !== guestScopeKey || scope.pending || !active || !guestPane ||
         guestReview !== guestKey || guestTurn.current !== guestKey || !me || date !== today()) return;
     const operation = { scope, turn: guestKey, auth: authEpoch };
     scope.last = scope.pending = operation;
@@ -12387,6 +12665,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     setGuestBusy(true);
     setGuestNotice("");
     const entry = me, at = qNowIso();
+    const move = account ? captureGuestMove(pageRef.current, tab, guestReduced) : null;
     let accepted = false;
     writes.current++;
     try {
@@ -12410,7 +12689,10 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
         setGuestNotice("The line changed. Check your place before taking a guest.");
       } else {
         setTookIt(true);
-        setGuestCue(operation);
+        if (account) {
+          setGuestPresentation({ identity: guestClaimIdentity, at, move });
+          if (tab === "corner") setTab("floor");
+        } else setGuestCue(operation);
         buzz("taken");
       }
     } catch {
@@ -12427,13 +12709,14 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     }
   }
 
-  function setFlag(status) {
+  function setFlag(status, expected) {
     if (!meId) return;
     // Back in line means the next turn should show the up-take overlay again.
     if (status === "waiting") setTookIt(false);
     commit((cur) => {
       if (!cur) return null;
       const p = (cur.line || []).find((x) => x.id === meId);
+      if (expected && !sameCustomerTurn(p, expected)) return null;
       if (p) {
         cur.history = cur.history || [];
         if (status === "waiting") {
@@ -12450,11 +12733,12 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     });
   }
   // accidental check-in: reverse the auto-flip (within the store's window)
-  function undoCheckin() {
+  function undoCheckin(expected) {
     if (!meId) return;
     commit((cur) => {
       if (!cur) return null;
       const p = (cur.line || []).find((x) => x.id === meId);
+      if (expected && (!sameCustomerTurn(p, expected) || !p.autoFlip || !(Date.parse(p.accidentalUntil) > Date.now()))) return null;
       if (p) {
         p.status = "waiting"; p.statusAt = qNowIso(); p.autoFlip = false; p.accidentalUntil = null;
         cur.history = cur.history || [];
@@ -12697,6 +12981,20 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   /* One spine for every screen on the way in: the queue as it stands right now,
      which is the thing the person is actually here to find out. */
   const pageRef = useRef(null);
+  useLayoutEffect(() => {
+    const receipt = joinedTurn.current;
+    if (!receipt) return;
+    joinedTurn.current = null;
+    if (!account || !active || tab !== "floor" || eff !== "done" || !me || me.id !== receipt.id ||
+        me.joinedAt !== receipt.at || me.status !== "waiting" || receipt.scope !== guestScope.current) return;
+    const page = pageRef.current;
+    const heading = page?.querySelector(".sf-pane-floor.on .v108-floor-status h2");
+    if (heading && document.activeElement === document.body) {
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll:true });
+    }
+    if (!guestReduced) return arriveOnFloor(page);
+  }, [account, active, tab, store, date, eff, me?.joinedAt, me?.status, me?.id, guestReduced, guestReview, leaveChoice, helpOpen, helpPanel, line.map(p => p.id + ":" + p.status).join("|")]);
   useKeyboardInset(pageRef);
   /* The corner's lights and spine are drawn into the Home pane, see MyCorner.
      A state rather than a ref, because the corner has to render again once
@@ -12715,6 +13013,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   let content;
   let corner = null;
   let up = false;
+  let nextUpPosition = null;
 
   if (eff === "loading") {
     content = (
@@ -12760,41 +13059,31 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     /* Through the account door, not on the line yet. The corner needs no line;
        the floor tab is the way on, with the line drawn so they can see what they
        are joining, and a plain word when the desk has not opened the day. */
-    const who = String(meFull || meLabel || "").split(/\s+/)[0];
     const open = !!row;
-    const onCount = line.filter((p) => p.status === "waiting").length;
+    const initials = initialsOf(meFull || meLabel);
     content = (
-      <div className="sf-live mcf sf-off mcf-home">
-        <div className="mcf-top">
-          <div className="mcf-cap">{open ? (onCount ? `${onCount} ON THE FLOOR` : "NOBODY ON YET") : (opensAt ? `OPENS AT ${clockLabel(opensAt)}` : "FLOOR NOT OPEN")}</div>
-          {open && <McTrack line={line} meId={null} roster={(row && row.roster) || []} />}
-          <div className="mcf-title">{open ? (who ? `Morning, ${who}` : "Morning") : "The floor isn't open yet"}</div>
-          <div className="mcf-sub">{open
-            ? (onCount ? "Get on and take your place in the line." : "You would be first.")
-            : (opensAt ? `Live Floor opens on its own at ${clockLabel(opensAt)}. Your corner is ready meanwhile.`
-              : "The desk opens Live Floor to start the day. Your corner is ready meanwhile.")}</div>
-          {doorNote && !doorNote.allow && (
-            <div className="sf-door sf-door-no">
-              <b>Not on the lot yet</b>
-              <span>{doorNote.note}</span>
-            </div>
-          )}
-          {open && accountPerson && (
-            <button className="sf-go mcf-go" disabled={busy} onClick={() => { buzz(10); joinAs({ id: accountPerson.id, label: accountPerson.label || shortLabel(accountPerson.name || "") }); }}>
-              {busy ? "Checking\u2026" : "Get me on"}
-            </button>
-          )}
-          {open && !accountPerson && (
-            <div className="mcf-sub">Your name is not on today's roster. Ask the desk.</div>
-          )}
-        </div>
+      <div className="sf-live mcf mcf-home v108-floor-live">
+        <SalesRoomToolbar tone="floor" title="Live Floor" icon={<PixIcon glyph="door" size={20} />}
+          badge={<SalesOwnBadge initials={initials} />}
+          onProfile={() => { buzz(8); setHelpOpen(true); }} />
+        <SalesFloorEntry active={active && tab === "floor"} reduced={guestReduced} busy={busy}
+          badge={<SalesOwnBadge initials={initials} />} doorNote={doorNote}
+          closed={!open && (opensAt ? `OPENS AT ${clockLabel(opensAt)}` : "FLOOR NOT OPEN")}
+          closedHint={opensAt ? `Live Floor opens on its own at ${clockLabel(opensAt)}. Your corner is ready meanwhile.`
+            : "The desk opens Live Floor to start the day. Your corner is ready meanwhile."}
+          rail={open && <McTrack line={line} meId={null} roster={row.roster || []} showSelfName showClear rosterActive={active && tab === "floor"} ownId={meId} />}
+          join={open && accountPerson ? () => {
+            buzz(10);
+            joinAs({ id: accountPerson.id, label: accountPerson.label || shortLabel(accountPerson.name || "") });
+          } : null} />
+        {joinFailure && <p role="alert">{joinFailure}</p>}
       </div>
     );
     corner = (
       <MyCorner still={tab !== "corner"} store={store} date={date} me={null} meId={meId} meFull={meFull} meLabel={meLabel}
         mine={mine} mineAt={mineAt} std={std} cfg={cfg} homeMonth={homeMonth}
         off={boardExtra.off} scheduleOff={myOff} scheduleAccount={ownOn && import.meta.env.VITE_SALES_TIMED_WEEK === "1" ? account : null} days={days}
-        activityScope={activityScope} activityReport={activityReport}
+        activityScope={activityScope} activityReport={activityReport} paceDay={paceDay} setPaceDay={setPaceDay} dailyReport={dailyReport}
         offToday={offToday} offState={offState} activityNow={activityNow} onOffAnswer={answerOff}
         onHelp={() => { buzz(8); setHelpPanel(true); }} onYou={() => { buzz(8); setHelpOpen(true); }}
         line={line} myPos={0} availableAhead={0} joinable={open && !!accountPerson} toFloor={() => setTab("floor")}
@@ -12820,8 +13109,47 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     const nudgedMins = me.nudgedAt ? qMinsSince(me.nudgedAt) : null;
     const nudgeOn = nudgedMins != null && nudgedMins < 10;
     up = isNext && !tookIt && !checkoutOpen && !floorExitPending && !leftFloor;
-    content = (
-      <div className={"sf-live mcf" + (st !== "waiting" ? " sf-off" : "")}>
+    if (st === "waiting" && line.some(person => person.id === meId) && writes.current === 0) {
+      nextUpPosition = isNext ? "next" : "waiting";
+    }
+    const configuredPlan = cfg?.stores?.find(item => item?.id === store)?.floorPlan;
+    const guestPlan = configuredPlan?.tables?.length ? floorPlanOf(cfg, store) : null;
+    const authControls = st === "customer" && !captureCustomerTurn(me)
+      ? <p role="status">Guest timing unavailable. Check the current guest with the desk.</p>
+      : st === "customer" ? <div className="v108-floor-guest-actions">
+      <SeatBlock key={pauseKey} store={store} meId={meId} plan={guestPlan} row={row} commit={commit} active={active && tab === "floor"} sage reduced={guestReduced} />
+      <AssistBlock key={"assist:"+pauseKey} meId={meId} meName={meFull || meLabel} fence={storeFence}
+        plan={guestPlan} row={row} commit={commit} active={active && tab === "floor"} sage />
+      {canUndo && <button type="button" onClick={event => setFloorPause({ action:"undo", key:pauseKey, turn:captureCustomerTurn(me), origin:event.currentTarget })}>That is not my customer. Put me back in line.</button>}
+      <button type="button" className="v108-guest-return" onClick={event => setFloorPause({ action:"guest-left", key:pauseKey, turn:captureCustomerTurn(me), origin:event.currentTarget })}>
+        <RoomCuePix glyph="door" size={19} />Guest left
+      </button>
+    </div> : <SfStatusSelect value={st} variant={FLOOR_SEG} flags={FLOOR_SELF_FLAGS} deferPause renderIcon={floorPresenceIcon}
+      onPick={(action) => action === "waiting" ? setFlag(action) : setFloorPause({ action, key:pauseKey })} />;
+    const floorLeave = (
+          <div className="sf-links">
+            <button type="button" className="sf-link sf-link-quiet" onClick={askFloorExit}>
+              <SfIcon name="door" size={14} /><span>Leave the floor</span>
+            </button>
+          </div>
+    );
+    const waitingFloor = account && st === "waiting" && !isNext;
+    content = account && (isNext || st === "customer") ? (
+      <div className="sf-live mcf v108-floor-live">
+        {nudgeOn && <div className="sf-nudge"><PixIcon glyph="nudge" size={13} /> The desk is asking for you on the floor</div>}
+        <SalesLiveFloor toolbar={<SalesRoomToolbar tone="floor" title="Live Floor" icon={<PixIcon glyph="door" size={20} />}
+          badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />}
+          onProfile={() => { buzz(8); setHelpOpen(true); }} />} status={st} title={title}
+          joinedAt={me.joinedAt} guestAt={me.statusAt} active={active && tab === "floor"} reduced={guestReduced}
+          rail={<McTrack line={line} meId={st === "waiting" ? meId : null} roster={roster}
+            showSelfName showClear rosterActive={active && tab === "floor"} ownId={meId} selfInitials={initialsOf(meFull || meLabel)} />}
+          guest={st === "customer" ? <SalesGuestVisual badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />}
+            reduced={guestReduced} cue={active && tab === "floor" && guestPresentation?.identity === guestClaimIdentity &&
+              guestPresentation.at === me.statusAt ? guestPresentation : null} /> : null}
+          actions={authControls} leave={floorLeave} safety={doorAside} />
+      </div>
+    ) : (
+      <div className={"sf-live mcf" + (waitingFloor ? " v108-floor-live v108-floor-waiting" : st !== "waiting" ? " sf-off" : "")}>
         {nudgeOn && (
           <div className="sf-nudge"><PixIcon glyph="nudge" size={13} /> The desk is asking for you on the floor</div>
         )}
@@ -12834,7 +13162,15 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
             duration and a position, and the floor is not run on either of
             those: it is run on who is between you and the door. The controls
             below it are the new ones and they stayed. */}
-        {st === "waiting" ? (
+        {waitingFloor ? (
+          <SalesLiveFloor toolbar={<SalesRoomToolbar tone="floor" title="Live Floor" icon={<PixIcon glyph="door" size={20} />}
+            badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />}
+            onProfile={() => { buzz(8); setHelpOpen(true); }} />} status={st} title={title}
+            joinedAt={me.joinedAt} guestAt={me.statusAt} active={active && tab === "floor"} reduced={guestReduced}
+            railLabel={`Up line, ${availableAhead} available ahead of you`}
+            rail={<McTrack line={line} meId={meId} roster={roster}
+              showSelfName showClear rosterActive={active && tab === "floor"} ownId={meId} selfInitials={initialsOf(meFull || meLabel)} />} />
+        ) : st === "waiting" ? (
           <div className="mcf-top">
             {account ? <div className="floor-up-compact" role="group" aria-label={isNext ? "Up line, you’re next" : `Up line, ${availableAhead} available ahead of you`}>
               <McTrack line={line} meId={meId} roster={roster} />
@@ -12868,7 +13204,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
             </>}
           </div>
         )}
-        <div className="sf-actions">
+        <div className={waitingFloor ? "v108-floor-console" : "sf-actions"}>
           {canUndo && <button className="sf-leave" onClick={() => { buzz(12); undoCheckin(); }} style={{ color: "var(--led)" }}>That is not my customer. Put me back in line.</button>}
           {st === "customer" && (
             <button type="button" className="sf-go mcf-go mcf-left" onClick={() => { buzz("taken"); setFlag("waiting"); }}>
@@ -12884,7 +13220,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
               they are drawn only while there is one. Jorge's decisions of 18
               September, B1 and B4. */}
           {st !== "customer" && (
-            <SfStatusSelect value={st} variant={FLOOR_SEG} flags={FLOOR_SELF_FLAGS} deferPause
+            <SfStatusSelect value={st} variant={FLOOR_SEG} flags={FLOOR_SELF_FLAGS} deferPause renderIcon={waitingFloor ? floorPresenceIcon : undefined}
               onPick={(action) => action === "waiting" ? setFlag(action) : setFloorPause({ action, key: pauseKey })} />
           )}
           <SeatBlock store={store} meId={meId} plan={floorPlanOf(cfg, store)} row={row} commit={commit} />
@@ -12892,13 +13228,14 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
             <AssistBlock meId={meId} meName={meFull || meLabel}
               fence={storeFence} plan={floorPlanOf(cfg, store)} row={row} commit={commit} active={active && (!account || tab === "floor")} />
           )}
-          {!up && <div className="sf-links">
+          {!waitingFloor && !up && <div className="sf-links">
             <button type="button" className="sf-link sf-link-quiet" onClick={askFloorExit}>
               <SfIcon name="door" size={14} /><span>Leave the floor</span>
             </button>
           </div>}
         </div>
         <MyStationDay row={row} meId={meId} store={store} date={date} />
+        {waitingFloor && <footer className="v108-floor-links">{floorLeave}</footer>}
         {up && (
           <div className={"sf-uptake" + (leaveChoice ? " sf-uptake-quiet" : "")}>
             {/* The ring is wrapped around the number rather than dropped into
@@ -12931,7 +13268,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
       <MyCorner still={tab !== "corner"} store={store} date={date} me={me} meId={meId} meFull={meFull} meLabel={meLabel}
         mine={mine} mineAt={mineAt} std={std} cfg={cfg} homeMonth={homeMonth}
         off={boardExtra.off} scheduleOff={myOff} scheduleAccount={ownOn && import.meta.env.VITE_SALES_TIMED_WEEK === "1" ? account : null} days={days}
-        activityScope={activityScope} activityReport={activityReport}
+        activityScope={activityScope} activityReport={activityReport} paceDay={paceDay} setPaceDay={setPaceDay} dailyReport={dailyReport}
         offToday={offToday} offState={offState} activityNow={activityNow} onOffAnswer={answerOff}
         onHelp={() => { buzz(8); setHelpPanel(true); }} onYou={() => { buzz(8); setHelpOpen(true); }}
         line={line} myPos={myPos} availableAhead={availableAhead} toFloor={() => setTab("floor")}
@@ -12962,13 +13299,10 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     );
   }
 
-  /* You're up: the view goes to the floor on the wipe and is held there
-     until it is taken, so the one thing that must never be missed is in
-     front of them whichever pane they were reading. S4, 18 September. The
-     rooms are told what holds and why, so the swipe and the bar refuse it. */
-  const holdWhy = up ? "up" : corner ? null : "one";
+  // Only the legacy kiosk locks to Floor when next.
+  const holdWhy = up && !account ? "up" : corner ? null : "one";
   useEffect(() => { if (onHold) onHold(departureOwnsScreen ? "checkout" : holdWhy); }, [onHold, holdWhy, departureOwnsScreen]);
-  useEffect(() => { if (up && tab === "corner") setTab("floor"); }, [up, tab]);   // eslint-disable-line
+  useEffect(() => { if (up && !account && tab === "corner") setTab("floor"); }, [up, account, tab]);   // eslint-disable-line
   const at = corner && tab === "corner" ? 0 : 1;   // which pane is in the frame
   /* ---- the page is the scroller ----
      Home and Live Floor are two pages of this page's own horizontal scroller,
@@ -13083,7 +13417,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     const START = 10, RATIO = 1.2;   // the rooms' gesture's own thresholds, so both read a thumb the same way
     const sideways = (t) => { for (let n = t; n && n !== el; n = n.parentElement) { try { const cs = getComputedStyle(n); if (/(auto|scroll)/.test(cs.overflowX) && n.scrollWidth > n.clientWidth + 1) return true; } catch (e) { return false; } } return false; };
     const down = (e) => {
-      const t = e.touches && e.touches[0]; if (!t || !activeRef.current) return;
+      const t = e.touches && e.touches[0]; if (!t || !activeRef.current || e.target?.closest?.("[data-sales-pace-scrub]")) return;
       const w = el.clientWidth || 1;   // read once, at the touch, and never again under it
       r.f = { x0: t.clientX, y0: t.clientY, w, s0: el.scrollLeft / w, on: !el.classList.contains("sf-held") && !sideways(e.target), moved: false, last: 0 };
     };
@@ -13120,7 +13454,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     return () => { el.removeEventListener("scroll", on); el.removeEventListener("touchstart", down); el.removeEventListener("touchmove", move); el.removeEventListener("touchend", lift); el.removeEventListener("touchcancel", lift); clearTimeout(r.settle); };
   }, [onSlide]);   // eslint-disable-line
   return (
-    <div className={"q-page f-page sf sf-floor sf-panes" + (inShell ? " mc-shell" : "") + (inShell && tab !== "corner" ? " mc-floor" : "") + (up ? " sf-held" : "")} ref={pageRef}>
+    <div className={"q-page f-page sf sf-floor sf-panes" + (inShell ? " mc-shell" : "") + (inShell && tab !== "corner" ? " mc-floor" : "") + (up && !account ? " sf-held" : "")} ref={pageRef}>
       {corner && (
         <div className={"sf-pane sf-pane-home" + (at === 0 ? " on" : "") + (inShell && lightMode ? " mc-light" : "")}
           inert={at === 0 && !checkoutOpen && !floorExitPending ? undefined : ""}>
@@ -13144,13 +13478,45 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
           </div>
         );
       })()}
-      {active && tab === "floor" && up && guestReview === guestKey && <SalesRoomConfirm glyph="door"
-        title="Take this guest?" action="Take guest" onClose={() => setGuestReview(null)} onConfirm={confirmGuest} />}
-      {active && tab === "floor" && guestCue && <Overlay>
+      {account && pageRef.current?.parentElement && createPortal(<SalesNextUp
+        scope={JSON.stringify([account, meId, store, date, me?.joinedAt])}
+        position={nextUpPosition}
+        eligible={up && date === today()}
+        visible={active && guestPane}
+        blocked={guestReview === guestKey || !!leaveChoice || !!ticket || !!confirmingPause || !!lotAsk || helpOpen || helpPanel}
+        reduced={guestReduced}
+        disabled={guestBusy}
+        buttonRef={guestGrab}
+        roomRef={pageRef}
+        pane={tab}
+        badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />}
+        onGrab={() => { if (up && !guestBusy && date === today()) setGuestReview(guestKey); }}
+      />, pageRef.current.parentElement)}
+      {active && guestPane && up && guestReview === guestKey && (account ?
+        <SalesGuestClaim reduced={guestReduced} onClose={closeGuestReview} onConfirm={confirmGuest} /> :
+        <SalesRoomConfirm glyph="door" title="Take this guest?" action="Take guest" onClose={closeGuestReview} onConfirm={confirmGuest} />)}
+      {active && guestPane && guestCue && <Overlay>
         <div className="sales-guest-accepted" role="status"><span className="mc-video-sr">Guest accepted.</span></div>
       </Overlay>}
-      {active && tab === "floor" && guestNotice && <div className="sales-departure-notice" role="alert">{guestNotice}</div>}
-      {eff === "done" && confirmingPause && <SalesRoomConfirm glyph="clock"
+      {active && guestPane && guestNotice && <div className="sales-departure-notice" role="alert">{guestNotice}</div>}
+      {eff === "done" && (confirmingPause === "guest-left" || confirmingPause === "undo") && active && tab === "floor" && (() => {
+        const onClose = () => setFloorPause(null);
+        const onConfirm = () => {
+          setFloorPause(null);
+          const expected = floorPause.turn;
+          if (!sameCustomerTurn(me, expected)) return;
+          if (confirmingPause === "undo") {
+            if (me.autoFlip && Date.parse(me.accidentalUntil) > Date.now()) undoCheckin(expected);
+          } else setFlag("waiting", expected);
+        };
+        const review = {
+          "guest-left": ["Did the guest leave?", "You’ll return to the Up line.", "Guest left", "door"],
+          undo: ["Return to the Up line?", "Your current check-in will be reversed.", "Return to the line", "arrowleft"],
+        }[confirmingPause];
+        return review && <FloorActionConfirmation origin={floorPause.origin} Overlay={Overlay} key={pauseKey} title={review[0]} description={review[1]}
+          action={review[2]} glyph={review[3]} onClose={onClose} onConfirm={onConfirm} reduced={guestReduced} />;
+      })()}
+      {eff === "done" && (confirmingPause === "lunch" || confirmingPause === "away") && <SalesRoomConfirm glyph="clock"
         title={confirmingPause === "lunch" ? "Going to lunch?" : "Stepping away?"}
         action={confirmingPause === "lunch" ? "Confirm lunch" : "Confirm away"}
         onClose={() => setFloorPause(null)}

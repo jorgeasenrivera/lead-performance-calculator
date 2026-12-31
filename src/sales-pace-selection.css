@@ -1,0 +1,15 @@
+.sales-pace-zone {
+  cursor: ew-resize;
+  fill: transparent;
+  touch-action: pan-y;
+}
+.sales-pace-zone:focus-visible {
+  outline: 2px solid #ead196;
+  outline-offset: 2px;
+}
+.sales-pace-band { fill: #efdca4; opacity: .36; }
+.sales-pace-readout-bg { fill: #e9e1c6; }
+.sales-pace-readout-text { fill: #243f32; font-size: 13px; font-weight: 800; }
+
+/* The HTML plot box supplies touch-action for SVG hit targets. */
+.mc-trail:has([data-sales-pace-scrub]) { touch-action: pan-y; }

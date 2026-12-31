@@ -320,8 +320,8 @@ test("C29 and C74: Home and Live Floor are two pages of the floor page's own scr
   /* S2, S4 as before; A2 and A3 from the third recording. */
   assert.ok((core.match(/<MyCorner still=\{tab !== "corner"\} store=\{store\}/g) || []).length === 2 && /const \[arrived\] = useState\(!!still\);/.test(core),
     "the corner reads at birth whether it was born in the frame");
-  assert.ok(/const holdWhy = up \? "up" : corner \? null : "one";/.test(core) && /\+ \(up \? " sf-held" : ""\)/.test(core) && /if \(next === "corner" && holdRef\.current === "up"\) return;/.test(core),
-    "You're up locks the scroller and refuses Home from the bar until it is taken");
+  assert.ok(/const holdWhy = up && !account \? "up" : corner \? null : "one";/.test(core) && /\+ \(up && !account \? " sf-held" : ""\)/.test(core) && /if \(next === "corner" && holdRef\.current === "up"\) return;/.test(core),
+    "standalone next-up keeps the old navigation hold while authenticated rooms can reach Grab on both panes");
   assert.ok(/\.sf-pane > \.sf-scroll\{[^}]*margin:0 -1px; width:calc\(100% \+ 2px\);/.test(core), "A2: each pane's scroll box bleeds a pixel past its pane, so two panes overlap rather than meet at a fraction");
   assert.ok(/\.sf-pane > \.mc-aurora\{ -webkit-mask-image:linear-gradient\(90deg, transparent, #000 48px, #000 calc\(100% - 48px\), transparent\);/.test(core),
     "A3: the corner's lights fade out over the last 48 points at each side of the pane");

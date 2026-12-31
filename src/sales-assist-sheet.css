@@ -1,0 +1,67 @@
+.mcf .fba-row[data-sales-ask]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:0}
+.mcf .fba-row[data-sales-ask] .fba-btn{
+  display:grid;align-items:center;align-content:center;text-align:left;grid-template-columns:35px 1fr;gap:2px 6px;
+  min-height:61px;padding:7px;border:1px solid #8cb8a2;border-radius:12px;background:#285949;color:#edf7e8;
+  box-shadow:inset 0 1px #d3edbf30,inset 0 -3px #183d31,0 3px 0 #0d261f
+}
+.mcf .fba-row[data-sales-ask] .fba-btn.to{border-color:#e0a979;background:#643d33;color:#fff1d7;box-shadow:inset 0 1px #f9cd942e,inset 0 -3px #43281f,0 3px 0 #0d261f}
+.fba-row[data-sales-ask] i{display:grid;place-items:center;width:35px;height:35px;border-radius:8px;background:#c9e4c2;color:#234434;box-shadow:inset 0 -2px #72a7888c}
+.fba-row[data-sales-ask] .to i{background:#edc396;color:#4f2b23;box-shadow:inset 0 -2px #a86e4f9a}
+.mcf .fba-row[data-sales-ask] .fba-btn b{font-size:14px}
+@media(prefers-reduced-motion:no-preference){
+  .mcf .fba-row[data-sales-ask] .fba-btn:active:not([data-sales-reduce-motion] *){transform:scale(.965)}
+}
+.sales-ask-target{width:22px;height:22px;background:currentColor;mask:url(/sage/target.png) center/contain no-repeat}
+dialog.sales-ask{
+  position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;
+  overflow:clip;background:transparent;overscroll-behavior:none;animation:none
+}
+dialog.sales-ask::backdrop{background:#061e18a8}
+@media(prefers-reduced-motion:no-preference){
+  dialog.sales-ask:not([data-sales-reduce-motion])::backdrop{animation:askShadeIn .16s both}
+  dialog.sales-ask[data-closing]:not([data-sales-reduce-motion])::backdrop{animation:askShadeOut .16s both}
+}
+@keyframes askShadeIn{from{opacity:0}}
+@keyframes askShadeOut{to{opacity:0}}
+dialog.sales-ask .fba-sheet.ask{
+  position:absolute;inset:auto 0 0;box-sizing:border-box;display:flex;flex-direction:column;margin:auto;width:min(100%,480px);
+  height:min(80dvh,calc(100dvh - var(--shell-inset-top,env(safe-area-inset-top,0px))));overflow:clip;border:0;
+  background:#f9f5e9 url(/sage/paper-grain.webp);background-blend-mode:soft-light;color:#163b2e;border-radius:22px 22px 0 0;padding:0;font-family:var(--font-ui)
+}
+.sales-ask header{margin:25px 18px 6px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sales-ask header:before{content:"";position:absolute;top:8px;left:calc(50% - 20px);width:40px;height:5px;border-radius:99px;background:#c7cabe}
+.sales-ask header h2{font:bold 21px var(--font-display);margin:0;letter-spacing:-.035em}
+.sales-ask header button{background:transparent;color:inherit;font-size:26px;width:44px;height:44px;border:0}
+.sales-ask-scroll{overflow:auto;overscroll-behavior:contain;padding:2px 18px calc(10px + var(--shell-inset-bottom,env(safe-area-inset-bottom,0px)))}
+.sales-ask .fba-sheet .fbp-scroll.mini{background:#e8ecde;border:1px solid #b6c5af;border-radius:12px}
+.sales-ask .fba-sheet.ask .fbp-scroll.mini .fbp{height:clamp(210px,31dvh,350px)}
+.sales-ask .fba-sheet .fbp-scroll.mini .fbp-zone{border-color:#90a890;color:#42604c}
+.sales-ask .fba-sheet .fbp-scroll.mini .fbp-tbl{background:#f7f5ec;color:#163b2e;border-color:#97ac93;min-height:44px;min-width:44px}
+.sales-ask .fba-lot,.sales-ask .fba-notes button{background:#ebeee3;color:#163b2e;border:1px solid #abbdaa;min-height:44px;text-align:left;padding:6px 7px;border-radius:9px;font-size:13px}
+.sales-ask .fba-sheet .fbp-scroll.mini .fbp-tbl.sel,.sales-ask .fba-lot.sel,.sales-ask .fba-notes button.sel{background:#214b3c;color:#fff5dc;border-color:#214b3c}
+.sales-ask .fba-notes{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.sales-ask .fba-cap{text-transform:none;letter-spacing:0;color:inherit;font:700 15px var(--font-display)}
+.sales-ask .fba-cap small{font:500 11px var(--font-ui);color:#506654;margin-left:4px}
+.sales-ask .fba-send{display:grid;gap:3px;padding:5px 8px 7px;margin-top:8px;border:1px solid #99ab95;border-radius:11px;background:#e4eddf}
+.sales-ask [data-assist-kind=to] .fba-send{background:#f3e3d4;border-color:#c99576}
+.sales-ask .fba-send .fba-cue{color:var(--fba-ink)}
+.sales-ask .fba-cue-person,.sales-ask .fba-cue-halo{top:4px}
+.sales-ask [data-assist-kind=to] .fba-cue-mark{animation-delay:.11s}
+.sales-ask-spot{grid-row:2;font:740 11px/1.25 var(--font-display);margin-top:4px}
+.sales-ask .fba-sheet.ask[data-assist-kind] .fba-send > .fba-go{display:flex;align-items:center;justify-content:center;gap:7px;border-radius:10px;font-size:15px;padding:9px}
+.sales-room-scrim:has(.sales-ask-cancel){background:rgba(3,12,9,.58)}
+.sales-room-confirm.sales-ask-cancel{
+  max-inline-size:min(340px,calc(100% - 44px));padding:22px;border:1px solid #b4c4ad;border-radius:22px;
+  background:#f9f5e9 url(/sage/paper-grain.webp);background-blend-mode:soft-light;color:#15372a;box-shadow:0 20px 56px #061a1599
+}
+.sales-room-confirm.sales-ask-cancel>.pix{display:none}
+.sales-room-confirm.sales-ask-cancel h2{font:800 22px/1.15 var(--font-display);letter-spacing:-.035em;margin:0}
+.sales-room-confirm.sales-ask-cancel p{font:500 12px/1.5 var(--font-ui);margin:9px 0 16px;color:#506654}
+.sales-room-confirm.sales-ask-cancel button{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:44px;border-radius:99px;font:730 13px/1.25 var(--font-ui);background:#dce7dc;margin:8px 0 0}
+.sales-room-confirm.sales-ask-cancel .sales-room-confirm-go{margin:0;min-height:54px;background:#693e2e;color:#fff3d8}
+.sales-room-confirm.sales-ask-cancel button:focus-visible{outline-color:#173d2e}
+@media(prefers-reduced-motion:no-preference){
+  .sales-room-scrim:not([data-sales-reduce-motion]):has(.sales-ask-cancel){animation:askShadeIn .16s ease-out both}
+  .sales-room-scrim:not([data-sales-reduce-motion]) .sales-ask-cancel{animation:askConfirmIn .22s cubic-bezier(.22,.78,.24,1) both}
+}
+@keyframes askConfirmIn{from{opacity:0;transform:translateY(7px) scale(.975)}to{opacity:1;transform:none}}
