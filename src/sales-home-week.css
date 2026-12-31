@@ -130,12 +130,12 @@
 .sf-pane-home:has(.sh-home-v108) > .sf-scroll { margin-inline: 0; width: 100%; }
 .mc.sh-home-v108 {
   box-sizing: border-box; width: 100%; max-width: none;
-  padding: calc(var(--sat,0px) + 7px) 16px 110px; gap: 0;
+  padding: calc(var(--sat,0px) + 9px) 16px 110px; gap: 0;
   color: #fcf2d9; font: 500 14px var(--font-ui);
 }
 .sh-home-v108 .sh-home-header {
   display: flex; align-items: center; gap: 9px; min-height: 42px;
-  margin-inline-start: -16px;
+  margin-inline-start: -16px; margin-bottom: 1px;
 }
 .sh-home-v108 .mc-railw { flex: 1; min-width: 0; margin: 0 19px 0 0; }
 .sh-home-v108 .mc-rail {
@@ -171,7 +171,8 @@
 .sh-home-v108 .sh-rates { min-height: 42px; padding: 0 7px; color: #f4e2b9; font: 720 14px var(--font-ui); }
 .mc-shell.mc-light .sh-home-v108 .sh-rates { color: #294537; }
 .sh-home-v108 .sh-rates span { display: inline-flex; align-items: center; gap: 6px; }
-.sh-home-v108 .sh-rates svg { color: #f7d18a; }
+.sh-home-v108 .sh-rates b { font-size: 20px; }
+.sh-home-v108 .sh-rates svg { color: #e3ca8a; }
 .mc-shell.mc-light .sh-home-v108 .sh-rates svg { color: inherit; }
 .sh-home-v108 button:active, .sales-room-dock > button:active { filter: brightness(1.1); }
 .sh-home-v108 .sh-mode button { gap: 5px; }
