@@ -343,6 +343,23 @@ try {
       assert.equal(await entry.locator(".floor-entry-lamps i").count(),6);
       assert.equal(await entry.locator(".floor-entry-badge").count(),1);
       assert.equal(await entry.locator(".mcf-you").count(),0);
+      if (movingJoin) {
+        const toggle=entry.getByRole("button",{name:/Up line.*Show names/});
+        await toggle.tap();
+        const roster=page.getByRole("region",{name:"On the floor",exact:true});
+        await roster.waitFor();
+        const rail=await entry.locator(".mcf-track").boundingBox();
+        assert(Math.abs(rail.x)<1 && Math.abs(rail.height-40)<1,"slim rail reaches left edge");
+        assert((await entry.getByRole("button",{name:/Up line.*Hide names/}).boundingBox()).height>=44);
+        assert.equal(await entry.locator("[data-floor-name]:visible").count(),0);
+        assert((await roster.locator("li strong").count())>0);
+        await page.keyboard.press("Escape");
+        await roster.waitFor({state:"hidden"});
+        assert(await toggle.evaluate(el=>document.activeElement===el));
+        await page.keyboard.press("Enter");
+        await roster.waitFor();
+        await page.keyboard.press("Escape");
+      }
       if (movingJoin) await page.evaluate(()=>{
         window.joinFrames=[];
         const watch=new MutationObserver(()=>{
