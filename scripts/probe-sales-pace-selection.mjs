@@ -6,6 +6,10 @@ const browser = await engine.launch(engine === webkit ? {} : {
   ...(process.env.FEEL_CHROME ? { executablePath: process.env.FEEL_CHROME } : {}),
   args: ["--no-sandbox"],
 });
+const mock = "http://127.0.0.1:" + (process.env.PROPOSAL_MOCK_PORT || "5433");
+const [link] = await fetch(mock + "/rest/v1/floor_people").then(response => response.json());
+const [profile] = await fetch(mock + "/rest/v1/profiles").then(response => response.json());
+
 const url = process.env.FEEL_URL || "http://127.0.0.1:5590";
 assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\/?$/);
 
@@ -161,6 +165,130 @@ try {
     console.log(engine.name(), width, size, motion, session ? "trusted touch" : "trusted mouse", "PASS");
     await context.close();
   }
+  await checkIdentity();
 } finally {
   await browser.close();
+}
+
+async function checkIdentity() {
+  const context = await browser.newContext({
+    viewport: { width: 393, height: 852 }, isMobile: true, hasTouch: true, reducedMotion: "reduce",
+    serviceWorkers: "block", timezoneId: "America/New_York",
+  });
+  const nextRoster = "fixture-next-roster";
+  const nextAccount = "00000000-0000-4000-8000-000000000099";
+  let current = { account: link.user_id, roster: link.person_id, units: 1 };
+  let release;
+  let requestHeld;
+  let responseFinished;
+  const finished = new Promise(resolve => { responseFinished = resolve; });
+  const held = new Promise(resolve => { requestHeld = resolve; });
+  const delayed = new Promise(resolve => { release = resolve; });
+  await context.route("**/auth/v1/token?**", async route => {
+    const turn = current;
+    const response = await route.fetch();
+    const json = await response.json();
+    return route.fulfill({ response, json: { ...json, user: { ...json.user, id: turn.account } } });
+  });
+  await context.route("**/rest/v1/profiles?**", route =>
+    route.fulfill({ json: [{ ...profile, id: current.account }] }));
+  await context.route("**/rest/v1/floor_people?**", route =>
+    route.fulfill({ json: [{ ...link, user_id: current.account, person_id: current.roster }] }));
+  await context.route("**/rest/v1/app_data?**", async route => {
+    if (route.request().method() !== "GET") return route.continue();
+    const turn = current;
+    const response = await route.fetch();
+    const rows = await response.json();
+    if (!response.ok() || !Array.isArray(rows)) return route.fulfill({ response });
+    const withLink = list => list?.map(person => person.id === link.person_id
+      ? { ...person, id: turn.roster } : person);
+    const data = rows.map(row => {
+      if (row.key === "lpc:board:sage-demo:v1" && row.value) {
+        return { ...row, value: { ...row.value,
+          roster: withLink(row.value.roster), people: withLink(row.value.people),
+          ym: "2026-12", months: { "2026-12": { stats: { "dev okonjo": { internetUnits: 16 } } } },
+        } };
+      }
+      if (row.key !== "lpc:board:sage-demo:act:2026-12-01" || !row.value) return row;
+      return { ...row, value: { ...row.value, "dev okonjo": { units: turn.units } } };
+    });
+    if (turn.hold && data.some(row => row.key.endsWith(":act:2026-12-01") && row.value)) {
+      requestHeld();
+      await delayed;
+      try {
+        await route.fulfill({ response, json: data });
+      } catch (error) {
+        if (!/aborted|closed|cancelled|canceled|interception|Invalid InterceptionId/i.test(error.message)) throw error;
+      } finally {
+        responseFinished();
+      }
+      return;
+    }
+    return route.fulfill({ response, json: data });
+  });
+  await context.route("**/rest/v1/floor_public?**", async route => {
+    if (!current.duplicate || route.request().method() !== "GET") return route.continue();
+    const query = new URL(route.request().url()).searchParams;
+    if (query.get("id") !== "eq.sage-demo:2026-12-18") return route.continue();
+    const updated_at = "2026-12-18T16:00:00Z";
+    const data = { updatedAt: updated_at, line: [], assists: [], checkouts: [], history: [], roster: [
+      { id: current.roster, name: "Dev Okonjo" }, { id: "ambiguous-peer", name: " DEV   OKONJO " },
+    ] };
+    return route.fulfill({ json: [query.get("select") === "updated_at" ? { updated_at } : { data, updated_at }] });
+  });
+  const page = await context.newPage();
+  await page.clock.setFixedTime(new Date("2026-12-18T16:00:00Z"));
+  await page.addInitScript(() => localStorage.setItem("lpc:last-view", "sage-demo"));
+  await page.goto(url);
+  const slider = page.getByRole("slider", { name: "Pace report day" });
+  for (const name of ["Close the round-up", "Back to work"]) {
+    await page.addLocatorHandler(page.getByRole("button", { name, exact: true }), button => button.press("Enter"));
+  }
+  const signIn = async () => {
+    await page.locator('input[type=email],input[autocomplete=username]').fill("demo@sageonline.app");
+    await page.locator('input[type=password]').fill("x");
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await slider.waitFor();
+    await page.waitForFunction(() => !document.querySelector("[data-sales-pace-scrub]")?.closest("[inert]"));
+    await slider.press("Home");
+  };
+  const signOut = async () => {
+    await page.evaluate(async () => {
+      const { supabase } = await import("/src/LeadPerformanceCalculator.jsx");
+      await supabase.auth.signOut({ scope: "local" });
+    });
+    await page.getByRole("button", { name: "Sign in", exact: true }).waitFor();
+  };
+  const expect = value => page.waitForFunction(expected =>
+    document.querySelector("[data-sales-pace-scrub]")?.getAttribute("aria-valuetext") === expected, value);
+  try {
+    await signIn();
+    await expect("Dec 1, 1 sold");
+    assert.ok(await page.evaluate(() => JSON.parse(localStorage.getItem("lpcf:days:sage-demo:dev okonjo"))
+      ["lpc:board:sage-demo:act:2026-12-01"]?.r?.units === 1));
+    await signOut();
+    current = { account: link.user_id, roster: nextRoster, units: 9, hold: true };
+    await signIn();
+    await Promise.race([held, page.waitForTimeout(10000).then(() => { throw Error("Scoped daily request not issued"); })]);
+    await expect("Dec 1, Loading report");
+    await signOut();
+    current = { account: nextAccount, roster: nextRoster, units: .5 };
+    await signIn();
+    await expect("Dec 1, 0.5 sold");
+    release();
+    await finished;
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await expect("Dec 1, 0.5 sold");
+    await signOut();
+    current = { account: nextAccount, roster: nextRoster, units: .5, duplicate: true };
+    await signIn();
+    await expect("Dec 1, Report unavailable");
+    assert.equal(await page.locator(".sh-pace-title strong").textContent(), "16");
+    await page.getByRole("button", { name: /Coaching/i }).click();
+    await page.getByRole("dialog", { name: /Coaching/i }).waitFor();
+    console.log(engine.name(), "equal-stamp roster and account switch, delayed response, duplicate name, Coaching PASS");
+  } finally {
+    release();
+    await context.close();
+  }
 }

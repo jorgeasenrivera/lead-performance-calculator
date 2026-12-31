@@ -1,6 +1,6 @@
 import "./sales-phone-entry.css";
 import { PhoneDaySummary, PhoneJoinedScene } from "./PhoneJoinedScene.jsx";
-import { currentSalesHomeMonth, salesHomeMonthScope, salesHomeMonthSnapshot } from "./sales-home-month.mjs";
+import { currentSalesHomeMonth, linkedSalesFullName, salesHomeMonthScope, salesHomeMonthSnapshot } from "./sales-home-month.mjs";
 import { SalesHomeHero } from "./SalesHomeHero.jsx";
 import { SalesPaceSelection } from "./SalesPaceSelection.jsx";
 import { SalesActivitySheet } from "./SalesActivitySheet.jsx";
@@ -8000,7 +8000,7 @@ async function writeGoalNote(store, date, note) {
   });
 }
 
-async function loadMyDays(store, endDay, nameKeys, withRowKey = false) {
+async function loadMyDays(store, endDay, nameKeys, pace = null, cancelled = () => false) {
   /* Back to the first of the month at least: the corner draws the month as a
      line, and ten days of a thirty-day month is a stub. Thirty at least as
      well, now that the closing sheet draws a thirty-day channel line — on the
@@ -8014,6 +8014,7 @@ async function loadMyDays(store, endDay, nameKeys, withRowKey = false) {
   const days = lastDays(Math.max(30, dayOfMonth), endDay);
   if (!supabase) return null;
   const keys = days.map((d) => floorStatsKey(store, d));
+  const month = pace ? endDay.slice(0, 7) : null;
   /* A day row holds the whole store's numbers for that day, and this asked for
      every day of the month to read one person's line out of each. On a floor of
      thirty that is close to a megabyte, per salesperson, every time the corner
@@ -8028,26 +8029,52 @@ async function loadMyDays(store, endDay, nameKeys, withRowKey = false) {
   try { cache = JSON.parse(localStorage.getItem(cacheKey) || "{}") || {}; } catch (e) { cache = {}; }
   try {
     const { data: stamps, error } = await supabase.from("app_data").select("key,updated_at").in("key", keys);
+    if (cancelled()) return null;
     if (error) throw error;
     const stampOf = {};
     for (const r of stamps || []) stampOf[r.key] = r.updated_at || "none";
-    const need = keys.filter((k) => !cache[k] || cache[k].s !== (stampOf[k] || "missing") || (withRowKey && !Object.hasOwn(cache[k], "rowKey")));
+    const stamp = key => stampOf[key] || "missing";
+    const legacyNeed = new Set(keys.filter(key => cache[key]?.s !== stamp(key)));
+    // Pace shares the existing day requests, but can never adopt the legacy name cache.
+    const paceNeed = pace ? new Set(keys.filter((key, index) =>
+      days[index].startsWith(month) && pace.cache.get(key)?.s !== stamp(key))) : new Set();
+    const need = keys.filter(key => legacyNeed.has(key) || (paceNeed.has(key) && stampOf[key]));
+    const got = {};
+
     if (need.length) {
       const { data, error: e2 } = await supabase.from("app_data").select("key,value").in("key", need);
-      if (e2) throw e2;
-      const got = {};
-      for (const r of data || []) got[r.key] = r.value;
-      for (const k of need) {
+      if (cancelled()) return null;
+      if (e2 && legacyNeed.size) throw e2;
+      if (!e2) for (const r of data || []) got[r.key] = r.value;
+    }
+    if (legacyNeed.size) {
+      for (const k of legacyNeed) {
         const v = got[k];
-        const rowKey = v ? nameKeys.find(key => key && Object.hasOwn(v, key) && v[key]) : null;
-        cache[k] = { s: stampOf[k] || "missing", r: rowKey ? v[rowKey] : null, rowKey: rowKey ?? null };
+        let row = null;
+        if (v) for (const nk of nameKeys) { if (nk && v[nk]) { row = v[nk]; break; } }
+        cache[k] = { s: stamp(k), r: row };
       }
       // Days that have scrolled out of the month are weight on the phone.
       const want = new Set(keys);
       for (const k of Object.keys(cache)) if (!want.has(k)) delete cache[k];
       try { localStorage.setItem(cacheKey, JSON.stringify(cache)); } catch (e) {}
     }
-    return days.map((d, i) => ({ day: d, row: cache[keys[i]]?.r || null, ...(withRowKey ? { rowKey: cache[keys[i]]?.rowKey ?? null } : {}) }));
+    const legacy = days.map((d, i) => ({ day: d, row: (cache[keys[i]] || {}).r || null }));
+    if (!pace) return legacy;
+    for (const key of paceNeed) {
+      const value = stampOf[key] ? got[key] : null;
+      // A publication stamped but missing from the value response is unavailable.
+      const entry = Object.keys(value || {}).filter(name => norm(name) === pace.fullKey);
+      const alias = pace.labelKey && pace.labelKey !== pace.fullKey &&
+        Object.keys(value || {}).some(name => norm(name) === pace.labelKey);
+      const unavailable = Boolean((stampOf[key] && !value) || entry.length > 1 || (!entry.length && alias));
+      const units = entry.length === 1 ? value[entry[0]]?.units : undefined;
+      const row = entry.length === 1 ? { units } : null;
+      if (!unavailable) pace.cache.set(key, { s: stamp(key), row });
+    }
+    const rows = days.map((day, i) => ({ day, row: pace.cache.get(keys[i])?.row ?? null,
+      unavailable: days[i].startsWith(month) && pace.cache.get(keys[i])?.s !== stamp(keys[i]) }));
+    return { legacy, rows };
   } catch (e) { return null; }
 }
 
@@ -8846,7 +8873,7 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
         inert={room === "line" ? "" : undefined}>
         {list.includes("floor") && seen.current.floor && (<RoomBoundary name="floor">
           <FloorSignIn key={"floor:" + store + ":" + date} store={store} date={date} token={null}
-            account={account} onSignOut={onSignOut} tab={tab} onTab={chooseTab} onHold={onHold} onSlide={onSlide} active={room !== "line"} onReady={onReady} dualDeparture={dualDeparture} /></RoomBoundary>)}
+            account={account} paceAccount={motionAccount} onSignOut={onSignOut} tab={tab} onTab={chooseTab} onHold={onHold} onSlide={onSlide} active={room !== "line"} onReady={onReady} dualDeparture={dualDeparture} /></RoomBoundary>)}
       </div>
       </div>
       {tabs.length > 1 && (
@@ -11774,7 +11801,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
    identity and the day is always today, so there is no token to check, no name
    to type; the corner is home whether or not they are on the line
    yet, and the floor tab is where they get on. */
-function FloorSignIn({ store, date, token, tag = null, test = false, account = null, onSignOut = null, active = true,
+function FloorSignIn({ store, date, token, tag = null, test = false, account = null, paceAccount = null, onSignOut = null, active = true,
   tab: tabFrom = null, onTab = null, onHold = null, onSlide = null, onReady = null, dualDeparture = null }) {
   const salesMotion = React.useContext(SalesMotion);
   const [row, setRow] = useState(undefined);
@@ -12063,11 +12090,22 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   // Reports are keyed by the full name, never the short label.
   const meFull = (meEntry && meEntry.name) || "";
   const activityScope = JSON.stringify([account, store, date, meId, meFull, meLabel]);
-  const paceScope = JSON.stringify([account, store, homePeriod, meId, meFull, meLabel]);
-  const paceDay = paceSelection?.scope === paceScope && paceSelection.day <= Number(date.slice(-2))
+  const fullKey = norm(meFull);
+  const labelKey = norm(meLabel);
+  const paceScope = paceAccount && account && account === meId && fullKey
+    ? JSON.stringify([paceAccount, store, account, fullKey, homePeriod]) : null;
+  const floorPeople = row?.roster || [];
+  const rosterVerified = (!floorPeople.some(person => person.id === meId)
+    || linkedSalesFullName(floorPeople, account) === fullKey)
+    && !floorPeople.some(person => person.id !== meId && norm(person.name || "") === fullKey);
+  const verifiedPaceScope = homeMonth?.linkedFullName === fullKey && rosterVerified ? paceScope : null;
+  const paceReader = useMemo(() => verifiedPaceScope
+    ? { fullKey, labelKey, cache: new Map() } : null, [verifiedPaceScope, fullKey, labelKey]);
+  const paceDay = paceScope && paceSelection?.scope === paceScope && paceSelection.day <= Number(date.slice(-2))
     ? paceSelection.day : null;
   const setPaceDay = day => setPaceSelection({ scope: paceScope, day });
-  const dailyReport = dailySnapshot?.scope === activityScope ? dailySnapshot : null;
+  const dailyReport = !paceReader ? { rows: null }
+    : dailySnapshot?.reader === paceReader && dailySnapshot.date === date ? dailySnapshot : null;
   const activityReport = activitySnapshot?.scope === activityScope ? activitySnapshot.row : null;
   // One small row, not the whole store, thanks to the per-day activity split.
   useEffect(() => {
@@ -12099,13 +12137,13 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   useEffect(() => {
     if (!meFull && !meLabel) return;
     let dead = false;
-    loadMyDays(store, date, [norm(meFull || ""), norm(meLabel || "")], true).then(rows => {
+    loadMyDays(store, date, [fullKey, labelKey], paceReader, () => dead).then(result => {
       if (dead) return;
-      setDays(rows);
-      setDailySnapshot({ scope: activityScope, rows, fullKey: norm(meFull || "") });
-    }).catch(() => { if (!dead) setDailySnapshot({ scope: activityScope, rows: null }); });
+      setDays(paceReader ? result?.legacy ?? null : result);
+      setDailySnapshot({ reader: paceReader, date, rows: result?.rows ?? null });
+    }).catch(() => { if (!dead) setDailySnapshot({ reader: paceReader, date, rows: null }); });
     return () => { dead = true; };
-  }, [store, date, meFull, meLabel, mineAt, activityScope]);   // eslint-disable-line
+  }, [store, date, fullKey, labelKey, mineAt, paceReader]);
 
   // A milestone is every fifth unit and the goal itself, seen once. The last
   // one celebrated is remembered per month so a reload never replays it.

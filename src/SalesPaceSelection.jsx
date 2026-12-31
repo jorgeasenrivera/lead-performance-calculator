@@ -14,9 +14,8 @@ export function SalesPaceSelection({ date, daysInMonth, trail, report, selection
   const entry = report?.rows?.find(item => item.day === iso);
   let value;
   if (!report) value = "Loading report";
-  else if (!report.rows) value = "Report unavailable";
+  else if (!report.rows || entry?.unavailable) value = "Report unavailable";
   else if (!entry?.row) value = "No report";
-  else if (entry.rowKey !== report.fullKey) value = "Report unavailable";
   else if (!Number.isFinite(entry.row.units) || entry.row.units < 0) value = "Units unavailable";
   else value = `${entry.row.units} sold`;
 
