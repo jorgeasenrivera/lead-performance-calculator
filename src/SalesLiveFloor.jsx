@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { RoomCuePix } from "./SalesNextUp.jsx";
 import "./sales-live-floor.css";
 
@@ -24,6 +24,48 @@ function FloorClock({ label, start, now, primary }) {
       <time dateTime={`PT${elapsed}S`} aria-label={`${minutes} minutes ${seconds} seconds`}>
         {minutes}:{String(seconds).padStart(2, "0")}
       </time>}</div>
+  </div>;
+}
+
+export function SalesFloorEntry({ active, reduced, busy, badge, rail, closed, closedHint, join, doorNote }) {
+  const outside = !!doorNote && !doorNote.allow;
+  const lamps = <span className="floor-entry-lamps"><i /><i /><i /></span>;
+  return <section className="v108-floor-entry-stage">
+    {rail && <div className="v108-floor-rail floor-up-compact" aria-label="Up line">{rail}</div>}
+    <div className="floor-entry" data-still={!active || reduced} data-outside={outside}>
+      <div className="floor-entry-pass" aria-hidden="true">
+        {lamps}<span className="floor-entry-badge">{badge}</span>{lamps}
+      </div>
+      <h2>{closed || "Off the floor"}</h2>
+      <p>{closed ? closedHint : (!join ? "Your name is not on today's roster. Ask the desk." :
+        outside ? "Return to the lot to join." : "Take your spot in the Up line.")}</p>
+      {outside && <div className="sf-door sf-door-no" role="status"><b>Not on the lot yet</b><span>{doorNote.note}</span></div>}
+      {join && <button type="button" className="floor-join" disabled={busy} onClick={join}>
+        <RoomCuePix glyph="walk" size={25} /><strong>{busy ? "Checking…" : "Join the floor"}</strong>
+        <RoomCuePix glyph="arrow" size={19} />
+      </button>}
+    </div>
+  </section>;
+}
+
+function FloorStatus({ status, title, animate, lunchPulse }) {
+  const previous = useRef({ status, title });
+  const [slide, setSlide] = useState(null);
+  useLayoutEffect(() => {
+    const last = previous.current;
+    previous.current = { status, title };
+    const keys = ["waiting", "lunch", "away"];
+    if (!animate || !keys.includes(last.status) || !keys.includes(status) || last.status === status) {
+      setSlide(null);
+      return;
+    }
+    setSlide({ title: last.title, sign: keys.indexOf(status) > keys.indexOf(last.status) ? 1 : -1 });
+  }, [status, title, animate]);
+  return <div className="floor-status-swipe" style={slide ? { "--slide": slide.sign * 38 + "px" } : undefined}>
+    {slide && <span key={"past-" + status} aria-hidden="true">{slide.title}</span>}
+    <h2 key={status} onAnimationEnd={e => { if (e.target === e.currentTarget) setSlide(null); }}>
+      {status === "lunch" && <span className="v108-floor-lunch-mark" data-pulse={lunchPulse}><RoomCuePix glyph="lunch" size={21} /></span>} {title}
+    </h2>
   </div>;
 }
 
@@ -65,7 +107,7 @@ export function SalesLiveFloor({ toolbar, rail, status, title, joinedAt, guestAt
     <section className="v108-floor-stage" data-status={status} data-guest={Boolean(guest)} data-reduced={reduced}>
       {!guest && upLine}
       {!guest && clocks}
-      <div className="v108-floor-status">{guest || <h2>{status === "lunch" && <span className="v108-floor-lunch-mark" data-pulse={lunchPulse}><RoomCuePix glyph="lunch" size={21} /></span>} {title}</h2>}</div>
+      <div className="v108-floor-status">{guest || <FloorStatus status={status} title={title} animate={active && !reduced} lunchPulse={lunchPulse} />}</div>
       {guest && clocks}
       <section className="v108-floor-console" aria-label="Floor controls">{actions}</section>
       {safety && <p className="v108-floor-safety" role="status">{safety}</p>}

@@ -435,8 +435,8 @@ async function run(b) {
   const lunch = [], here = [];
   for (let k = 0; k < 3; k++) {
     await p.locator(ROOM + " .sf-seg-btn").nth(lunchI).click();
-    await p.locator("dialog.v108-floor-action-confirm[open] .v108-floor-confirm-go").waitFor();
-    lunch.push(await clickFelt("dialog.v108-floor-action-confirm[open] .v108-floor-confirm-go", { kind: "classOn", sel: ROOM + " .sf-seg-btn", idx: lunchI, triggerIdx: null }));
+    await p.locator('[role="dialog"][aria-modal="true"].v108-floor-action-confirm .v108-floor-confirm-go').waitFor();
+    lunch.push(await clickFelt('[role="dialog"][aria-modal="true"].v108-floor-action-confirm .v108-floor-confirm-go', { kind: "classOn", sel: ROOM + " .sf-seg-btn", idx: lunchI, triggerIdx: null }));
     await segOn("Lunch"); await p.waitForTimeout(700);
     here.push(await clickFelt(ROOM + " .sf-seg-btn", { kind: "classOn", sel: ROOM + " .sf-seg-btn", idx: hereI }));
     await segOn("Here"); await p.waitForTimeout(700);
@@ -772,7 +772,7 @@ async function run(b) {
     window.__segRaf = requestAnimationFrame(tick);
   });
   await p.locator(ROOM + ' .sf-seg-btn:has-text("Lunch")').click({ force: true });
-  await p.locator("dialog.v108-floor-action-confirm[open] .v108-floor-confirm-go").click(); await p.waitForTimeout(120);
+  await p.locator('[role="dialog"][aria-modal="true"].v108-floor-action-confirm .v108-floor-confirm-go').click(); await p.waitForTimeout(120);
   await p.locator(ROOM + ' .sf-seg-btn:has-text("Here")').click({ force: true });
   await p.waitForTimeout(1600);
   await p.evaluate(() => cancelAnimationFrame(window.__segRaf));

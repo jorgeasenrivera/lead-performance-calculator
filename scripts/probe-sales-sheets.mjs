@@ -39,7 +39,9 @@ try {
     };
     await paper(closing);
     const internet = closing.getByRole("button",{name:/Internet/});
-    await internet.click(); assert.equal(await internet.getAttribute("aria-expanded"),"true");
+    assert.equal(await internet.getAttribute("aria-pressed"),"true");
+    await internet.click();
+    assert.equal(await internet.getAttribute("aria-pressed"),"true");
     await closing.getByText(/Internet · 30 days/).waitFor();
     await page.screenshot({path:`${dir}/closing-${engine.name()}-${width}x${viewportHeight}.png`});
     await closing.getByRole("button",{name:"Close",exact:true}).click();

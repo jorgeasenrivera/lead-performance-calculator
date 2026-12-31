@@ -46,12 +46,13 @@ for(const [width, state] of [[320,"waiting"],[390,"guest"],[390,"waiting"]]) {
   const boxFits=async dialog=>{
     const d=await dialog.boundingBox();
     assert.ok(d.x>=0&&d.x+d.width<=width+1&&Math.abs(d.y+d.height/2-422)<3);
-    if (await dialog.evaluate(el => el.tagName === "DIALOG")) {
-      assert.equal(await dialog.evaluate(el => el.matches(":modal")), true);
+    if (await dialog.evaluate(el => el.classList.contains("v108-floor-action-confirm"))) {
+      assert.equal(await dialog.getAttribute("aria-modal"),"true");
+      assert.equal(await p.evaluate(() => document.getElementById("root").inert), true);
       const heading = dialog.getByRole("heading");
       const confirm = dialog.locator(".v108-floor-confirm-go");
       const cancel = dialog.getByRole("button",{name:"Cancel",exact:true});
-      await p.waitForFunction(() => document.activeElement === document.querySelector("dialog[open] h2"));
+      await p.waitForFunction(() => document.activeElement === document.querySelector(".v108-floor-action-confirm h2"));
       await heading.press("Tab");
       assert.equal(await confirm.evaluate(el => el === document.activeElement), true);
       await confirm.press("Tab");
@@ -76,18 +77,20 @@ for(const [width, state] of [[320,"waiting"],[390,"guest"],[390,"waiting"]]) {
   }else{
     for(const [control,title,action] of [["Lunch","Go to lunch?","Confirm lunch"],["Away","Mark yourself away?","Confirm away"]]){
       const k=floor.getByRole("radio",{name:control,exact:true}), before=writes.length;
+      const original = await k.elementHandle();
       await k.click();
       const d=p.getByRole("dialog",{name:title});
       await d.waitFor();await boxFits(d);
-      assert.equal(await k.getAttribute("aria-checked"),"false");
+      assert.equal(await original.getAttribute("aria-checked"),"false");
       assert.equal(writes.length,before);
       await d.getByRole("button",{name:"Cancel",exact:true}).click();
       await d.waitFor({state:"hidden"});
+      await p.waitForFunction(el => document.activeElement === el && !el.closest("[inert]"), original);
       assert.equal(writes.length,before);
       await k.click();
       await d.waitFor();
       if(width===390 && control==="Away"){
-        const sameButton = await k.elementHandle();
+        const sameButton = original;
         const save=p.waitForResponse(r=>mutations(r.request())&&r.url().includes("/rest/v1/floor_public"));
         await d.getByRole("button",{name:action,exact:true}).click();
         assert.ok((await save).ok());

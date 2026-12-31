@@ -71,3 +71,11 @@
   transition: none !important;
   scroll-behavior: auto !important;
 }
+
+/* v108: only the selected trend ink fades; the chart frame stays mounted. */
+.mc-sales-paper .sh-closing-ink { animation: sh-closing-ink 190ms cubic-bezier(.22,.78,.24,1) both; }
+@keyframes sh-closing-ink { from { opacity:.2 } to { opacity:1 } }
+.mc-sales-paper[data-sales-reduce-motion] .sh-closing-ink { animation:none; }
+@media (prefers-reduced-motion:reduce) {
+  .mc-sales-paper .sh-closing-ink { animation:none; }
+}
