@@ -167,10 +167,18 @@ try {
         assert.ok(Math.abs(candidate[".sh-week-scroll"].width-361)<2);
         assert.ok(Math.abs(candidate[".ar-bar"].width-365)<2);
       }
+      const target=await home.locator(".sh-coaching-target").evaluate(el=>[el.offsetWidth,el.offsetHeight]);
+      assert.deepEqual(target,[18,18]);
+      assert.equal(await home.locator(".sh-rates svg").evaluate(el=>getComputedStyle(el).color),"rgb(247, 209, 138)");
       await p.screenshot({path:file+"-home.png",animations:"disabled"});
       await p.getByRole("button",{name:"Coaching"}).click();
       const coaching=p.getByRole("dialog",{name:"Coaching"});
       await coaching.getByRole("heading",{name:"Today’s standards"}).waitFor();
+      const handset=await coaching.locator(".sh-coaching-icon").first().locator("svg circle").evaluateAll(nodes=>
+        nodes.map(dot=>[Math.floor(Number(dot.getAttribute("cx"))*7/18),Math.floor(Number(dot.getAttribute("cy"))*7/18)]));
+      const originalHandset=["0110000","1110000","1100000","0110000","0011011","0001111","0000110"];
+      assert.deepEqual(handset,originalHandset.flatMap((row,y)=>[...row].flatMap((pixel,x)=>pixel==="1"?[[x,y]]:[])));
+
       const style=await coaching.evaluate(el=>({
         background:getComputedStyle(el).backgroundColor,
         height:el.getBoundingClientRect().height,

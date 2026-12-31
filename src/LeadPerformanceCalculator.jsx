@@ -11640,7 +11640,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                 {rows.slice(0, 2).map(({ label, got, need }) => (
                   <div className="mc-li" key={label}>
                     <span><span className={`sh-coaching-icon${label === "Videos" ? " gold" : ""}`}>
-                      <PixIcon glyph={label === "Calls" ? "handset" : "video"} size={18} />
+                      <PixIcon glyph={label === "Calls" ? "salesHandset" : "video"} size={18} />
                     </span>{label}</span>
                     <span>{got == null ? "Not reported" : need > 0 ? `${got} / ${need}` : got}</span>
                   </div>

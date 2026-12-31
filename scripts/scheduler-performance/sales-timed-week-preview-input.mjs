@@ -141,6 +141,13 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  if (sha(source) === "d2ff2a7050168cad2592158cd5bb6d4e903261795fb817cb912e684a44c7f77a") {
+    const from = "                      <PixIcon glyph={label === \"Calls\" ? \"salesHandset\" : \"video\"} size={18} />";
+    const to = "                      <PixIcon glyph={label === \"Calls\" ? \"handset\" : \"video\"} size={18} />";
+    if (source.split(from).length !== 2) throw Error("Coaching Calls glyph inverse anchor changed.");
+    source = source.replace(from, () => to);
+    if (sha(source) !== "7294649b3e5cf44b1b0d81651dacf8bcdef687befe02e59f153b69e247549465") throw Error("Coaching Calls glyph inverse did not restore the reviewed Pace source.");
+  }
   if (sha(source) === "7294649b3e5cf44b1b0d81651dacf8bcdef687befe02e59f153b69e247549465") {
     const slots = [
       ["import \"./sales-phone-entry.css\";\nimport { PhoneDaySummary, PhoneJoinedScene } from \"./PhoneJoinedScene.jsx\";\nimport { currentSalesHomeMonth, linkedSalesFullName, salesHomeMonthScope, salesHomeMonthSnapshot } from \"./sales-home-month.mjs\";\nimport { SalesHomeHero } from \"./SalesHomeHero.jsx\";\nimport { SalesPaceSelection } from \"./SalesPaceSelection.jsx\";\nimport { SalesActivitySheet } from \"./SalesActivitySheet.jsx\";\n", "import \"./sales-phone-entry.css\";\nimport { PhoneDaySummary, PhoneJoinedScene } from \"./PhoneJoinedScene.jsx\";\nimport { currentSalesHomeMonth, salesHomeMonthScope, salesHomeMonthSnapshot } from \"./sales-home-month.mjs\";\nimport { SalesHomeHero } from \"./SalesHomeHero.jsx\";\nimport { SalesPaceSelection } from \"./SalesPaceSelection.jsx\";\nimport { SalesActivitySheet } from \"./SalesActivitySheet.jsx\";\n"],

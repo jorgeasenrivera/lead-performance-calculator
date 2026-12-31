@@ -172,7 +172,7 @@
 .mc-shell.mc-light .sh-home-v108 .sh-rates { color: #294537; }
 .sh-home-v108 .sh-rates span { display: inline-flex; align-items: center; gap: 6px; }
 .sh-home-v108 .sh-rates b { font-size: 20px; }
-.sh-home-v108 .sh-rates svg { color: #e3ca8a; }
+.sh-home-v108 .sh-rates svg { color: #f7d18a; }
 .mc-shell.mc-light .sh-home-v108 .sh-rates svg { color: inherit; }
 .sh-home-v108 button:active, .sales-room-dock > button:active { filter: brightness(1.1); }
 .sh-home-v108 .sh-mode button { gap: 5px; }
@@ -183,7 +183,7 @@
 .sh-home-v108 .sh-today .mc-tx b { font: 730 14px var(--font-ui); }
 .sh-coaching-label { display: inline-flex; align-items: center; gap: 6px; }
 .sh-coaching-target {
-  flex: none; width: 16px; height: 16px; background: currentColor;
+  flex: none; width: 18px; height: 18px; background: currentColor;
   -webkit-mask: url("/sage/target.png") center / contain no-repeat;
   mask: url("/sage/target.png") center / contain no-repeat;
 }
