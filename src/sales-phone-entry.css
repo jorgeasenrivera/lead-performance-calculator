@@ -185,3 +185,10 @@
 .sales-phone-scene .sfl-tmr .l { margin-top: 1px; line-height: 12px; }
 .sales-phone-console .sf-seg { box-sizing: border-box; height: 55px; padding: 3px; border-radius: 9px; }
 .sales-phone-console .sf-seg-btn { min-height: 0; height: 47px; padding-block: 3px; font-size: 11px; gap: 3px; }
+
+.sales-phone-day-details {
+  position: fixed; inset: 0; margin: 0; padding: 0; border: 0;
+  width: 100%; height: 100%; max-width: none; max-height: none;
+  overflow: visible; background: transparent; color: inherit;
+}
+.sales-phone-day-details::backdrop { background: transparent; }

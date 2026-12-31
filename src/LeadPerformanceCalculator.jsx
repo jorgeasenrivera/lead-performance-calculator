@@ -4699,11 +4699,14 @@ function useBuildWatchdog() {
 const SalesMotion = React.createContext(null);
 const systemOrSalesMotion = preference => reduceSalesMotion(preference, query => window.matchMedia(query));
 
+const SalesOverlayContainer = React.createContext(null);
+
 function Overlay({ children }) {
+  const container = React.useContext(SalesOverlayContainer);
   const motion = React.useContext(SalesMotion);
   if (typeof document === "undefined") return children;
   return createPortal(motion?.effective && React.isValidElement(children) && typeof children.type === "string"
-    ? React.cloneElement(children, { "data-sales-reduce-motion": "" }) : children, document.body);
+    ? React.cloneElement(children, { "data-sales-reduce-motion": "" }) : children, container?.current || document.body);
 }
 
 /* ---- Your account, and deleting it (C91) ----------------------------------
@@ -4843,7 +4846,19 @@ function SfWorthKnowing({ values, days, target }) {
   );
 }
 
-function MyDay({ store, date, meId, meName, stats, std, config, updatedAt, monthStats, thresholds, list, variant, onClose, light = false }) {
+function MyDay({ store, date, meId, meName, stats, std, config, updatedAt, monthStats, thresholds, list, variant, onClose, light = false, phoneOrigin = null }) {
+  const modal = useRef(null);
+  useLayoutEffect(() => {
+    if (!phoneOrigin) return;
+    const node = modal.current;
+    node.showModal();
+    node.querySelector(".sf-back")?.focus({ preventScroll: true });
+    return () => {
+      node.close();
+      if (phoneOrigin.isConnected && phoneOrigin.getClientRects().length && !phoneOrigin.closest("[inert]"))
+        phoneOrigin.focus({ preventScroll: true });
+    };
+  }, [phoneOrigin]);
   const LIST = (Array.isArray(list) && list.length) ? list : DEFAULT_CHECKLIST;
   /* Three of these tick themselves. If the report says the calls were made, asking
      someone to also tell us they were made is busywork, and worse, it invites a tick
@@ -5333,15 +5348,15 @@ function MyDay({ store, date, meId, meName, stats, std, config, updatedAt, month
     );
   }
 
-  return (
-    <Overlay>
-      <div className={"q-page sf sf-day-root mc-shell mc-day " + ((variant && variant.sf) || "") + (light ? " mc-light" : "")}
-        role="dialog" aria-label="My day">
-        <div className="mc-aurora" aria-hidden="true"><i /><i /><i /><i /><u /><u /></div>
-        {inner}
-      </div>
-    </Overlay>
-  );
+  const page = <div className={"q-page sf sf-day-root mc-shell mc-day " + ((variant && variant.sf) || "") + (light ? " mc-light" : "")}
+    role={phoneOrigin ? undefined : "dialog"} aria-label={phoneOrigin ? undefined : "My day"}>
+    <div className="mc-aurora" aria-hidden="true"><i /><i /><i /><i /><u /><u /></div>
+    {inner}
+  </div>;
+  return <Overlay>{phoneOrigin ? <dialog className="sales-phone-day-details" ref={modal} aria-label="My day"
+    onCancel={event => { event.preventDefault(); onClose(); }}>
+    <SalesOverlayContainer.Provider value={modal}>{page}</SalesOverlayContainer.Provider>
+  </dialog> : page}</Overlay>;
 }
 
 /* ---------------- Help and tickets ----------------
@@ -9693,8 +9708,11 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [phoneDaySummary, setPhoneDaySummary] = useState(false);
-  useEffect(() => { if (!active) setPhoneDaySummary(false); }, [active]);
+  const phoneDayOrigin = useRef(null);
   const [myDay, setMyDay] = useState(false);
+  useEffect(() => {
+    if (!active && directPhone) { setPhoneDaySummary(false); setMyDay(false); }
+  }, [active, directPhone]);
   // The store's config (for standards and the support contact) and this person's own
   // numbers. Read only, and only their own row.
   const [cfg, setCfg] = useState(null);
@@ -10094,7 +10112,11 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
     );
     const links = (
       <div className="sf-links">
-        <button type="button" className="sf-link" onClick={() => { buzz(10); if (account && variant.kind === "line") setPhoneDaySummary(true); else setMyDay(true); }}>
+        <button type="button" className="sf-link" onClick={event => {
+          buzz(10);
+          if (directPhone) { phoneDayOrigin.current = event.currentTarget; setPhoneDaySummary(true); }
+          else setMyDay(true);
+        }}>
           <SfIcon name="mine" size={14} /><span>My day</span>
         </button>
         <button type="button" className="sf-link sf-link-quiet" onClick={variant.kind === "line" ? () => { setLeaveNotice(""); setLeaveChoice(true); } : leave}>
@@ -10197,8 +10219,8 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
         joinedAt={me.joinedAt} session={sitsFor(row, meId).at(-1)}
         onClose={() => setPhoneDaySummary(false)}
         onDetails={() => { setPhoneDaySummary(false); setMyDay(true); }} />}
-      {myDay && (
-        <MyDay store={store} date={date} meId={meId} meName={meFull || meLabel} stats={mine} std={std} variant={variant}
+      {myDay && (!directPhone || active && me) && (
+        <MyDay phoneOrigin={directPhone ? phoneDayOrigin.current : null} store={store} date={date} meId={meId} meName={meFull || meLabel} stats={mine} std={std} variant={variant}
           config={cfg} updatedAt={mineAt} monthStats={monthStats} thresholds={boardThr}
           list={(row && row.checklist) || null} onClose={() => setMyDay(false)} />
       )}
