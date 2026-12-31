@@ -141,6 +141,18 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  // Restore the exact reviewed Floor scenes before the ef9781e inverse.
+  if (sha(source) === "0acbf8f083a4d6ad716148d79692c24da51d26cd79969e6ae9bc2c7526008dd0") {
+    source = source.replace("        {waitingFloor && <footer className=\"v108-floor-links\">{floorLeave}</footer>}\n        {up && (\n          <div className={\"sf-uptake\"", "        {up && (\n          <div className={\"sf-uptake\"");
+    source = source.replace("          {!waitingFloor && !up && <div className=\"sf-links\">", "          {!up && <div className=\"sf-links\">");
+    source = source.replace("<SfStatusSelect value={st} variant={FLOOR_SEG} flags={FLOOR_SELF_FLAGS} deferPause renderIcon={waitingFloor ? floorPresenceIcon : undefined}\n", "<SfStatusSelect value={st} variant={FLOOR_SEG} flags={FLOOR_SELF_FLAGS} deferPause\n");
+    source = source.replace("        <div className={waitingFloor ? \"v108-floor-console\" : \"sf-actions\"}>\n          {canUndo", "        <div className=\"sf-actions\">\n          {canUndo");
+    source = source.replace("        {waitingFloor ? (\n          <SalesLiveFloor toolbar={<SalesRoomToolbar tone=\"floor\" title=\"Live Floor\" icon={<PixIcon glyph=\"door\" size={20} />}\n            badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />}\n            onProfile={() => { buzz(8); setHelpOpen(true); }} />} status={st} title={title}\n            joinedAt={me.joinedAt} guestAt={me.statusAt} active={active && tab === \"floor\"} reduced={guestReduced}\n            railLabel={`Up line, ${availableAhead} available ahead of you`}\n            rail={<McTrack line={line} meId={meId} roster={roster}\n              showSelfName showClear selfInitials={initialsOf(meFull || meLabel)} />} />\n        ) : st === \"waiting\" ? (\n          <div className=\"mcf-top\">\n            {account ?", "        {st === \"waiting\" ? (\n          <div className=\"mcf-top\">\n            {account ?");
+    source = source.replace("className={\"sf-live mcf\" + (waitingFloor ? \" v108-floor-live v108-floor-waiting\" : st !== \"waiting\" ? \" sf-off\" : \"\")}>\n        {nudgeOn", "className={\"sf-live mcf\" + (st !== \"waiting\" ? \" sf-off\" : \"\")}>\n        {nudgeOn");
+    source = source.replace("    const waitingFloor = account && st === \"waiting\" && !isNext;\n    content = account && (isNext || st === \"customer\")", "    content = account && (isNext || st === \"customer\")");
+    source = source.replace("{renderIcon ? renderIcon(st) : <SfIcon name={st} size={22} />}", "<SfIcon name={st} size={22} />");
+    source = source.replace("flags, onPick, deferPause = false, renderIcon }) {", "flags, onPick, deferPause = false }) {");
+  }
   // Restore the exact ef9781e tree before applying its existing inverse.
   if (sha(source) === "b8971013002f56c6d59b07e6c531a542e158b813bc03d4fd2861731db3aa16f9") {
     const lines = source.match(/[^\n]*\n|[^\n]+$/g);
