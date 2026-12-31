@@ -1,0 +1,69 @@
+/* Owner-provided v108 prototype.css: 678–690, 831–841, 1081–1093, 1509–1522.
+ * The native dialog uses ::backdrop in place of the preview’s Radix overlay. */
+.room-confirm-popup::backdrop { background: rgba(3,12,9,.58); animation: room-confirm-dim .16s ease-out both; }
+.room-confirm-popup[data-reduced="true"]::backdrop { animation: none; }
+.room-confirm-popup{position:fixed;inset:0;margin:auto;width:min(340px,calc(100% - 44px));height:max-content;max-height:calc(100% - 112px);overflow:auto;overscroll-behavior:contain;box-sizing:border-box;padding:22px;border:1px solid #b4c4ad;border-radius:22px;background:#f9f5e9 url('/sage/paper-grain.webp');background-blend-mode:soft-light;box-shadow:0 20px 56px #061a1599;animation:room-confirm-in .22s cubic-bezier(.22,.78,.24,1) both}
+.room-confirm-popup h2{font:800 22px/1.15 "Plus Jakarta Sans",system-ui,sans-serif;letter-spacing:-.035em;margin:0;outline:none}
+.room-confirm-popup .hint{margin:9px 0 16px;line-height:1.5}
+.room-confirm-popup .room-confirm-actions{display:grid;gap:8px;margin:0}
+.room-confirm-popup .room-confirm-actions button{min-height:44px;border:0;cursor:pointer;font:730 13px/1.25 "Public Sans",sans-serif;color:inherit}
+.room-confirm-popup .room-confirm-actions .confirm-room{color:#fff3d8}
+.room-confirm-popup .room-confirm-actions .room-claim-action{display:flex;align-items:center;justify-content:center;gap:11px;min-height:70px;padding:13px 16px;border-radius:17px;font:800 20px/1.2 "Plus Jakarta Sans",system-ui,sans-serif;box-shadow:inset 0 -3px #102d22;transition:box-shadow .12s ease,background-color .12s ease}
+.room-confirm-popup .room-confirm-actions .room-claim-action:active{background:#1d4030;box-shadow:inset 0 -1px #102d22}
+.room-confirm-popup[data-reduced=true] .room-confirm-actions .room-claim-action{transition:none}
+.room-confirm-popup[data-reduced=true],.room-confirm-scrim[data-reduced=true]{animation:none}
+@keyframes room-confirm-dim{from{opacity:0}to{opacity:1}}
+@keyframes room-confirm-in{from{opacity:0;transform:translateY(7px) scale(.975)}to{opacity:1;transform:none}}
+.room-confirm-popup[data-claim]{text-align:center;--claim-light:#f4d08a;--claim-ink:#38290f;--claim-deep:#563e20}
+.room-claim-emblem{display:grid;place-items:center;margin:1px auto 13px;width:67px;height:61px;border-radius:16px;background:var(--claim-deep);color:var(--claim-light);box-shadow:inset 0 1px #fff4,0 4px 13px #10251639}
+.room-confirm-popup:not([data-reduced=true]) .room-claim-emblem{animation:room-claim-emblem .48s .08s cubic-bezier(.2,.72,.24,1) both}
+.room-confirm-popup[data-claim] .room-confirm-actions .room-claim-action{min-height:65px;background:var(--claim-light);color:var(--claim-ink);box-shadow:inset 0 -4px #12261838}
+.room-confirm-popup[data-claim] .room-confirm-actions .room-claim-action:active{box-shadow:inset 0 -1px #12261838}
+.room-confirm-popup[data-claim] .room-confirm-back{justify-self:center}
+.room-claim-flare{position:absolute;inset:-14px 6px;isolation:isolate;pointer-events:none;overflow:hidden;--claim-signal:#ffda8f}
+.room-claim-flare[data-claim=desk]{--claim-signal:#9ddfff}
+.room-claim-flare i{position:absolute;inset:7% 13%;border:1px solid var(--claim-signal);border-radius:20px;background:radial-gradient(ellipse at center,color-mix(in srgb,var(--claim-signal) 21%,transparent),transparent 73%);animation:room-claim-lock .92s cubic-bezier(.23,.68,.22,1) both}
+.room-claim-flare i+i{inset:14% 20%;background:none;animation-delay:.12s}
+@keyframes room-claim-emblem{0%{opacity:.35;transform:translateY(7px) scale(.86)}54%{opacity:1;transform:scale(1.075)}100%{opacity:1;transform:none}}
+@keyframes room-claim-lock{0%{opacity:0;transform:scale(.67)}28%{opacity:.58}100%{opacity:0;transform:scale(1.18)}}
+@media(prefers-reduced-motion:reduce){.room-confirm-popup .room-claim-emblem,.room-claim-flare i{animation:none!important}.room-claim-flare{display:none}}
+.service-flight{position:absolute;inset:0;pointer-events:none;z-index:2}
+.service-flight[hidden]{display:none}
+.service-traveler{position:absolute;top:0;left:0;margin:0}
+.service-trace{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.service-trace path{fill:none;stroke:#f3d589;stroke-width:1.5;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1}
+.v108-guest-claim .guest-visual{
+ position:relative;isolation:isolate;display:grid;justify-items:center;width:100%;min-width:0;min-height:146px;padding:0 3px 3px;gap:1px;
+ background:none;border:0;border-radius:0;box-shadow:none;
+}
+.v108-guest-claim .guest-visual h2{font-size:clamp(35px,9.7vw,44px);letter-spacing:-.06em;color:#f9e9c9;text-align:center;margin:0;text-shadow:0 3px 14px #081c13}
+.guest-meeting{--guest-badge-size:clamp(68px,20vw,82px);display:grid;grid-template-columns:var(--guest-badge-size) minmax(53px,89px) var(--guest-badge-size);align-items:center;justify-content:center;width:min(100%,335px);min-height:100px;position:relative}
+.guest-meeting .service-person,.guest-meeting .guest-avatar{width:var(--guest-badge-size);height:var(--guest-badge-size);line-height:1}
+.guest-meeting .service-person{font-size:25px}
+.guest-handshake{display:grid;place-items:center;color:#e7d1a0}
+.v108-guest-claim .guest-visual[data-arrived=true] .guest-handshake{animation:guest-hello-mark .25s ease-out both}
+@keyframes guest-hello-mark{from{opacity:.45}to{opacity:1}}
+
+.room-confirm-popup .room-confirm-back { background: transparent; display: flex; gap: 8px; align-items: center; justify-content: center; }
+.v108-guest-claim { width: 100%; }
+.v108-guest-claim .service-flight { position: fixed; z-index: 104; }
+.v108-guest-claim .service-person, .v108-guest-claim .service-traveler {
+  height: 38px; width: 38px; display: grid; place-items: center; flex: none; border-radius: 50%;
+  background: var(--badge-fill); color: var(--badge-ink); border: 1px solid var(--badge-rim);
+  box-shadow: inset 0 1px #fff6dd, 0 0 12px #eaca7370;
+  font: 820 12px/1 GeistMono, monospace;
+}
+.v108-guest-claim .service-person { height: var(--guest-badge-size); width: var(--guest-badge-size); font-size: 25px; }
+.v108-guest-claim .guest-avatar {
+  display: grid; place-items: center; border-radius: 50%; border: 1px solid #d6eab6;
+  background: #b8cf9d; color: #243927; box-shadow: inset 0 2px #ecf5d9, inset 0 -4px #597a6762, 0 0 14px #a2c77655;
+}
+.v108-guest-claim .sbp-mark { width: 100%; height: 100%; color: inherit; font: inherit; border: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .room-confirm-popup, .room-confirm-popup::backdrop, .room-claim-emblem { animation: none !important; }
+}
+
+/* Programmatic heading focus makes the title announced; controls retain keyboard outlines. */
+dialog.room-confirm-popup > h2[tabindex="-1"]:focus{outline:none;box-shadow:none}
+.v108-guest-claim .guest-meeting{--guest-badge-size:clamp(62px,21vw,82px)}
+.v108-guest-claim .guest-meeting :is(.service-person,.guest-avatar){width:var(--guest-badge-size);height:var(--guest-badge-size)}

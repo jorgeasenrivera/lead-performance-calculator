@@ -324,7 +324,7 @@ try {
       await join.waitFor();
       assert.deepEqual([floorWrites.length,queueWrites.length],[0,0],"Opening Floor from Home only navigates");
       if (!refused) await page.screenshot({path:base+"/"+engine.name()+"-floor-entrance.png",animations:"disabled"});
-      const arrival = page.locator(".mcf-title").filter({hasText:/You're (on the floor|up)/});
+      const arrival = page.locator(".sf-pane-floor .mcf-title, .sf-pane-floor .v108-floor-status h2").filter({hasText:/You're (on the floor|up)/});
       if (refused) {
         await join.click();
         await page.getByText("Not on the lot yet",{exact:true}).waitFor();

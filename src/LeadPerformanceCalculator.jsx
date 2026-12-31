@@ -1,3 +1,8 @@
+import { FloorActionConfirmation, FloorGuestSheet, FloorTableKey } from "./SalesFloorGuestControls.jsx";
+import { SalesRoomToolbar, SalesLiveFloor, floorPresenceIcon } from "./SalesLiveFloor.jsx";
+import { RoomCuePix, SalesNextUp } from "./SalesNextUp.jsx";
+import { captureGuestMove, SalesGuestClaim, SalesGuestVisual } from "./SalesGuestClaim.jsx";
+import { SalesAssistSheet } from "./SalesAssistSheet.jsx";
 import "./sales-phone-entry.css";
 import { PhoneClock, PhoneDaySummary, PhoneJoinedScene, phoneElapsed } from "./PhoneJoinedScene.jsx";
 import { currentSalesHomeMonth, linkedSalesFullName, salesHomeMonthScope, salesHomeMonthSnapshot } from "./sales-home-month.mjs";
@@ -10687,7 +10692,7 @@ function PlanMap({ plan, cls = "", deco, onTap, children }) {
       {(plan.seats || plan.tables || []).map((t) => {
         const d = deco ? deco(t) : {};
         return (
-          <button key={t.n} type="button" data-n={t.n}
+          <button key={t.n} type="button" data-n={t.n} aria-pressed={d.selected} aria-label={d.label}
             className={"fbp-tbl" + (t.r ? " round" : "") + (t.s === "s" ? " sz-s" : t.s === "l" ? " sz-l" : "") + (d.cls ? " " + d.cls : "")}
             style={{ left: t.x + "%", top: t.y + "%" }}
             onMouseEnter={d.onHover || undefined} onMouseLeave={d.onLeave || undefined}
@@ -10706,18 +10711,37 @@ function PlanMap({ plan, cls = "", deco, onTap, children }) {
 
 /* ---- the salesperson's side: two buttons, a where, and the chip that waits
    with you. Lives on the floor phone screen, under the status control. ---- */
-function AssistReceiptCue({ kind, claimed }) {
+function AssistReceiptCue({ kind, claimed, spot, sage }) {
   const fly = kind !== "to";
   return <div className="fba-cue" aria-hidden="true">
     {fly && !claimed && <span className="fba-cue-halo" />}
     {!fly && !claimed && <><span className="fba-cue-person" data-side="left"><PixIcon glyph="user" size={18} /></span>
       <span className="fba-cue-person" data-side="right"><PixIcon glyph="user" size={18} /></span></>}
-    <span className="fba-cue-mark"><PixIcon glyph={claimed ? "check" : fly ? "target" : "handshake"} size={22} /></span>
+    <span className="fba-cue-mark">{sage && fly && !claimed ? <i className="sales-ask-target" /> : <PixIcon glyph={claimed ? "check" : fly ? "target" : "handshake"} size={22} />}</span>
+    {spot && <span className="sales-ask-spot">{spot}</span>}
   </div>;
 }
-function AssistBlock({ meId, meName, fence, plan, row, commit, active = true }) {
+// A customer's turn starts at the existing Floor status transition, not at
+// dialog submission. Never substitute a later occupant of the same line slot.
+function captureCustomerTurn(person) {
+  if (person?.status !== "customer" || !person.id || !Number.isFinite(Date.parse(person.joinedAt)) ||
+      !Number.isFinite(Date.parse(person.statusAt))) return null;
+  return { id: person.id, joinedAt: person.joinedAt, statusAt: person.statusAt, auth: authEpoch };
+}
+function sameCustomerTurn(person, turn) {
+  return !!turn && turn.auth === authEpoch && person?.id === turn.id && person.status === "customer" &&
+    person.joinedAt === turn.joinedAt && person.statusAt === turn.statusAt;
+}
+function AssistBlock({ meId, meName, fence, plan, row, commit, active = true, sage = false }) {
+  const reviewed = useRef(null);
+  const reduce = React.useContext(SalesMotion)?.effective;
   const [open, setOpen] = useState(null);          // "fly" | "to" | null
   const [where, setWhere] = useState(null);        // table n, or "lot"
+  // Only the current untouched draft may accept an automatic lot suggestion.
+  const suggestion = useRef(0);
+  const dismissAsk = () => { ++suggestion.current; setOpen(null); };
+  const choosePin = pin => { ++suggestion.current; setWhere(pin); };
+  useLayoutEffect(() => () => { ++suggestion.current; }, []);
   const [note, setNote] = useState("");
   const mine = activeAssists(row).find((a) => a.byId === meId) || null;
   const [cancelTarget, setCancelTarget] = useState(null);
@@ -10726,18 +10750,21 @@ function AssistBlock({ meId, meName, fence, plan, row, commit, active = true }) 
     if (cancelTarget && !mayCancel) setCancelTarget(null);
   }, [cancelTarget, mayCancel]);
   useAssistTick(!!mine);
+  useEffect(() => { if (sage && (!active || mine)) dismissAsk(); }, [sage, active, mine]);
 
   /* The refinement: a phone confidently outside the BUILDING outline defaults
      the pin to the lot. The building is its own ring on the store's fence
      (fence.building); without one drawn, nothing is guessed. The lot ring
      cannot answer this question -- the showroom is inside the lot. */
   const sheetFor = (kind) => {
+    if (sage) reviewed.current = captureCustomerTurn(row?.line?.find(person => person.id === meId));
+    const draft = ++suggestion.current;
     setOpen(kind); setWhere(null); setNote("");
     try {
       const bld = fence && fence.building && Array.isArray(fence.building.ring) ? { ring: fence.building.ring } : null;
       if (!bld || !canFix()) return;
       readFix({ timeoutMs: 6000 }).then((r) => {
-        if (!r) return;
+        if (!r || draft !== suggestion.current) return;
         const v = readingVerdict(r, bld);
         if (v === "out") setWhere((w) => (w == null ? "lot" : w));
       });
@@ -10745,17 +10772,20 @@ function AssistBlock({ meId, meName, fence, plan, row, commit, active = true }) 
   };
 
   const send = () => {
-    if (!open) return;
+    if (!open || (sage && !active)) return;
+    const expected = reviewed.current;
+    if (sage && !sameCustomerTurn(row?.line?.find(person => person.id === meId), expected)) return dismissAsk();
     const ask = { id: uid(), t: qNowIso(), kind: open, byId: meId, byName: meName,
       table: where === "lot" ? null : where, spot: where === "lot" ? "lot" : "floor",
       note: note || null };
     commit((cur) => {
       if (!cur) return null;
+      if (sage && !sameCustomerTurn(cur.line?.find(person => person.id === meId), expected)) return null;
       // one live ask per person: a second press replaces, never stacks
       cur.assists = [ask, ...((cur.assists || []).filter((a) => !(a.byId === meId && !a.doneAt)))].slice(0, 40);
       return cur;
     });
-    setOpen(null);
+    dismissAsk();
     buzz("sent");
   };
   const cancel = () => {
@@ -10786,49 +10816,54 @@ function AssistBlock({ meId, meName, fence, plan, row, commit, active = true }) 
           </div>
           {!claimed && <span className="fba-age" aria-hidden="true">{fmtAssistAge(assistAge(mine))}</span>}
         </div>
-        <AssistReceiptCue key={`${mine.id}:${claimed}`} kind={kind} claimed={claimed} />
+        <AssistReceiptCue key={`${mine.id}:${claimed}`} kind={kind} claimed={claimed} sage={sage} />
         {!claimed && <button type="button" className="fba-x" onClick={() => setCancelTarget(mine.id)}>Never mind</button>}
       </div>
-      {mayCancel && <SalesRoomConfirm glyph="close" title={`Cancel ${label} request?`}
-        description="Your table and guest status stay the same." action="Cancel request" backLabel="Keep request"
+      {mayCancel && <SalesRoomConfirm glyph="close" tone={sage ? "floor sales-ask-cancel" : "floor"} title={`Cancel ${label} request?`}
+        description="Your table and guest status stay the same." backLabel="Keep request"
+        action={sage ? <><PixIcon glyph="close" size={20} />Cancel request</> : "Cancel request"}
         onClose={() => setCancelTarget(null)} onConfirm={cancel} />}
     </>;
   }
 
+  const fields = open && <>
+    {!sage && <div className="fba-cap">{open === "to" ? "T.O. · where are you?" : "FlyBy · where are you?"}</div>}
+    {plan ? <PlanMap plan={plan} cls="mini"
+      deco={(t) => ({ cls: where === t.n ? "sel" : "", selected: sage ? where === t.n : undefined })}
+      onTap={(t) => choosePin(t.n)} /> : <p>No floor plan is configured for this store.</p>}
+    <button type="button" className={"fba-lot" + (where === "lot" ? " sel" : "")}
+      aria-pressed={sage ? where === "lot" : undefined} onClick={() => choosePin(where === "lot" ? null : "lot")}>Out on the lot</button>
+    <div className="fba-cap">{sage ? <>Add a reason <small>Optional</small></> : "Tell them why · optional"}</div>
+    <div className="fba-notes">
+      {ASSIST_NOTES.map((n) => (
+        <button key={n} type="button" className={note === n ? "sel" : ""}
+          aria-pressed={sage ? note === n : undefined} onClick={() => setNote(note === n ? "" : n)}>{n}</button>
+      ))}
+    </div>
+    <div className="fba-send">
+      {sage && where != null && <AssistReceiptCue key={where} sage kind={open} spot={where === "lot" ? "Out on the lot" : String(where).startsWith("O") ? "Office " + String(where).slice(1) : "Table " + where} />}
+      <button type="button" className="fba-go" data-spot-selected={where != null ? "true" : undefined}
+        onClick={send}>{sage && <PixIcon glyph={open === "to" ? "swap" : "bolt"} size={18} />}{open === "to" ? "Request T.O." : "Request Flyby"}</button>
+      {!sage && <button type="button" className="fba-back" onClick={dismissAsk}>Back</button>}
+    </div>
+  </>;
+
   return (
     <>
-      <div className="fba-row">
+      <div className="fba-row" data-sales-ask={sage || undefined}>
         <button type="button" className="fba-btn fly" onClick={() => sheetFor("fly")}>
-          <PixIcon glyph="bolt" size={22} /><b>FlyBy</b>
+          {sage ? <i><PixIcon glyph="bolt" size={23} /></i> : <PixIcon glyph="bolt" size={22} />}<b>FlyBy</b>
         </button>
         <button type="button" className="fba-btn to" onClick={() => sheetFor("to")}>
-          <PixIcon glyph="swap" size={22} /><b>T.O.</b>
+          {sage ? <i><PixIcon glyph="swap" size={23} /></i> : <PixIcon glyph="swap" size={22} />}<b>T.O.</b>
         </button>
       </div>
-      {open && (
+      {open && (!sage || active) && (
         <Overlay>
-        <div className="fba-sheetwrap" onClick={() => setOpen(null)}>
-          <div className="fba-sheet ask" data-assist-kind={open} onClick={(e) => e.stopPropagation()}>
-            <div className="fba-cap">{open === "to" ? "T.O. · where are you?" : "FlyBy · where are you?"}</div>
-            <PlanMap plan={plan} cls="mini"
-              deco={(t) => ({ cls: where === t.n ? "sel" : "" })}
-              onTap={(t) => setWhere(t.n)} />
-            <button type="button" className={"fba-lot" + (where === "lot" ? " sel" : "")}
-              onClick={() => setWhere(where === "lot" ? null : "lot")}>Out on the lot</button>
-            <div className="fba-cap">Tell them why · optional</div>
-            <div className="fba-notes">
-              {ASSIST_NOTES.map((n) => (
-                <button key={n} type="button" className={note === n ? "sel" : ""}
-                  onClick={() => setNote(note === n ? "" : n)}>{n}</button>
-              ))}
-            </div>
-            <div className="fba-send">
-              <button type="button" className="fba-go" data-spot-selected={where != null ? "true" : undefined}
-                onClick={send}>{open === "to" ? "Request T.O." : "Request Flyby"}</button>
-              <button type="button" className="fba-back" onClick={() => setOpen(null)}>Back</button>
-            </div>
-          </div>
-        </div>
+          {sage ? <SalesAssistSheet kind={open} reduce={reduce} dismiss={dismissAsk}>{fields}</SalesAssistSheet> :
+            <div className="fba-sheetwrap" onClick={dismissAsk}>
+              <div className="fba-sheet ask" data-assist-kind={open} onClick={(e) => e.stopPropagation()}>{fields}</div>
+            </div>}
         </Overlay>
       )}
     </>
@@ -10836,14 +10871,23 @@ function AssistBlock({ meId, meName, fence, plan, row, commit, active = true }) 
 }
 
 /* ---- the seat: one tap when you take a guest, and the map is true ---- */
-function SeatBlock({ store, meId, plan, row, commit }) {
+function SeatBlock({ store, meId, plan, row, commit, sage = false, reduced, active = true }) {
   const me = ((row && row.line) || []).find((p) => p.id === meId);
   const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(null);
+  const reviewed = useRef(null);
+  const submitted = useRef(false);
+  useEffect(() => { if (sage && !active) { setOpen(false); setDraft(null); } }, [sage, active]);
   if (!me || me.status !== "customer") return null;
   const seat = (n) => {
+    const expected = reviewed.current;
+    if (sage && (!active || submitted.current || !sameCustomerTurn(me, expected))) return;
+    if (sage) submitted.current = true;
     commit((cur) => {
       if (!cur) return null;
       const p = (cur.line || []).find((x) => x.id === meId);
+      if (sage && (!sameCustomerTurn(p, expected) ||
+        !(plan?.tables || []).some(table => String(table.n) === String(n)))) return null;
       if (p) p.table = n;
       return cur;
     });
@@ -10852,6 +10896,30 @@ function SeatBlock({ store, meId, plan, row, commit }) {
     buzz(12);
   };
   const remembered = (() => { try { return localStorage.getItem(`lpcf:seat:${store}`); } catch (e) { return null; } })();
+  if (sage) {
+    const label = n => String(n).startsWith("O") ? "Office " + String(n).slice(1) : "Table " + n;
+    const verify = (plan?.tables || []).find(table => String(table.n) === String(draft));
+    return <>
+      <FloorTableKey label={me.table == null ? null : label(me.table)} onOpen={() => {
+        reviewed.current = captureCustomerTurn(me);
+        submitted.current = false; setDraft(me.table ?? null); setOpen(true);
+      }} />
+      {open && active && <FloorGuestSheet title="Tap your table" reduced={reduced} onClose={() => setOpen(false)}>
+        {dismiss => <>
+        {plan ? <PlanMap plan={plan} cls="mini" deco={table => ({
+          cls: String(table.n) === String(draft) ? "sel" : "",
+          selected: String(table.n) === String(draft),
+          label: label(table.n),
+        })} onTap={table => setDraft(table.n)} /> : <p>No floor plan is configured for this store.</p>}
+        <div className="fba-send">
+          <button type="button" className="fba-go" disabled={!verify || String(verify.n) === String(me.table)}
+            onClick={() => { if (verify && String(verify.n) !== String(me.table)) seat(verify.n); }}>Confirm table</button>
+          <button type="button" className="fba-back" onClick={dismiss}>Not now</button>
+        </div>
+        </>}
+      </FloorGuestSheet>}
+    </>;
+  }
   if (me.table && !open) {
     return (
       <div className="fba-seated">
@@ -10927,7 +10995,7 @@ function SeatBlock({ store, meId, plan, row, commit }) {
    enters from the left and dies at the back of the line, one leaves your dot
    for the front. Their distances are pixels measured off the track, because
    only transform animations stay on the compositor. */
-function McTrack({ line, meId, roster }) {
+function McTrack({ line, meId, roster, showSelfName = false, pausedSelf, showClear, selfInitials }) {
   const ref = useRef(null);
   const waiting = (line || []).filter((p2) => p2.status === "waiting");
   const meIdx = waiting.findIndex((p2) => p2.id === meId);
@@ -10959,7 +11027,10 @@ function McTrack({ line, meId, roster }) {
       {behind.map((p2, k) => (
         <span key={p2.id} data-id={p2.id} className="mcf-pip bh" style={{ "--p": behindL(k), transitionDelay: `${(ahead.length + 1 + k) * 40}ms` }}>{labelOf(p2.id)}</span>
       ))}
-      {meIdx >= 0 && <span data-id={meId} className="mcf-you" style={{ "--p": youL, transitionDelay: `${ahead.length * 40}ms` }}><SalesOwnBadge initials={labelOf(meId)} /></span>}
+      {pausedSelf && <span className="v108-floor-paused-self"><SalesOwnBadge initials={selfInitials} />
+        <span>{pausedSelf === "lunch" ? "At lunch" : "Away"}</span></span>}
+      {showClear && !pausedSelf && !waiting.length && <span className="v108-floor-line-clear">Line clear</span>}
+      {meIdx >= 0 && <span data-id={meId} className="mcf-you" style={{ "--p": youL, transitionDelay: `${ahead.length * 40}ms` }}><SalesOwnBadge initials={selfInitials || labelOf(meId)} />{showSelfName && <small data-queue-name aria-hidden="true">You</small>}</span>}
     </div>
   );
 }
@@ -12442,7 +12513,9 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     joinAs(p);
   }
   const [floorPause, setFloorPause] = useState(null);
-  const pauseKey = [store, date, meId, me?.status].join("|");
+  const pauseKey = account && me?.status === "customer"
+    ? JSON.stringify([account, store, date, meId, me.status, me.joinedAt, me.statusAt, authEpoch])
+    : [store, date, meId, me?.status].join("|");
   const confirmingPause = floorPause?.key === pauseKey ? floorPause.action : null;
   useEffect(() => { setFloorPause(null); }, [pauseKey]);
   const [guestReview, setGuestReview] = useState(null);
@@ -12452,6 +12525,11 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   const guestScope = useRef(null);
   const guestTurn = useRef(null);
   const guestKey = JSON.stringify([pauseKey, me?.joinedAt, me?.statusAt]);
+  const [guestPresentation, setGuestPresentation] = useState(null);
+  const guestGrab = useRef(null);
+  const guestClaimIdentity = JSON.stringify([account, store, date, meId]);
+  const guestReduced = systemOrSalesMotion(salesMotion?.enabled);
+  const guestPane = tab === "floor" || (!!account && tab === "corner");
   const guestScopeKey = JSON.stringify([account, store, date, meId, active, tab]);
   const releaseGuestWrite = (scope, operation) => {
     if (!operation || scope.pending !== operation) return;
@@ -12488,9 +12566,30 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     return () => clearTimeout(timer);
   }, [guestCue]);
 
+  useEffect(() => {
+    if (!guestPresentation) return;
+    if (!active || tab !== "floor" || guestPresentation.identity !== guestClaimIdentity) {
+      setGuestPresentation(null);
+      return;
+    }
+    const timer = setTimeout(() => setGuestPresentation(null), 1040);
+    return () => clearTimeout(timer);
+  }, [guestPresentation, active, tab, guestClaimIdentity]);
+
+  function closeGuestReview() {
+    const scope = guestScope.current;
+    setGuestReview(null);
+    requestAnimationFrame(() => {
+      const grab = guestGrab.current;
+      if (guestScope.current === scope && document.activeElement === document.body && grab && !grab.hidden) {
+        grab.focus({ preventScroll: true });
+      }
+    });
+  }
+
   async function confirmGuest() {
     const scope = guestScope.current;
-    if (!scope || scope.key !== guestScopeKey || scope.pending || !active || tab !== "floor" ||
+    if (!scope || scope.key !== guestScopeKey || scope.pending || !active || !guestPane ||
         guestReview !== guestKey || guestTurn.current !== guestKey || !me || date !== today()) return;
     const operation = { scope, turn: guestKey, auth: authEpoch };
     scope.last = scope.pending = operation;
@@ -12501,6 +12600,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     setGuestBusy(true);
     setGuestNotice("");
     const entry = me, at = qNowIso();
+    const move = account ? captureGuestMove(pageRef.current, tab, guestReduced) : null;
     let accepted = false;
     writes.current++;
     try {
@@ -12524,7 +12624,10 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
         setGuestNotice("The line changed. Check your place before taking a guest.");
       } else {
         setTookIt(true);
-        setGuestCue(operation);
+        if (account) {
+          setGuestPresentation({ identity: guestClaimIdentity, at, move });
+          if (tab === "corner") setTab("floor");
+        } else setGuestCue(operation);
         buzz("taken");
       }
     } catch {
@@ -12541,13 +12644,14 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     }
   }
 
-  function setFlag(status) {
+  function setFlag(status, expected) {
     if (!meId) return;
     // Back in line means the next turn should show the up-take overlay again.
     if (status === "waiting") setTookIt(false);
     commit((cur) => {
       if (!cur) return null;
       const p = (cur.line || []).find((x) => x.id === meId);
+      if (expected && !sameCustomerTurn(p, expected)) return null;
       if (p) {
         cur.history = cur.history || [];
         if (status === "waiting") {
@@ -12564,11 +12668,12 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     });
   }
   // accidental check-in: reverse the auto-flip (within the store's window)
-  function undoCheckin() {
+  function undoCheckin(expected) {
     if (!meId) return;
     commit((cur) => {
       if (!cur) return null;
       const p = (cur.line || []).find((x) => x.id === meId);
+      if (expected && (!sameCustomerTurn(p, expected) || !p.autoFlip || !(Date.parse(p.accidentalUntil) > Date.now()))) return null;
       if (p) {
         p.status = "waiting"; p.statusAt = qNowIso(); p.autoFlip = false; p.accidentalUntil = null;
         cur.history = cur.history || [];
@@ -12829,6 +12934,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   let content;
   let corner = null;
   let up = false;
+  let nextUpPosition = null;
 
   if (eff === "loading") {
     content = (
@@ -12934,7 +13040,45 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     const nudgedMins = me.nudgedAt ? qMinsSince(me.nudgedAt) : null;
     const nudgeOn = nudgedMins != null && nudgedMins < 10;
     up = isNext && !tookIt && !checkoutOpen && !floorExitPending && !leftFloor;
-    content = (
+    if (st === "waiting" && line.some(person => person.id === meId) && writes.current === 0) {
+      nextUpPosition = isNext ? "next" : "waiting";
+    }
+    const configuredPlan = cfg?.stores?.find(item => item?.id === store)?.floorPlan;
+    const guestPlan = configuredPlan?.tables?.length ? floorPlanOf(cfg, store) : null;
+    const authControls = st === "customer" && !captureCustomerTurn(me)
+      ? <p role="status">Guest timing unavailable. Check the current guest with the desk.</p>
+      : st === "customer" ? <div className="v108-floor-guest-actions">
+      <SeatBlock key={pauseKey} store={store} meId={meId} plan={guestPlan} row={row} commit={commit} active={active && tab === "floor"} sage reduced={guestReduced} />
+      <AssistBlock key={"assist:"+pauseKey} meId={meId} meName={meFull || meLabel} fence={storeFence}
+        plan={guestPlan} row={row} commit={commit} active={active && tab === "floor"} sage />
+      {canUndo && <button type="button" onClick={event => setFloorPause({ action:"undo", key:pauseKey, turn:captureCustomerTurn(me), origin:event.currentTarget })}>That is not my customer. Put me back in line.</button>}
+      <button type="button" className="v108-guest-return" onClick={event => setFloorPause({ action:"guest-left", key:pauseKey, turn:captureCustomerTurn(me), origin:event.currentTarget })}>
+        <RoomCuePix glyph="door" size={19} />Guest left
+      </button>
+    </div> : <SfStatusSelect value={st} variant={FLOOR_SEG} flags={FLOOR_SELF_FLAGS} deferPause renderIcon={floorPresenceIcon}
+      onPick={(action) => action === "waiting" ? setFlag(action) : setFloorPause({ action, key:pauseKey })} />;
+    const floorLeave = (
+          <div className="sf-links">
+            <button type="button" className="sf-link sf-link-quiet" onClick={askFloorExit}>
+              <SfIcon name="door" size={14} /><span>Leave the floor</span>
+            </button>
+          </div>
+    );
+    content = account && (isNext || st === "customer") ? (
+      <div className="sf-live mcf v108-floor-live">
+        {nudgeOn && <div className="sf-nudge"><PixIcon glyph="nudge" size={13} /> The desk is asking for you on the floor</div>}
+        <SalesLiveFloor toolbar={<SalesRoomToolbar tone="floor" title="Live Floor" icon={<PixIcon glyph="door" size={20} />}
+          badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />}
+          onProfile={() => { buzz(8); setHelpOpen(true); }} />} status={st} title={title}
+          joinedAt={me.joinedAt} guestAt={me.statusAt} active={active && tab === "floor"} reduced={guestReduced}
+          rail={<McTrack line={line} meId={st === "waiting" ? meId : null} roster={roster}
+            showSelfName showClear selfInitials={initialsOf(meFull || meLabel)} />}
+          guest={st === "customer" ? <SalesGuestVisual badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />}
+            reduced={guestReduced} cue={active && tab === "floor" && guestPresentation?.identity === guestClaimIdentity &&
+              guestPresentation.at === me.statusAt ? guestPresentation : null} /> : null}
+          actions={authControls} leave={floorLeave} safety={doorAside} />
+      </div>
+    ) : (
       <div className={"sf-live mcf" + (st !== "waiting" ? " sf-off" : "")}>
         {nudgeOn && (
           <div className="sf-nudge"><PixIcon glyph="nudge" size={13} /> The desk is asking for you on the floor</div>
@@ -13076,13 +13220,10 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     );
   }
 
-  /* You're up: the view goes to the floor on the wipe and is held there
-     until it is taken, so the one thing that must never be missed is in
-     front of them whichever pane they were reading. S4, 18 September. The
-     rooms are told what holds and why, so the swipe and the bar refuse it. */
-  const holdWhy = up ? "up" : corner ? null : "one";
+  // Only the legacy kiosk locks to Floor when next.
+  const holdWhy = up && !account ? "up" : corner ? null : "one";
   useEffect(() => { if (onHold) onHold(departureOwnsScreen ? "checkout" : holdWhy); }, [onHold, holdWhy, departureOwnsScreen]);
-  useEffect(() => { if (up && tab === "corner") setTab("floor"); }, [up, tab]);   // eslint-disable-line
+  useEffect(() => { if (up && !account && tab === "corner") setTab("floor"); }, [up, account, tab]);   // eslint-disable-line
   const at = corner && tab === "corner" ? 0 : 1;   // which pane is in the frame
   /* ---- the page is the scroller ----
      Home and Live Floor are two pages of this page's own horizontal scroller,
@@ -13234,7 +13375,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     return () => { el.removeEventListener("scroll", on); el.removeEventListener("touchstart", down); el.removeEventListener("touchmove", move); el.removeEventListener("touchend", lift); el.removeEventListener("touchcancel", lift); clearTimeout(r.settle); };
   }, [onSlide]);   // eslint-disable-line
   return (
-    <div className={"q-page f-page sf sf-floor sf-panes" + (inShell ? " mc-shell" : "") + (inShell && tab !== "corner" ? " mc-floor" : "") + (up ? " sf-held" : "")} ref={pageRef}>
+    <div className={"q-page f-page sf sf-floor sf-panes" + (inShell ? " mc-shell" : "") + (inShell && tab !== "corner" ? " mc-floor" : "") + (up && !account ? " sf-held" : "")} ref={pageRef}>
       {corner && (
         <div className={"sf-pane sf-pane-home" + (at === 0 ? " on" : "") + (inShell && lightMode ? " mc-light" : "")}
           inert={at === 0 && !checkoutOpen && !floorExitPending ? undefined : ""}>
@@ -13258,13 +13399,45 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
           </div>
         );
       })()}
-      {active && tab === "floor" && up && guestReview === guestKey && <SalesRoomConfirm glyph="door"
-        title="Take this guest?" action="Take guest" onClose={() => setGuestReview(null)} onConfirm={confirmGuest} />}
-      {active && tab === "floor" && guestCue && <Overlay>
+      {account && pageRef.current?.parentElement && createPortal(<SalesNextUp
+        scope={JSON.stringify([account, meId, store, date, me?.joinedAt])}
+        position={nextUpPosition}
+        eligible={up && date === today()}
+        visible={active && guestPane}
+        blocked={guestReview === guestKey || !!leaveChoice || !!ticket || !!confirmingPause || !!lotAsk || helpOpen || helpPanel}
+        reduced={guestReduced}
+        disabled={guestBusy}
+        buttonRef={guestGrab}
+        roomRef={pageRef}
+        pane={tab}
+        badge={<SalesOwnBadge initials={initialsOf(meFull || meLabel)} />}
+        onGrab={() => { if (up && !guestBusy && date === today()) setGuestReview(guestKey); }}
+      />, pageRef.current.parentElement)}
+      {active && guestPane && up && guestReview === guestKey && (account ?
+        <SalesGuestClaim reduced={guestReduced} onClose={closeGuestReview} onConfirm={confirmGuest} /> :
+        <SalesRoomConfirm glyph="door" title="Take this guest?" action="Take guest" onClose={closeGuestReview} onConfirm={confirmGuest} />)}
+      {active && guestPane && guestCue && <Overlay>
         <div className="sales-guest-accepted" role="status"><span className="mc-video-sr">Guest accepted.</span></div>
       </Overlay>}
-      {active && tab === "floor" && guestNotice && <div className="sales-departure-notice" role="alert">{guestNotice}</div>}
-      {eff === "done" && confirmingPause && <SalesRoomConfirm glyph="clock"
+      {active && guestPane && guestNotice && <div className="sales-departure-notice" role="alert">{guestNotice}</div>}
+      {eff === "done" && (confirmingPause === "guest-left" || confirmingPause === "undo") && active && tab === "floor" && (() => {
+        const onClose = () => setFloorPause(null);
+        const onConfirm = () => {
+          setFloorPause(null);
+          const expected = floorPause.turn;
+          if (!sameCustomerTurn(me, expected)) return;
+          if (confirmingPause === "undo") {
+            if (me.autoFlip && Date.parse(me.accidentalUntil) > Date.now()) undoCheckin(expected);
+          } else setFlag("waiting", expected);
+        };
+        const review = {
+          "guest-left": ["Did the guest leave?", "You’ll return to the Up line.", "Guest left", "door"],
+          undo: ["Return to the Up line?", "Your current check-in will be reversed.", "Return to the line", "arrowleft"],
+        }[confirmingPause];
+        return review && <FloorActionConfirmation origin={floorPause.origin} Overlay={Overlay} key={pauseKey} title={review[0]} description={review[1]}
+          action={review[2]} glyph={review[3]} onClose={onClose} onConfirm={onConfirm} reduced={guestReduced} />;
+      })()}
+      {eff === "done" && (confirmingPause === "lunch" || confirmingPause === "away") && <SalesRoomConfirm glyph="clock"
         title={confirmingPause === "lunch" ? "Going to lunch?" : "Stepping away?"}
         action={confirmingPause === "lunch" ? "Confirm lunch" : "Confirm away"}
         onClose={() => setFloorPause(null)}
