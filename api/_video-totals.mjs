@@ -38,9 +38,21 @@ function monthToDate(from, through) {
     from.endsWith("-01") && from.slice(0, 7) === through.slice(0, 7) && from <= through;
 }
 
-// Only a single explicit range establishes coverage. A month or lone date
-// says nothing about the first day actually included in the file.
-export function videoFilenameCoverage(filename) {
+// DriveCentric names its Standard exports by the day they were pulled:
+// "Standard-Video 2026-12-30 (1).csv". The month is the one being imported, the
+// same as each person's rate from the same file.
+const standardExport = /^standard[- ](?:video|appointment)[- _]+(20\d{2}-\d{2}-\d{2})(?:[ _]*\(\d+\))?\.csv$/i;
+
+// Any other name needs a single explicit range. A month or lone date there says
+// nothing about the first day actually included in the file.
+export function videoFilenameCoverage(filename, month) {
+  const exported = standardExport.exec(String(filename ?? "").trim())?.[1];
+  if (exported) {
+    const from = `${month}-01`;
+    if (!validDate(from) || !validDate(exported) || exported < from) return null;
+    const end = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5), 0)).toISOString().slice(0, 10);
+    return { from, through: exported < end ? exported : end, exported };
+  }
   const range = /^[^\d/\\]*(20\d{2}-\d{2}-\d{2})(?:[-_ ]*to[-_ ]*|[-_ –—]+)(20\d{2}-\d{2}-\d{2})\.csv$/i;
   const match = range.exec(String(filename ?? ""));
   if (!match) return null;
@@ -71,7 +83,9 @@ function total(rows, header, videosAt, ofAt) {
     of += opportunities;
     if (!validCount(videos) || !validCount(of)) return null;
   }
-  return detail.size && declared?.videos === videos && declared.of === of ? declared : null;
+  // The Standard exports print no total row, so the rows are the total. When a
+  // file does print one, it has to agree.
+  return detail.size && (!declared || (declared.videos === videos && declared.of === of)) ? { videos, of } : null;
 }
 
 // Each recognized file owns only its metrics. A null result does not establish counts.
@@ -91,16 +105,19 @@ export function videoTotalsOf(rows, type) {
   }));
 }
 
-// A filename and reconciled counts qualify coverage, but do not establish a
-// revision within an identical range. Keep the saved snapshot in that case.
+// A named range has no revision, so an identical one keeps the saved snapshot.
+// A Standard export pulled the same day or later replaces it, because uploading
+// again is how a manager corrects a file.
 export function videoCoverageUpdates(previous, rows, type, filename, month, today) {
-  const coverage = videoFilenameCoverage(filename);
-  if (!coverage || coverage.from.slice(0, 7) !== month || coverage.through > today) return {};
+  const coverage = videoFilenameCoverage(filename, month);
+  if (!coverage || coverage.from.slice(0, 7) !== month || (coverage.exported ?? coverage.through) > today) return {};
   const updates = {};
   for (const [metric, pair] of Object.entries(videoTotalsOf(rows, type) || {})) {
     const saved = previous?.[metric];
-    if (!pair || (monthToDate(saved?.from, saved?.through) && saved?.from === coverage.from &&
-      saved.through >= coverage.through)) continue;
+    const current = monthToDate(saved?.from, saved?.through) && saved.from === coverage.from;
+    if (!pair || (current && (coverage.exported
+      ? (saved.exported ?? saved.through) > coverage.exported
+      : saved.through >= coverage.through))) continue;
     updates[metric] = { ...pair, ...coverage };
   }
   return updates;
