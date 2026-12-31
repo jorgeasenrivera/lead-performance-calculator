@@ -1066,10 +1066,15 @@ test("Manager RockEd icon qualifies the exact product and preserves the frozen r
 test('manager video rates route separate exact current and historical source trees', () => {
  const p = policyForPullRequest(629);
  assert.equal(p.branch, 'codex/manager-video-store-rates');
- assert.equal(p.base.commit, '8d444f0031a156ae0dcc40d25ec560ae6b227120');
- assert.equal(p.current.commit, 'c59c9a7bba6c7acef2e6ca316b9f59719156ba70');
- assert.equal(p.current.tree, '515e84e0911ca1151cab406f663e5373628c8076');
- assert.deepEqual(p.current.parents, ['a5bba5e6a4c5f7e2d45201f2d102560c196159c8']);
+ assert.equal(p.base.commit, '78745b37fd55b659e4c8bc5f023fa2f6211b88f5');
+ assert.deepEqual(p.eventBaseSnapshot, {
+  commit:'8d444f0031a156ae0dcc40d25ec560ae6b227120',
+  tree:'62b590311719392b4f2ca00e717ae9929a054f09',
+  reviewedBaseParents:['ef9781e05b19c6393b8f0e382271de4bf5880d2f','83d65c0e8759d57a38121a79955d0006471da07e'],
+ });
+ assert.equal(p.current.commit, 'fcad5d166fd5f5be7cc4ab6905c4d7bcdc37e415');
+ assert.equal(p.current.tree, '80d4155c9ae4e08c2606cdd1ee875aa76b1ddbc9');
+ assert.deepEqual(p.current.parents, ['30c756869bc158ec5925f1b4d79e159a3bd49f17','78745b37fd55b659e4c8bc5f023fa2f6211b88f5']);
  assert.deepEqual(p.historical, policyForPullRequest(616).historical);
  assert.deepEqual(p.manifest, policyForPullRequest(616).manifest);
  const caller  = fs.readFileSync('.github/workflows/manager-spacing.yml', 'utf8');
