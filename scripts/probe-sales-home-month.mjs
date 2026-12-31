@@ -8,6 +8,23 @@ const browser = await (engine === "webkit" ? webkit : chromium).launch(
 const origin = process.env.FEEL_URL || "http://127.0.0.1:5590";
 assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+\/?$/);
 
+// Node wall time stays independent of page.clock. A stuck Playwright call
+// must fail the probe even if the browser also stops answering close().
+async function stage(name, run) {
+  const started = performance.now();
+  console.log(engine, "START", name);
+  const deadline = setTimeout(() => {
+    throw new Error(`Sales home-month stalled at ${name} after 30000 ms wall time`);
+  }, 30000);
+  try {
+    const result = await run();
+    console.log(engine, "DONE", name, `${Math.round(performance.now() - started)} ms`);
+    return result;
+  } finally {
+    clearTimeout(deadline);
+  }
+}
+
 try {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 },
     isMobile: true, hasTouch: true, reducedMotion: "reduce", serviceWorkers: "block", timezoneId: "America/New_York" });
@@ -90,13 +107,15 @@ try {
     assert.match(await page.locator(".sh-position").innerText(), /No leaderboard position/);
     await page.getByRole("button", { name: "Pace", exact: true }).click();
   };
-  const reloadBoard = async (mode, expectAward = false) => {
+  const reloadBoard = async (mode, expectAward = false, observe = (_, run) => run()) => {
     boardMode = mode;
     const response = page.waitForResponse(res => new URL(res.url()).searchParams.get("key") === "eq.lpc:board:sage-demo:v1");
-    await page.reload();
-    await (await response).finished();
+    await observe(`${mode}: reload page`, () => page.reload());
+    const boardResponse = await observe(`${mode}: wait for board response`, () => response);
+    await observe(`${mode}: finish board response`, () => boardResponse.finished());
     if (expectAward) return;
-    await page.waitForFunction(() => !document.querySelector("#root").inert && !!document.querySelector(".sh-pace-title"));
+    await observe(`${mode}: wait for Home ready`, () =>
+      page.waitForFunction(() => !document.querySelector("#root").inert && !!document.querySelector(".sh-pace-title")));
   };
 
   const waitTitle = expected => page.waitForFunction(t =>
@@ -148,18 +167,18 @@ try {
   console.log(engine, "PASS enabled milestones, no stale key, valid December threshold and one January goal after recovery");
 
   for (const mode of ["other-store", "absent", "identical"]) {
-    await reloadBoard(mode);
-    await expectUnavailable();
+    await reloadBoard(mode, false, stage);
+    await stage(`${mode}: check unavailable board`, expectUnavailable);
   }
   boardMode = "fraction";
-  await page.clock.fastForward(121000);
-  await waitTitle("January Pace0.5 sold");
+  await stage("half-credit: advance page clock", () => page.clock.fastForward(121000));
+  await stage("half-credit: wait for Pace title", () => waitTitle("January Pace0.5 sold"));
   assert.equal(await award.count(), 0);
   assert.equal(await saved(jan), "7");
   await page.getByRole("button", { name: "Position", exact: true }).click();
   assert.equal(await page.locator(".sh-position strong").innerText(), "#2");
   console.log(engine, "PASS ET year rollover, store, identity, cadence, zero and half-credit");
-  await context.close();
+  await stage("close browser context", () => context.close());
 } finally {
-  await browser.close();
+  await stage("close browser", () => browser.close());
 }
