@@ -454,7 +454,14 @@ export function buildDemo(now = seedAt()) {
   }
 
   /* Today's live line and floor. */
-  const line = liveQueue(r, cast, nowIso);
+  const line = {
+    ...liveQueue(r, cast, nowIso),
+    date: today,
+    store: DEMO_STORE_ID,
+    storeName: DEMO_STORE_NAME,
+    // Eligibility comes from the day roster. Sam still joins the line himself.
+    roster: tracked.map(({ id, name, label }) => ({ id, name, label })),
+  };
   /* queueRowId is `store:date` for the line and `store:date:kind` for the rest;
      floorRowId is `store:date`. Getting these wrong writes rows nothing reads. */
   put("queue_public", { id: `${DEMO_STORE_ID}:${today}`, store: DEMO_STORE_ID, qdate: today, data: line, updated_at: nowIso });
