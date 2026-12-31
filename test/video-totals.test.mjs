@@ -159,3 +159,37 @@ test("appointment totals require unique, independently bounded qualifying sectio
     ["User", "Opps", "Personalized Video", "Opps", "Personalized Video", "Opps", "Personalized Video"],
     ["A", "3", "1", "4", "2", "6", "3"], ["Grand Total", "3", "1", "4", "2", "6", "3"]], "video").engagedVideoPct, null);
 });
+
+test("each ring prefers qualified coverage and falls back to valid linked associate rates", () => {
+  const names = ["A", " a ", "B", "C", "D", "E"];
+  const december = {
+    stats: {
+      a: { apptVideoDayPct: 0.9, bhVideoPct: 0, engagedVideoPct: null },
+      b: { apptVideoDayPct: 0.8, bhVideoPct: 0.6, engagedVideoPct: "0.8" },
+      c: { bhVideoPct: null, engagedVideoPct: -1 },
+      d: { bhVideoPct: Infinity, engagedVideoPct: 1.1 },
+      e: { bhVideoPct: "0.9", engagedVideoPct: NaN },
+      unlinked: { bhVideoPct: 1, engagedVideoPct: 1 },
+    },
+    videoTotals: covered({ apptVideoDayPct: { videos: 0, of: 10 }, bhVideoPct: { videos: 0, of: 0 } }),
+  };
+  assert.deepEqual(videoRing(december, "apptVideoDayPct", [40], names, "2026-12"),
+    { rate: 0, source: "Store report", goal: 40, ratio: 0 });
+  const bhAverage = videoRing(december, "bhVideoPct", [40], names, "2026-12");
+  assert.equal(bhAverage.rate, 0.3);
+  assert.equal(bhAverage.source, "Associate average");
+  assert.equal(bhAverage.ratio, 0.3 / 0.4);
+  assert.deepEqual(videoRing(december, "engagedVideoPct", [40], names, "2026-12"),
+    { rate: null, source: "No report", goal: 40, ratio: null });
+
+  const january = {
+    stats: { a: { bhVideoPct: 0 } },
+    videoTotals: covered({ bhVideoPct: { videos: 9, of: 10 } }),
+  };
+  assert.equal(videoRing(january, "bhVideoPct", [], names, "2027-01").source, "Associate average");
+  assert.equal(videoRing(january, "bhVideoPct", [], names, "2027-01").rate, 0);
+  january.videoTotals.bhVideoPct = { videos: 1, of: 4, from: "2027-01-01", through: "2027-01-05" };
+  assert.equal(videoRing(january, "bhVideoPct", [], names, "2027-01").source, "Store report");
+  assert.equal(videoRing(january, "bhVideoPct", [], names, "2027-01").rate, 0.25);
+  assert.equal(videoRing(december, "bhVideoPct", [], names, "2026-12").rate, 0.3);
+});

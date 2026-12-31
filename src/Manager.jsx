@@ -17568,7 +17568,7 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
     stamps.sort();
     return stamps.length ? stamps[stamps.length - 1] : null;
   })();
-  // Individual qualifiers use each person's existing standard. The ring uses the store report.
+  // Individual qualifiers still use each person's existing standard.
   const videoDials = (() => {
     const roll = {};
     for (const role of config.roles || []) {
@@ -17591,10 +17591,10 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
         }
       }
     }
-    return ["apptVideoDayPct", "engagedVideoPct", "bhVideoPct"].flatMap(m => {
+    return ["apptVideoDayPct", "engagedVideoPct", "bhVideoPct"].map(m => {
       const record = roll[m];
-      const ring = videoRing(M, m, record?.goals || []);
-      return record || ring.rate !== null ? [{ m, ...ring, below: record?.below, total: record?.total }] : [];
+      const ring = videoRing(M, m, record?.goals || [], roster.map(a => a.name), ym());
+      return { m, ...ring, below: record?.below, total: record?.total };
     });
   })();
 
@@ -17687,7 +17687,7 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
       const v = videoDials.find((x) => x.m === pop.m);
       if (!v) return null;
       return (<>
-        {hd(METRICS[pop.m].label, <><span className="fr-st">{v.rate === null ? "Store report rate unavailable" : `${Math.round(v.rate * 100)}% store report rate`}</span>{v.total != null && <span className="fr-w">{v.below} of {v.total} below</span>}{v.goal !== null && <span className="fr-w">target {v.goal}%</span>}</>)}
+        {hd(METRICS[pop.m].label, <><span className="fr-st">{v.rate === null ? v.source : `${Math.round(v.rate * 100)}% · ${v.source}`}</span>{v.total != null && <span className="fr-w">{v.below} of {v.total} below</span>}{v.goal !== null && <span className="fr-w">target {v.goal}%</span>}</>)}
         <div className="bp-defn">{METRIC_DESC[pop.m] || "Measured month to date."}</div>
         <div className="fr-acts"><button type="button" className="fr-b pri" onClick={() => { setDrill({ kind: "below", id: pop.m, label: "Below " + (METRIC_TINY[pop.m] || METRICS[pop.m].short) }); setLimitOnly(false); close(); }}>Who is below</button></div>
       </>);
@@ -17889,16 +17889,16 @@ function BoardRoomPhone({ config, store, data, session, schedulerPrincipalEpoch 
             );
           })}
           <span className="bp-sep" aria-hidden="true" />
-          {videoDials.length > 0 && <div className="bp-metric-title">Video standards <span>Store report rates</span></div>}
+          {videoDials.length > 0 && <div className="bp-metric-title">Video standards</div>}
           {videoDials.map((v) => {
             const color = v.ratio === null ? "rgba(255,255,255,.55)" : goalTier(v.ratio, 1).col;
             const value = v.rate === null ? null : Math.round(v.rate * 100);
             return (
               <button type="button" key={v.m} className="bp-dial" onClick={() => setPop({ k: "dial", m: v.m })}
-                aria-label={`${METRICS[v.m].label}, ${value === null ? "store report rate unavailable" : value + "% store report rate"}`}
+                aria-label={`${METRICS[v.m].label}, ${value === null ? v.source : value + "% · " + v.source}`}
                 style={{ "--v": (v.rate ?? 0) * 100, "--c": color }}>
                 <span className="bp-ring"><span>{value === null ? "—" : value + "%"}</span></span>
-                <span className="bp-dl">{METRIC_TINY[v.m] || METRICS[v.m].short}</span><SignalQualifier />
+                <span className="bp-dl">{METRIC_TINY[v.m] || METRICS[v.m].short}</span><small className="video-rate-source">{v.source}</small><SignalQualifier />
               </button>
             );
           })}
@@ -18329,10 +18329,10 @@ function StoreHero({ config, store, data, session, schedulerPrincipalEpoch = nul
     return { mk, dim, off, dNow, satsLeft, best };
   }, [dayUnits]);
   const lastImport = (data.importLog || [])[0] || null;
-  const videoDials = VIDEO_RATE_FIELDS.flatMap(m => {
+  const videoDials = VIDEO_RATE_FIELDS.map(m => {
     const record = metricRoll[m];
-    const ring = videoRing(M, m, videoGoals[m] || []);
-    return record || ring.rate !== null ? [{ m, ...ring, below: record?.below, total: record?.total }] : [];
+    const ring = videoRing(M, m, videoGoals[m] || [], roster.map(a => a.name), ym());
+    return { m, ...ring, below: record?.below, total: record?.total };
   });
   const [dayPick, setDayPick] = useState(null);
   /* The delivery-against-target chart: every channel's close rate, month by
@@ -18640,12 +18640,13 @@ function StoreHero({ config, store, data, session, schedulerPrincipalEpoch = nul
                 <div className="s2-marks">
                   {videoDials.map((v, i) => (
                     <div key={v.m} className="s2-mark bloop-host" tabIndex={0}
-                      aria-label={`${METRICS[v.m].label}, ${v.rate === null ? "store report rate unavailable" : Math.round(v.rate * 100) + "% store report rate"}`}>
+                      aria-label={`${METRICS[v.m].label}, ${v.rate === null ? v.source : Math.round(v.rate * 100) + "% · " + v.source}`}>
                       <S2Dial value={v.rate === null ? null : Math.round(v.rate * 100)} arc={v.rate} ratio={v.ratio} size={84} />
                       <span className="s2-mklbl">{METRIC_TINY[v.m] || METRICS[v.m].short}</span>
+                      <small className="video-rate-source">{v.source}</small>
                       <BloopWin cls={i >= videoDials.length - 1 ? "r" : ""} style={{ "--bw": v.ratio === null ? "var(--mute)" : goalTier(v.ratio, 1).col }}>
                         <div className="bw-title">{METRICS[v.m].label}</div>
-                        <div className="bw-big">{v.rate === null ? "Store report rate unavailable" : <>{Math.round(v.rate * 100)}% <small>store report rate</small></>}</div>
+                        <div className="bw-big">{v.rate === null ? v.source : <>{Math.round(v.rate * 100)}% <small>{v.source}</small></>}</div>
                         {v.total != null && <div className="bw-sub">{v.below} of {v.total} below target</div>}
                         <div className="bw-desc">{METRIC_DESC[v.m] || "Measured month to date."}</div>
                       </BloopWin>
@@ -26407,6 +26408,8 @@ button.da-lbrow { cursor:pointer; }
   background:conic-gradient(var(--c) calc(var(--v)*1%), rgba(255,255,255,.14) 0); position:relative; }
 .bp-dial .bp-ring::before{ content:""; position:absolute; inset:5px; border-radius:50%; background:#3d5a48; }
 .bp-dial .bp-ring span{ position:relative; }
+.video-rate-source{ color:rgba(255,255,255,.86); font:600 10px/1.2 var(--font-ui); text-align:center; }
+.bp-dial .video-rate-source{ font-size:9px; max-width:48px; }
 .bp-dial .bp-dl{ font:700 7px/1.15 var(--font-mono); letter-spacing:.04em; text-transform:uppercase; color:rgba(255,255,255,.75); text-align:center; max-width:52px; min-height:16px; display:flex; align-items:flex-start; justify-content:center; }
 .bp-filt{ display:flex; gap:6px; padding:10px 12px 8px; flex-wrap:wrap; }
 .bp-filt button{ padding:6px 11px; border-radius:99px; border:1.5px solid var(--frline); font:700 11px var(--font-ui); color:var(--frink2); }

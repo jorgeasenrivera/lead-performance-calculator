@@ -34,6 +34,27 @@ export function restoreVideoRatesSales(source) {
 
 export function restoreVideoRatesManager(source) {
   const sha = text => createHash("sha256").update(text).digest("hex");
+  // Remove the exact associate-rate presentation before the existing inverse.
+  if (sha(source) === "ec49a48e49523b3ff8eb268614a377d5cc291be4965d4e392d3caa214bdf0f28") {
+    const lines = source.match(/[^\n]*\n|[^\n]+$/g);
+    for (const [start, end, previous] of [
+      [26410, 26412, []],
+      [18648, 18649, ["                        <div className=\"bw-big\">{v.rate === null ? \"Store report rate unavailable\" : <>{Math.round(v.rate * 100)}% <small>store report rate</small></>}</div>\n"]],
+      [18645, 18646, []],
+      [18642, 18643, ["                      aria-label={`${METRICS[v.m].label}, ${v.rate === null ? \"store report rate unavailable\" : Math.round(v.rate * 100) + \"% store report rate\"}`}>\n"]],
+      [18333, 18335, ["    const ring = videoRing(M, m, videoGoals[m] || []);\n", "    return record || ring.rate !== null ? [{ m, ...ring, below: record?.below, total: record?.total }] : [];\n"]],
+      [18331, 18332, ["  const videoDials = VIDEO_RATE_FIELDS.flatMap(m => {\n"]],
+      [17900, 17901, ["                <span className=\"bp-dl\">{METRIC_TINY[v.m] || METRICS[v.m].short}</span><SignalQualifier />\n"]],
+      [17897, 17898, ["                aria-label={`${METRICS[v.m].label}, ${value === null ? \"store report rate unavailable\" : value + \"% store report rate\"}`}\n"]],
+      [17891, 17892, ["          {videoDials.length > 0 && <div className=\"bp-metric-title\">Video standards <span>Store report rates</span></div>}\n"]],
+      [17689, 17690, ["        {hd(METRICS[pop.m].label, <><span className=\"fr-st\">{v.rate === null ? \"Store report rate unavailable\" : `${Math.round(v.rate * 100)}% store report rate`}</span>{v.total != null && <span className=\"fr-w\">{v.below} of {v.total} below</span>}{v.goal !== null && <span className=\"fr-w\">target {v.goal}%</span>}</>)}\n"]],
+      [17595, 17597, ["      const ring = videoRing(M, m, record?.goals || []);\n", "      return record || ring.rate !== null ? [{ m, ...ring, below: record?.below, total: record?.total }] : [];\n"]],
+      [17593, 17594, ["    return [\"apptVideoDayPct\", \"engagedVideoPct\", \"bhVideoPct\"].flatMap(m => {\n"]],
+      [17570, 17571, ["  // Individual qualifiers use each person's existing standard. The ring uses the store report.\n"]]
+    ]) lines.splice(start, end - start, ...previous);
+    source = lines.join("");
+    if (sha(source) !== "320746b35ea07767315e7438552f63f78ff4cec59e1b4de04d5be41b1cadb85c") throw Error("Video rate fallback inverse did not restore the weighted-only Manager source");
+  }
   if (sha(source) !== "320746b35ea07767315e7438552f63f78ff4cec59e1b4de04d5be41b1cadb85c") return source;
   const slots = [
     ["import \"./manager-mobile-people.css\";\nimport \"./manager-dashboard-parity.css\";\nimport { VIDEO_RATE_FIELDS, videoRing } from \"../api/_video-totals.mjs\";\nimport { selectedDayActivitySummary } from \"./daily-activity-top-strip.mjs\";\nimport \"./daily-activity-summary.css\";\nimport { selectedDayReportFormats, copyDailyReport, mobileReportImageNotice } from \"./daily-report-email.mjs\";\nimport \"./daily-report-mobile.css\";\n", "import \"./manager-mobile-people.css\";\nimport \"./manager-dashboard-parity.css\";\nimport { selectedDayActivitySummary } from \"./daily-activity-top-strip.mjs\";\nimport \"./daily-activity-summary.css\";\nimport { selectedDayReportFormats, copyDailyReport, mobileReportImageNotice } from \"./daily-report-email.mjs\";\nimport \"./daily-report-mobile.css\";\n"],

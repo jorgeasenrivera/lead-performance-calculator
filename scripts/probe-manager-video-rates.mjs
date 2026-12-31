@@ -18,9 +18,10 @@ const totals = {
 const covered = (values, month, day) => Object.fromEntries(Object.entries(values).map(([metric, pair]) =>
   [metric, pair && { ...pair, from: month + "-01", through: month + "-" + day }]));
 const colors = { apptVideoDayPct: "#12A06E", bhVideoPct: "#12A06E", engagedVideoPct: "#E0A100" };
+const fallback = { apptVideoDayPct: .4996, bhVideoPct: .5441, engagedVideoPct: .2832 };
 const names = ["Video Day of Appt %", "BH Lead Personalized Video %", "Engaged Personalized Video %"];
 try {
-  for (const [width, scenario] of [[390, "known"], [1440, "known"], [320, "unknown"], [1440, "unknown"]]) {
+  for (const [width, scenario] of [[390, "known"], [1440, "known"], [320, "unknown"], [1440, "unknown"], [390, "mixed"], [1440, "mixed"], [390, "fallback"], [1440, "fallback"]]) {
     const mobile = width < 600;
     const context = await browser.newContext({ viewport: { width, height: 900 }, isMobile: mobile, hasTouch: mobile,
       reducedMotion: "reduce", timezoneId: "America/New_York", serviceWorkers: "block" });
@@ -40,9 +41,19 @@ try {
           if (row?.key?.startsWith("lpc:store:sage-demo:") && row.value?.months) {
             const month = "2026-12";
             const previous = "2026-11";
-            const snapshot = scenario === "known" ? totals : unknown;
+            const snapshot = scenario === "known" ? totals : scenario === "fallback" ? {} : unknown;
+            const original = row.value.months[month];
+            const stats = Object.fromEntries(Object.entries(original?.stats || {}).map(([name, values]) =>
+              [name, Object.fromEntries(Object.entries(values).filter(([key]) => !Object.hasOwn(totals, key)))]));
+            if (scenario === "mixed" || scenario === "fallback") {
+              for (const person of row.value.roster || []) {
+                if (!person.roleId) continue;
+                const name = person.name.trim().toLowerCase().replace(/\s+/g, " ");
+                stats[name] = { ...stats[name], ...fallback };
+              }
+            }
             return { ...row, value: { ...row.value, months: { ...row.value.months,
-              [month]: { ...row.value.months[month], videoTotals: covered(snapshot, month, "17") },
+              [month]: { ...original, stats, videoTotals: covered(snapshot, month, "17") },
               [previous]: { ...row.value.months[previous], videoTotals: covered(unknown, previous, "10") },
             } } };
           }
@@ -77,6 +88,8 @@ try {
       }
       const shown = await dials.evaluateAll((nodes, mobile) => nodes.map(node => ({
         label: node.getAttribute("aria-label"),
+        source: node.querySelector(".video-rate-source")?.textContent,
+        detail: node.querySelector(".bw-big")?.textContent,
         text: node.querySelector(mobile ? ".bp-ring span" : "svg text")?.textContent,
         color: mobile ? node.style.getPropertyValue("--c") : node.querySelector(".s2-dialrev")?.getAttribute("stroke"),
         arc: mobile ? Number(node.style.getPropertyValue("--v")) :
@@ -86,17 +99,22 @@ try {
       for (const [i, key] of Object.keys(colors).entries()) {
         const shownRing = shown.find(ring => ring.label?.startsWith(names[i] + ","));
         assert.ok(shownRing, JSON.stringify(shown));
-        const pair = scenario === "known" ? totals[key] : key === "engagedVideoPct" ? { videos: 0, of: 1445 } : null;
-        const percent = pair ? 100 * pair.videos / pair.of : null;
+        const pair = scenario === "known" ? totals[key] : scenario !== "fallback" && key === "engagedVideoPct" ? unknown[key] : null;
+        const useFallback = scenario === "mixed" || scenario === "fallback";
+        const source = pair ? "Store report" : useFallback ? "Associate average" : "No report";
+        const percent = pair ? 100 * pair.videos / pair.of : useFallback ? 100 * fallback[key] : null;
+        assert.equal(shownRing.source, source);
+        assert.ok(shownRing.label.endsWith(source));
+        if (!mobile) assert.equal(shownRing.detail, percent === null ? source : Math.round(percent) + "% " + source);
         assert.equal(shownRing.text, percent === null ? "—" : Math.round(percent) + "%");
         assert.ok(Math.abs(shownRing.arc - (percent ?? 0)) < 0.01);
         assert.equal(shownRing.color, scenario === "known" ? colors[key] :
-          key === "engagedVideoPct" ? "#C8352B" : "rgba(255,255,255,.55)");
+          percent === null ? "rgba(255,255,255,.55)" : percent >= 50 ? "#12A06E" : percent >= 40 ? "#1F8A6B" : percent >= 24 ? "#E0A100" : "#C8352B");
       }
       if (evidence) await dials.first().locator("..").screenshot({ path: `${evidence}/rings-${engine.name()}-${width}-${scenario}.png` });
       if (mobile) {
         await dials.first().click();
-        await page.getByText(scenario === "known" ? "54% store report rate" : "Store report rate unavailable", { exact: true }).waitFor();
+        await page.getByText(scenario === "known" ? "54% · Store report" : scenario === "mixed" || scenario === "fallback" ? "50% · Associate average" : "No report", { exact: true }).and(page.locator(".fr-st")).waitFor();
       }
       console.log(engine.name(), width, scenario, "PASS Manager rate labels, exact arcs and standard colors");
       if (!mobile && scenario === "unknown") {

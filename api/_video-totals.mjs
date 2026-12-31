@@ -106,14 +106,20 @@ export function videoCoverageUpdates(previous, rows, type, filename, month, toda
   return updates;
 }
 
-export function videoRing(month, metric, goals) {
+export function videoRing(month, metric, goals, associateNames = [], monthKey) {
   const frequencies = new Map();
   for (const goal of goals) {
     if (Number.isFinite(goal) && goal > 0) frequencies.set(goal, (frequencies.get(goal) || 0) + 1);
   }
   const goal = [...frequencies].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? null;
   const pair = month?.videoTotals?.[metric];
-  const rate = monthToDate(pair?.from, pair?.through) && validCount(pair?.videos) && validCount(pair?.of) && pair.of > 0 && pair.videos <= pair.of
-    ? pair.videos / pair.of : null;
-  return { rate, goal, ratio: rate !== null && goal !== null ? rate / (goal / 100) : null };
+  const weighted = monthToDate(pair?.from, pair?.through) && (!monthKey || pair.from.slice(0, 7) === monthKey) &&
+    validCount(pair?.videos) && validCount(pair?.of) && pair.of > 0 && pair.videos <= pair.of;
+  const reported = weighted ? [] : [...new Set(associateNames.map(clean).filter(Boolean))]
+    .map(name => month?.stats?.[name]?.[metric])
+    .filter(rate => Number.isFinite(rate) && rate >= 0 && rate <= 1);
+  const rate = weighted ? pair.videos / pair.of :
+    reported.length ? reported.reduce((sum, value) => sum + value, 0) / reported.length : null;
+  const source = weighted ? "Store report" : rate === null ? "No report" : "Associate average";
+  return { rate, source, goal, ratio: rate !== null && goal !== null ? rate / (goal / 100) : null };
 }
