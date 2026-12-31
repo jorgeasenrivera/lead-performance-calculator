@@ -142,6 +142,13 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  // The integrated source restores the exact Floor input before its archived inverse.
+  if (sha(source) === "8bf1ee3f4bc5586b9801e6c451f6ebf277820ac60a2665fbba606b5d51a971ae") {
+    const lines = source.match(/[^\n]*\n|[^\n]+$/g);
+    for (const [start, end, previous] of [[10101, 10102, ["        <header><PixIcon glyph=\"handset\" size={20} /> <strong>Phone Line</strong></header>\n"]], [9, 10, ["import { PhoneClock, PhoneDaySummary, PhoneJoinedScene, phoneElapsed } from \"./PhoneJoinedScene.jsx\";\n"]]]) lines.splice(start, end - start, ...previous);
+    source = lines.join("");
+    if (sha(source) !== "a549619e493304bea155e97a556ddb39be103f0752fc30a33328d1e3ca720143") throw Error("Phone queue scene inverse did not restore its reviewed source.");
+  }
   // Only the exact shared Up line source can restore the reviewed #656 input.
   if (sha(source) === "a549619e493304bea155e97a556ddb39be103f0752fc30a33328d1e3ca720143") {
     const lines = source.match(/[^\n]*\n|[^\n]+$/g);
@@ -158,6 +165,12 @@ export function salesTimedWeekPreviewInput(source) {
     ]) lines.splice(start, end - start, ...previous);
     source = lines.join("");
     if (sha(source) !== "e74f137c11db4b92d21c85b8cedb00802f275b765b9b29cfd0e1b1df7fe27325") throw new Error("Up line inverse drift");
+  }
+  if (sha(source) === "6a8d2341558553365661c53717da400d833b0a68af47f3ad4f6ba387db52bc68") {
+    const lines = source.match(/[^\n]*\n|[^\n]+$/g);
+    for (const [start, end, previous] of [[10100, 10101, ["        <header><PixIcon glyph=\"handset\" size={20} /> <strong>Phone Line</strong></header>\n"]], [8, 9, ["import { PhoneClock, PhoneDaySummary, PhoneJoinedScene, phoneElapsed } from \"./PhoneJoinedScene.jsx\";\n"]]]) lines.splice(start, end - start, ...previous);
+    source = lines.join("");
+    if (sha(source) !== "e74f137c11db4b92d21c85b8cedb00802f275b765b9b29cfd0e1b1df7fe27325") throw Error("Phone queue scene inverse did not restore its reviewed source.");
   }
   // Restore the exact slim-rail source before applying its archived inverse.
   if (sha(source) === "e74f137c11db4b92d21c85b8cedb00802f275b765b9b29cfd0e1b1df7fe27325") {

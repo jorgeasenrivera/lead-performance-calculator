@@ -7,7 +7,7 @@ import { RoomCuePix, SalesNextUp } from "./SalesNextUp.jsx";
 import { captureGuestMove, SalesGuestClaim, SalesGuestVisual } from "./SalesGuestClaim.jsx";
 import { SalesAssistSheet } from "./SalesAssistSheet.jsx";
 import "./sales-phone-entry.css";
-import { PhoneClock, PhoneDaySummary, PhoneJoinedScene, phoneElapsed } from "./PhoneJoinedScene.jsx";
+import { PhoneClock, PhoneDaySummary, PhoneHeading, PhoneJoinedScene, phoneElapsed } from "./PhoneJoinedScene.jsx";
 import { currentSalesHomeMonth, linkedSalesFullName, salesHomeMonthScope, salesHomeMonthSnapshot } from "./sales-home-month.mjs";
 import { SalesHomeHero } from "./SalesHomeHero.jsx";
 import { SalesPaceSelection } from "./SalesPaceSelection.jsx";
@@ -10099,7 +10099,7 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
     const seats = roomOn ? stationLine(stationPlanOf(cfg, store), row, { now: Date.now(), offers: stationModeOf(cfg, store) === "rotation" }).seats : [];
     content = account && variant.kind === "line" ? (
       <section className="sf-live sales-phone-entry" aria-label="Phone Line">
-        <header><PixIcon glyph="handset" size={20} /> <strong>Phone Line</strong></header>
+        <PhoneHeading Icon={PixIcon} />
         {roomOn && <div className="sales-phone-entry-deck"><SfDeskRow seats={seats} meId={meId} /></div>}
         {open && !roomOn && <McTrack line={line} meId={null} roster={row.roster || []} />}
         <div className="sales-phone-entry-card" data-eligible={!!(open && meEntry)}
