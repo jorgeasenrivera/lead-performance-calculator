@@ -23,7 +23,8 @@
 .v108-floor-rail .floor-stream { top:50%; transform:translateY(-50%) }
 .lpc .v108-floor-rail button.floor-roster-toggle {
   position:absolute; left:0; width:100%; top:50%; transform:translateY(-50%);
-  height:calc(44px / var(--sftxt,1)); background:transparent; border:0; border-radius:0 99px 99px 0;
+  /* Keep at least 44px during the shared press scale, including zoom rounding. */
+  height:calc(46px / var(--sftxt,1)); background:transparent; border:0; border-radius:0 99px 99px 0;
   box-shadow:none; padding:0; cursor:pointer;
 }
 .floor-roster-toggle:focus-visible,.floor-roster-pop ul:focus-visible {outline:2px solid #ffe39c;outline-offset:-2px}
