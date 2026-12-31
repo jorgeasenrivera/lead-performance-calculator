@@ -141,6 +141,55 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  // Restore the exact ef9781e tree before applying its existing inverse.
+  if (sha(source) === "da94ed1a0319ba2dd2c0a46003f6d6fa8e9808bc85b0124b848695d51390f7ff") {
+    const lines = source.match(/[^\n]*\n|[^\n]+$/g);
+    for (const [start, end, previous] of [
+      [13279, 13296, ["      {active && tab === \"floor\" && guestNotice && <div className=\"sales-departure-notice\" role=\"alert\">{guestNotice}</div>}\n", "      {eff === \"done\" && confirmingPause && <SalesRoomConfirm glyph=\"clock\"\n"]],
+      [13259, 13277, ["      {active && tab === \"floor\" && up && guestReview === guestKey && <SalesRoomConfirm glyph=\"door\"\n", "        title=\"Take this guest?\" action=\"Take guest\" onClose={() => setGuestReview(null)} onConfirm={confirmGuest} />}\n", "      {active && tab === \"floor\" && guestCue && <Overlay>\n"]],
+      [13235, 13236, ["    <div className={\"q-page f-page sf sf-floor sf-panes\" + (inShell ? \" mc-shell\" : \"\") + (inShell && tab !== \"corner\" ? \" mc-floor\" : \"\") + (up ? \" sf-held\" : \"\")} ref={pageRef}>\n"]],
+      [13083, 13084, ["  useEffect(() => { if (up && tab === \"corner\") setTab(\"floor\"); }, [up, tab]);   // eslint-disable-line\n"]],
+      [13080, 13082, ["  /* You're up: the view goes to the floor on the wipe and is held there\n", "     until it is taken, so the one thing that must never be missed is in\n", "     front of them whichever pane they were reading. S4, 18 September. The\n", "     rooms are told what holds and why, so the swipe and the bar refuse it. */\n", "  const holdWhy = up ? \"up\" : corner ? null : \"one\";\n"]],
+      [12902, 12939, ["    content = (\n"]],
+      [12796, 12797, []],
+      [12514, 12515, []],
+      [12507, 12508, ["  function setFlag(status) {\n"]],
+      [12487, 12491, ["        setGuestCue(operation);\n"]],
+      [12463, 12464, []],
+      [12452, 12453, ["    if (!scope || scope.key !== guestScopeKey || scope.pending || !active || tab !== \"floor\" ||\n"]],
+      [12429, 12450, []],
+      [12388, 12393, []],
+      [10916, 10920, ["      {meIdx >= 0 && <span data-id={meId} className=\"mcf-you\" style={{ \"--p\": youL, transitionDelay: `${ahead.length * 40}ms` }}><SalesOwnBadge initials={labelOf(meId)} /></span>}\n"]],
+      [10884, 10885, ["function McTrack({ line, meId, roster }) {\n"]],
+      [10786, 10809, []],
+      [10776, 10778, []],
+      [10771, 10773, []],
+      [10766, 10769, []],
+      [10763, 10764, ["function SeatBlock({ store, meId, plan, row, commit }) {\n"]],
+      [10752, 10756, ["        <div className=\"fba-sheetwrap\" onClick={() => setOpen(null)}>\n", "          <div className=\"fba-sheet ask\" data-assist-kind={open} onClick={(e) => e.stopPropagation()}>\n", "            <div className=\"fba-cap\">{open === \"to\" ? \"T.O. · where are you?\" : \"FlyBy · where are you?\"}</div>\n", "            <PlanMap plan={plan} cls=\"mini\"\n", "              deco={(t) => ({ cls: where === t.n ? \"sel\" : \"\" })}\n", "              onTap={(t) => setWhere(t.n)} />\n", "            <button type=\"button\" className={\"fba-lot\" + (where === \"lot\" ? \" sel\" : \"\")}\n", "              onClick={() => setWhere(where === \"lot\" ? null : \"lot\")}>Out on the lot</button>\n", "            <div className=\"fba-cap\">Tell them why · optional</div>\n", "            <div className=\"fba-notes\">\n", "              {ASSIST_NOTES.map((n) => (\n", "                <button key={n} type=\"button\" className={note === n ? \"sel\" : \"\"}\n", "                  onClick={() => setNote(note === n ? \"\" : n)}>{n}</button>\n", "              ))}\n", "            </div>\n", "            <div className=\"fba-send\">\n", "              <button type=\"button\" className=\"fba-go\" data-spot-selected={where != null ? \"true\" : undefined}\n", "                onClick={send}>{open === \"to\" ? \"Request T.O.\" : \"Request Flyby\"}</button>\n", "              <button type=\"button\" className=\"fba-back\" onClick={() => setOpen(null)}>Back</button>\n", "            </div>\n", "          </div>\n", "        </div>\n"]],
+      [10750, 10751, ["      {open && (\n"]],
+      [10747, 10748, ["          <PixIcon glyph=\"swap\" size={22} /><b>T.O.</b>\n"]],
+      [10744, 10745, ["          <PixIcon glyph=\"bolt\" size={22} /><b>FlyBy</b>\n"]],
+      [10742, 10743, ["      <div className=\"fba-row\">\n"]],
+      [10718, 10740, []],
+      [10711, 10714, ["      {mayCancel && <SalesRoomConfirm glyph=\"close\" title={`Cancel ${label} request?`}\n", "        description=\"Your table and guest status stay the same.\" action=\"Cancel request\" backLabel=\"Keep request\"\n"]],
+      [10708, 10709, ["        <AssistReceiptCue key={`${mine.id}:${claimed}`} kind={kind} claimed={claimed} />\n"]],
+      [10677, 10678, ["    setOpen(null);\n"]],
+      [10671, 10673, []],
+      [10664, 10666, ["    if (!open) return;\n"]],
+      [10656, 10657, ["        if (!r) return;\n"]],
+      [10650, 10651, []],
+      [10643, 10644, []],
+      [10630, 10635, []],
+      [10626, 10628, ["function AssistBlock({ meId, meName, fence, plan, row, commit, active = true }) {\n"]],
+      [10622, 10624, ["    <span className=\"fba-cue-mark\"><PixIcon glyph={claimed ? \"check\" : fly ? \"target\" : \"handshake\"} size={22} /></span>\n"]],
+      [10616, 10617, ["function AssistReceiptCue({ kind, claimed }) {\n"]],
+      [10597, 10598, ["          <button key={t.n} type=\"button\" data-n={t.n}\n"]],
+      [0, 5, []]
+    ]) lines.splice(start, end - start, ...previous);
+    source = lines.join("");
+    if (sha(source) !== "97af1e8c12bda1d9b3819bc785bc0b1408c9226e2536695b874254a3d2682da3") throw Error("Assist scene inverse mismatch.");
+  }
   // Restore the exact released source before inverting the frozen Sales preview.
   if (sha(source) === "97af1e8c12bda1d9b3819bc785bc0b1408c9226e2536695b874254a3d2682da3") {
     const edits = [
