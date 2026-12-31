@@ -43,3 +43,28 @@ test("every row still names the demo store, which is what lets the nightly reset
     assert.ok(String(row.key || row.id).includes("sage-demo"), String(row.key || row.id));
   }
 });
+
+test("the seeded Phone Line day roster lets Sam join after Eastern midnight", () => {
+  for (const [instant, date] of [
+    ["2027-01-01T04:59:00Z", "2026-12-31"],
+    ["2027-01-01T05:01:00Z", "2027-01-01"],
+  ]) {
+    const demo = buildDemo(new Date(instant));
+    const { row } = demo.rows.find(({ table }) => table === "queue_public");
+    assert.equal(row.id, `${demo.storeId}:${date}`);
+    assert.equal(row.qdate, date);
+    assert.equal(row.data.date, date);
+    assert.equal(row.data.store, demo.storeId);
+    assert.equal(row.data.storeName, demo.storeName);
+    assert.deepEqual(row.data.roster, demo.roster
+      .filter(person => person.roleId !== "manager")
+      .map(({ id, name, label }) => ({ id, name, label })));
+    assert.deepEqual(row.data.roster.filter(person => person.id === DEMO_SALES.id), [
+      { id: DEMO_SALES.id, name: DEMO_SALES.name, label: DEMO_SALES.name },
+    ]);
+    assert.equal(row.data.line.length, 6);
+    for (const people of [row.data.line, row.data.sits, row.data.history, Object.values(row.data.stations)]) {
+      assert.ok(people.every(person => person.id !== DEMO_SALES.id));
+    }
+  }
+});
