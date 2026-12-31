@@ -21,7 +21,7 @@ const colors = { apptVideoDayPct: "#12A06E", bhVideoPct: "#12A06E", engagedVideo
 const fallback = { apptVideoDayPct: .4996, bhVideoPct: .5441, engagedVideoPct: .2832 };
 const names = ["Video Day of Appt %", "BH Lead Personalized Video %", "Engaged Personalized Video %"];
 try {
-  for (const [width, scenario] of [[390, "known"], [1440, "known"], [320, "unknown"], [1440, "unknown"], [390, "mixed"], [1280, "mixed"], [1440, "mixed"], [390, "fallback"], [1440, "fallback"]]) {
+  for (const [width, scenario] of [[390, "known"], [1440, "known"], [320, "unknown"], [1440, "unknown"], [390, "mixed"], [1280, "mixed"], [1440, "mixed"], [390, "fallback"], [1440, "fallback"], [1280, "associate-rows"], [1440, "associate-rows"], [390, "associate-rows"]]) {
     const mobile = width < 600;
     const context = await browser.newContext({ viewport: { width, height: 900 }, isMobile: mobile, hasTouch: mobile,
       reducedMotion: "reduce", timezoneId: "America/New_York", serviceWorkers: "block" });
@@ -43,6 +43,22 @@ try {
             const previous = "2026-11";
             const snapshot = scenario === "known" ? totals : scenario === "fallback" ? {} : unknown;
             const original = row.value.months[month];
+            if (scenario === "associate-rows") {
+              const rows = {
+                "Fictional Zero": { serviceUnits: 3, apptVideoDayPct: 0, bhVideoPct: 1, engagedVideoPct: 0 },
+                "Fictional Partial": { serviceUnits: 0, apptVideoDayPct: .2, bhVideoPct: .25 },
+                "Fictional Waiting": {},
+                "Fictional Complete": { internetUnits: 2, opps: 8, internetPct: .25, apptVideoDayPct: .5, bhVideoPct: .5, engagedVideoPct: .5 },
+              };
+              const roster = Object.keys(rows).map((name, order) => ({ id: "fixture-" + order, roleId: "sales", name, order }));
+              const stats = Object.fromEntries(Object.entries(rows).map(([name, fields]) => [name.toLowerCase(), fields]));
+              const reportedVideo = ["fictional zero", "fictional partial", "fictional complete"];
+              const names = { appointment: reportedVideo, video: reportedVideo,
+                delivery: ["fictional complete", ...Array.from({ length: 68 }, (_, i) => "unmatched fixture " + i)] };
+              const pendingPeople = { "unmatched fixture 0": { months: { [month]: { apptVideoDayPct: .99 } } } };
+              return { ...row, value: { ...row.value, roster, pendingPeople,
+                months: { ...row.value.months, [month]: { stats, names } } } };
+            }
             const stats = Object.fromEntries(Object.entries(original?.stats || {}).map(([name, values]) =>
               [name, Object.fromEntries(Object.entries(values).filter(([key]) => !Object.hasOwn(totals, key)))]));
             if (scenario === "mixed" || scenario === "fallback") {
@@ -73,6 +89,34 @@ try {
       for (const name of ["Close the round-up", "Back to work"]) await page.addLocatorHandler(
         page.getByRole("button", { name, exact: true }), button => button.click());
       await page.getByRole("button", { name: "Sign in", exact: true }).click();
+
+      if (scenario === "associate-rows") {
+        if (mobile) {
+          const row = page.locator(".bp-row").filter({ hasText: "Fictional Zero" });
+          assert.equal(await row.locator(".bp-un").textContent(), "3");
+          await row.click();
+          const detail = page.getByRole("dialog", { name: "Fictional Zero" });
+          const video = detail.locator(".ac-rate-group").filter({ hasText: "Video rates" });
+          await video.waitFor();
+          assert.deepEqual(await video.locator("dd").allTextContents(), ["100.0%", "0.0%", "0.0%"]);
+          assert.equal(await detail.locator(".ac-rate-group").filter({ hasText: "Closing rates" }).getByText("Not reported", { exact: true }).count(), 3);
+        } else {
+          const card = name => page.locator(".assoc-card").filter({ has: page.getByText(name, { exact: true }) });
+          const zero = card("Fictional Zero");
+          await zero.waitFor();
+          assert.match(await zero.locator(".s2-rowfoot").textContent(), /Waiting on Delivery Summary/);
+          assert.equal(await zero.getByLabel("3 sold", { exact: true }).count(), 1);
+          const meters = row => row.locator(".mstrip svg text").allTextContents();
+          assert.deepEqual((await meters(zero)).sort(), ["0%", "0%", "100%"]);
+          assert.deepEqual((await meters(card("Fictional Partial"))).sort(), ["20%", "25%"]);
+          assert.equal(await card("Fictional Waiting").locator(".mstrip").count(), 0);
+          assert.equal(await card("Fictional Complete").locator(".s2-rowfoot").count(), 0);
+          assert.equal(await card("Fictional Complete").locator(".mstrip").count(), 1);
+          assert.equal(await page.getByText("unmatched fixture 0", { exact: true }).count(), 0);
+        }
+        console.log(engine.name(), width, "PASS saved video is visible independently of missing Delivery Summary");
+        continue;
+      }
       const dials = page.locator(mobile ? ".bp-dial" : ".s2-mark[aria-label]");
       try { await dials.first().waitFor(); } catch (error) {
         console.log(await dials.first().evaluate(node => {

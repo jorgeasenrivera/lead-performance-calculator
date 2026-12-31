@@ -12505,7 +12505,7 @@ const DIAL_ARC = "M5 19.5 A17 17 0 0 1 39 19.5";
 
 const DIAL_L = Math.PI * 17;
 
-function MetricStrip({ ev, stats, thr, first }) {
+function MetricStrip({ ev, stats, thr, first, videoOnly = false }) {
   const signal = useSignal();
   const reqs = ev?.tier?.requirements || [];
   const need = new Map(reqs.map((r) => [r.metric, r]));
@@ -12518,20 +12518,23 @@ function MetricStrip({ ev, stats, thr, first }) {
     const f = FIVE.find((x) => x.key === metric);
     return f && thr && thr[f.id] ? thr[f.id].green : null;
   };
-  if (!reqs.length && !thr) return null;
+  if (!videoOnly && !reqs.length && !thr) return null;
   /* The fixed four first, then anything else this tier happens to ask for. A
      requirement must never be hidden just because it is unusual. */
   /* Delivered percent came in as a tier requirement and sat at the end of the
      row as a seventh instrument. For a store whose leads are all internet leads
      it prints the same figure as the internet column, twice on one line, and the
      units it counts are already the lead bar and the count beside it. */
-  const columns = [...STRIP_METRICS.slice(0, 4), "bhVideoPct", ...STRIP_METRICS.slice(4),
+  const columns = videoOnly
+    ? VIDEO_RATE_FIELDS.filter((metric) => Number.isFinite(stats?.[metric]) && stats[metric] >= 0 && stats[metric] <= 1)
+    : [...STRIP_METRICS.slice(0, 4), "bhVideoPct", ...STRIP_METRICS.slice(4),
     ...reqs.map((r) => r.metric)
       .filter((m) => !STRIP_METRICS.includes(m) && m !== "bhVideoPct" && m !== "deliveredPct")];
   /* The hero grades three video standards; the row was drawing two, because
      BH video is not one of the five the board is built on and only ever arrived
      as a tier requirement. It is a standard either way, so the row carries it. */
   const isChan = (m) => !!FIVE.find((f) => f.key === m && CHANNELS[f.id]);
+  if (!columns.length) return null;
   const chanCols = columns.filter(isChan);
   const standCols = columns.filter((m) => !isChan(m));
 
@@ -12629,10 +12632,10 @@ function MetricStrip({ ev, stats, thr, first }) {
      once, on the first row of the board, rather than six times on every line. */
   return (
     <div className="mstrip">
-      <span className="mclust">
+      {!videoOnly && <span className="mclust">
         {first && <span className="mccap">Channels</span>}
         {chanCols.map((m, i) => cell(m, i))}
-      </span>
+      </span>}
       {standCols.length > 0 && (
         <span className="mclust">
           {first && <span className="mccap">Standards</span>}
@@ -13072,7 +13075,8 @@ function AssociateRow({ a, stats, ev, missing, incomplete, grace, rank, star, re
                 background: pct >= 95 ? "#C2361F" : pct >= 85 ? "#C98A00" : "var(--p2)" }} />
           </span></SignalLeadMeter>
         )}
-        {showDials && <MetricStrip ev={ev} stats={stats} thr={normThresholds(thresholds)} first={first} />}
+        {(showDials || (incomplete && !restrictedNow)) &&
+          <MetricStrip ev={ev} stats={stats} thr={normThresholds(thresholds)} first={first} videoOnly={incomplete} />}
         <span className="assoc-spacer" />
         {/* Two sub-columns, not one right-aligned string: "74 / 80" and "82 / 100"
             are different widths, so aligning the whole thing put the slash in a

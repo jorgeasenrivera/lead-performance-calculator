@@ -34,6 +34,20 @@ export function restoreVideoRatesSales(source) {
 
 export function restoreVideoRatesManager(source) {
   const sha = text => createHash("sha256").update(text).digest("hex");
+  if (sha(source) === "d058a1df7ae400c72ebbe05de65c076eb17769413e0104182afc77a3ddc94b54") {
+    const lines = source.match(/[^\n]*\n|[^\n]+$/g);
+    for (const [start, end, previous] of [
+      [13077, 13079, ["        {showDials && <MetricStrip ev={ev} stats={stats} thr={normThresholds(thresholds)} first={first} />}\n"]],
+      [12637, 12638, ["      </span>\n"]],
+      [12634, 12635, ["      <span className=\"mclust\">\n"]],
+      [12536, 12537, []],
+      [12527, 12530, ["  const columns = [...STRIP_METRICS.slice(0, 4), \"bhVideoPct\", ...STRIP_METRICS.slice(4),\n"]],
+      [12520, 12521, ["  if (!reqs.length && !thr) return null;\n"]],
+      [12507, 12508, ["function MetricStrip({ ev, stats, thr, first }) {\n"]]
+    ]) lines.splice(start, end - start, ...previous);
+    source = lines.join("");
+    if (sha(source) !== "1b24849ac0e493fcaea7231955c2fb72f3b61a31228554a11ef9904a9158ca55") throw Error("Manager partial video inverse did not restore the reviewed source");
+  }
   if (sha(source) === "1b24849ac0e493fcaea7231955c2fb72f3b61a31228554a11ef9904a9158ca55") {
     source = source.replaceAll("{v.source !== \"Associate average\" && <small className=\"video-rate-source\">{v.source}</small>}", "<small className=\"video-rate-source\">{v.source}</small>");
     if (sha(source) !== "ec49a48e49523b3ff8eb268614a377d5cc291be4965d4e392d3caa214bdf0f28") throw Error("Manager video caption inverse did not restore the reviewed source");
