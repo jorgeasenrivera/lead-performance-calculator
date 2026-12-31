@@ -1,7 +1,8 @@
 import "./sales-phone-entry.css";
 import { PhoneDaySummary, PhoneJoinedScene } from "./PhoneJoinedScene.jsx";
-import { currentSalesHomeMonth, salesHomeMonthScope, salesHomeMonthSnapshot } from "./sales-home-month.mjs";
+import { currentSalesHomeMonth, linkedSalesFullName, salesHomeMonthScope, salesHomeMonthSnapshot } from "./sales-home-month.mjs";
 import { SalesHomeHero } from "./SalesHomeHero.jsx";
+import { SalesPaceSelection } from "./SalesPaceSelection.jsx";
 import { SalesActivitySheet } from "./SalesActivitySheet.jsx";
 import { useSalesHomeRail } from "./sales-home-rail.mjs";
 import { SalesBadgePicker, SalesBadgeProvider, SalesOwnBadge, SalesProfileButton, useSalesBadge } from "./SalesBadgePicker.jsx";
@@ -7999,7 +8000,7 @@ async function writeGoalNote(store, date, note) {
   });
 }
 
-async function loadMyDays(store, endDay, nameKeys) {
+async function loadMyDays(store, endDay, nameKeys, pace = null, cancelled = () => false) {
   /* Back to the first of the month at least: the corner draws the month as a
      line, and ten days of a thirty-day month is a stub. Thirty at least as
      well, now that the closing sheet draws a thirty-day channel line — on the
@@ -8013,6 +8014,7 @@ async function loadMyDays(store, endDay, nameKeys) {
   const days = lastDays(Math.max(30, dayOfMonth), endDay);
   if (!supabase) return null;
   const keys = days.map((d) => floorStatsKey(store, d));
+  const month = pace ? endDay.slice(0, 7) : null;
   /* A day row holds the whole store's numbers for that day, and this asked for
      every day of the month to read one person's line out of each. On a floor of
      thirty that is close to a megabyte, per salesperson, every time the corner
@@ -8027,27 +8029,52 @@ async function loadMyDays(store, endDay, nameKeys) {
   try { cache = JSON.parse(localStorage.getItem(cacheKey) || "{}") || {}; } catch (e) { cache = {}; }
   try {
     const { data: stamps, error } = await supabase.from("app_data").select("key,updated_at").in("key", keys);
+    if (cancelled()) return null;
     if (error) throw error;
     const stampOf = {};
     for (const r of stamps || []) stampOf[r.key] = r.updated_at || "none";
-    const need = keys.filter((k) => !cache[k] || cache[k].s !== (stampOf[k] || "missing"));
+    const stamp = key => stampOf[key] || "missing";
+    const legacyNeed = new Set(keys.filter(key => cache[key]?.s !== stamp(key)));
+    // Pace shares the existing day requests, but can never adopt the legacy name cache.
+    const paceNeed = pace ? new Set(keys.filter((key, index) =>
+      days[index].startsWith(month) && pace.cache.get(key)?.s !== stamp(key))) : new Set();
+    const need = keys.filter(key => legacyNeed.has(key) || (paceNeed.has(key) && stampOf[key]));
+    const got = {};
+
     if (need.length) {
       const { data, error: e2 } = await supabase.from("app_data").select("key,value").in("key", need);
-      if (e2) throw e2;
-      const got = {};
-      for (const r of data || []) got[r.key] = r.value;
-      for (const k of need) {
+      if (cancelled()) return null;
+      if (e2 && legacyNeed.size) throw e2;
+      if (!e2) for (const r of data || []) got[r.key] = r.value;
+    }
+    if (legacyNeed.size) {
+      for (const k of legacyNeed) {
         const v = got[k];
         let row = null;
         if (v) for (const nk of nameKeys) { if (nk && v[nk]) { row = v[nk]; break; } }
-        cache[k] = { s: stampOf[k] || "missing", r: row };
+        cache[k] = { s: stamp(k), r: row };
       }
       // Days that have scrolled out of the month are weight on the phone.
       const want = new Set(keys);
       for (const k of Object.keys(cache)) if (!want.has(k)) delete cache[k];
       try { localStorage.setItem(cacheKey, JSON.stringify(cache)); } catch (e) {}
     }
-    return days.map((d, i) => ({ day: d, row: (cache[keys[i]] || {}).r || null }));
+    const legacy = days.map((d, i) => ({ day: d, row: (cache[keys[i]] || {}).r || null }));
+    if (!pace) return legacy;
+    for (const key of paceNeed) {
+      const value = stampOf[key] ? got[key] : null;
+      // A publication stamped but missing from the value response is unavailable.
+      const entry = Object.keys(value || {}).filter(name => norm(name) === pace.fullKey);
+      const alias = pace.labelKey && pace.labelKey !== pace.fullKey &&
+        Object.keys(value || {}).some(name => norm(name) === pace.labelKey);
+      const unavailable = Boolean((stampOf[key] && !value) || entry.length > 1 || (!entry.length && alias));
+      const units = entry.length === 1 ? value[entry[0]]?.units : undefined;
+      const row = entry.length === 1 ? { units } : null;
+      if (!unavailable) pace.cache.set(key, { s: stamp(key), row });
+    }
+    const rows = days.map((day, i) => ({ day, row: pace.cache.get(keys[i])?.row ?? null,
+      unavailable: days[i].startsWith(month) && pace.cache.get(keys[i])?.s !== stamp(keys[i]) }));
+    return { legacy, rows };
   } catch (e) { return null; }
 }
 
@@ -8644,7 +8671,7 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
      release, which committed the switch on a gesture that had already been
      taken away. Touch events are not affected by pointer capture. */
   const onDown = (t, target) => {
-    if (tabs.length < 2 || cross) return;
+    if (tabs.length < 2 || cross || target?.closest?.("[data-sales-pace-scrub]")) return;
     if (t.clientX <= EDGE || t.clientX >= window.innerWidth - EDGE) return;
     if (overScroller(target)) return;
     g.current = { x0: t.clientX, y0: t.clientY, t0: Date.now(), live: false, to: null, slide: false };
@@ -8846,7 +8873,7 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
         inert={room === "line" ? "" : undefined}>
         {list.includes("floor") && seen.current.floor && (<RoomBoundary name="floor">
           <FloorSignIn key={"floor:" + store + ":" + date} store={store} date={date} token={null}
-            account={account} onSignOut={onSignOut} tab={tab} onTab={chooseTab} onHold={onHold} onSlide={onSlide} active={room !== "line"} onReady={onReady} dualDeparture={dualDeparture} /></RoomBoundary>)}
+            account={account} paceAccount={motionAccount} onSignOut={onSignOut} tab={tab} onTab={chooseTab} onHold={onHold} onSlide={onSlide} active={room !== "line"} onReady={onReady} dualDeparture={dualDeparture} /></RoomBoundary>)}
       </div>
       </div>
       {tabs.length > 1 && (
@@ -11155,7 +11182,7 @@ function CornerMilestone({ mile, goalMade, units, daysLeft, onClose }) {
 }
 
 function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, cfg,
-                    homeMonth, off, scheduleOff, scheduleAccount, days, activityScope, activityReport, offToday, offState, activityNow, onOffAnswer, onHelp, onYou = null,
+                    homeMonth, off, scheduleOff, scheduleAccount, days, activityScope, activityReport, paceDay, setPaceDay, dailyReport, offToday, offState, activityNow, onOffAnswer, onHelp, onYou = null,
                     line, toFloor, upsToday = 0, roster = [], still = false }) {
   const [sheet, setSheet] = useState(null);
   const coachingTrigger = useRef(null);
@@ -11499,7 +11526,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
             {units != null ? (
               <>
                 <div className="mc-trail">
-                  <svg viewBox={`-25 0 ${trail.W + 36} ${trail.H + 15}`} role="img" aria-label={`Monthly sales: ${units} sold${goal != null ? ` of ${goal}` : ""}${paceLabel ? `, ${paceLabel.toLowerCase()}` : ""}`}>
+                  <svg viewBox={`-25 0 ${trail.W + 36} ${trail.H + 15}`} role="group" aria-label={`Monthly sales: ${units} sold${goal != null ? ` of ${goal}` : ""}${paceLabel ? `, ${paceLabel.toLowerCase()}` : ""}. Trend and dated New/Used mix are estimates.`}>
                     <defs>
                       <linearGradient id="mcgN" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#E4C98D" stopOpacity=".95" /><stop offset="1" stopColor="#E4C98D" stopOpacity=".35" /></linearGradient>
                       <linearGradient id="mcgU" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#91C6EC" stopOpacity=".95" /><stop offset="1" stopColor="#91C6EC" stopOpacity=".3" /></linearGradient>
@@ -11518,6 +11545,8 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                     {[1, 5, 10, 15, 20, daysInMonth > 29 ? 25 : 24, daysInMonth].map(d => <text key={d} className="sh-axis" x={trail.x(d)} y={trail.bottom + 15} textAnchor="middle">{d}</text>)}
                     <rect className="sh-current-bg" rx="4" width="39" height="17" x={Math.max(0, Math.min(trail.W - 39, trail.todayX + 6))} y={Math.max(0, trail.todayY - 21)} />
                     <text className="sh-current" x={Math.max(0, Math.min(trail.W - 39, trail.todayX + 6)) + 19.5} y={Math.max(0, trail.todayY - 21) + 8.5}>{units}</text>
+                    <SalesPaceSelection date={date} daysInMonth={daysInMonth} trail={trail} report={dailyReport}
+                      selection={paceDay} onSelect={setPaceDay} />
                   </svg>
                 </div>
                 <div className="mc-legend">
@@ -11611,7 +11640,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                 {rows.slice(0, 2).map(({ label, got, need }) => (
                   <div className="mc-li" key={label}>
                     <span><span className={`sh-coaching-icon${label === "Videos" ? " gold" : ""}`}>
-                      <PixIcon glyph={label === "Calls" ? "handset" : "video"} size={18} />
+                      <PixIcon glyph={label === "Calls" ? "salesHandset" : "video"} size={18} />
                     </span>{label}</span>
                     <span>{got == null ? "Not reported" : need > 0 ? `${got} / ${need}` : got}</span>
                   </div>
@@ -11772,7 +11801,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
    identity and the day is always today, so there is no token to check, no name
    to type; the corner is home whether or not they are on the line
    yet, and the floor tab is where they get on. */
-function FloorSignIn({ store, date, token, tag = null, test = false, account = null, onSignOut = null, active = true,
+function FloorSignIn({ store, date, token, tag = null, test = false, account = null, paceAccount = null, onSignOut = null, active = true,
   tab: tabFrom = null, onTab = null, onHold = null, onSlide = null, onReady = null, dualDeparture = null }) {
   const salesMotion = React.useContext(SalesMotion);
   const [row, setRow] = useState(undefined);
@@ -11841,6 +11870,8 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
      desk; a milestone takes the screen once; a scheduled day off asks whether
      they are working before the day starts counting; Help is one sheet. */
   const [days, setDays] = useState(null);
+  const [dailySnapshot, setDailySnapshot] = useState(null);
+  const [paceSelection, setPaceSelection] = useState(null);
   const ticketPrintDelay = useRef(CHECKOUT_PRINT_MS);
   const [ticket, setTicket] = useState(null);       // null | "printing" | "sending" | "sent" | "failed"
   const [mile, setMile] = useState(null);           // the unit count that just landed
@@ -12059,6 +12090,22 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   // Reports are keyed by the full name, never the short label.
   const meFull = (meEntry && meEntry.name) || "";
   const activityScope = JSON.stringify([account, store, date, meId, meFull, meLabel]);
+  const fullKey = norm(meFull);
+  const labelKey = norm(meLabel);
+  const paceScope = paceAccount && account && account === meId && fullKey
+    ? JSON.stringify([paceAccount, store, account, fullKey, homePeriod]) : null;
+  const floorPeople = row?.roster || [];
+  const rosterVerified = (!floorPeople.some(person => person.id === meId)
+    || linkedSalesFullName(floorPeople, account) === fullKey)
+    && !floorPeople.some(person => person.id !== meId && norm(person.name || "") === fullKey);
+  const verifiedPaceScope = homeMonth?.linkedFullName === fullKey && rosterVerified ? paceScope : null;
+  const paceReader = useMemo(() => verifiedPaceScope
+    ? { fullKey, labelKey, cache: new Map() } : null, [verifiedPaceScope, fullKey, labelKey]);
+  const paceDay = paceScope && paceSelection?.scope === paceScope && paceSelection.day <= Number(date.slice(-2))
+    ? paceSelection.day : null;
+  const setPaceDay = day => setPaceSelection({ scope: paceScope, day });
+  const dailyReport = !paceReader ? { rows: null }
+    : dailySnapshot?.reader === paceReader && dailySnapshot.date === date ? dailySnapshot : null;
   const activityReport = activitySnapshot?.scope === activityScope ? activitySnapshot.row : null;
   // One small row, not the whole store, thanks to the per-day activity split.
   useEffect(() => {
@@ -12090,9 +12137,13 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   useEffect(() => {
     if (!meFull && !meLabel) return;
     let dead = false;
-    loadMyDays(store, date, [norm(meFull || ""), norm(meLabel || "")]).then((d) => { if (!dead) setDays(d); }).catch(() => {});
+    loadMyDays(store, date, [fullKey, labelKey], paceReader, () => dead).then(result => {
+      if (dead) return;
+      setDays(paceReader ? result?.legacy ?? null : result);
+      setDailySnapshot({ reader: paceReader, date, rows: result?.rows ?? null });
+    }).catch(() => { if (!dead) setDailySnapshot({ reader: paceReader, date, rows: null }); });
     return () => { dead = true; };
-  }, [store, date, meFull, meLabel, mineAt]);   // eslint-disable-line
+  }, [store, date, fullKey, labelKey, mineAt, paceReader]);
 
   // A milestone is every fifth unit and the goal itself, seen once. The last
   // one celebrated is remembered per month so a reload never replays it.
@@ -12847,7 +12898,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
       <MyCorner still={tab !== "corner"} store={store} date={date} me={null} meId={meId} meFull={meFull} meLabel={meLabel}
         mine={mine} mineAt={mineAt} std={std} cfg={cfg} homeMonth={homeMonth}
         off={boardExtra.off} scheduleOff={myOff} scheduleAccount={ownOn && import.meta.env.VITE_SALES_TIMED_WEEK === "1" ? account : null} days={days}
-        activityScope={activityScope} activityReport={activityReport}
+        activityScope={activityScope} activityReport={activityReport} paceDay={paceDay} setPaceDay={setPaceDay} dailyReport={dailyReport}
         offToday={offToday} offState={offState} activityNow={activityNow} onOffAnswer={answerOff}
         onHelp={() => { buzz(8); setHelpPanel(true); }} onYou={() => { buzz(8); setHelpOpen(true); }}
         line={line} myPos={0} availableAhead={0} joinable={open && !!accountPerson} toFloor={() => setTab("floor")}
@@ -12984,7 +13035,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
       <MyCorner still={tab !== "corner"} store={store} date={date} me={me} meId={meId} meFull={meFull} meLabel={meLabel}
         mine={mine} mineAt={mineAt} std={std} cfg={cfg} homeMonth={homeMonth}
         off={boardExtra.off} scheduleOff={myOff} scheduleAccount={ownOn && import.meta.env.VITE_SALES_TIMED_WEEK === "1" ? account : null} days={days}
-        activityScope={activityScope} activityReport={activityReport}
+        activityScope={activityScope} activityReport={activityReport} paceDay={paceDay} setPaceDay={setPaceDay} dailyReport={dailyReport}
         offToday={offToday} offState={offState} activityNow={activityNow} onOffAnswer={answerOff}
         onHelp={() => { buzz(8); setHelpPanel(true); }} onYou={() => { buzz(8); setHelpOpen(true); }}
         line={line} myPos={myPos} availableAhead={availableAhead} toFloor={() => setTab("floor")}
@@ -13136,7 +13187,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     const START = 10, RATIO = 1.2;   // the rooms' gesture's own thresholds, so both read a thumb the same way
     const sideways = (t) => { for (let n = t; n && n !== el; n = n.parentElement) { try { const cs = getComputedStyle(n); if (/(auto|scroll)/.test(cs.overflowX) && n.scrollWidth > n.clientWidth + 1) return true; } catch (e) { return false; } } return false; };
     const down = (e) => {
-      const t = e.touches && e.touches[0]; if (!t || !activeRef.current) return;
+      const t = e.touches && e.touches[0]; if (!t || !activeRef.current || e.target?.closest?.("[data-sales-pace-scrub]")) return;
       const w = el.clientWidth || 1;   // read once, at the touch, and never again under it
       r.f = { x0: t.clientX, y0: t.clientY, w, s0: el.scrollLeft / w, on: !el.classList.contains("sf-held") && !sideways(e.target), moved: false, last: 0 };
     };
