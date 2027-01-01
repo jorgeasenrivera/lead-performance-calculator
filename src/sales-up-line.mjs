@@ -25,6 +25,20 @@ const pose = rail => ({
 const mix = (a, b, k) => a + (b - a) * k;
 const sweep = [.22, .71, .22, 1];
 
+// The scrollports keep their own vertical positions. Keep the true endpoints
+// even above the screen, clipping the moving rail instead of dropping the
+// carry. Resolve the safe inset in visual pixels before undoing text zoom.
+function railClip(page, rails) {
+  const ports = rails.map(node => node.closest(".sf-scroll"));
+  if (!ports.some(port => port.scrollTop)) return;
+  const [a,b] = ports.map(box);
+  const dock = page.closest(".lpc")?.querySelector(".sales-room-dock");
+  const top = Math.max(0,a.top,b.top);
+  const bottom = Math.min(a.bottom,b.bottom,dock ? box(dock).top : innerHeight);
+  return (y,h,zoom = 1) =>
+    `inset(calc((max(${top}px, var(--satr,0px) + var(--satx,0px)) - ${y}px) / ${zoom}) -100vw ${(y+h-bottom)/zoom}px)`;
+}
+
 // v108 tap carry. Reuse the destination nodes, never a second queue or a
 // screenshot. Measure in screen pixels; the two scrollports may be zoomed.
 export function carryUpLine(page, state, at, report) {
@@ -34,8 +48,8 @@ export function carryUpLine(page, state, at, report) {
   state.handoff = null;
   if (!from || !rail) return;
   const a = previous?.rail === from ? previous.pose : pose(from);
-  const viewport = box(from.closest(".sf-scroll"));
-  if (!a.shell.width || a.shell.top < viewport.top-1 || a.shell.bottom > viewport.bottom+1) return;
+  if (!a.shell.width || !rail.offsetWidth) return;
+  const clip = railClip(page, pair);
 
   state.driving = true;
   // This is a direct pane change, not the scroll ramp. Position it on its
@@ -73,6 +87,7 @@ export function carryUpLine(page, state, at, report) {
   holder.style.height = px(b.shell.height);
   holder.style.zIndex = "3";
   paintStyle(rail, ["position","top","left","width","height","transform"]);
+  if (clip) paintStyle(rail, ["clipPath"]);
   Object.assign(rail.style, {position:"absolute",top:"0",left:"0"});
   if (stream) paintStyle(stream, ["width","right"]);
   for (const {node,text} of positions) {
@@ -87,6 +102,7 @@ export function carryUpLine(page, state, at, report) {
     const surface = progress(300), badge = progress(285);
     const x = mix(a.shell.x,b.shell.x,surface), y = mix(a.shell.y,b.shell.y,surface);
     const h = mix(a.shell.height,b.shell.height,surface);
+    if (clip) rail.style.clipPath = clip(y,h,zoom);
     Object.assign(rail.style, {
       width:px(mix(a.shell.width,b.shell.width,surface)),height:px(h),
       transform:`translate3d(${px(x-b.shell.x)},${px(y-b.shell.y)},0)`,
@@ -163,12 +179,11 @@ function raisedLine(page, origin) {
   }
   const endpoints = rails.map(node => {
     const pane = box(node.closest(".sf-pane"));
-    const clip = box(node.closest(".sf-scroll"));
     const {shell, badges, stream} = pose(node);
-    return {shell,badges,stream,offset:pane.x,visible:shell.top >= clip.top-1 && shell.bottom <= clip.bottom+1};
+    return {shell,badges,stream,offset:pane.x};
   });
   const [a,b] = endpoints;
-  if (!endpoints[origin].visible) return;
+  const clip = railClip(page, rails);
   const layer = document.createElement("div");
   layer.setAttribute("aria-hidden","true");
   layer.inert = true;
@@ -215,7 +230,9 @@ function raisedLine(page, origin) {
       const y = mix(a.shell.y,b.shell.y,k);
       layer.style.transform = `translate3d(${x}px,${y}px,0)`;
       layer.style.width = mix(a.shell.width,b.shell.width,k)+"px";
-      layer.style.height = mix(a.shell.height,b.shell.height,k)+"px";
+      const h = mix(a.shell.height,b.shell.height,k);
+      layer.style.height = h+"px";
+      if (clip) layer.style.clipPath = clip(y,h);
       dots.style.width = Math.max(0,mix(a.stream,b.stream,k))+"px";
       dots.style.backgroundPositionX = (now%400)*.2+"px";
       for (const {face,text,label,home,floor} of faces) {
