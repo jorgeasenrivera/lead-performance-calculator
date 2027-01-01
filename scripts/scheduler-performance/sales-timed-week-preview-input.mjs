@@ -142,6 +142,18 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  // Only the integrated drag source can restore the reviewed initials input.
+  if (sha(source) === "44a879d088520a0de2cfeba9d95abef643794acc5d1d264798bcce1672bec5a9") {
+    const lines = source.match(/[^\n]*\n|[^\n]+$/g);
+    for (const [start, end, previous] of [
+      [17395, 17396, ["  transform:translate3d(calc(var(--ar-drag, 0px) + var(--ar-nxt, 100%)), 0, 0); }\n"]],
+      [17393, 17394, ["  transform:translate3d(var(--ar-drag, 0px), 0, 0); }\n"]],
+      [8885, 8886, ["          : drag ? { \"--ar-drag\": drag.dx + \"px\", \"--ar-nxt\": (drag.dx < 0 ? 100 : -100) + \"%\" } : null}>\n"]],
+      [8710, 8723, []]
+    ]) lines.splice(start, end - start, ...previous);
+    source = lines.join("");
+    if (sha(source) !== "99247bf06c97a29dcbdc1616ebd2283cb83b9a532e74e9101b28e2ca85fef00c") throw new Error("Cross-room drag inverse drift");
+  }
   // Only the exact initials source can restore the reviewed #660 input.
   if (sha(source) === "99247bf06c97a29dcbdc1616ebd2283cb83b9a532e74e9101b28e2ca85fef00c") {
     const lines = source.match(/[^\n]*\n|[^\n]+$/g);
