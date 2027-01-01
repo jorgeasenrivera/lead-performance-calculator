@@ -135,6 +135,13 @@ export function takesRoom(dx, velocity, width) {
 function raisedLine(page, origin) {
   const rails = [page.querySelector(".sf-pane-home .mc-rail"), page.querySelector(".v108-floor-rail .mcf-track")];
   if (rails.some(n => !n || !n.offsetWidth)) return;
+  // An early swipe can interrupt the Home header's entrance. Its transient
+  // translateX is not a rail inset. Settle just that header before measuring
+  // the two endpoints so cancel and reverse also land on the same edge.
+  const header = rails[0].closest(".sh-home-header");
+  for (const effect of header?.getAnimations() ?? []) {
+    if (effect.animationName === "mcSlide" && effect.playState !== "finished") effect.finish();
+  }
   const endpoints = rails.map(node => {
     const pane = box(node.closest(".sf-pane"));
     const clip = box(node.closest(".sf-scroll"));

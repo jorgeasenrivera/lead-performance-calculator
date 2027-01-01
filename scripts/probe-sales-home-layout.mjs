@@ -53,7 +53,8 @@ async function checkRailSwipe(page) {
       assert.deepEqual(mid.paint[0],mid.paint[1],"Home surface matches Floor");
       assert.deepEqual(mid.paint[2],mid.paint[1],"carried surface matches Floor");
       assert.equal(mid.hidden,2,"one shared rail replaces both endpoints while dragging");
-      assert(Math.abs(mid.left)<1 && mid.progress>.25 && mid.progress<.75);
+      assert(Math.abs(mid.left)<1, "swipe rail must remain flush "+JSON.stringify({reverse,cancel,mid}));
+      assert(mid.progress>.25 && mid.progress<.75, "swipe must follow contact "+JSON.stringify({reverse,cancel,mid}));
       assert(Math.abs(mid.height-(mid.home+(mid.floor-mid.home)*mid.progress))<1);
       assert(Math.abs(mid.pill-dock.x-(mid.progress-Number(reverse))*dock.width)<2);
       await send(cancel?"touchCancel":"touchEnd",x+5*step,y);
