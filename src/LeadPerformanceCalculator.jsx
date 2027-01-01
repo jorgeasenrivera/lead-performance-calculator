@@ -8708,6 +8708,19 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
   /* A cancel is not a release. The browser takes the pointer away when it
      decides the page is scrolling, and treating that as "the finger lifted
      here" commits a switch the person had already lost. It springs back. */
+  useLayoutEffect(() => {
+    if (!drag) return;
+    const stack = stackRef.current;
+    const current = stack?.querySelector(":scope > .ar-cur > .q-page.sf");
+    const incoming = stack?.querySelector(":scope > .ar-nxt > .q-page.sf");
+    const dx = drag.dx + "px";
+    if (current) current.style.translate = dx + " 0";
+    if (incoming) incoming.style.translate = "calc(" + dx + " + " + (drag.dx < 0 ? 100 : -100) + "%) 0";
+    return () => {
+      if (current) current.style.removeProperty("translate");
+      if (incoming) incoming.style.removeProperty("translate");
+    };
+  }, [drag]);
   const onCancel = () => { g.current = null; setDrag(null); };
   const onUp = (t) => {
     const s0 = g.current;
@@ -8870,7 +8883,7 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
           ? { "--ar-out0": (cross.dx || 0) + "px",
               "--ar-in0": "calc(" + (cross.dx || 0) + "px + " + (cross.dir > 0 ? 100 : -100) + "%)",
               "--ar-out1": (cross.dir > 0 ? -100 : 100) + "%" }
-          : drag ? { "--ar-drag": drag.dx + "px", "--ar-nxt": (drag.dx < 0 ? 100 : -100) + "%" } : null}>
+          : null}>
       <div className="ar-gnd sales-room-ground" ref={gndRef} aria-hidden="true">
         <div className="sales-room-phone-wash" />
       </div>
@@ -17377,9 +17390,9 @@ html.net-off .q-page.sf{ --glow:rgba(140,150,160,.35); --a1:#7A8794; --a2:#8C97A
    from, and the ground underneath is already the arriving room's. */
 .ar-stack.ar-dragging > .ar-room > .q-page.sf{ animation:none !important; transition:none; will-change:transform; }
 .ar-stack.ar-dragging > .ar-room.ar-cur > .q-page.sf{ z-index:102;
-  transform:translate3d(var(--ar-drag, 0px), 0, 0); }
+  transform:none; }
 .ar-stack.ar-dragging > .ar-room.ar-nxt > .q-page.sf{ z-index:101;
-  transform:translate3d(calc(var(--ar-drag, 0px) + var(--ar-nxt, 100%)), 0, 0); }
+  transform:none; }
 /* The gesture owns the across, the page keeps the down. */
 .ar-stack{ touch-action:pan-y; }
 

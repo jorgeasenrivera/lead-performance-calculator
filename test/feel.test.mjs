@@ -841,8 +841,11 @@ test("the swipe follows the thumb, and gives way to the three things that outran
      decided when the gesture starts; both follow the thumb since C29. */
   assert.ok(/s0\.slide = roomOfTab\(to\) !== roomOfTab\(active\);/.test(core), "whether the drag tiles two rooms or two panes is decided when the gesture starts");
   assert.ok(!/if \(!s0\.slide\) return;/.test(core), "and neither pair commits on release without having followed the thumb");
-  assert.ok(/\.ar-stack\.ar-dragging > \.ar-room\.ar-cur > \.q-page\.sf\{ z-index:102;\n\s*transform:translate3d\(var\(--ar-drag, 0px\), 0, 0\); \}/.test(core),
-    "the sheet being left moves with the finger");
+  assert.ok(core.includes('current.style.translate = dx + " 0"') &&
+    core.includes('incoming.style.translate = "calc(" + dx + " + " + (drag.dx < 0 ? 100 : -100) + "%) 0"'),
+    "both panes follow the same finger displacement and stay one screen apart");
+  assert.ok(!core.includes("--ar-drag") && !core.includes("--ar-nxt"),
+    "held displacement is never inherited from the shared room stack");
   assert.ok(/\.ar-stack\.ar-dragging > \.ar-room > \.q-page\.sf\{ animation:none !important; transition:none;/.test(core),
     "and nothing animates while a finger is down, or the sheet lags behind the thumb");
 });
