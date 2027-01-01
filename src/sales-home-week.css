@@ -272,3 +272,8 @@
 }
 .sh-coaching-sheet summary { cursor: pointer; min-height: 44px; padding-block: 10px; font-size: .8rem; }
 .sh-coaching-sheet .mc-ptslbl b,.sh-coaching-sheet .mc-ptslbl .mc-streak,.sh-coaching-sheet .mc-week .wd { color: #294537; }
+
+/* Keep focus in place when Safari gives a tapped scroller or newly opened
+   Schedule's first button keyboard-style focus. */
+[data-sales-schedule-pointer] .sh-week-scroll:focus,
+[data-sales-schedule-pointer] .sc-page .sc-home:focus { outline: none; }
