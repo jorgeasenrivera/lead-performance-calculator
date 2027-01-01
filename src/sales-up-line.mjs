@@ -265,6 +265,7 @@ export function bindUpLineSwipe(page, state, at, report, select, reduced) {
     if (!flight) return;
     if (flight.end == null) paint(flight.input,now);
     else {
+      flight.start ??= now;
       const k = Math.min(1,Math.max(0,(now-flight.start)/flight.duration));
       if (k === 1) return finish(flight.end);
       paint(mix(flight.from,flight.end,irisEase(k,sweep)),now);
@@ -281,7 +282,7 @@ export function bindUpLineSwipe(page, state, at, report, select, reduced) {
     }
     if (reduced) return finish(target);
     flight.from = flight.value;
-    flight.start = performance.now();
+    flight.start = null;
     flight.end = target;
     flight.duration = changed ? 350 : 280;
   }
