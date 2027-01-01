@@ -570,6 +570,14 @@ try {
           assert(Math.abs(samples.at(-1).left-end.x)<2,"badge settles in the real slot");
           assert.deepEqual([floorWrites.length,queueWrites.length],[1,0]);
         } else assert.equal(await self.evaluate(el=>el.style.translate),"");
+        const [homeFace,floorFace]=await self.evaluate(floor=>{
+          const home=document.querySelector(".sf-pane-home .mc-rail .mc-pip.you");
+          return [home,floor].map(node=>{
+            const after=getComputedStyle(node,"::after");
+            return [node.dataset.id,getComputedStyle(node).boxShadow,after.content,after.animationName];
+          });
+        });
+        assert.deepEqual(homeFace,floorFace,"own Up line badge uses the Floor shadow without a Home-only pulse");
         const joined=await page.locator(".sf-pane-floor.on .mcf-track").boundingBox();
         assert(Math.abs(joined.y+joined.height/2-center)<1,"joining keeps the rail level");
         if (scrolled) {
