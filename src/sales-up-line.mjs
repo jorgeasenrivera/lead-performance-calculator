@@ -2,9 +2,24 @@ import { irisEase } from "./SalesNextUp.jsx";
 
 const box = node => node.getBoundingClientRect();
 const marks = rail => Array.from(rail.querySelectorAll("[data-id]"));
+// The badge and its type have different Home/Floor size ratios. Capture the
+// actual painted em, including text zoom and any interrupted tap transform.
+const letters = node => node.querySelector("[data-rail-initials]");
+function badgePose(node) {
+  const {x,y,width,height} = box(node);
+  const text = letters(node);
+  const em = text && parseFloat(getComputedStyle(text).fontSize) *
+    width / parseFloat(getComputedStyle(node).width) * (parseFloat(text.style.scale) || 1);
+  return {x,y,width,height,em};
+}
+function scaleLetters(text, from, to, k, scale) {
+  if (text && from.em && to.em && scale) {
+    text.style.scale = String(mix(from.em,to.em,k) / (to.em * scale));
+  }
+}
 const pose = rail => ({
   shell: box(rail),
-  badges: new Map(marks(rail).map(node => [node.dataset.id, box(node)])),
+  badges: new Map(marks(rail).map(node => [node.dataset.id, badgePose(node)])),
   stream: rail.querySelector(".floor-stream")?.getBoundingClientRect().width ?? box(rail).width,
 });
 const mix = (a, b, k) => a + (b - a) * k;
@@ -33,7 +48,7 @@ export function carryUpLine(page, state, at, report) {
   const holder = rail.parentElement;
   const stream = rail.querySelector(".floor-stream,.sh-rail-light");
   const positions = marks(rail).map(node => ({
-    node, start:a.badges.get(node.dataset.id), end:b.badges.get(node.dataset.id),
+    node, text:letters(node), start:a.badges.get(node.dataset.id), end:b.badges.get(node.dataset.id),
   }));
   let pill = previous?.pill ?? 1-at;
   const startPill = pill;
@@ -60,7 +75,10 @@ export function carryUpLine(page, state, at, report) {
   paintStyle(rail, ["position","top","left","width","height","transform"]);
   Object.assign(rail.style, {position:"absolute",top:"0",left:"0"});
   if (stream) paintStyle(stream, ["width","right"]);
-  for (const {node} of positions) paintStyle(node, ["top","left","transform","transformOrigin"]);
+  for (const {node,text} of positions) {
+    paintStyle(node, ["top","left","transform","transformOrigin"]);
+    if (text) paintStyle(text, ["scale"]);
+  }
   function frame(now) {
     // The first paint is the origin, even after a long room render.
     start ??= now;
@@ -77,9 +95,10 @@ export function carryUpLine(page, state, at, report) {
       stream.style.right = "auto";
       stream.style.width = px(mix(a.stream,b.stream,surface) + (at ? 0 : 80*zoom));
     }
-    for (const {node,start:origin,end} of positions) {
+    for (const {node,text,start:origin,end} of positions) {
       const first = origin || end;
       const scale = mix(Math.sqrt(first.width*first.height/(end.width*end.height)),1,badge);
+      scaleLetters(text,first,end,badge,scale);
       const dx = mix(first.x,end.x,badge)-x;
       const dy = mix(first.y,end.y,badge)-y-border;
       Object.assign(node.style, {left:"0",top:"0",transformOrigin:"top left",
@@ -171,6 +190,9 @@ function raisedLine(page, origin) {
       color:style.color,border:style.border,boxShadow:style.boxShadow,
       fontFamily:style.fontFamily,fontSize:parseFloat(style.fontSize)*unit+"px",fontWeight:style.fontWeight,
     });
+    // The detached copy no longer inherits the Floor .sbp-mark sizing.
+    const text = letters(face);
+    if (text && floor.em) text.style.fontSize = floor.em+"px";
     const label = face.querySelector("small");
     if (label) {
       label.removeAttribute("data-queue-name");
@@ -183,7 +205,7 @@ function raisedLine(page, origin) {
       }
     }
     layer.append(face);
-    faces.push({face,label,home,floor});
+    faces.push({face,text,label,home,floor});
   }
   // A fixed, unzoomed paint layer uses visual CSS pixels. No interactive
   // controls, IDs, event handlers, hidden room contents or personal records.
@@ -196,11 +218,12 @@ function raisedLine(page, origin) {
       layer.style.height = mix(a.shell.height,b.shell.height,k)+"px";
       dots.style.width = Math.max(0,mix(a.stream,b.stream,k))+"px";
       dots.style.backgroundPositionX = (now%400)*.2+"px";
-      for (const {face,label,home,floor} of faces) {
+      for (const {face,text,label,home,floor} of faces) {
         const left = mix(home.x-a.offset,floor.x-b.offset,k)-x;
         const top = mix(home.y,floor.y,k)-y-1;
         const scale = mix(Math.sqrt(home.width*home.height/(floor.width*floor.height)),1,k);
         face.style.transform = `translate3d(${left}px,${top}px,0) scale(${scale})`;
+        scaleLetters(text,home,floor,k,scale);
         if (label) label.style.opacity = String(k);
       }
     },

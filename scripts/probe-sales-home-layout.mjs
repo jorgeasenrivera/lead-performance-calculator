@@ -36,6 +36,13 @@ async function checkRailSwipe(page) {
       // Same target, registered after the recognizer. Read in the move event,
       // before Playwright can yield to the first animation frame.
       await page.locator(".sf-panes").evaluate(panes=>{
+        // Effective text size includes the pane zoom, circle and glyph scales.
+        window.railType=node=>{
+          const text=node.querySelector("[data-rail-initials]") || node.querySelector(".sbp-mark") || node;
+          const style=getComputedStyle(text);
+          const width=node.getBoundingClientRect().width;
+          return {width,em:parseFloat(style.fontSize)*(parseFloat(style.scale)||1)*width/parseFloat(getComputedStyle(node).width)};
+        };
         window.firstLift=null;
         panes.addEventListener("touchmove",function sample(){
           const layer=document.querySelector("[data-swipe-rail]");
@@ -44,6 +51,7 @@ async function checkRailSwipe(page) {
           const source=panes.querySelector(".sf-pane.on [data-lifted-line]");
           const rect=node=>{const r=node.getBoundingClientRect();return [r.x,r.y,r.width,r.height]};
           window.firstLift={source:rect(source),copy:rect(layer),
+            original:railType(source.querySelector("[data-id]")),carried:railType(layer.children[1]),
             stream:layer.firstElementChild.style.width,
             badges:[...layer.children].slice(1).map(face=>face.style.transform)};
         },{passive:true});
@@ -56,18 +64,24 @@ async function checkRailSwipe(page) {
       const first=await page.evaluate(()=>window.firstLift);
       assert(first && first.copy.every((value,i)=>Math.abs(value-first.source[i])<1), JSON.stringify(first));
       assert(first.stream && first.badges.length && first.badges.every(Boolean));
+      assert(Math.abs(first.original.em-first.carried.em)<.08,"initials must match at lift "+JSON.stringify(first));
       await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
       const mid=await page.evaluate(()=>{
         const bounds=s=>document.querySelector(s)?.getBoundingClientRect();
         const panes=document.querySelector(".sf-panes"),shell=bounds("[data-swipe-rail]");
         return {progress:panes.scrollLeft/panes.clientWidth, left:shell?.x, height:shell?.height,
           home:bounds(".mc-rail").height, floor:bounds(".v108-floor-rail .mcf-track").height,
+          type:[".mc-rail [data-id]",".mcf-track [data-id]","[data-swipe-rail] > span:nth-child(2)"]
+            .map(selector=>railType(document.querySelector(selector))),
           paint:[".mc-rail",".v108-floor-rail .mcf-track","[data-swipe-rail]"].map(selector=>{
             const style=getComputedStyle(document.querySelector(selector));
             return [style.backgroundColor,style.borderTopColor,style.backgroundImage,style.opacity];
           }),
           pill:bounds(".ar-ind").x, hidden:document.querySelectorAll("[data-lifted-line]").length};
       });
+      const [home,floor,copy]=mid.type;
+      const progress=(copy.width-home.width)/(floor.width-home.width);
+      assert(Math.abs(copy.em-(home.em+(floor.em-home.em)*progress))<.08,"swipe initials follow the badge "+JSON.stringify(mid.type));
       assert.deepEqual(mid.paint[0],mid.paint[1],"Home surface matches Floor");
       assert.deepEqual(mid.paint[2],mid.paint[1],"carried surface matches Floor");
       assert.equal(mid.hidden,2,"one shared rail replaces both endpoints while dragging");
@@ -295,7 +309,7 @@ try {
           const rail = document.querySelector(".sf-pane-floor.on .mcf-track");
           if (rail) {
             const r = rail.getBoundingClientRect();
-            window.carry.push([r.x, r.width, r.height]);
+            window.carry.push([r.x, r.width, r.height,railType(rail.querySelector(".mcf-pip.hd"))]);
             if (!rail.parentElement.dataset.carry) return;
           }
           requestAnimationFrame(observe);
@@ -329,6 +343,12 @@ try {
       assert.equal(await lead.locator("[data-floor-name]:visible").innerText(),"Morgan");
       if (text === "Large") {
         const frames = await p.evaluate(() => window.carry);
+        const origin=await p.locator(".mc-rail .mc-pip.hd").evaluate(node=>railType(node));
+        const destination=await lead.evaluate(node=>railType(node));
+        for(const [,,,sample] of frames) {
+          const k=(sample.width-origin.width)/(destination.width-origin.width);
+          assert(Math.abs(sample.em-(origin.em+(destination.em-origin.em)*k))<.08,"tap initials follow the badge "+JSON.stringify(sample));
+        }
         assert(frames.some(([x,w,h])=>Math.abs(x)<1 && w<strip.width && h>47 && h<87.9),
           "real expanding Up line between Home and Floor " + JSON.stringify(frames));
       }

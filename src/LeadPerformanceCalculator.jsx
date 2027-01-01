@@ -11044,16 +11044,16 @@ function McTrack({ line, meId, roster, showSelfName = false, rosterActive, ownId
           rides every move, which on a join reads as the line making room. */}
       {ahead.map((p2, i) => (
         <span key={p2.id} data-id={p2.id} className={"mcf-pip" + (i === 0 ? " hd" : "")} style={{ "--p": headL(i), transitionDelay: `${i * 40}ms`, "--rank": i }}>
-          {named && nameOf(p2) ? <>{initialsOf(nameOf(p2))}<small data-floor-name="">{nameOf(p2).split(/\s+/)[0]}</small></> : labelOf(p2.id)}
+          {named && nameOf(p2) ? <><span data-rail-initials="">{initialsOf(nameOf(p2))}</span><small data-floor-name="">{nameOf(p2).split(/\s+/)[0]}</small></> : <span data-rail-initials="">{labelOf(p2.id)}</span>}
         </span>
       ))}
       {behind.map((p2, k) => (
-        <span key={p2.id} data-id={p2.id} className="mcf-pip bh" style={{ "--p": behindL(k), "--rank": ahead.length + 1 + k, transitionDelay: `${(ahead.length + 1 + k) * 40}ms` }}>{named && nameOf(p2) ? <>{initialsOf(nameOf(p2))}<small data-floor-name="">{nameOf(p2).split(/\s+/)[0]}</small></> : labelOf(p2.id)}</span>
+        <span key={p2.id} data-id={p2.id} className="mcf-pip bh" style={{ "--p": behindL(k), "--rank": ahead.length + 1 + k, transitionDelay: `${(ahead.length + 1 + k) * 40}ms` }}>{named && nameOf(p2) ? <><span data-rail-initials="">{initialsOf(nameOf(p2))}</span><small data-floor-name="">{nameOf(p2).split(/\s+/)[0]}</small></> : <span data-rail-initials="">{labelOf(p2.id)}</span>}</span>
       ))}
       {pausedSelf && <span className="v108-floor-paused-self"><SalesOwnBadge initials={selfInitials} />
         <span>{pausedSelf === "lunch" ? "At lunch" : "Away"}</span></span>}
       {showClear && !pausedSelf && !waiting.length && <span className="v108-floor-line-clear">Line clear</span>}
-      {meIdx >= 0 && <span data-id={meId} className="mcf-you" data-front={meIdx === 0 || undefined} style={{ "--p": youL, "--rank": ahead.length, transitionDelay: `${ahead.length * 40}ms` }}><SalesOwnBadge initials={selfInitials || labelOf(meId)} />{showSelfName && <small data-queue-name aria-hidden="true">You</small>}</span>}
+      {meIdx >= 0 && <span data-id={meId} className="mcf-you" data-front={meIdx === 0 || undefined} style={{ "--p": youL, "--rank": ahead.length, transitionDelay: `${ahead.length * 40}ms` }}><SalesOwnBadge initials={<span data-rail-initials="">{selfInitials || labelOf(meId)}</span>} />{showSelfName && <small data-queue-name aria-hidden="true">You</small>}</span>}
     </div>
     {named && <SalesFloorRoster active={rosterActive} reduced={systemOrSalesMotion(motion?.enabled)}
       line={line || []} nameOf={nameOf} initials={initialsOf} ownId={ownId} icon={<PixIcon glyph="users" size={17} />} />}
@@ -11611,12 +11611,13 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
               const mine2 = p.id === meId;
               const step = Math.min(82, i * 13);   // the head at the rail's end, the rest 13% a step back; the CSS puts it there
               const lbl = railName(p);
+              const letters = <span data-rail-initials="">{initialsOf(lbl)}</span>;
               return <i key={p.id || i} data-id={p.id} className={"mc-pip" + (i === 0 ? " hd" : "") + (mine2 ? " you" : "") + (mine2 && iAmUp ? " g" : "") + (p.status && p.status !== "waiting" ? " off" : "")}
                 style={{ "--p": step,
                   background: mine2 ? undefined
                     : (p.status && p.status !== "waiting"
                         ? `hsl(${hueFromName(lbl)} 20% 33%)`      // off the line: quieter, still solid
-                        : `hsl(${hueFromName(lbl)} 62% 46%)`) }}>{mine2 ? <SalesOwnBadge initials={initialsOf(lbl)} /> : initialsOf(lbl)}</i>;
+                        : `hsl(${hueFromName(lbl)} 62% 46%)`) }}>{mine2 ? <SalesOwnBadge initials={letters} /> : letters}</i>;
             })}
           </span>
         </button>}

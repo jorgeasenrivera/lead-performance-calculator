@@ -142,6 +142,19 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  // Only the exact initials source can restore the reviewed #660 input.
+  if (sha(source) === "99247bf06c97a29dcbdc1616ebd2283cb83b9a532e74e9101b28e2ca85fef00c") {
+    const lines = source.match(/[^\n]*\n|[^\n]+$/g);
+    for (const [start, end, previous] of [
+      [11619, 11620, ["                        : `hsl(${hueFromName(lbl)} 62% 46%)`) }}>{mine2 ? <SalesOwnBadge initials={initialsOf(lbl)} /> : initialsOf(lbl)}</i>;\n"]],
+      [11613, 11614, []],
+      [11055, 11056, ["      {meIdx >= 0 && <span data-id={meId} className=\"mcf-you\" data-front={meIdx === 0 || undefined} style={{ \"--p\": youL, \"--rank\": ahead.length, transitionDelay: `${ahead.length * 40}ms` }}><SalesOwnBadge initials={selfInitials || labelOf(meId)} />{showSelfName && <small data-queue-name aria-hidden=\"true\">You</small>}</span>}\n"]],
+      [11050, 11051, ["        <span key={p2.id} data-id={p2.id} className=\"mcf-pip bh\" style={{ \"--p\": behindL(k), \"--rank\": ahead.length + 1 + k, transitionDelay: `${(ahead.length + 1 + k) * 40}ms` }}>{named && nameOf(p2) ? <>{initialsOf(nameOf(p2))}<small data-floor-name=\"\">{nameOf(p2).split(/\\s+/)[0]}</small></> : labelOf(p2.id)}</span>\n"]],
+      [11046, 11047, ["          {named && nameOf(p2) ? <>{initialsOf(nameOf(p2))}<small data-floor-name=\"\">{nameOf(p2).split(/\\s+/)[0]}</small></> : labelOf(p2.id)}\n"]]
+    ]) lines.splice(start, end - start, ...previous);
+    source = lines.join("");
+    if (sha(source) !== "cfcf32088434d7f53423268c0a44e2bbfe9fd3d4d13f7df29bba789e4301707c") throw new Error("Up line inverse drift");
+  }
   // Only the exact shared swipe source can restore the reviewed #659 input.
   if (sha(source) === "cfcf32088434d7f53423268c0a44e2bbfe9fd3d4d13f7df29bba789e4301707c") {
     const lines = source.match(/[^\n]*\n|[^\n]+$/g);
