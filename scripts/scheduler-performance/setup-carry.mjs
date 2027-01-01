@@ -29,7 +29,7 @@ export function carriedSetup(from, fromMonth, to, month) {
   if (blank.rules) {
     const rules = from?.rules || [];
     const rule = ruleFor(rules, monthDays(fromMonth).at(-1));
-    const earlier = rule && rule.effective >= fromMonth + "-01" ? ruleFor(rules, dayBefore(rule.effective)) : null;
+    const earlier = rule && rule.effective > fromMonth + "-01" ? ruleFor(rules, dayBefore(rule.effective)) : null;
     if (rule && earlier && !sameHours(rule, earlier)) {
       out.ask = { since: rule.effective, changed: asCarried(rule, month), earlier: asCarried(earlier, month) };
     } else if (rule) out.rules = [asCarried(rule, month)];

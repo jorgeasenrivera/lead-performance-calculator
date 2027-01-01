@@ -113,6 +113,14 @@ test('a change that was already in force all of December carries into January wi
   assert.equal(take.ask, undefined);
   assert.equal(take.rules[0].close, 20);
 });
+test('December 1 hours supersede November hours for January without a question', () => {
+  const december = decemberStore();
+  december.rules.unshift(change('2026-11-01', { close: 18 }));
+  const take = carriedSetup(december, '2026-12', blankStore(), '2027-01');
+  assert.equal(take.ask, undefined);
+  assert.deepEqual(take.rules, [{ ...december.rules[1], effective: '2027-01-01', holidays: {} }]);
+});
+
 test('re-saving the same hours during December is not a change, so January carries them', () => {
   const take = carriedSetup(decemberStore(change('2026-12-31', { holidays: { '2026-12-31': 'open' } })), '2026-12', blankStore(), '2027-01');
   assert.equal(take.ask, undefined);
