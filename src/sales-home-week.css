@@ -138,11 +138,11 @@
   margin-inline-start: -16px; margin-bottom: 1px;
 }
 .sh-home-v108 .mc-railw { flex: 1; min-width: 0; margin: 0 19px 0 0; }
-.sh-home-v108 .mc-rail {
+/* Match Live Floor in every state, including the legacy .mc-rail.up override. */
+.sf-pane-home .sh-home-v108 .mc-rail {
   box-sizing: border-box; height: 40px; border-radius: 0 999px 999px 0;
   background: #000; border: 1.5px solid #829c82; border-left: 0; box-shadow: none;
 }
-.sh-home-v108 .mc-rail[data-away] { border-color: #556c5f; }
 .sh-home-v108 .mc-pip.hd {
   border: 1px solid #f3db9c;
   box-shadow: inset 0 1px #fff5de6e, inset 0 -2px #3625104d, 0 0 0 1px #eacd8a55, 0 0 6px #f3cb7548;

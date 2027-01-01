@@ -44,8 +44,14 @@ async function checkRailSwipe(page) {
         const panes=document.querySelector(".sf-panes"),shell=bounds("[data-swipe-rail]");
         return {progress:panes.scrollLeft/panes.clientWidth, left:shell?.x, height:shell?.height,
           home:bounds(".mc-rail").height, floor:bounds(".v108-floor-rail .mcf-track").height,
+          paint:[".mc-rail",".v108-floor-rail .mcf-track","[data-swipe-rail]"].map(selector=>{
+            const style=getComputedStyle(document.querySelector(selector));
+            return [style.backgroundColor,style.borderTopColor,style.backgroundImage,style.opacity];
+          }),
           pill:bounds(".ar-ind").x, hidden:document.querySelectorAll("[data-lifted-line]").length};
       });
+      assert.deepEqual(mid.paint[0],mid.paint[1],"Home surface matches Floor");
+      assert.deepEqual(mid.paint[2],mid.paint[1],"carried surface matches Floor");
       assert.equal(mid.hidden,2,"one shared rail replaces both endpoints while dragging");
       assert(Math.abs(mid.left)<1 && mid.progress>.25 && mid.progress<.75);
       assert(Math.abs(mid.height-(mid.home+(mid.floor-mid.home)*mid.progress))<1);
@@ -156,7 +162,7 @@ try {
         };
       });
       assert.deepEqual(referenceStyles,{
-        weight:"500", rail:"rgb(0, 0, 0)", rim:"rgb(85, 108, 95)", leftStroke:"0px",
+        weight:"500", rail:"rgb(0, 0, 0)", rim:"rgb(130, 156, 130)", leftStroke:"0px",
         dots:"80px 100%", thumb:"rgba(126, 77, 41, 0.25) 0px -3px 0px 0px inset",
         day:"rgba(126, 77, 41, 0.25) 0px -3px 0px 0px inset",
       });
@@ -276,6 +282,22 @@ try {
       await p.getByRole("tab",{name:"Live Floor"}).and(p.locator("[aria-selected=true]")).waitFor();
       await p.waitForFunction(() => !document.querySelector(".sf-pane-floor.on [data-carry]"));
       const expanded = p.locator(".sf-pane-floor.on .v108-floor-rail .mcf-track");
+      // Exercise the next-up cascade in the same mounted theme without changing queue state.
+      const surfaces = await expanded.evaluate(floor=>{
+        const home=document.querySelector(".sf-pane-home .mc-rail"), next=home.cloneNode(false);
+        next.removeAttribute("data-away");
+        next.classList.add("up");
+        next.style.position="absolute";
+        home.after(next);
+        try {
+          return [floor,home,next].map(node=>{
+            const s=getComputedStyle(node);
+            return [s.backgroundColor,s.borderTopColor,s.backgroundImage,s.opacity,s.boxShadow];
+          });
+        } finally { next.remove(); }
+      });
+      assert.deepEqual(surfaces[1],surfaces[0]);
+      assert.deepEqual(surfaces[2],surfaces[0]);
       const strip = await expanded.boundingBox();
       assert(Math.abs(strip.x)<1 && Math.abs(strip.height-88)<1);
       const lead = expanded.locator(".mcf-pip.hd");
