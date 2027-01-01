@@ -187,9 +187,7 @@ function raisedLine(page, origin) {
   }
   // A fixed, unzoomed paint layer uses visual CSS pixels. No interactive
   // controls, IDs, event handlers, hidden room contents or personal records.
-  document.body.append(layer);
-  for (const rail of rails) rail.dataset.liftedLine = "";
-  return {
+  const lifted = {
     paint(k, now) {
       const x = mix(a.shell.x-a.offset,b.shell.x-b.offset,k);
       const y = mix(a.shell.y,b.shell.y,k);
@@ -211,6 +209,11 @@ function raisedLine(page, origin) {
       for (const rail of rails) delete rail.dataset.liftedLine;
     }
   };
+  // Hand off a fully painted origin even if the first frame is delayed.
+  lifted.paint(origin, document.timeline.currentTime ?? performance.now());
+  document.body.append(layer);
+  for (const rail of rails) rail.dataset.liftedLine = "";
+  return lifted;
 }
 
 // Only the authenticated adjacent Home/Floor pair owns this recognizer.

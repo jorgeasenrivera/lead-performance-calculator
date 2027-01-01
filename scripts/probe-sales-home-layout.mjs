@@ -33,11 +33,29 @@ async function checkRailSwipe(page) {
       const dock=await page.locator(".ar-ind").boundingBox();
       const x=Math.round(rail.width*(reverse?.25:.78)),y=Math.round(rail.y+rail.height/2);
       const step=(reverse?1:-1)*Math.round(page.viewportSize().width*.08);
+      // Same target, registered after the recognizer. Read in the move event,
+      // before Playwright can yield to the first animation frame.
+      await page.locator(".sf-panes").evaluate(panes=>{
+        window.firstLift=null;
+        panes.addEventListener("touchmove",function sample(){
+          const layer=document.querySelector("[data-swipe-rail]");
+          if(!layer)return;
+          panes.removeEventListener("touchmove",sample);
+          const source=panes.querySelector(".sf-pane.on [data-lifted-line]");
+          const rect=node=>{const r=node.getBoundingClientRect();return [r.x,r.y,r.width,r.height]};
+          window.firstLift={source:rect(source),copy:rect(layer),
+            stream:layer.firstElementChild.style.width,
+            badges:[...layer.children].slice(1).map(face=>face.style.transform)};
+        },{passive:true});
+      });
       await send("touchStart",x,y);
       for(let i=1;i<=5;i++) {
         await send("touchMove",x+i*step,y);
         await page.evaluate(()=>new Promise(requestAnimationFrame));
       }
+      const first=await page.evaluate(()=>window.firstLift);
+      assert(first && first.copy.every((value,i)=>Math.abs(value-first.source[i])<1), JSON.stringify(first));
+      assert(first.stream && first.badges.length && first.badges.every(Boolean));
       await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
       const mid=await page.evaluate(()=>{
         const bounds=s=>document.querySelector(s)?.getBoundingClientRect();
@@ -135,6 +153,11 @@ try {
       const get=()=>p.evaluate(()=>Object.fromEntries([".sh-week-scroll",".sh-pace",".sh-today",".ar-bar"].map(key=>{
         const box=document.querySelector(key)?.getBoundingClientRect();return [key,box&&{x:box.x,width:box.width,height:box.height}];
       })));
+      if (width===393 && text==="Normal") {
+        await p.emulateMedia({reducedMotion:"no-preference"});
+        await p.waitForSelector(".ar-stack:not([data-sales-motion-root]) .mc-railw");
+        await checkRailSwipe(p);
+      }
       await p.emulateMedia({reducedMotion:text==="Large" ? "no-preference" : "reduce"});
       // Wait for the app's media-query listener before sampling queue paint.
       await p.waitForFunction(reduced =>
