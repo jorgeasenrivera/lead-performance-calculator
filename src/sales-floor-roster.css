@@ -86,6 +86,7 @@
 }
 
 .q-page.sf.sf-panes[data-up-swipe] { overflow-x:hidden }
+.q-page.sf.sf-panes[data-up-glide] { scroll-snap-type:none }
 .sf-panes[data-up-swipe] > .sf-pane > .sf-scroll { touch-action:pan-y pinch-zoom }
 [data-lifted-line] { visibility:hidden!important }
 [data-swipe-rail] {

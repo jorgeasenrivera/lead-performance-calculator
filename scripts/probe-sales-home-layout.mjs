@@ -89,9 +89,27 @@ async function checkRailSwipe(page) {
       assert(mid.progress>.25 && mid.progress<.75, "swipe must follow contact "+JSON.stringify({reverse,cancel,mid}));
       assert(Math.abs(mid.height-(mid.home+(mid.floor-mid.home)*mid.progress))<1);
       assert(Math.abs(mid.pill-dock.x-(mid.progress-Number(reverse))*dock.width)<2);
+      // Switching tabs must not snap the scroller ahead of the moving rail.
+      await page.evaluate(({home,floor})=>{
+        const panes=document.querySelector(".sf-panes");
+        window.releaseErrors=[];
+        // Catch a snap at the tab commit even when the next rAF comes
+        // after the whole transition. Also compare each rail pose as written.
+        const shell=document.querySelector("[data-swipe-rail]");
+        const observer=new MutationObserver(()=>{
+          if(!shell.isConnected){observer.disconnect();return;}
+          const k=(shell.getBoundingClientRect().height-home)/(floor-home);
+          window.releaseErrors.push(Math.abs(panes.scrollLeft-k*panes.clientWidth));
+        });
+        observer.observe(panes,{attributes:true,attributeFilter:["class"]});
+        observer.observe(shell,{attributes:true,attributeFilter:["style"]});
+        observer.observe(document.body,{childList:true});
+      },{home:mid.home,floor:mid.floor});
       await send(cancel?"touchCancel":"touchEnd",x+5*step,y);
       await page.waitForFunction(home=>document.querySelector(home?".sf-pane-home.on":".sf-pane-floor.on")
         && !document.querySelector("[data-swipe-rail],[data-lifted-line],.sf-ramp"),reverse||cancel);
+      const errors=await page.evaluate(()=>window.releaseErrors);
+      assert(errors.length && Math.max(...errors)<2,"pane/rail release drift in px "+JSON.stringify(errors));
       assert.equal(await page.locator(".floor-roster-toggle[aria-expanded=true]").count(),0);
     }
   } finally { await session?.detach(); }
@@ -114,8 +132,23 @@ async function checkInterrupt(page) {
     };
     send(stack,"start",280);send(stack,"move",145);
     for(let i=0;i<60&&!stack.classList.contains("ar-dragging");i++)await frame();
-    send(stack,"end",145);
-    for(let i=0;i<60&&!stack.classList.contains("x");i++)await frame();
+    // A busy WebKit frame can span the entire crossing. Acquire the actual
+    // incoming pane on mount, before the first paint, with the same frame cap.
+    await new Promise((resolve,reject)=>{
+      let raf, frames=0;
+      const observer=new MutationObserver(check);
+      function check(){
+        if(!stack.classList.contains("x") && frames<60)return;
+        observer.disconnect();
+        cancelAnimationFrame(raf);
+        if(stack.classList.contains("x"))resolve();
+        else reject(new Error("Phone crossing never mounted"));
+      }
+      function tick(){ frames++; if(frames===60)check(); else raf=requestAnimationFrame(tick); }
+      observer.observe(stack,{attributes:true,attributeFilter:["class"]});
+      raf=requestAnimationFrame(tick);
+      send(stack,"end",145);
+    });
     const line=stack.querySelector(".ar-in > .q-page.sf");
     const target=document.elementFromPoint(55,220),first=at();
     send(target,"start",55);

@@ -256,6 +256,7 @@ export function bindUpLineSwipe(page, state, at, report, select, reduced) {
     flight = null;
     state.driving = false;
     page.classList.remove("sf-ramp");
+    delete page.dataset.upGlide;
     page.scrollLeft = target*page.clientWidth;
     report?.(target);
     report?.(null);
@@ -321,6 +322,8 @@ export function bindUpLineSwipe(page, state, at, report, select, reduced) {
         state.driving = true;
         flight = {value:at,input:at,local:page.clientWidth,paint:reduced ? null : raisedLine(page,at)};
         page.classList.add("sf-ramp");
+        // Keep snap disabled across the React className update on release, until the final frame.
+        page.dataset.upGlide = "";
         if (!reduced) raf = requestAnimationFrame(render);
       }
       flight.end = null;
