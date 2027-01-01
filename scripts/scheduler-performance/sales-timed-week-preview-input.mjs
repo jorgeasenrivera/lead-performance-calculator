@@ -142,6 +142,30 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  // Only the interruptible crossing can restore the reviewed #660 drag input.
+  if (sha(source) === "7ea3495439d68dae4f4f59c2dc20ee78cfd41bcbb16f1afa04b053b9d211d4aa") {
+    const lines = source.match(/[^\n]*\n|[^\n]+$/g);
+    for (const [start, end, previous] of [
+      [17414, 17417, []],
+      [13424, 13425, ["  }, [useRoomSwipe, at, onSlide, swipeReduced]);\n"]],
+      [13375, 13376, []],
+      [8883, 8884, ["    ? tabs.indexOf(active) + Math.max(-1, Math.min(1, -drag.dx / (window.innerWidth || 1)))\n"]],
+      [8757, 8762, ["    const dx = t.clientX - s0.x0;\n", "    const v = Math.abs(dx) / Math.max(1, Date.now() - s0.t0);\n", "    const took = Math.abs(dx) > window.innerWidth * TAKE || v > FLICK;\n"]],
+      [8734, 8735, ["    setDrag({ dx, to: s0.to, room: roomOfTab(s0.to) });\n"]],
+      [8719, 8733, []],
+      [8707, 8708, []],
+      [8700, 8703, ["    if (tabs.length < 2 || cross || target?.closest?.(\"[data-sales-pace-scrub]\")) return;\n"]],
+      [8634, 8634, ["      clearTimeout(landBuzz.current);\n"]],
+      [8632, 8633, []],
+      [8565, 8571, ["  }, [cross && cross.n]);   // eslint-disable-line\n"]],
+      [8508, 8510, ["      const el = markOf(from);\n"]],
+      [8499, 8503, []],
+      [8420, 8421, []],
+      [8408, 8409, []]
+    ]) lines.splice(start, end - start, ...previous);
+    source = lines.join("");
+    if (sha(source) !== "44a879d088520a0de2cfeba9d95abef643794acc5d1d264798bcce1672bec5a9") throw new Error("Interrupted swipe inverse drift");
+  }
   // Only the integrated drag source can restore the reviewed initials input.
   if (sha(source) === "44a879d088520a0de2cfeba9d95abef643794acc5d1d264798bcce1672bec5a9") {
     const lines = source.match(/[^\n]*\n|[^\n]+$/g);

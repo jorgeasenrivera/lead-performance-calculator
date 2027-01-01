@@ -97,6 +97,43 @@ async function checkRailSwipe(page) {
   } finally { await session?.detach(); }
 }
 
+// Reverse across the inert trailing edge in the first frame of a crossing.
+// A final Floor selection alone would miss dropped intermediate swipes.
+async function checkInterrupt(page) {
+  await page.getByRole("tab",{name:"Live Floor"}).click();
+  await page.waitForFunction(()=>document.querySelector(".sf-pane-floor.on") && !document.querySelector(".sf-ramp"));
+  const result=await page.evaluate(async()=>{
+    const stack=document.querySelector(".ar-stack"),pill=document.querySelector(".ar-ind");
+    const frame=()=>new Promise(requestAnimationFrame);
+    const at=()=>document.querySelector(".ar-tab.on").textContent;
+    const pos=()=>new DOMMatrix(getComputedStyle(pill).transform).m41/pill.getBoundingClientRect().width;
+    const send=(node,type,x)=>{
+      const event=new Event("touch"+type,{bubbles:true,cancelable:true}), point={clientX:x,clientY:220};
+      Object.defineProperties(event,{touches:{value:type==="end"?[]:[point]},changedTouches:{value:[point]}});
+      node.dispatchEvent(event);
+    };
+    send(stack,"start",280);send(stack,"move",145);
+    for(let i=0;i<60&&!stack.classList.contains("ar-dragging");i++)await frame();
+    send(stack,"end",145);
+    for(let i=0;i<60&&!stack.classList.contains("x");i++)await frame();
+    const line=stack.querySelector(".ar-in > .q-page.sf");
+    const target=document.elementFromPoint(55,220),first=at();
+    send(target,"start",55);
+    const before=line.getBoundingClientRect().x,slot=pos();
+    send(target,"move",80);
+    for(let i=0;i<8&&!stack.classList.contains("ar-dragging");i++)await frame();
+    const moved=line.getBoundingClientRect().x-before,delta=(slot-pos())*innerWidth;
+    send(target,"move",195);send(target,"end",195);
+    return {first,before,moved,delta,inside:stack.contains(target)};
+  });
+  assert.equal(result.first,"Phone Line");
+  assert(result.inside && result.before>55 && Math.abs(result.moved-25)<2 && Math.abs(result.delta-25)<2, JSON.stringify(result));
+  await page.waitForFunction(()=>document.querySelector(".ar-tab.on").textContent==="Live Floor" &&
+    !document.querySelector(".ar-stack.x,.ar-dragging,.ar-fly,.ar-room>.q-page.sf[style*='translate:']"));
+  await page.getByRole("tab",{name:"Home",exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector(".sf-pane-home.on") && !document.querySelector(".sf-ramp"));
+}
+
 async function pageLightCheck(page, light, moving) {
   await page.waitForFunction(() => !!document.querySelector(".sh-rail-light")?.style.transform);
   const initial = await light.evaluate(el=>el.style.transform);
@@ -171,6 +208,7 @@ try {
         await p.emulateMedia({reducedMotion:"no-preference"});
         await p.waitForSelector(".ar-stack:not([data-sales-motion-root]) .mc-railw");
         await checkRailSwipe(p);
+        await checkInterrupt(p);
       }
       await p.emulateMedia({reducedMotion:text==="Large" ? "no-preference" : "reduce"});
       // Wait for the app's media-query listener before sampling queue paint.

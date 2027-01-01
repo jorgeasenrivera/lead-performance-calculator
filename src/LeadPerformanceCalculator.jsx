@@ -8406,6 +8406,7 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
        trails the thumb by a whole wipe and points at where it was. */
     if (frac == null) { if (ind) ind.style.transition = ""; return; }
     slideRef.current = frac;
+    if (g.current?.slide || roomNow.current === "line") return;
     const i = tabsRef.current.indexOf("home");
     if (i < 0) return;
     posRef.current = i + frac;
@@ -8417,6 +8418,7 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
     if (ind) { ind.style.transition = "none"; ind.style.transform = `translateX(${(i + frac) * 100}%)`; }
   }, []);
   const room = openRoom(config, store, want);
+  const roomNow = useRef(room); roomNow.current = room;
   useEffect(() => { setReportContext({ store, person: account || null, screen: room }); }, [store, account, room]);
   /* Remembered for the next cold start: index.html paints the curtain's green
      and the boot waits under the curtain, so opening the app is the curtain
@@ -8495,12 +8497,17 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
   const crossTimer = useRef(null);
   const flight = useRef(null);
   const markOf = (r) => document.querySelector(`.ar-room[data-room="${r}"] ` + (r === "line" ? ".sfc-you" : ".mcf-you"));
+  const arrivingX = () => {
+    const pane = stackRef.current?.querySelector(":scope > .ar-in > .q-page.sf");
+    return pane ? pane.getBoundingClientRect().left : 0;
+  };
   const crossRooms = (from, to, dx) => {
     const reduce = systemOrSalesMotion(motionEnabled);
     if (reduce) return;
     let src = null;
     try {
-      const el = markOf(from);
+      if (dx == null && cross?.to === from) dx = arrivingX();
+      const el = flight.current?.effect?.target || markOf(from);
       const a = el && el.getBoundingClientRect();
       if (a && a.width) {
         const cs = getComputedStyle(el);
@@ -8556,7 +8563,12 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
     const done = () => { dest.style.visibility = ""; fly.remove(); if (flight.current === anim) flight.current = null; };
     anim.onfinish = done; anim.oncancel = done;
     flight.current = anim;
-  }, [cross && cross.n]);   // eslint-disable-line
+    return () => {
+      anim.onfinish = anim.oncancel = null;
+      anim.cancel();
+      done();
+    };
+  }, [cross]);   // eslint-disable-line
   /* Each room's page is its own scroll box (position fixed, overflow auto),
      so this used to read window.scrollY, which is always zero, and a room
      hidden with the hidden attribute loses its scroll besides. R2, decided 18
@@ -8618,8 +8630,8 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
   useEffect(() => () => clearTimeout(landBuzz.current), []);
   const go = (t, bySwipe, dx) => {
     if (holdRef.current === "checkout") return;
+    clearTimeout(landBuzz.current);
     if (bySwipe) {
-      clearTimeout(landBuzz.current);
       landBuzz.current = setTimeout(() => buzz(8), MOTION.wipe);
     } else buzz(8);
     if (t === "line") { pick("line", null, dx); return; }
@@ -8686,11 +8698,14 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
      release, which committed the switch on a gesture that had already been
      taken away. Touch events are not affected by pointer capture. */
   const onDown = (t, target) => {
-    if (tabs.length < 2 || cross || target?.closest?.("[data-sales-pace-scrub]")) return;
+    g.current = null;
+    if (tabs.length < 2 || holdRef.current === "checkout" ||
+        target?.closest?.("dialog,[role=dialog],input,textarea,select,[data-sales-pace-scrub],.sh-week-scroll,.floor-roster-pop")) return;
     if (t.clientX <= EDGE || t.clientX >= window.innerWidth - EDGE) return;
     if (overScroller(target)) return;
     g.current = { x0: t.clientX, y0: t.clientY, t0: Date.now(), live: false, to: null, slide: false };
   };
+  const displacement = (s, dx) => s.sign * Math.max(0, Math.min(window.innerWidth, s.sign * ((s.origin || 0) + dx)));
   const onMove = (t) => {
     const s0 = g.current;
     if (!s0) return;
@@ -8702,8 +8717,22 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
       if (!to) { g.current = null; return; }
       s0.live = true; s0.to = to; s0.slide = roomOfTab(to) !== roomOfTab(active);
       if (!s0.slide) { g.current = null; return; }   // Home and Live Floor: the scroller's, not ours
+      s0.sign = Math.sign(dx);
+      if (cross?.to === room) {
+        // Only take over after horizontal intent wins. The pill can still be
+        // gliding when the page has landed, so sample each independently.
+        s0.origin = arrivingX();
+        const ind = indRef.current;
+        if (ind?.offsetWidth) {
+          const index = new DOMMatrixReadOnly(getComputedStyle(ind).transform).m41 / ind.getBoundingClientRect().width;
+          s0.pill = index - tabs.indexOf(active) + s0.origin / window.innerWidth;
+        }
+        clearTimeout(crossTimer.current);
+        clearTimeout(landBuzz.current);
+        setCross(null);
+      }
     }
-    setDrag({ dx, to: s0.to, room: roomOfTab(s0.to) });
+    setDrag({ dx: displacement(s0, dx), pill: s0.pill, to: s0.to, room: roomOfTab(s0.to) });
   };
   /* A cancel is not a release. The browser takes the pointer away when it
      decides the page is scrolling, and treating that as "the finger lifted
@@ -8726,9 +8755,11 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
     const s0 = g.current;
     g.current = null;
     if (!s0 || !s0.live) { setDrag(null); return; }
-    const dx = t.clientX - s0.x0;
-    const v = Math.abs(dx) / Math.max(1, Date.now() - s0.t0);
-    const took = Math.abs(dx) > window.innerWidth * TAKE || v > FLICK;
+    // Travel already on screen counts toward placement, never toward intent.
+    const moved = t.clientX - s0.x0;
+    const v = Math.abs(moved) / Math.max(1, Date.now() - s0.t0);
+    const took = moved * s0.sign > 0 && (Math.abs(moved) > window.innerWidth * TAKE || v > FLICK);
+    const dx = displacement(s0, moved);
     setDrag(null);
     /* Where the thumb actually left the sheets, handed on so the finish can
        carry on from there rather than starting again somewhere else. */
@@ -8850,7 +8881,7 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
   void netTick;
 
   const pillX = `translateX(${(drag && drag.dx
-    ? tabs.indexOf(active) + Math.max(-1, Math.min(1, -drag.dx / (window.innerWidth || 1)))
+    ? tabs.indexOf(active) + Math.max(-1, Math.min(1, -drag.dx / (window.innerWidth || 1) + (drag.pill || 0)))
     : room !== "line" && slideRef.current != null && tabs.indexOf("home") >= 0 ? tabs.indexOf("home") + slideRef.current
     : tabs.indexOf(active)) * 100}%)`;
   useLayoutEffect(() => { const ind = indRef.current; if (ind && ind.style.transform !== pillX) ind.style.transform = pillX; }, [pillX, room]);
@@ -13342,6 +13373,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     const el = pageRef.current;
     const r = rail.current;
     if (!el || !corner) return undefined;
+    if (active && r.syncSwipe?.(at)) return undefined;
     if (!active) r.handoff = null;
     const w = el.clientWidth;
     if (!w) { r.shown = false; return undefined; }   // hidden on the way to the line: nothing to do until it is back
@@ -13390,7 +13422,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   useLayoutEffect(() => {
     if (!useRoomSwipe || !pageRef.current) return;
     return bindUpLineSwipe(pageRef.current, rail.current, at, onSlide, setTab, swipeReduced);
-  }, [useRoomSwipe, at, onSlide, swipeReduced]);
+  }, [useRoomSwipe, onSlide, swipeReduced]); // tab changes sync above without dropping an in-progress contact
   useEffect(() => {
     const el = pageRef.current;
     if (!el) return undefined;
@@ -17380,6 +17412,9 @@ html.net-off .q-page.sf{ --glow:rgba(140,150,160,.35); --a1:#7A8794; --a2:#8C97A
    containing block for the sheet inside it, which is a different box in a
    different place, and it is the sheet a thumb actually sees. */
 .ar-stack{ position:relative; }
+/* The departing sheet is inert. Keep its exposed area in the stack’s
+   touch path during a cross without making its controls actionable. */
+.ar-stack.x::before{ content:""; position:fixed; inset:0; z-index:99; }
 /* Under both sheets for the length of the switch, in the rooms' own ground.
    Without it the sliver the leaving room uncovers is the shell behind, which
    is a light grey, and a white edge on a black room is the one thing a phone

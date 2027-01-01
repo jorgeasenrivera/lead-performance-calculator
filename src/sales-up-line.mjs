@@ -259,7 +259,6 @@ export function bindUpLineSwipe(page, state, at, report, select, reduced) {
     page.scrollLeft = target*page.clientWidth;
     report?.(target);
     report?.(null);
-    if (target !== at) select(target ? "floor" : "corner");
   };
   const render = now => {
     if (!flight) return;
@@ -272,16 +271,27 @@ export function bindUpLineSwipe(page, state, at, report, select, reduced) {
     raf = requestAnimationFrame(render);
   };
   function settle(target) {
+    // Publish a committed destination on release. Another swipe can begin
+    // before the rail lands, including one continuing on to Phone.
+    const changed = target !== at;
+    if (changed) {
+      at = target;
+      select(at ? "floor" : "corner");
+    }
     if (reduced) return finish(target);
     flight.from = flight.value;
     flight.start = performance.now();
     flight.end = target;
-    flight.duration = target === at ? 280 : 350;
+    flight.duration = changed ? 350 : 280;
   }
   function cancel() {
     contact = null;
     finish(at);
   }
+  state.syncSwipe = next => {
+    if (at !== next) { cancel(); at = next; }
+    return !!flight;
+  };
   function down(e) {
     if (e.touches.length !== 1) return cancel();
     const t = e.touches[0], width = box(page).width;
@@ -292,11 +302,6 @@ export function bindUpLineSwipe(page, state, at, report, select, reduced) {
       if (/(auto|scroll)/.test(getComputedStyle(n).overflowX) && n.scrollWidth>n.clientWidth+1) return;
     }
     contact = {x:t.clientX,y:t.clientY,last:t.clientX,tick:performance.now(),velocity:0,width};
-    if (flight) {
-      contact.resume = flight.end;
-      flight.input = flight.value;
-      flight.end = null;
-    }
   }
   function move(e) {
     const g = contact;
@@ -305,8 +310,7 @@ export function bindUpLineSwipe(page, state, at, report, select, reduced) {
     if (!g.sign) {
       const axis = roomAxis(dx,t.clientY-g.y);
       if (!axis) return;
-      if (axis === "y" || (!flight && (dx>0 ? !at : at))) {
-        if (flight) settle(g.resume ?? at);
+      if (axis === "y" || (dx>0 ? !at : at)) {
         contact = null;
         return;
       }
@@ -319,6 +323,7 @@ export function bindUpLineSwipe(page, state, at, report, select, reduced) {
         page.classList.add("sf-ramp");
         if (!reduced) raf = requestAnimationFrame(render);
       }
+      flight.end = null;
       g.base = flight.value;
     }
     if (e.cancelable) e.preventDefault();
@@ -334,7 +339,7 @@ export function bindUpLineSwipe(page, state, at, report, select, reduced) {
     const g = contact;
     contact = null;
     if (!flight || !g) return;
-    if (!g.sign) return settle(g.resume ?? at);
+    if (!g.sign) return;
     blockUntil = performance.now()+320;
     if (e.cancelable) e.preventDefault();
     const dx = (e.changedTouches[0]?.clientX ?? g.last)-g.x;
@@ -355,6 +360,7 @@ export function bindUpLineSwipe(page, state, at, report, select, reduced) {
   document.addEventListener("visibilitychange",cancel);
   return () => {
     cancel();
+    delete state.syncSwipe;
     delete page.dataset.upSwipe;
     page.removeEventListener("touchstart",down);
     page.removeEventListener("touchmove",move);
