@@ -84,3 +84,26 @@
 .sh-home-v108 .mc-rail:not(:has(.mc-pip:nth-of-type(6))) {
   --home-slot:max(var(--slot,1cqw), min(36px, calc((100 * var(--slot,1cqw) - 31px) / 4)) / 13);
 }
+
+.q-page.sf.sf-panes[data-up-swipe] { overflow-x:hidden }
+.sf-panes[data-up-swipe] > .sf-pane > .sf-scroll { touch-action:pan-y pinch-zoom }
+[data-lifted-line] { visibility:hidden!important }
+[data-swipe-rail] {
+  position:fixed; left:0; top:0; z-index:105; pointer-events:none; box-sizing:border-box;
+  border-radius:0 999px 999px 0; border:1px solid #829c82; border-left:none; background:#000;
+}
+[data-swipe-rail] > span:first-child {
+  position:absolute; left:0; top:calc(50% - 4px); height:8px;
+  background:radial-gradient(circle at 5px 50%,#dcc88b73 0 1.15px,transparent 1.7px) left center/80px 100% repeat-x;
+  mask-image:linear-gradient(90deg,#000 0%,#000 86%,transparent)
+}
+[data-swipe-rail] > span:not(:first-child) {
+  position:absolute; left:0; top:0; transform-origin:top left; display:grid;
+  place-items:center; box-sizing:border-box; border-radius:50%
+}
+[data-swipe-rail] .sbp-mark {width:100%;height:100%}
+[data-swipe-rail] small {
+  position:absolute; top:calc(100% + 3px); left:50%; transform:translateX(-50%);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  font:710 9px/1 "Public Sans",system-ui,sans-serif; color:#dfede0; letter-spacing:.02em
+}

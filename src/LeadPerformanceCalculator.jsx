@@ -1,4 +1,4 @@
-import { carryUpLine } from "./sales-up-line.mjs";
+import { carryUpLine, bindUpLineSwipe } from "./sales-up-line.mjs";
 import { SalesFloorRoster } from "./SalesFloorRoster.jsx";
 import { SalesFloorEntry, arriveOnFloor } from "./SalesFloorEntry.jsx";
 import { FloorActionConfirmation, FloorGuestSheet, FloorTableKey } from "./SalesFloorGuestControls.jsx";
@@ -13371,6 +13371,12 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     r.ramp = requestAnimationFrame(step);
     return () => { cancelAnimationFrame(r.ramp); el.classList.remove("sf-ramp"); r.driving = false; };
   }, [at, !!corner, active]);   // eslint-disable-line
+  const useRoomSwipe = !!(account && corner && active && !checkoutOpen && !floorExitPending);
+  const swipeReduced = systemOrSalesMotion(salesMotion?.enabled);
+  useLayoutEffect(() => {
+    if (!useRoomSwipe || !pageRef.current) return;
+    return bindUpLineSwipe(pageRef.current, rail.current, at, onSlide, setTab, swipeReduced);
+  }, [useRoomSwipe, at, onSlide, swipeReduced]);
   useEffect(() => {
     const el = pageRef.current;
     if (!el) return undefined;
@@ -13426,6 +13432,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     const START = 10, RATIO = 1.2;   // the rooms' gesture's own thresholds, so both read a thumb the same way
     const sideways = (t) => { for (let n = t; n && n !== el; n = n.parentElement) { try { const cs = getComputedStyle(n); if (/(auto|scroll)/.test(cs.overflowX) && n.scrollWidth > n.clientWidth + 1) return true; } catch (e) { return false; } } return false; };
     const down = (e) => {
+      if (el.hasAttribute("data-up-swipe")) return;
       const t = e.touches && e.touches[0]; if (!t || !activeRef.current || e.target?.closest?.("[data-sales-pace-scrub]")) return;
       const w = el.clientWidth || 1;   // read once, at the touch, and never again under it
       r.f = { x0: t.clientX, y0: t.clientY, w, s0: el.scrollLeft / w, on: !el.classList.contains("sf-held") && !sideways(e.target), moved: false, last: 0 };

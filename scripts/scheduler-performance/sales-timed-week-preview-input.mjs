@@ -142,6 +142,17 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  // Only the exact shared swipe source can restore the reviewed #659 input.
+  if (sha(source) === "cfcf32088434d7f53423268c0a44e2bbfe9fd3d4d13f7df29bba789e4301707c") {
+    const lines = source.match(/[^\n]*\n|[^\n]+$/g);
+    for (const [start, end, previous] of [
+      [13434, 13435, []],
+      [13373, 13379, []],
+      [0, 1, ["import { carryUpLine } from \"./sales-up-line.mjs\";\n"]]
+    ]) lines.splice(start, end - start, ...previous);
+    source = lines.join("");
+    if (sha(source) !== "8bf1ee3f4bc5586b9801e6c451f6ebf277820ac60a2665fbba606b5d51a971ae") throw new Error("Up line inverse drift");
+  }
   // The integrated source restores the exact Floor input before its archived inverse.
   if (sha(source) === "8bf1ee3f4bc5586b9801e6c451f6ebf277820ac60a2665fbba606b5d51a971ae") {
     const lines = source.match(/[^\n]*\n|[^\n]+$/g);

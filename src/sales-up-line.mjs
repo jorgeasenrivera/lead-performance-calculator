@@ -118,3 +118,217 @@ export function carryUpLine(page, state, at, report) {
   frame();
   return () => stop(true);
 }
+
+// Preview v108 demo.ts roomSwipeAxis / roomSwipeStep are in screen pixels.
+export function roomAxis(dx, dy) {
+  if (Math.max(Math.abs(dx),Math.abs(dy)) < 9) return null;
+  if (Math.abs(dx) > Math.abs(dy)*1.33) return "x";
+  return Math.abs(dy) > Math.abs(dx)*1.13 ? "y" : null;
+}
+export function takesRoom(dx, velocity, width) {
+  return Math.abs(dx) >= Math.min(104,width*.25) ||
+    (Math.abs(dx) >= 31 && Math.abs(velocity) > .44 && Math.sign(dx) === Math.sign(velocity));
+}
+
+// Compensate for each moving pane and paint one inert rail over their seam.
+// Retain the live DOM in both panes, including each real button and its focus.
+function raisedLine(page, origin) {
+  const rails = [page.querySelector(".sf-pane-home .mc-rail"), page.querySelector(".v108-floor-rail .mcf-track")];
+  if (rails.some(n => !n || !n.offsetWidth)) return;
+  const endpoints = rails.map(node => {
+    const pane = box(node.closest(".sf-pane"));
+    const clip = box(node.closest(".sf-scroll"));
+    const {shell, badges, stream} = pose(node);
+    return {shell,badges,stream,offset:pane.x,visible:shell.top >= clip.top-1 && shell.bottom <= clip.bottom+1};
+  });
+  const [a,b] = endpoints;
+  if (!endpoints[origin].visible) return;
+  const layer = document.createElement("div");
+  layer.setAttribute("aria-hidden","true");
+  layer.inert = true;
+  layer.dataset.swipeRail = "";
+  const dots = document.createElement("span");
+  layer.append(dots);
+  const faces = [];
+  for (const node of marks(rails[1])) {
+    const id = node.dataset.id, home = a.badges.get(id), floor = b.badges.get(id);
+    if (!home?.width || !floor?.width) continue;
+    const style = getComputedStyle(node);
+    const face = node.cloneNode(true);
+    face.removeAttribute("data-id");
+    face.removeAttribute("class");
+    face.removeAttribute("style");
+    const unit = floor.width / parseFloat(style.width);
+    Object.assign(face.style, {
+      width:floor.width+"px",height:floor.height+"px",backgroundColor:style.backgroundColor,
+      color:style.color,border:style.border,boxShadow:style.boxShadow,
+      fontFamily:style.fontFamily,fontSize:parseFloat(style.fontSize)*unit+"px",fontWeight:style.fontWeight,
+    });
+    const label = face.querySelector("small");
+    if (label) {
+      label.removeAttribute("data-queue-name");
+      label.removeAttribute("data-floor-name");
+      const original = node.querySelector("small"), name = box(original);
+      if (!name.width) label.remove();
+      else {
+        label.style.width = name.width+"px";
+        label.style.fontSize = name.height+"px";
+      }
+    }
+    layer.append(face);
+    faces.push({face,label,home,floor});
+  }
+  // A fixed, unzoomed paint layer uses visual CSS pixels. No interactive
+  // controls, IDs, event handlers, hidden room contents or personal records.
+  document.body.append(layer);
+  for (const rail of rails) rail.dataset.liftedLine = "";
+  return {
+    paint(k, now) {
+      const x = mix(a.shell.x-a.offset,b.shell.x-b.offset,k);
+      const y = mix(a.shell.y,b.shell.y,k);
+      layer.style.transform = `translate3d(${x}px,${y}px,0)`;
+      layer.style.width = mix(a.shell.width,b.shell.width,k)+"px";
+      layer.style.height = mix(a.shell.height,b.shell.height,k)+"px";
+      dots.style.width = Math.max(0,mix(a.stream,b.stream,k))+"px";
+      dots.style.backgroundPositionX = (now%400)*.2+"px";
+      for (const {face,label,home,floor} of faces) {
+        const left = mix(home.x-a.offset,floor.x-b.offset,k)-x;
+        const top = mix(home.y,floor.y,k)-y-1;
+        const scale = mix(Math.sqrt(home.width*home.height/(floor.width*floor.height)),1,k);
+        face.style.transform = `translate3d(${left}px,${top}px,0) scale(${scale})`;
+        if (label) label.style.opacity = String(k);
+      }
+    },
+    remove() {
+      layer.remove();
+      for (const rail of rails) delete rail.dataset.liftedLine;
+    }
+  };
+}
+
+// Only the authenticated adjacent Home/Floor pair owns this recognizer.
+// A vertical pan, an inner scroller, or a throw toward Phone stays with its owner.
+export function bindUpLineSwipe(page, state, at, report, select, reduced) {
+  let contact, flight, raf, blockUntil = 0;
+  const paint = (k,now) => {
+    flight.value = k;
+    page.scrollLeft = k*flight.local;
+    flight.paint?.paint(k,now);
+    report?.(k);
+  };
+  const finish = target => {
+    if (!flight) return;
+    cancelAnimationFrame(raf);
+    flight.paint?.remove();
+    flight = null;
+    state.driving = false;
+    page.classList.remove("sf-ramp");
+    page.scrollLeft = target*page.clientWidth;
+    report?.(target);
+    report?.(null);
+    if (target !== at) select(target ? "floor" : "corner");
+  };
+  const render = now => {
+    if (!flight) return;
+    if (flight.end == null) paint(flight.input,now);
+    else {
+      const k = Math.min(1,Math.max(0,(now-flight.start)/flight.duration));
+      if (k === 1) return finish(flight.end);
+      paint(mix(flight.from,flight.end,irisEase(k,sweep)),now);
+    }
+    raf = requestAnimationFrame(render);
+  };
+  function settle(target) {
+    if (reduced) return finish(target);
+    flight.from = flight.value;
+    flight.start = performance.now();
+    flight.end = target;
+    flight.duration = target === at ? 280 : 350;
+  }
+  function cancel() {
+    contact = null;
+    finish(at);
+  }
+  function down(e) {
+    if (e.touches.length !== 1) return cancel();
+    const t = e.touches[0], width = box(page).width;
+    blockUntil = 0;
+    if (t.clientX <= 24 || t.clientX >= width-24 ||
+        e.target.closest("dialog,[role=dialog],input,textarea,select,[data-sales-pace-scrub],.sh-week-scroll,.floor-roster-pop")) return;
+    for (let n=e.target; n && n!==page; n=n.parentElement) {
+      if (/(auto|scroll)/.test(getComputedStyle(n).overflowX) && n.scrollWidth>n.clientWidth+1) return;
+    }
+    contact = {x:t.clientX,y:t.clientY,last:t.clientX,tick:performance.now(),velocity:0,width};
+    if (flight) {
+      contact.resume = flight.end;
+      flight.input = flight.value;
+      flight.end = null;
+    }
+  }
+  function move(e) {
+    const g = contact;
+    if (!g || e.touches.length !== 1) return;
+    const t = e.touches[0], dx = t.clientX-g.x, now = performance.now();
+    if (!g.sign) {
+      const axis = roomAxis(dx,t.clientY-g.y);
+      if (!axis) return;
+      if (axis === "y" || (!flight && (dx>0 ? !at : at))) {
+        if (flight) settle(g.resume ?? at);
+        contact = null;
+        return;
+      }
+      g.sign = Math.sign(dx);
+      if (!flight) {
+        state.stopCarry?.();
+        clearTimeout(state.settle);
+        state.driving = true;
+        flight = {value:at,input:at,local:page.clientWidth,paint:reduced ? null : raisedLine(page,at)};
+        page.classList.add("sf-ramp");
+        if (!reduced) raf = requestAnimationFrame(render);
+      }
+      g.base = flight.value;
+    }
+    if (e.cancelable) e.preventDefault();
+    e.stopPropagation();
+    g.velocity = g.velocity*.36 + (t.clientX-g.last)/Math.max(8,now-g.tick)*.64;
+    g.last = t.clientX;
+    g.tick = now;
+    if (dx*g.sign < -10) g.reversed = true;
+    const delta = Math.sign(dx)*Math.min(Math.abs(dx)/g.width,.88);
+    flight.input = g.reversed ? at : Math.min(1,Math.max(0,g.base-delta));
+  }
+  function lift(e) {
+    const g = contact;
+    contact = null;
+    if (!flight || !g) return;
+    if (!g.sign) return settle(g.resume ?? at);
+    blockUntil = performance.now()+320;
+    if (e.cancelable) e.preventDefault();
+    const dx = (e.changedTouches[0]?.clientX ?? g.last)-g.x;
+    const velocity = performance.now()-g.tick<90 ? g.velocity : 0;
+    const take = e.type !== "touchcancel" && !g.reversed && dx*g.sign>0 && takesRoom(dx,velocity,g.width);
+    settle(take ? (dx<0 ? 1 : 0) : at);
+  }
+  function click(e) {
+    if (e.detail && performance.now()<blockUntil) {e.preventDefault();e.stopImmediatePropagation();}
+  }
+  page.dataset.upSwipe = "";
+  page.addEventListener("touchstart",down,{passive:true});
+  page.addEventListener("touchmove",move,{passive:false});
+  page.addEventListener("touchend",lift,{passive:false});
+  page.addEventListener("touchcancel",lift);
+  page.addEventListener("click",click,true);
+  window.addEventListener("resize",cancel);
+  document.addEventListener("visibilitychange",cancel);
+  return () => {
+    cancel();
+    delete page.dataset.upSwipe;
+    page.removeEventListener("touchstart",down);
+    page.removeEventListener("touchmove",move);
+    page.removeEventListener("touchend",lift);
+    page.removeEventListener("touchcancel",lift);
+    page.removeEventListener("click",click,true);
+    window.removeEventListener("resize",cancel);
+    document.removeEventListener("visibilitychange",cancel);
+  };
+}

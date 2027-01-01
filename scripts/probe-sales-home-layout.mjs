@@ -11,6 +11,53 @@ const appUrl = process.env.FEEL_URL || "http://127.0.0.1:5590";
 assert.match(appUrl, /^http:\/\/127\.0\.0\.1:\d+\/?$/, "Join checks may only run against a disposable local app");
 const identity=await fetch("http://127.0.0.1:"+mockPort+"/rest/v1/floor_people").then(r=>r.json()).then(r=>r[0].person_id);
 const measurements=[];
+// A tab change alone is insufficient: on #659 a trusted drag exposed two
+// discontinuous rails. WebKit exercises the JS recognizer, not native scrolling.
+async function checkRailSwipe(page) {
+  const session = engine === chromium ? await page.context().newCDPSession(page) : null;
+  async function send(type,x,y) {
+    const end = type === "touchEnd" || type === "touchCancel";
+    if (session) return session.send("Input.dispatchTouchEvent",{type,touchPoints:end ? [] : [{x,y,id:1}]});
+    await page.evaluate(({type,x,y,end}) => {
+      if(type==="touchStart") window.swipeStart = document.elementFromPoint(x,y);
+      const event=new Event(type.toLowerCase(),{bubbles:true,cancelable:true});
+      const point={clientX:x,clientY:y};
+      Object.defineProperties(event,{touches:{value:end?[]:[point]},changedTouches:{value:[point]}});
+      window.swipeStart.dispatchEvent(event);
+      if(end) delete window.swipeStart;
+    },{type,x,y,end});
+  }
+  try {
+    for(const [reverse,cancel] of [[false,true],[false,false],[true,false]]) {
+      const rail=await page.locator(reverse?".sf-pane-floor.on .mcf-track":".sf-pane-home.on .mc-rail").boundingBox();
+      const dock=await page.locator(".ar-ind").boundingBox();
+      const x=Math.round(rail.width*(reverse?.25:.78)),y=Math.round(rail.y+rail.height/2);
+      const step=(reverse?1:-1)*Math.round(page.viewportSize().width*.08);
+      await send("touchStart",x,y);
+      for(let i=1;i<=5;i++) {
+        await send("touchMove",x+i*step,y);
+        await page.evaluate(()=>new Promise(requestAnimationFrame));
+      }
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      const mid=await page.evaluate(()=>{
+        const bounds=s=>document.querySelector(s)?.getBoundingClientRect();
+        const panes=document.querySelector(".sf-panes"),shell=bounds("[data-swipe-rail]");
+        return {progress:panes.scrollLeft/panes.clientWidth, left:shell?.x, height:shell?.height,
+          home:bounds(".mc-rail").height, floor:bounds(".v108-floor-rail .mcf-track").height,
+          pill:bounds(".ar-ind").x, hidden:document.querySelectorAll("[data-lifted-line]").length};
+      });
+      assert.equal(mid.hidden,2,"one shared rail replaces both endpoints while dragging");
+      assert(Math.abs(mid.left)<1 && mid.progress>.25 && mid.progress<.75);
+      assert(Math.abs(mid.height-(mid.home+(mid.floor-mid.home)*mid.progress))<1);
+      assert(Math.abs(mid.pill-dock.x-(mid.progress-Number(reverse))*dock.width)<2);
+      await send(cancel?"touchCancel":"touchEnd",x+5*step,y);
+      await page.waitForFunction(home=>document.querySelector(home?".sf-pane-home.on":".sf-pane-floor.on")
+        && !document.querySelector("[data-swipe-rail],[data-lifted-line],.sf-ramp"),reverse||cancel);
+      assert.equal(await page.locator(".floor-roster-toggle[aria-expanded=true]").count(),0);
+    }
+  } finally { await session?.detach(); }
+}
+
 async function pageLightCheck(page, light, moving) {
   await page.waitForFunction(() => !!document.querySelector(".sh-rail-light")?.style.transform);
   const initial = await light.evaluate(el=>el.style.transform);
@@ -90,6 +137,7 @@ try {
       const light = rail.locator(".sh-rail-light").first();
       await light.waitFor();
       await pageLightCheck(p, light, text === "Large");
+      if (text==="Large") await checkRailSwipe(p);
       const profile = await p.locator(".owned-badge").evaluate(el=>({
         dimensions: [el.offsetWidth,el.offsetHeight], border:getComputedStyle(el).borderColor,
         background:getComputedStyle(el).backgroundColor, inner:el.querySelectorAll(".sbp-mark").length,
