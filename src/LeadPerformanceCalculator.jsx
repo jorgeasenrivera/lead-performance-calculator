@@ -11582,6 +11582,9 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
     const pacePath = goal != null && workDays.length ? `M0 ${y(0)} L${W} ${y(goal)}` : "";
     return { W, H, x, y, areaNew, areaUsed, path, pacePath, step, hasUsed: share < 1, todayX: x(dayN), todayY: pts.length ? y(pts[pts.length - 1].v) : y(0), goalY: goal != null ? y(goal) : null, bottom: y(0) };
   })();
+  const countWidth = Math.max(44, String(units).length * 9 + 10);
+  const countX = Math.max(0, Math.min(trail.W - countWidth, trail.todayX + 6));
+  const countY = Math.max(0, trail.todayY - 27);
 
   const board = (() => {
     if (!monthStats) return null;
@@ -11673,7 +11676,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
           <div className={"mc-hero sh-pace" + (paceState ? " mc-" + paceState : "")}>
             <div className="sh-pace-title">
               <b>{calendarMonthLabelForHome} Pace</b>
-              {units != null && <span><strong>{units}</strong>{goal != null ? ` of ${goal} goal` : " sold"}</span>}
+              {goal != null && <span>Goal <strong>{goal}</strong></span>}
             </div>
             {units != null ? (
               <>
@@ -11695,8 +11698,8 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                     <circle className="todaydot" cx={trail.todayX} cy={trail.todayY} r="3.5" />
                     {trail.goalY != null && <path className="goalring" d={`M${trail.W} ${trail.goalY - 4}l4 4 -4 4 -4 -4Z`} />}
                     {[1, 5, 10, 15, 20, daysInMonth > 29 ? 25 : 24, daysInMonth].map(d => <text key={d} className="sh-axis" x={trail.x(d)} y={trail.bottom + 15} textAnchor="middle">{d}</text>)}
-                    <rect className="sh-current-bg" rx="4" width="39" height="17" x={Math.max(0, Math.min(trail.W - 39, trail.todayX + 6))} y={Math.max(0, trail.todayY - 21)} />
-                    <text className="sh-current" x={Math.max(0, Math.min(trail.W - 39, trail.todayX + 6)) + 19.5} y={Math.max(0, trail.todayY - 21) + 8.5}>{units}</text>
+                    <rect className="sh-current-bg" rx="5" width={countWidth} height="23" x={countX} y={countY} />
+                    <text className="sh-current" x={countX + countWidth / 2} y={countY + 11.5}>{units}</text>
                     <SalesPaceSelection date={date} daysInMonth={daysInMonth} trail={trail} report={dailyReport}
                       selection={paceDay} onSelect={setPaceDay} />
                   </svg>
@@ -11704,7 +11707,6 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                 <div className="mc-legend">
                   {newU != null && <span><s className="nw" />New {newU}</span>}
                   {usedU != null && <span><s className="us" style={{ background: "#91C6EC" }} />Used {usedU}</span>}
-                  <span>Total {units}</span>
                 </div>
               </>
             ) : <span className="mc-units mc-units-none">No month row yet</span>}

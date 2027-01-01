@@ -142,6 +142,12 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  if (sha(source) === "3e481d810fcc10f82c3a3f46becc71bdd2e007c5bb53b86c54dcb477ab82942b") {
+    const lines = source.match(/[^\n]*\n|[^\n]+$/g);
+    for (const [start, end, previous] of [[11709, 11709, ["                  <span>Total {units}</span>\n"]], [11700, 11702, ["                    <rect className=\"sh-current-bg\" rx=\"4\" width=\"39\" height=\"17\" x={Math.max(0, Math.min(trail.W - 39, trail.todayX + 6))} y={Math.max(0, trail.todayY - 21)} />\n", "                    <text className=\"sh-current\" x={Math.max(0, Math.min(trail.W - 39, trail.todayX + 6)) + 19.5} y={Math.max(0, trail.todayY - 21) + 8.5}>{units}</text>\n"]], [11678, 11679, ["              {units != null && <span><strong>{units}</strong>{goal != null ? ` of ${goal} goal` : \" sold\"}</span>}\n"]], [11584, 11587, []]]) lines.splice(start, end - start, ...previous);
+    source = lines.join("");
+    if (sha(source) !== "7ea3495439d68dae4f4f59c2dc20ee78cfd41bcbb16f1afa04b053b9d211d4aa") throw Error("Home Pace count inverse did not restore its reviewed source.");
+  }
   // Only the interruptible crossing can restore the reviewed #660 drag input.
   if (sha(source) === "7ea3495439d68dae4f4f59c2dc20ee78cfd41bcbb16f1afa04b053b9d211d4aa") {
     const lines = source.match(/[^\n]*\n|[^\n]+$/g);

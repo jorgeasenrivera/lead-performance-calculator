@@ -33,8 +33,8 @@ try {
         if (row.key === "lpc:board:sage-demo:v1" && row.value) {
           const month = january ? "2027-01" : "2026-12";
           return { ...row, value: { ...row.value, ym: month, months: {
-            [month]: { stats: { "dev okonjo": { internetUnits: january ? 2 : 16 } } },
-          }, goals: {} } };
+            [month]: { stats: { "dev okonjo": { internetUnits: january ? 2 : 16, newUnits: january ? 1 : 10, usedUnits: january ? 1 : 6 } } },
+          }, goals: width === 390 && !january ? { "dev okonjo": 20 } : {} } };
         }
         const date = /^lpc:board:sage-demo:act:2026-12-(\d{2})$/.exec(row.key);
         if (!date || !row.value) return row;
@@ -73,7 +73,25 @@ try {
     }
     const readout = page.locator("[data-sales-pace-readout]");
     assert.equal(await readout.count(), 0);
-    assert.equal(await page.locator(".sh-pace-title strong").textContent(), "16");
+    const chart = page.getByRole("group", { name: /Monthly sales: 16 sold/ });
+    const count = chart.locator(".sh-current");
+    assert.equal(await count.textContent(), "16");
+    const goal = page.locator(".sh-pace-title > span");
+    if (width === 390) assert.equal(await goal.textContent(), "Goal 20");
+    else assert.equal(await goal.count(), 0);
+    assert.equal(await page.locator(".sh-pace .mc-legend").textContent(), "New 10Used 6");
+    assert.doesNotMatch(await page.locator(".sh-pace .mc-legend").textContent(), /Total/);
+    const countFits = await count.evaluate(node => {
+      const text = node.getBBox();
+      const box = node.previousElementSibling.getBBox();
+      const view = node.ownerSVGElement.viewBox.baseVal;
+      return parseFloat(getComputedStyle(node).fontSize) === 14 &&
+        text.x >= box.x && text.x + text.width <= box.x + box.width &&
+        text.y >= box.y && text.y + text.height <= box.y + box.height &&
+        box.x >= view.x && box.x + box.width <= view.x + view.width &&
+        box.y >= view.y && box.y + box.height <= view.y + view.height;
+    });
+    assert.ok(countFits, "the larger plotted count fits inside its label and chart");
     await slider.focus();
     await page.waitForFunction(() => document.activeElement?.hasAttribute("data-sales-pace-scrub"));
     await slider.press("Home");
@@ -92,7 +110,7 @@ try {
           rect.left >= 0 && rect.right <= innerWidth;
       }), "Selected report chip fits inside the plot at the current text size");
     }
-    assert.equal(await page.locator(".sh-pace-title strong").textContent(), "16");
+    assert.equal(await page.locator(".sh-pace .sh-current").textContent(), "16");
     await slider.press("End");
     assert.equal(await slider.getAttribute("aria-valuenow"), "18");
     assert.equal(await slider.getAttribute("aria-valuetext"), "Dec 18, No report");
@@ -156,7 +174,7 @@ try {
       await page.waitForFunction(() =>
         document.querySelector("[data-sales-pace-scrub]")?.getAttribute("aria-valuetext") === "Jan 1, No report");
       assert.equal(await slider.getAttribute("aria-valuenow"), "1");
-      assert.equal(await page.locator(".sh-pace-title strong").textContent(), "2");
+      assert.equal(await page.locator(".sh-pace .sh-current").textContent(), "2");
       assert.equal(await readout.count(), 0);
       await slider.press("Home");
       assert.equal(await readout.locator("text").first().textContent(), "Jan 1 · No report");
@@ -283,7 +301,7 @@ async function checkIdentity() {
     current = { account: nextAccount, roster: nextRoster, units: .5, duplicate: true };
     await signIn();
     await expect("Dec 1, Report unavailable");
-    assert.equal(await page.locator(".sh-pace-title strong").textContent(), "16");
+    assert.equal(await page.locator(".sh-pace .sh-current").textContent(), "16");
     await page.getByRole("button", { name: /Coaching/i }).click();
     await page.getByRole("dialog", { name: /Coaching/i }).waitFor();
     console.log(engine.name(), "equal-stamp roster and account switch, delayed response, duplicate name, Coaching PASS");
