@@ -136,8 +136,9 @@
 
 /* Dimensions from the approved 393×852 Phone screen. Larger text may grow
    controls and wrap desk cells, without changing the configured desk count. */
+.sf-live.sales-phone-entry,
 .sf-live.sales-phone-joined:not(.sales-phone-queue) {
-  padding-top: max(calc(var(--sat, 0px) + 10px), 61px);
+  padding-top: calc(var(--sat, 0px) + 9px);
 }
 .sales-phone-joined-scene { display: grid; }
 .sales-phone-joined-scene .sales-phone-heading { min-height: 41px; }
@@ -175,7 +176,6 @@
 .sales-phone-console .sf-seg { min-height: 55px; }
 .sales-phone-day { min-height: min(216px, 85dvh); }
 @media (max-width: 350px), (max-height: 740px) {
-  .sf-live.sales-phone-joined:not(.sales-phone-queue) { padding-top: calc(var(--sat, 0px) + 10px); }
   .sales-phone-joined-scene .sales-phone-stage,
   .sales-phone-joined-scene[data-seated="true"] .sales-phone-stage { margin-top: 16px; }
 }
