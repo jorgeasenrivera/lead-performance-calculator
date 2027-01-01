@@ -77,5 +77,10 @@
          sign-in screen measures off its own mark. -->
     <div class="sage-spark" aria-hidden="true"></div>
     <script type="module" src="/src/main.jsx"></script>
+    <script type="module">
+      if (new URLSearchParams(location.search).get("frame-check") === "1") {
+        import("/scripts/device-frame/panel.mjs");
+      }
+    </script>
   </body>
 </html>
