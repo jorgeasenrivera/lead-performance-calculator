@@ -120,6 +120,8 @@ try {
 
   const waitTitle = expected => page.waitForFunction(t =>
     document.querySelector(".sh-pace-title")?.textContent === t, expected);
+  const waitCount = expected => page.waitForFunction(value =>
+    document.querySelector(".sh-pace .sh-current")?.textContent === value, expected);
   const foreground = () => page.evaluate(() => {
     document.dispatchEvent(new Event("visibilitychange"));
     window.dispatchEvent(new Event("pageshow"));
@@ -134,7 +136,8 @@ try {
   assert.deepEqual(await page.evaluate(() => window.awardWrites), []);
   boardMode = "zero";
   await foreground();
-  await waitTitle("January Pace0 of 23 goal");
+  await waitTitle("January PaceGoal 23");
+  await waitCount("0");
   assert.equal(reads, mounted + 1, "coalesce simultaneous foreground signals");
   assert.match(await chart.getAttribute("aria-label"), /Monthly sales: 0 sold/);
   await foreground();
@@ -146,7 +149,8 @@ try {
   await reloadBoard("december", true);
   await acknowledge("2026-12", "Unit 15.", "19", "15");
   await page.clock.fastForward(61000);
-  await waitTitle("December Pace19 of 23 goal");
+  await waitTitle("December PaceGoal 23");
+  await waitCount("19");
   await page.clock.setFixedTime(new Date("2027-01-01T05:00:00Z"));
   await page.clock.fastForward(61000);
   await waitTitle("January Pace");
@@ -156,12 +160,14 @@ try {
   boardMode = "goal";
   await foreground();
   await acknowledge(jan, "Goal made.", "7.5", "7");
-  await waitTitle("January Pace7.5 of 7 goal");
+  await waitTitle("January PaceGoal 7");
+  await waitCount("7.5");
   await foreground();
   await page.clock.fastForward(121000);
   assert.deepEqual(await page.evaluate(k => window.awardWrites.filter(([name]) => name === k), key(jan)), [[key(jan), "7"]]);
   await reloadBoard("goal");
-  await waitTitle("January Pace7.5 of 7 goal");
+  await waitTitle("January PaceGoal 7");
+  await waitCount("7.5");
   assert.equal(await award.count(), 0);
   assert.deepEqual(await page.evaluate(() => window.awardWrites), []);
   console.log(engine, "PASS enabled milestones, no stale key, valid December threshold and one January goal after recovery");
@@ -172,7 +178,10 @@ try {
   }
   boardMode = "fraction";
   await stage("half-credit: advance page clock", () => page.clock.fastForward(121000));
-  await stage("half-credit: wait for Pace title", () => waitTitle("January Pace0.5 sold"));
+  await stage("half-credit: wait for Pace title and plotted count", async () => {
+    await waitTitle("January Pace");
+    await waitCount("0.5");
+  });
   assert.equal(await award.count(), 0);
   assert.equal(await saved(jan), "7");
   await page.getByRole("button", { name: "Position", exact: true }).click();

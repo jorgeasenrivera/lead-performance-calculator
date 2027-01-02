@@ -24,7 +24,7 @@ try {
     await button("Sign in").click();
     for (const name of ["Close the round-up","Back to work"])
       await page.addLocatorHandler(button(name),item=>item.click());
-    await page.locator(".sh-pace-title").filter({hasText:/sold/}).waitFor();
+    await page.getByRole("group",{name:/Monthly sales: .* sold/}).waitFor();
     let defaultTitleSize;
     for (const mode of ["default","os","app"]) {
       const reduced = mode!=="default";

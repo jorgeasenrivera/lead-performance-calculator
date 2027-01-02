@@ -50,8 +50,7 @@ try {
     await home.waitFor();
     if (await home.getAttribute("aria-selected") !== "true") await home.tap();
     const chart = page.locator(".sh-pace .mc-trail svg");
-    const title = page.locator(".sh-pace-title");
-    await title.locator("strong").waitFor();
+    await chart.locator(".sh-current").waitFor();
     // Wait for the fixture's first historical delivery before capturing the graph.
     await page.waitForFunction(() =>
       document.querySelector(".sh-pace .mc-trail .edge")?.getAttribute("d").includes("L40.3 76.3"));
