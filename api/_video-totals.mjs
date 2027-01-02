@@ -40,12 +40,17 @@ function monthToDate(from, through) {
 
 // Only a single explicit range establishes coverage. A month or lone date
 // says nothing about the first day actually included in the file.
-export function videoFilenameCoverage(filename) {
+export function videoFilenameRange(filename) {
   const range = /^[^\d/\\]*(20\d{2}-\d{2}-\d{2})(?:[-_ ]*to[-_ ]*|[-_ –—]+)(20\d{2}-\d{2}-\d{2})\.csv$/i;
   const match = range.exec(String(filename ?? ""));
   if (!match) return null;
   const [, from, through] = match;
-  return monthToDate(from, through) ? { from, through } : null;
+  return validDate(from) && validDate(through) && from <= through ? { from, through } : null;
+}
+
+export function videoFilenameCoverage(filename) {
+  const range = videoFilenameRange(filename);
+  return range && monthToDate(range.from, range.through) ? range : null;
 }
 
 function total(rows, header, videosAt, ofAt) {

@@ -211,7 +211,6 @@ test("video attachments only advance qualified private MTD counts and never publ
     ["0", file("2026-12-01", "2026-12-31"), "2026-12-31", 0],
     ["412", undefined, "2026-12-31", 0],
     ["412", "video.csv", "2026-12-31", 0],
-    ["412", "video-2025-10-01_to_2025-10-31.csv", "2026-12-31", 0],
   ]) {
     const { out, db } = await run(seed, report(value, name, tail));
     assert.equal(out.code, 200, JSON.stringify(out.body));
@@ -222,5 +221,57 @@ test("video attachments only advance qualified private MTD counts and never publ
     assert.deepEqual(db.get(storeKey(other.id)), initial[storeKey(other.id)]);
     assert.doesNotMatch(JSON.stringify(db.get(boardKey(STORE.id))), /videoTotals/);
     seed = Object.fromEntries(db);
+  }
+});
+
+test("explicit out-of-month video ranges leave current email import state untouched", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2027-01-01T18:00:00Z") });
+  const initial = seeded();
+  initial[storeKey(STORE.id)].roster = [{ id: "p-fin", name: "Fin Smith", roleId: "sales" }];
+  initial[boardKey(STORE.id)] = { roles: [{ id: "sales" }] };
+  const send = (seed, type, coverage, count) => run(seed, message({
+    to: "lpc-classicmazda@hollercrmreports.com", subject: type,
+    filename: [type, coverage].filter(Boolean).join("-") + ".csv",
+    csv: (type === "appointment" ? [
+      "User,Appt Data,Appt Video,", "User,Total Scheduled,Video Day of Appt,Video Day of Appt %",
+      ...["Fin Smith", "Fictional Unlinked", "Grand Total"].map((name, i) =>
+        i === 1 ? `${name},0,0,0` : `${name},10,${count},${count / 10}`),
+    ] : [
+      "User,BH Lead,,,Engaged,,",
+      "User,Opps,Personalized Video,Personalized Video %,Opps,Personalized Video,Personalized Video %",
+      ...["Fin Smith", "Fictional Unlinked", "Grand Total"].map((name, i) =>
+        i === 1 ? `${name},0,0,0,0,0,0` : `${name},10,${count},${count / 10},10,${count},${count / 10}`),
+    ]).join("\n"),
+  }));
+  for (const [type, metric, olderCount] of [["appointment", "apptVideoDayPct", 7], ["video", "bhVideoPct", 8]]) {
+    const prior = "2026-12-01_to_2026-12-31";
+    const before = await send(initial, type, prior, olderCount);
+    const current = await send(initial, type, "2027-01-01_to_2027-01-01", 2);
+    const after = await send(Object.fromEntries(current.db), type, prior, olderCount);
+    const currentMonth = current.db.get(storeKey(STORE.id)).months["2027-01"];
+    assert.equal(current.out.code, 200, JSON.stringify(current.out.body));
+    assert.equal(currentMonth.stats['fin smith'][metric], 0.2);
+    assert.equal(currentMonth.videoTotals[metric].videos, 2);
+    assert.equal(currentMonth.imports["2027-01-01"][type], true);
+    assert.equal(before.out.code, 422, JSON.stringify(before.db.get(storeKey(STORE.id)).months));
+    assert.deepEqual(Object.fromEntries(before.db), initial);
+    assert.equal(after.out.code, 422);
+    assert.deepEqual(after.db, current.db);
+
+    for (const range of ["2026-12-10_to_2026-12-31", "2026-12-31_to_2027-01-01",
+      "2027-01-01_to_2027-01-02", "2027-02-01_to_2027-02-01"]) {
+      const { out, db } = await send(initial, type, range, olderCount);
+      assert.equal(out.code, 422, range);
+      assert.match(out.body.failures[0].why, /report range/);
+      assert.deepEqual(Object.fromEntries(db), initial);
+    }
+
+    for (const coverage of ["", "2026-12-31"]) {
+      const { out, db } = await send(initial, type, coverage, 3);
+      assert.equal(out.code, 200, JSON.stringify(out.body));
+      const month = db.get(storeKey(STORE.id)).months["2027-01"];
+      assert.equal(month.stats['fin smith'][metric], 0.3);
+      assert.equal(month.videoTotals?.[metric], undefined);
+    }
   }
 });
