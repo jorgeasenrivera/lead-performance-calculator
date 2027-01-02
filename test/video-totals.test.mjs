@@ -202,7 +202,7 @@ test("a Standard export qualifies for the month it is imported into", () => {
   const first = update("Standard-Video 2026-12-30 (1).csv");
   assert.deepEqual(first, { videos: 8, of: 10, from: "2026-12-01", through: "2026-12-30", exported: "2026-12-30" });
   const saved = { bhVideoPct: first };
-  assert.equal(videoRing({ videoTotals: saved }, "bhVideoPct", [40]).source, "Store report");
+  assert.equal(videoRing({ stats: { a: { videoUpdated: "2026-12-30" } }, videoTotals: saved }, "bhVideoPct", [40]).source, "Store report");
   assert.equal(update("Standard-Video 2026-12-30 (2).csv", "7", saved).videos, 7, "the same day again is a correction");
   assert.equal(update("Standard-Video 2026-12-29.csv", "1", saved), undefined, "an older pull is not");
   assert.equal(update("Standard-Video 2027-01-02.csv", "9", saved, "2026-12", "2027-01-02").through, "2026-12-31", "a finished month pulled in January");
