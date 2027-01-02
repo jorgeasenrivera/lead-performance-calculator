@@ -36,16 +36,22 @@ export function createManualSchedulerHandler({enabled=false,identity,draftHandle
    if(r.action==='load'||r.action==='save')return draftHandler({method:req.method,headers:req.headers,body:r.action==='load'?{op:'read',...scope,input:{kind:'draft'}}:{op:'save',...scope,requestId:r.requestId,input:{baseRev:r.baseRev,draft:r.draft}}},res);
    const actor=await identity.verifyToken(token);if(!actor)return res.status(401).json({error:'unauthenticated'});
    await resolveSchedulerAuthority({actor,request:{op:'publish',...scope,input:{}},profile:await identity.profileOf(actor.id),grantFor});
-   const prepared=await capture.capture({scope,actor,now:now(),requestId:r.requestId,...(r.staffingApproval?{staffingApproval:r.staffingApproval}:{})});
-   // Recheck immediately before releasing the roster review after asynchronous capture.
+   let prepared, reviewRequired;
+   try {
+    prepared=await capture.capture({scope,actor,now:now(),requestId:r.requestId,...(r.staffingApproval?{staffingApproval:r.staffingApproval}:{})});
+   } catch (error) {
+    if(error?.code!=='SOURCE_STAFFING_REVIEW')throw error;
+    reviewRequired=error;
+   }
+   // Recheck before returning either the captured plan or person-specific shortfalls.
    const current=await identity.verifyToken(token);if(current?.id!==actor.id)return res.status(401).json({error:'unauthenticated'});
    await resolveSchedulerAuthority({actor,request:{op:'publish',...scope,input:{}},profile:await identity.profileOf(actor.id),grantFor});
+   if(reviewRequired)return res.status(422).json({error:'staffing-review',draftRev:reviewRequired.draftRev,sourceEpoch:reviewRequired.sourceEpoch,shortfalls:reviewRequired.shortfalls});
    return res.status(200).json({version:'scheduler-manual-review/1',contextId:prepared.contextId,draftRevision:prepared.context.expected.head.draftRev,days:prepared.context.projection.map(p=>({personId:p.personId,days:p.days}))});
   }catch(error){
    const code=error?.code;const known={forbidden:403,unauthenticated:401,conflict:409,'idempotency-conflict':409,'invalid-request':400};
    if(known[code])return res.status(known[code]).json({error:code});
    if(code==='SOURCE_CONFLICT')return res.status(409).json({error:'conflict'});
-   if(code==='SOURCE_STAFFING_REVIEW')return res.status(422).json({error:'staffing-review',draftRev:error.draftRev,sourceEpoch:error.sourceEpoch,shortfalls:error.shortfalls});
    if(typeof code==='string'&&/^(MANUAL_|SOURCE_)/.test(code)){
     // Names who and which days still need hours, so the manager can fix them all.
     const missing=Array.isArray(error.missing)?error.missing.filter(m=>exact(m,['personId','day'])&&typeof m.personId==='string'&&m.personId.length<=80&&/^\d{4}-\d{2}-\d{2}$/.test(m.day)).slice(0,200):[];
