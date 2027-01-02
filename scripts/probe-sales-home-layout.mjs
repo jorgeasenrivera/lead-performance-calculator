@@ -124,7 +124,7 @@ async function checkInterrupt(page) {
     const stack=document.querySelector(".ar-stack"),pill=document.querySelector(".ar-ind");
     const frame=()=>new Promise(requestAnimationFrame);
     const at=()=>document.querySelector(".ar-tab.on").textContent;
-    const pos=()=>new DOMMatrix(getComputedStyle(pill).transform).m41/pill.getBoundingClientRect().width;
+    const pos=()=>{ const r=pill.getBoundingClientRect(); return r.left/r.width; };
     const send=(node,type,x)=>{
       const event=new Event("touch"+type,{bubbles:true,cancelable:true}), point={clientX:x,clientY:220};
       Object.defineProperties(event,{touches:{value:type==="end"?[]:[point]},changedTouches:{value:[point]}});
@@ -132,6 +132,7 @@ async function checkInterrupt(page) {
     };
     send(stack,"start",280);send(stack,"move",145);
     for(let i=0;i<60&&!stack.classList.contains("ar-dragging");i++)await frame();
+    const held=stack.querySelector(".ar-nxt > .q-page.sf").getBoundingClientRect().left;
     // A busy WebKit frame can span the entire crossing. Acquire the actual
     // incoming pane on mount, before the first paint, with the same frame cap.
     await new Promise((resolve,reject)=>{
@@ -157,9 +158,10 @@ async function checkInterrupt(page) {
     for(let i=0;i<8&&!stack.classList.contains("ar-dragging");i++)await frame();
     const moved=line.getBoundingClientRect().x-before,delta=(slot-pos())*innerWidth;
     send(target,"move",195);send(target,"end",195);
-    return {first,before,moved,delta,inside:stack.contains(target)};
+    return {first,held,width:innerWidth,before,moved,delta,inside:stack.contains(target)};
   });
   assert.equal(result.first,"Phone Line");
+  assert(Math.abs(result.held-(result.width-135))<2 && Math.abs(result.before-result.held)<2, JSON.stringify(result));
   assert(result.inside && result.before>55 && Math.abs(result.moved-25)<2 && Math.abs(result.delta-25)<2, JSON.stringify(result));
   await page.waitForFunction(()=>document.querySelector(".ar-tab.on").textContent==="Live Floor" &&
     !document.querySelector(".ar-stack.x,.ar-dragging,.ar-fly,.ar-room>.q-page.sf[style*='translate:']"));
@@ -237,7 +239,7 @@ try {
       const get=()=>p.evaluate(()=>Object.fromEntries([".sh-week-scroll",".sh-pace",".sh-today",".ar-bar"].map(key=>{
         const box=document.querySelector(key)?.getBoundingClientRect();return [key,box&&{x:box.x,width:box.width,height:box.height}];
       })));
-      if (width===393 && text==="Normal") {
+      if ((width===393 && text==="Normal") || (width===320 && text==="Largest")) {
         await p.emulateMedia({reducedMotion:"no-preference"});
         await p.waitForSelector(".ar-stack:not([data-sales-motion-root]) .mc-railw");
         await checkRailSwipe(p);

@@ -142,6 +142,16 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  // Restore exactly the reviewed room input before the zoom coordinate correction.
+  if (sha(source) === "d6a1fad64aa6598b83c53b30a115dc867615470a2c67b10c97468018c61dbe80") {
+    const lines = source.match(/[^\n]*\n|[^\n]+$/g);
+    lines.splice(8905, 2, "          ? { \"--ar-out0\": (cross.dx || 0) + \"px\",\n              \"--ar-in0\": \"calc(\" + (cross.dx || 0) + \"px + \" + (cross.dir > 0 ? 100 : -100) + \"%)\",\n");
+    lines.splice(8736, 1, "    const dx = drag.dx + \"px\";\n");
+    lines.splice(8716, 3, "          const index = new DOMMatrixReadOnly(getComputedStyle(ind).transform).m41 / ind.getBoundingClientRect().width;\n");
+    lines.splice(8694, 3, "");
+    source = lines.join("");
+    if (sha(source) !== "b6e214f27115e20dc563a04377f7095b036d1bbc90208d72f9e2fb9dc93a5194") throw Error("Room zoom inverse did not restore its reviewed base.");
+  }
   // The integrated Home room switch restores the exact reviewed polish input.
   if (sha(source) === "b6e214f27115e20dc563a04377f7095b036d1bbc90208d72f9e2fb9dc93a5194") {
     const lines = source.match(/[^\n]*\n|[^\n]+$/g);
