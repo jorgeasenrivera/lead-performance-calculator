@@ -34,6 +34,25 @@ export function importSnapshot(planner,index) {
 const sameShift=(a,b)=>['storeId','personId','date','endDate','startMinute','endMinute','timezone'].every(k=>a[k]===b[k]);
 export function reviewImport(planner,index,rows,choices={}) {
   if(planner.context(index,'2014-01-01').strictHours) throw Error('Import is unavailable for strict source data until verified.');
+  return reviewRows(planner,index,rows,choices);
+}
+
+// This review never mutates the planner or delegates to the preview Apply path.
+export function reviewStrictMonthImport(planner,index,{storeId,month,revision},rows) {
+  if(!validMonth(month)||!Number.isSafeInteger(revision)||revision<0) throw Error('An accepted strict draft revision is required.');
+  const context=planner.context(index,month+'-01');
+  if(context.strictHours!==true||context.store.id!==storeId) throw Error('The reviewed draft scope does not match.');
+  if(rows.some(row=>!validDate(row.raw.date)||row.raw.date.slice(0,7)!==month||row.raw.team))
+    throw Error('Import must cover one reviewed month and cannot edit team membership.');
+  const reviewed=reviewRows(planner,index,rows,{});
+  const diffs=[...reviewed.candidates].sort(([a],[b])=>a.localeCompare(b)).map(([date,after])=>({
+    date, before:structuredClone(planner.context(index,date).record), after:structuredClone(after),
+  }));
+  return {storeId,month,revision,snapshot:reviewed.snapshot,items:reviewed.items,diffs,
+    weeklyAudits:reviewed.weeklyAudits,blocked:reviewed.blocked};
+}
+
+function reviewRows(planner,index,rows,choices) {
   const snapshot=importSnapshot(planner,index),candidates=new Map(),items=[],membershipChanges=new Map(),declarations=new Map();
   for(const row of rows){
     const raw=row.raw,context=planner.context(index,raw.date),store=context.store;
@@ -130,6 +149,7 @@ export function reviewImport(planner,index,rows,choices={}) {
   return {index,storeId:planner.context(index,'2014-01-01').store.id,snapshot,items,candidates,weeklyAudits,membershipChanges:[...membershipChanges.values()],blocked:items.some(i=>i.state==='blocked'),applied:false};
 }
 export function applyImport(planner,review) {
+  if (!(review?.candidates instanceof Map) || planner.context(review.index,'2014-01-01').strictHours) throw Error('Import Apply is only available for preview drafts.');
   if(review.applied) return {changed:0,duplicate:true};
   if(importSnapshot(planner,review.index)!==review.snapshot)throw Error('The draft changed. Read and review the file again before applying.');
   if(review.blocked)throw Error('Resolve or skip every blocked row before applying.');
