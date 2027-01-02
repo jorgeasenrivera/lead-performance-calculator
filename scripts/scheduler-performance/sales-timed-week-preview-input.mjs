@@ -142,6 +142,13 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  if (sha(source) === "94cff405fcb76d714a8a06920c140a43a96a055edb4608cf5364cae29ef64353") {
+    const lines = source.match(/[^\n]*\n|[^\n]+$/g);
+    const slots = [[11691, 11692, ["                        : `hsl(${hueFromName(lbl)} 62% 46%)`) }}>{mine2 ? <SalesOwnBadge initials={letters} /> : letters}</i>;\n"]], [11119, 11120, ["        <span key={p2.id} data-id={p2.id} className=\"mcf-pip bh\" style={{ \"--p\": behindL(k), \"--rank\": ahead.length + 1 + k, transitionDelay: `${(ahead.length + 1 + k) * 40}ms` }}>{named && nameOf(p2) ? <><span data-rail-initials=\"\">{initialsOf(nameOf(p2))}</span><small data-floor-name=\"\">{nameOf(p2).split(/\\s+/)[0]}</small></> : <span data-rail-initials=\"\">{labelOf(p2.id)}</span>}</span>\n"]], [11115, 11116, ["          {named && nameOf(p2) ? <><span data-rail-initials=\"\">{initialsOf(nameOf(p2))}</span><small data-floor-name=\"\">{nameOf(p2).split(/\\s+/)[0]}</small></> : <span data-rail-initials=\"\">{labelOf(p2.id)}</span>}\n"]], [8898, 8899, ["    <SalesBadgeProvider accountId={motionAccount}>\n"]], [8888, 8897, []], [15, 16, ["import { SalesBadgePicker, SalesBadgeProvider, SalesOwnBadge, SalesProfileButton, useSalesBadge } from \"./SalesBadgePicker.jsx\";\n"]]];
+    for (const [start, end, previous] of slots) lines.splice(start, end - start, ...previous);
+    source = lines.join("");
+    if (sha(source) !== "3ee74a9a26af8968e899bcc95c92da300b590bd14f545e6c85e7aadec10b2d5d") throw Error("Shared badges inverse did not restore its reviewed base.");
+  }
   if (sha(source) === "3ee74a9a26af8968e899bcc95c92da300b590bd14f545e6c85e7aadec10b2d5d") {
     source = source.replace("<SalesBadgePicker name={meFull || meLabel} accountId=", "<SalesBadgePicker accountId=");
     if (sha(source) !== "6c4be7a3c4f49c01a81eb215adf157e58b4531e397a2c5644749a87fd07203af") throw Error("Badge name inverse did not restore its reviewed base.");

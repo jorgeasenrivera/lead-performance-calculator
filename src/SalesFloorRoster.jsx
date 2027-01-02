@@ -1,3 +1,4 @@
+import { SalesRosterBadge } from "./SalesBadgePicker.jsx";
 import React, { useId, useLayoutEffect, useRef, useState } from "react";
 import "./sales-floor-roster.css";
 
@@ -102,7 +103,7 @@ export function SalesFloorRoster({ active, reduced, line, nameOf, initials, ownI
         {!people.length && <li>Line clear</li>}
         {people.map((p,i) => <li key={p.id}>
           <i aria-hidden="true" className={"floor-person "+(p.id===ownId?"roster-you":p.status==="waiting"?
-            (i?"roster-blue":"roster-plum"):p.status==="customer"?"guest-mark":"break-mark")}>{initials(nameOf(p))}</i>
+            (i?"roster-blue":"roster-plum"):p.status==="customer"?"guest-mark":"break-mark")}><SalesRosterBadge person={p.id} initials={initials(nameOf(p))} /></i>
           <strong>{identities[i]}{p.id===ownId?" (You)":""}</strong>
           <span>{p.status==="waiting" ? (i ? "Waiting" : "Next in line") :
             ({customer:"With a guest", lunch:"At lunch", away:"Away"})[p.status] || "Not waiting"}</span>
