@@ -1,3 +1,5 @@
+import { validShortfallApproval } from '../scripts/scheduler-performance/staffing-policy.mjs';
+import { validDate } from '../scripts/scheduler-performance/shift-intervals.mjs';
 // Publish for one store and month: review the saved draft on the server, then
 // publish that exact review. Success is reported only when the server confirms
 // the new head; every other outcome leaves the draft and the team's schedule as
@@ -43,13 +45,19 @@ export function createSchedulerPublisher({auth, fetchImpl, requestId, timeoutMs 
   return Object.freeze({
     // expectedRev is the saved revision on screen. A review of any other
     // revision is not what the manager is looking at, so it is not published.
-    async publish({storeId, month, expectedRev, expectedEpoch}) {
+    async publish({storeId, month, expectedRev, expectedEpoch, staffingApproval}) {
       if (!revision(expectedRev) || expectedRev < 1 || !revision(expectedEpoch)) return failed('not-saved');
       const {call, end} = session(expectedEpoch);
       let attempt = null;
       try {
-        const review = await call({action: 'review', storeId, month, requestId: id()});
+        const review = await call({action: 'review', storeId, month, requestId: id(), ...(staffingApproval ? { staffingApproval } : {})});
         if (review.status === 422) {
+          if (review.payload?.error === 'staffing-review' && review.payload.draftRev === expectedRev &&
+              revision(review.payload.sourceEpoch) && review.payload.sourceEpoch > 0 &&
+              Array.isArray(review.payload.shortfalls) && review.payload.shortfalls.length > 0 &&
+              review.payload.shortfalls.length <= 200 && review.payload.shortfalls.every(item => validShortfallApproval({...item,reason:'review'}, validDate))) {
+            return failed('staffing-review', {draftRev:expectedRev, sourceEpoch:review.payload.sourceEpoch, shortfalls:review.payload.shortfalls});
+          }
           const short = Array.isArray(review.payload?.short) ? [...new Set(review.payload.short.filter(d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort() : [];
           if (short.length && !review.payload?.missing) return failed('short-days', {short: Object.freeze(short)});
           const missing = Array.isArray(review.payload?.missing) ? review.payload.missing
@@ -155,6 +163,7 @@ export function publishView(draft, publish, people) {
   else if (publish?.status === 'checking') message = `Publish not confirmed while Sage checks whether the team has ${name}.`;
   else if (unconfirmed) message = `Publish not confirmed, so check again before you publish ${name}.`;
   else if (publish?.status === 'missing-hours') message = missingHoursMessage(publish.missing, people, month);
+  else if (publish?.status === 'staffing-review') message = 'Review each staffing shortfall before publishing.';
   else if (publish?.status === 'short-days' && publish.short?.length) message = shortDaysMessage(publish.short, month);
   else if (publish?.status === 'failed') { message = `${name} didn't publish, so the team still has the last schedule.`; retry = settled; }
   else if (draft?.pending) message = 'Finish or cancel the open form to save it.';
@@ -162,5 +171,5 @@ export function publishView(draft, publish, people) {
   else if (unchanged) message = `The team has ${name} on their phones.`;
   else if (published && saved) message = `The team has the ${timeText(published.at)} schedule until you publish again.`;
   return Object.freeze({label, message, retry, check: unconfirmed, buttonText: `Publish ${name}`,
-    canPublish: settled && !working && !unconfirmed && !unchanged});
+    canPublish: settled && !working && !unconfirmed && !unchanged && publish?.status !== 'staffing-review'});
 }

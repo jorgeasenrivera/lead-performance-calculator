@@ -15,9 +15,9 @@ import { openGeneration } from "./generation-ui.mjs";
 import { teamsOnDay, membershipAt, assignedMembership, membershipMismatches, teamSnapshot, dayAbsence, absenceKind, absenceLabel } from "./team-model.mjs";
 import { balanceMarkup, teamDayMarkup, openTeamEditor, peopleTeamsMarkup, personTeamLabel } from "./team-ui.mjs";
 import { openScheduleImport } from "./import-ui.mjs";
-import { weeklyHoursAudit, weeklyHoursText, hoursLabel, mondayOf } from "./weekly-hours.mjs";
+import { weeklyHoursAudit, weeklyHoursText, hoursLabel as formatHours, mondayOf } from "./weekly-hours.mjs";
 import { timeLabel, displayTime, minute, employmentProblem, newShiftDefault } from "./shift-intervals.mjs";
-import { addDays } from "../scheduler-proposal/model.mjs";
+import { addDays, ruleFor } from "../scheduler-proposal/model.mjs";
 import {
   createPlanner,
   monthDays,
@@ -34,6 +34,7 @@ import { storeRuleDraft, applyStoreRuleForm, effectiveExceptions } from "./store
 import { setupBlank, carriedSetup } from "./setup-carry.mjs";
 import { assignmentSummary } from "./assignment-view.mjs";
 import { dayDemand, historicalCalendar, historicalAverageText } from "./demand-context.mjs";
+import { staffSettings, staffRuleFromSettings, personPolicySettings, weeklyPersonFromSettings } from "./staffing-settings.mjs";
 import { icon } from "./sage-icons.mjs";
 
 const SIGNALS = new Set(["scheduler-view", "scheduler-hide"]);
@@ -438,7 +439,7 @@ function renderNow(focusId, announcement = "") {
  <div class="month-navigation"><nav class="period-control" aria-label="${monthExpanded?'Month':'Week'} navigation"><button type="button" id="previous" aria-label="Previous ${monthExpanded?'month':'week'}" ${(monthExpanded?month==='2014-01':!validMonth(addDays(selectedDay,-7).slice(0,7)))?'disabled':''}>${icon("arrowleft")}</button><button id="period-heading" popovertarget="month-picker" aria-label="Choose month, ${monthLabel(month)}">${monthLabel(month)}</button><button type="button" id="next" aria-label="Next ${monthExpanded?'month':'week'}" ${(monthExpanded?month==='2100-12':!validMonth(addDays(selectedDay,7).slice(0,7)))?'disabled':''}>${icon("arrow")}</button></nav><button id="today">Today</button></div>
  <div id="month-picker" class="scheduler-popover" popover role="dialog" aria-label="Choose month"><label>Month (YYYY-MM)<input id="month" type="text" maxlength="7" value="${month}" min="2014-01" max="2100-12" pattern="[0-9]{4}-[0-9]{2}" placeholder="YYYY-MM" required></label><button data-dismiss="month-picker">Done</button></div>
 
- ${editing ? `<nav class="schedule-tools editor-tools" aria-label="Schedule tools"><strong class="editing-indicator" aria-label="Editing draft">Editing</strong><button id="direct-add" aria-label="Add shift" title="Add shift"><span aria-hidden="true" class="direct-plus">+</span></button><button id="generate-month" aria-label="Generate month" title="Generate month">${icon('calendar')}</button><button id="import-schedule" aria-label="Import schedule" title="Import schedule">${icon('arrow')}</button><button id="off-day-tools" aria-label="Move or copy off-day" title="Move or copy off-day">${icon('roundup')}</button>${lastOffDayUndo?.index===selected?'<button id="off-day-undo" aria-label="Undo off-day change">Undo</button>':''}<button id="setup" aria-label="Schedule setup" title="Schedule setup" aria-expanded="false" >${icon('gear')}</button></nav><section id="editor-setup" class="panel" hidden aria-label="Schedule setup"><h2 tabindex="-1">Schedule setup</h2><div class="actions"><button id="teams">Teams</button><button id="people">${icon("users")}People</button><button id="rules">${icon("clock")}Store hours</button></div><button id="close-setup">Back to month</button></section>${carryAskMarkup()||(firstTimeSetup()?`<section id="setup-start" class="panel setup-start" aria-label="Set up this store"><h2>Set up this store</h2><p>Add store hours and each person’s hours once. Later months keep them until you change them.</p><button type="button" class="primary" id="start-setup">Set up</button></section>`:'')}` : ""}
+ ${editing ? `<nav class="schedule-tools editor-tools" aria-label="Schedule tools"><strong class="editing-indicator" aria-label="Editing draft">Editing</strong><button id="direct-add" aria-label="Add shift" title="Add shift"><span aria-hidden="true" class="direct-plus">+</span></button><button id="generate-month" aria-label="Generate month" title="Generate month">${icon('calendar')}</button><button id="import-schedule" aria-label="Import schedule" title="Import schedule">${icon('arrow')}</button><button id="off-day-tools" aria-label="Move or copy off-day" title="Move or copy off-day">${icon('roundup')}</button>${lastOffDayUndo?.index===selected?'<button id="off-day-undo" aria-label="Undo off-day change">Undo</button>':''}<button id="setup" aria-label="Schedule setup" title="Schedule setup" aria-expanded="false" >${icon('gear')}</button></nav><section id="editor-setup" class="panel" hidden aria-label="Schedule setup"><h2 tabindex="-1">Schedule setup</h2><div class="actions"><button id="teams">Teams</button><button id="people">${icon("users")}People</button><button id="rules">${icon("clock")}Store hours</button>${localDraft ? '<button id="staff-policy">Staff scheduling policy</button><button id="weekly-policy">Weekly hours policy</button>' : ''}</div><button id="close-setup">Back to month</button></section>${carryAskMarkup()||(firstTimeSetup()?`<section id="setup-start" class="panel setup-start" aria-label="Set up this store"><h2>Set up this store</h2><p>Add store hours and each person’s hours once. Later months keep them until you change them.</p><button type="button" class="primary" id="start-setup">Set up</button></section>`:'')}` : ""}
  <section id="generation-sheet" class="panel" hidden aria-label="Monthly schedule generation"></section>
  <section id="off-day-sheet" class="panel" hidden aria-label="Off-day operation"></section>
  <section id="shift-sheet" class="panel" hidden aria-label="Shift operation"></section>
@@ -530,6 +531,10 @@ function renderNow(focusId, announcement = "") {
 
   if (editing) document.querySelector("#people").onclick = () => personSheet();
   if (editing) document.querySelector("#rules").onclick = () => storeSheet();
+  if (editing && localDraft) {
+    document.querySelector("#staff-policy").onclick = () => staffPolicySheet();
+    document.querySelector("#weekly-policy").onclick = () => weeklyPolicySheet();
+  }
   if (editing) { const start=document.querySelector("#start-setup"); if(start) start.onclick=()=>storeSheet(month+"-01",{firstTime:true}); }
   if (editing) for (const pick of document.querySelectorAll("[data-carry-hours]")) pick.onclick=()=>answerCarryAsk(pick.dataset.carryHours);
   document
@@ -938,7 +943,7 @@ function daySheet(day, openerId = `day-${day}`, focus = true) {
 function weeklyAuditMarkup(day, personId) {
   const people=draft().store.people.filter(p=>!personId||p.id===personId);
   const audits=people.map(p=>({person:p,audit:weeklyHoursAudit(day,p.id,date=>planner.context(selected,date))}));
-  return `<details class="weekly-hours-audit panel"><summary>Weekly hours · ${displayDate(mondayOf(day))} to ${displayDate(addDays(mondayOf(day),6))}</summary><p>Monday–Sunday · ${zoneLabel()}. Usual context is 40–50 hours, not a minimum. Below 40 does not automatically warn. Above 50 is an operational review prompt; it does not change assignments or eligibility.</p><ul>${audits.map(({person,audit})=>`<li><strong>${esc(person.name)}</strong>: ${esc(weeklyHoursText(audit))}${audit.confirmedCapConflicts.length?`<p>Separate confirmed hard-cap conflict: ${[...new Set(audit.confirmedCapConflicts.map(c=>hoursLabel(c.minutes)))].join(', ')}. Existing cap rules still apply.</p>`:''}${!audit.complete?`<p>Incomplete: ${esc([...new Set(audit.days.flatMap(d=>d.reasons))].join('; '))}. No within-range conclusion.</p>`:''}</li>`).join('')}</ul><p>Intervals are deduplicated per person, including split shifts and adjacent months. Break adjustments are unavailable${PREVIEW?' in this CSV preview':''}. These are scheduled interval hours, not paid or legal overtime hours; assigned hours do not establish availability.</p></details>`;
+  return `<details class="weekly-hours-audit panel"><summary>Weekly hours · ${displayDate(mondayOf(day))} to ${displayDate(addDays(mondayOf(day),6))}</summary><p>Monday–Sunday · ${zoneLabel()}. Usual context is 40–50 hours, not a minimum. Below 40 does not automatically warn. Above 50 is an operational review prompt; it does not change assignments or eligibility.</p><ul>${audits.map(({person,audit})=>`<li><strong>${esc(person.name)}</strong>: ${esc(weeklyHoursText(audit))}${audit.confirmedCapConflicts.length?`<p>Separate confirmed hard-cap conflict: ${[...new Set(audit.confirmedCapConflicts.map(c=>formatHours(c.minutes)))].join(', ')}. Existing cap rules still apply.</p>`:''}${!audit.complete?`<p>Incomplete: ${esc([...new Set(audit.days.flatMap(d=>d.reasons))].join('; '))}. No within-range conclusion.</p>`:''}</li>`).join('')}</ul><p>Intervals are deduplicated per person, including split shifts and adjacent months. Break adjustments are unavailable${PREVIEW?' in this CSV preview':''}. These are scheduled interval hours, not paid or legal overtime hours; assigned hours do not establish availability.</p></details>`;
 }
 // The store's own zone; the preview's fictional stores are Eastern.
 function zoneLabel() { return draft().store.timezone || "America/New_York"; }
@@ -981,12 +986,15 @@ function firstTimeSetup() {
 function personSheet(focusId = null, { firstTime = false } = {}) {
   const store = draft().store, people = store.people, day = selectedDay || month + "-01";
   if (!people.length) { const note = document.querySelector("#message"); if (note) note.textContent = "No people are on this store’s roster."; return; }
-  const row = p => `<fieldset class="person-row" data-person-row="${esc(p.id)}"><legend>${esc(p.name)}</legend><div class="person-row-hours"><label>From${hourSelect("start-" + p.id, p.start, 0, 23)}</label><label>Until${hourSelect("end-" + p.id, p.end, 1, 24)}</label><label>Weekly limit<input name="max-${esc(p.id)}" type="number" min="0" max="168" inputmode="numeric" value="${Number.isFinite(p.maxHours) ? p.maxHours : ""}"></label></div><div class="person-row-off" role="group" aria-label="${esc(p.name)} is off every"><span>Off every</span>${names.map((n, i) => `<label class="day-chip"><input type="checkbox" name="off-${esc(p.id)}" value="${i}" ${(p.off || []).includes(i) ? "checked" : ""}><span>${n}</span></label>`).join("")}</div></fieldset>`;
+  const availability = (p, field, min, max) => p.weeklyPolicy
+    ? `<input name="${field}-${esc(p.id)}" type="text" placeholder="HH:MM" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]${field==="end" ? "|24:00" : ""}" value="${Number.isInteger(p[field]*60) && p[field]!==null ? timeLabel(p[field]*60) : ""}">`
+    : hourSelect(field+"-"+p.id,p[field],min,max);
+  const row = p => `<fieldset class="person-row" data-person-row="${esc(p.id)}"><legend>${esc(p.name)}</legend><div class="person-row-hours"><label>${p.weeklyPolicy ? "Available from" : "From"}${availability(p,"start",0,23)}</label><label>${p.weeklyPolicy ? "Available until" : "Until"}${availability(p,"end",1,24)}</label><label>Weekly limit<input name="max-${esc(p.id)}" type="number" ${p.weeklyPolicy ? 'disabled' : ''} min="0" max="168" inputmode="numeric" value="${Number.isFinite(p.maxHours) ? p.maxHours : ""}"></label>${p.weeklyPolicy ? '<span>Use Weekly hours policy to change the maximum.</span>' : ''}</div><div class="person-row-off" role="group" aria-label="${esc(p.name)} is off every"><span>${p.weeklyPolicy ? "Recurring days off" : "Off every"}</span>${names.map((n, i) => `<label class="day-chip"><input type="checkbox" name="off-${esc(p.id)}" value="${i}" ${(p.off || []).includes(i) ? "checked" : ""}><span>${n}</span></label>`).join("")}</div></fieldset>`;
   const sheet = openSheet(
     `<h2>People</h2>${firstTime ? "<p>Step 2 of 2.</p>" : ""}<p>Hours each person can work, their weekly limit and the days they are always off. Leave a row empty when you don’t know yet.</p><form><div class="people-rows">${people.map(row).join("")}</div><p role="alert" id="error"></p><div class="actions"><button class="primary">Save people</button><button type="button" data-close>${firstTime ? "Skip for now" : "Cancel"}</button></div></form><details class="people-teams"><summary>Teams</summary>${peopleTeamsMarkup(store, day, planner.record(selected, day))}</details>`,
     "people", false, true, "all",
   );
-  const focusRow = id => sheet.querySelector(`[data-person-row="${CSS.escape(id)}"] select`)?.focus();
+  const focusRow = id => sheet.querySelector(`[data-person-row="${CSS.escape(id)}"] :is(select,input[type=text])`)?.focus();
   for (const button of sheet.querySelectorAll("[data-person-open]")) button.onclick = () => focusRow(button.dataset.personOpen);
   if (focusId) focusRow(focusId);
   sheet.querySelector("form").onsubmit = (e) => {
@@ -994,14 +1002,16 @@ function personSheet(focusId = null, { firstTime = false } = {}) {
     const f = new FormData(e.target), error = sheet.querySelector("#error"), next = new Map();
     const refuse = (message, id) => { error.textContent = message; feedback("refused"); if (id) focusRow(id); };
     for (const p of people) {
-      const start = f.get("start-" + p.id), end = f.get("end-" + p.id), max = String(f.get("max-" + p.id) ?? "").trim(), off = f.getAll("off-" + p.id).map(Number);
+      const start = f.get("start-" + p.id), end = f.get("end-" + p.id), max = String(p.weeklyPolicy ? p.maxHours ?? "" : f.get("max-" + p.id) ?? "").trim(), off = f.getAll("off-" + p.id).map(Number);
       if ((start === "") !== (end === "")) return refuse(`${p.name} needs both a From and an Until time, or neither.`, p.id);
-      if (start !== "" && +start >= +end) return refuse(`${p.name}’s Until time needs to be after the From time.`, p.id);
-      if (max !== "" && !(Number.isInteger(+max) && +max >= 0 && +max <= 168)) return refuse(`${p.name}’s weekly limit needs to be a whole number of hours, 168 or less.`, p.id);
+      const startHour = p.weeklyPolicy ? minute(start)/60 : +start;
+      const endHour = p.weeklyPolicy ? end === "24:00" ? 24 : minute(end)/60 : +end;
+      if (start !== "" && startHour >= endHour) return refuse(`${p.name}’s Until time needs to be after the From time.`, p.id);
+      if (!p.weeklyPolicy && max !== "" && !(Number.isInteger(+max) && +max >= 0 && +max <= 168)) return refuse(`${p.name}’s weekly limit needs to be a whole number of hours, 168 or less.`, p.id);
       const empty = start === "" && max === "" && !off.length;
       // A row with nothing in it stays unknown, including days off, so a blank row never reads as "never off".
       next.set(p.id, {
-        start: start === "" ? null : +start, end: end === "" ? null : +end,
+        start: start === "" ? null : startHour, end: end === "" ? null : endHour,
         maxHours: max === "" ? null : +max,
         off: empty && !Array.isArray(p.off) ? null : off,
       });
@@ -1024,6 +1034,96 @@ function personSheet(focusId = null, { firstTime = false } = {}) {
     if (!firstTime) returnToGeneration();
   };
 }
+function policyIssuesMarkup(list) {
+  return list.length
+    ? `<details><summary>Draft conflicts (${list.length})</summary><ul>${list.map(item => `<li>${esc(item)}</li>`).join("")}</ul></details>`
+    : "<p>No conflicts listed for this selection. Publication still requires server review.</p>";
+}
+
+function staffPolicySheet(effective = month + "-01") {
+  const store = draft().store, rule = ruleFor(store.rules, effective);
+  const issues = rows().flatMap(row => row.issues.map(issue => `${row.day} · ${issue}`));
+  const sheet = openSheet(
+    `<h2>Staff scheduling policy</h2>${policyIssuesMarkup(issues)}
+     <form>${staffSettings(rule, effective, month, esc)}
+     <p role="alert"></p><div class="actions"><button class="primary">Apply staff policy to draft</button><button type="button" data-close>Cancel</button></div></form>`,
+    "staff-policy", false, true, effective,
+  );
+  const form = sheet.querySelector("form");
+  const sync = () => { form.querySelector("[data-staff-fields]").disabled = !form.elements["staff-enabled"].checked; };
+  form.elements["staff-enabled"].onchange = sync;
+  sync();
+  form.elements.effective.onchange = event => {
+    if (monthDays(month).includes(event.target.value)) {
+      staffPolicySheet(event.target.value);
+      document.querySelector('#settings-sheet [name="effective"]').focus();
+    }
+  };
+  form.onsubmit = event => {
+    event.preventDefault();
+    if (refuseLocked()) return;
+    try {
+      if (!monthDays(month).includes(effective)) throw Error("Choose a date in this month.");
+      if (!form.elements["staff-enabled"].checked && !rule?.staffingPolicy) {
+        pendingSettings.delete(sheet.dataset.pendingKey);
+        render("setup", "No staff policy changes.");
+        return;
+      }
+      const next = staffRuleFromSettings(new FormData(form), rule, effective);
+      store.rules = store.rules.filter(existing => existing.effective !== effective)
+        .concat(next).sort((a, b) => a.effective.localeCompare(b.effective));
+      pendingSettings.delete(sheet.dataset.pendingKey);
+      markChanged();
+      render("setup", "Staff policy applied to this draft. Save the draft, then request server review.");
+    } catch (error) { form.querySelector('[role="alert"]').textContent = error.message; }
+  };
+}
+
+function weeklyPolicySheet(personId = draft().store.people[0]?.id, date = selectedDay || month + "-01") {
+  const store = draft().store, person = store.people.find(p => p.id === personId);
+  if (!person) return;
+  const audit = weeklyHoursAudit(date, personId, day => planner.context(selected, day));
+  const issues = audit.days.flatMap(day => day.reasons.map(reason => `${day.date} · ${reason}`));
+  if (person.weeklyPolicy?.minimumMinutes && (!person.weeklyPolicy.minimumBasis ||
+      Object.values(person.weeklyPolicy.minimumBasis).includes(null))) issues.unshift("Weekly target rules need confirmation.");
+  const sheet = openSheet(
+    `<h2>Weekly hours policy</h2>
+     <div class="fields"><label>Person<select data-policy-person>${store.people.map(p => `<option value="${esc(p.id)}" ${p.id===personId?'selected':''}>${esc(p.name)}</option>`).join("")}</select></label>
+     <label>Assignment date<input data-policy-date type="date" min="${month}-01" max="${monthDays(month).at(-1)}" value="${date}"></label></div>
+     <p>${audit.start} to ${audit.end} · ${formatHours(audit.knownMinutes)} scheduled. Vacation credit is reviewed separately.</p>
+     ${policyIssuesMarkup(issues)}
+     <form>${personPolicySettings(person, date, planner.record(selected,date), esc)}
+     <p role="alert"></p><div class="actions"><button class="primary">Apply weekly policy to draft</button><button type="button" data-close>Cancel</button></div></form>`,
+    "weekly-policy", false, true, `${personId}:${date}`,
+  );
+  const select = sheet.querySelector("[data-policy-person]"), dayInput = sheet.querySelector("[data-policy-date]");
+  select.onchange = () => { weeklyPolicySheet(select.value, date); document.querySelector("[data-policy-person]").focus(); };
+  dayInput.onchange = () => {
+    if (monthDays(month).includes(dayInput.value)) { weeklyPolicySheet(personId, dayInput.value); document.querySelector("[data-policy-date]").focus(); }
+  };
+  const form = sheet.querySelector("form");
+  const sync = () => {
+    form.querySelector("[data-weekly-fields]").disabled = !form.elements["weekly-enabled"].checked;
+    form.elements.cap.disabled = form.elements.maximum.value !== "capped";
+  };
+  form.elements["weekly-enabled"].onchange = sync;
+  form.elements.maximum.onchange = sync;
+  sync();
+  form.onsubmit = event => {
+    event.preventDefault();
+    if (refuseLocked()) return;
+    try {
+      const next = weeklyPersonFromSettings(new FormData(form), person, date);
+      pendingSettings.delete(sheet.dataset.pendingKey);
+      if (JSON.stringify(next) !== JSON.stringify(person)) {
+        store.people = store.people.map(p => p.id === personId ? next : p);
+        markChanged();
+      }
+      render("setup", "Weekly policy edits applied to this draft. Save the draft, then request server review.");
+    } catch (error) { form.querySelector('[role="alert"]').textContent = error.message; }
+  };
+}
+
 function storeSheet(effective = month + "-01", { firstTime = false } = {}) {
   const store = draft().store,
     r = storeRuleDraft(store.rules, effective),

@@ -20,6 +20,7 @@ export function ruleFromForm(rules, form) {
   const effective = form.get("effective");
   // Coverage edits must not silently create or replace a holiday exception.
   const holidays = storeRuleDraft(rules, effective).holidays;
+  const staffingPolicy = ruleFor(rules, effective)?.staffingPolicy;
   if (form.has("editHoliday")) {
     holidays[form.get("holiday")] = form.get("holidayState");
   }
@@ -32,6 +33,8 @@ export function ruleFromForm(rules, form) {
     useCapacity: form.has("useCapacity"),
     closedDays: form.getAll("closedDays").map(Number),
     holidays,
+    ...(staffingPolicy ? { staffingPolicy: { ...structuredClone(staffingPolicy),
+      holidayWindows: Object.fromEntries(Object.entries(staffingPolicy.holidayWindows).filter(([day]) => Object.hasOwn(holidays, day))) } } : {}),
   };
 }
 
