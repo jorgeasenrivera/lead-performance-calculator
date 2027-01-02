@@ -56,7 +56,7 @@ const bindingFixture=(planner,respond=()=>answer(200,{result:{kind:'draft',revis
   const auth={getSnapshot:()=>({principalEpoch:epoch,sessionReady:true,disposed:false}),getAccessToken:async()=> 'synthetic-bearer',subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn);}};
   const transport=createSchedulerDraftTransport({auth,codec:schedulerDraftCodec,requestId:()=> 'fixture-'+(++sequence),fetchImpl:manualDraftFetch(async(url,init)=>{const command=JSON.parse(init.body);calls.push({url,command});return respond(command);})});
   const editor={
-    reviewStrictImport:({month,revision,text,file},index)=>reviewStrictMonthImport(planner,index,{storeId:'store-a',month,revision},parseSchedule(text,file)),
+    reviewStrictImport:({month,revision,text,file,incomplete},index)=>reviewStrictMonthImport(planner,index,{storeId:'store-a',month,revision,incomplete},parseSchedule(text,file)),
     exportMonth:(month,index)=>{try{return{ok:true,...planner.exportMonth(index,month)};}catch(error){return{ok:false,reason:error.code||'scope'};}},
     reviewMaterialization:(month,index)=>{if(pending)return{ok:false,reason:'pending-choices'};try{return{ok:true,review:planner.reviewMaterialization(index,month)};}catch{return{ok:false,reason:'source-unavailable'};}},
     applyMaterialization:token=>{applies++;return planner.applyMaterialization(token);},
@@ -587,5 +587,45 @@ test('strict imported work round-trips through the existing save codec',async()=
   assert.equal(saves,1);
   assert.deepEqual(p.record(0,day).shifts.map(s=>[s.startMinute,s.endMinute,s.source.line]),[[555,1005,2]]);
   assert.deepEqual(p.record(0,month+'-03').off,['a']);
+ }finally{f.dispose();}
+});
+
+test('full incomplete month saves once and retrieves with unresolved work provenance',async()=>{
+ const month='2027-01',scope={storeId:'store-a',month};
+ const roster=Array.from({length:15},(_,i)=>({id:'p'+i,name:'Fictional '+i,off:null,start:null,end:null,maxHours:null}));
+ const makePlanner=()=>createPlanner([{...wireStore(),people:roster,memberships:[],rules:[]}],{strictHours:true});
+ const planner=makePlanner();
+ const rows=Array.from({length:31},(_,i)=>roster.map((p,j)=>
+  `${p.id},${month}-${String(i+1).padStart(2,'0')},${j===0?'09:00,17:00,work':j===1?',,vacation':j===2?',,unknown':',,off'}`).join('\n')).join('\n');
+ let saved=null, count=0, firstId;
+ const respond=command=>{
+  if(command.action==='load')return answer(200,{result:{kind:'draft',revision:saved?1:0,schedule:saved}});
+  if(saved){assert.equal(command.requestId,firstId);assert.deepEqual(command.draft,saved);return answer(200,{result:{head:{draftRev:1,publishedRev:0}},replayed:true});}
+  assert.equal(command.baseRev,0);assert.equal(command.storeId,scope.storeId);assert.equal(command.month,month);
+  saved=command.draft;firstId=command.requestId;count++;
+  throw Error('fixture lost receipt after commit');
+ };
+ const f=bindingFixture(planner,respond);
+ try{
+  await f.binding.load(month);
+  const csv='Person ID,Date,Start,End,Status\n'+rows;
+  const reviewed=f.binding.reviewImport(month,csv,'fixture.csv',true);
+  assert.equal(reviewed.blocked,false);assert.ok(reviewed.incomplete);assert.equal(count,0);
+  await f.binding.saveImport(month,reviewed.token);
+  assert.equal(planner.record(0,month+'-01'),null);
+  assert.equal(f.binding.getSnapshot().months[0].awaitingAcknowledgement,true);
+  await f.binding.retry(month);
+  assert.equal(count,1);
+  assert.equal(planner.record(0,month+'-01').shifts[0].source.kind,'CSV incomplete draft');
+  const reopened=makePlanner(), g=bindingFixture(reopened,respond);
+  try{
+   await g.binding.load(month);
+   const {projection}=reopened.exportMonth(0,month);
+   assert.equal(Object.keys(projection.overrides).length,31);
+   assert.equal(projection.overrides[month+'-31'].absences.p1.kind,'vacation');
+   assert.ok(projection.overrides[month+'-31'].unknownNotes.p2);
+   assert.deepEqual(projection.store.rules,[]);
+   assert.equal(reopened.record(0,'2026-12-31'),null);
+  }finally{g.dispose();}
  }finally{f.dispose();}
 });

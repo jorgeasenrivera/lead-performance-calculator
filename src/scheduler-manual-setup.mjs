@@ -71,6 +71,7 @@ export function manualDraftView(snapshot,month,error=null,{savedAt=null}={}){
   canRetry:active&&uncertain&&!busy&&entry?.awaitingAcknowledgement===true,
   recoverable:entry?.recoverable===true,recoveryNeedsSave:entry?.recoveryNeedsSave===true,
   canReview:active&&(entry?.loadAccepted===true||entry?.recoverable===true)&&!blocked,busy,pending,dirty,issue,
+  incompleteImport:Object.values(s?.draft?.overrides||{}).some(record=>record?.shifts?.some(shift=>shift.source?.kind==='CSV incomplete draft')),
   active,loaded:entry?.loadAccepted===true,blocked});
 }
 

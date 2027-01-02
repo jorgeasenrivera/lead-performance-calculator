@@ -459,6 +459,7 @@ function ScheduleDialog({hidden,closeRef,onClose,storeName,children,completion,d
         {draft.issue&&!draft.issue.startsWith('source-')&&(draft.canLoad||draft.canSave)&&<button type="button" onClick={()=>onDraftAction(draft.canLoad?'load':'save')}>Try again</button>}
         {draft.canLoad&&['source-review-stale','source-review-changed','source-status-unavailable'].includes(draft.issue)&&<button type="button" onClick={()=>onDraftAction('load')}>Reload draft</button>}
         {draft.canRetry&&<button type="button" onClick={()=>onDraftAction('retry')}>Save again</button>}
+        {draft.incompleteImport&&<p role="note">This draft contains imported shifts that had unresolved checks. Review store hours, availability, weekly limits, and any shared-week dates before publishing.</p>}
         {importPanel}
         {draft.recoveryNeedsSave&&draft.canSave&&<button type="button" onClick={()=>onDraftAction('save')}>Save recovered draft</button>}
         {(draft.sourceFacts>0||draft.recoverable)&&<button type="button" disabled={!draft.canReview} onClick={onReviewSources}>Review existing schedule</button>}
