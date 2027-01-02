@@ -1,0 +1,63 @@
+# The group upload page and the store pages around it, pictured before and after
+# and used through a real browser, against the mock. People here are made up.
+name: Group upload
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'api/group-upload.mjs'
+      - 'api/_group-upload.mjs'
+      - 'api/_video-totals.mjs'
+      - 'src/not-our-people.mjs'
+      - 'src/GroupUpload.jsx'
+      - 'src/ReportsStatus.jsx'
+      - 'src/group-upload.css'
+      - 'scripts/group-upload/**'
+      - '.github/workflows/group-upload.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  pictures:
+    name: Group upload (${{ matrix.engine }})
+    runs-on: ubuntu-latest
+    container: mcr.microsoft.com/playwright:v1.63.0-noble
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    env:
+      FEEL_BROWSER: ${{ matrix.engine }}
+      VITE_SUPABASE_URL: http://127.0.0.1:5433
+      VITE_SUPABASE_ANON_KEY: mock-anon-key
+      SAGE_MOCK_SEED_AT: 2026-12-18T16:00:00Z
+      PROBE_EVIDENCE_DIR: group-upload-pictures
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci
+      - run: npm i --no-save playwright@1.63.0
+      - name: Picture the screens before and after
+        shell: bash
+        run: |
+          node scripts/mock-supabase.mjs > /dev/null 2>&1 & mock=$!
+          app=
+          trap 'kill $mock $app 2>/dev/null || true' EXIT
+          look() {
+            npm run build > /dev/null
+            node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 5596 --strictPort > /dev/null & app=$!
+            for i in $(seq 1 60); do curl -sf http://127.0.0.1:5596 > /dev/null && break; sleep 0.5; done
+            VIEWS=$1 node scripts/group-upload/pictures.mjs
+            kill $app; wait $app 2>/dev/null || true
+          }
+          look before
+          node scripts/group-upload/manager-views.mjs --write
+          look after
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: group-upload-${{ matrix.engine }}
+          path: group-upload-pictures
+          if-no-files-found: error
+          retention-days: 30
