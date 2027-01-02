@@ -11281,21 +11281,36 @@ const openToOf = (store) => {
 };
 
 /* Visual treatment only: consumes the existing milestone, never a new sale. */
-function CornerMilestone({ mile, goalMade, units, daysLeft, onClose }) {
+function CornerMilestone({ mile, goalMade, units, daysLeft, returnFocus, onClose }) {
   const salesMotion = React.useContext(SalesMotion);
   const [closing, setClosing] = useState(false);
   const exit = useRef(null);
   const button = useRef(null);
+  const previousFocus = useRef(null);
   useEffect(() => {
+    previousFocus.current = document.activeElement;
     button.current?.focus({ preventScroll: true });
     return () => clearTimeout(exit.current);
   }, []);
+  const finish = () => {
+    if (document.activeElement === button.current || document.activeElement === document.body) {
+      const previous = previousFocus.current;
+      if (previous instanceof HTMLElement && previous !== document.body &&
+          previous.isConnected && !previous.closest("[inert], [hidden]")) {
+        previous.focus({ preventScroll: true });
+      }
+      if (document.activeElement === button.current || document.activeElement === document.body) {
+        returnFocus()?.focus({ preventScroll: true });
+      }
+    }
+    onClose();
+  };
   const dismiss = () => {
     if (exit.current !== null) return;
     buzz(8);
-    if (systemOrSalesMotion(salesMotion?.enabled)) { onClose(); return; }
+    if (systemOrSalesMotion(salesMotion?.enabled)) { finish(); return; }
     setClosing(true);
-    exit.current = setTimeout(onClose, 365);
+    exit.current = setTimeout(finish, 365);
   };
   const count = Number.isFinite(units) && units >= 0 ? units : null;
   const shown = count === null ? 0 : Math.min(7, Math.ceil(count));
@@ -13677,6 +13692,8 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
       {inShell && mile?.scope === homeScope && awardUnits != null && awardMonth === today().slice(0, 7) && !departureOwnsScreen && (
         <CornerMilestone key={mile.hit} mile={mile.hit} goalMade={mile.hit === awardGoal} units={awardUnits}
           daysLeft={Math.max(0, new Date(parseInt(date.slice(0, 4)), parseInt(date.slice(5, 7)), 0).getDate() - parseInt(date.slice(8, 10)))}
+          returnFocus={() => pageRef.current?.closest(".lpc")?.querySelector('.sales-room-dock [role="tab"][aria-selected="true"]')
+            || pageRef.current?.querySelector('.sf-pane-home.on .sh-week-scroll')}
           onClose={() => setMile(null)} />
       )}
       {appOpen && (
