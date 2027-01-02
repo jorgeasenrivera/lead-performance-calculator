@@ -354,17 +354,27 @@ test('January capture requires verified December and respects a January-only exc
  const data={__storeId:id,roster,departed:[],daysOff:{},forcedOff:{}},peopleFor=monthPeople(data);
  const people=peopleFor(month).map(p=>({...p,start:9,end:17,off:[],maxHours:40}));
  people[1].scheduleExclusions={[month]:'Authorized January scheduling roster'};
- const baseStore=store(id,people,[dec,jan]);
+ const crossover=[dec,'2026-12-29','2026-12-30','2026-12-31'];
+ people[1].maxHours=null;
+ people[1].end=19;
+ people[1].weeklyPolicy={version:1,maximum:'uncapped',minimumMinutes:2400,vacationMinutes:{},recurringOffExceptions:{},
+  minimumBasis:{breaks:'scheduled-intervals',leave:'dated-vacation-credit',partialWeek:'manual-review',shortfall:'manager-review'}};
+ const baseStore=store(id,people,[...crossover,jan]);
+ baseStore.rules[0].close=19;
+ baseStore.people[0].end=19;
  baseStore.planningPolicy=null;
  baseStore.rules[0].staffingPolicy={version:1,staffWindows:Array(7).fill(null),
-  holidayWindows:{[dec]:[540,1020],[jan]:[540,1020]},dailyHeadcount:[1,2,1,1,1,1,'exempt'],
+  holidayWindows:Object.fromEntries([...crossover,jan].map(date=>[date,[540,1140]])),dailyHeadcount:[1,2,1,1,1,1,'exempt'],
   concurrentCoverage:false,headcountShortfall:'manager-review'};
  const heads={},versions=[];
  for(const m of span.months){
   const working=m===month?['a']:['a','b'],date=m===month?jan:dec;
   const draft={storeId:id,month:m,store:{people:copy(people),rules:copy(baseStore.rules),teams:[],memberships:copy(baseStore.memberships),timezone:zone},
    overrides:{[date]:{on:working,off:[],shifts:working.map(person=>shift(id,person,date)),breaksKnown:true}}};
-  if(m!==month)delete draft.store.people[1].scheduleExclusions;
+  if(m!==month){
+   delete draft.store.people[1].scheduleExclusions;
+   for(const date of crossover)draft.overrides[date]={on:['b'],off:['a'],shifts:[shift(id,'b',date,540,1140)],breaksKnown:true};
+  }else delete draft.store.people[1].weeklyPolicy;
   heads[m]={draft_rev:1,published_rev:0,last_audit_hash:null,audit_revision:0};
   versions.push({store_id:id,month:m,kind:'draft',rev:1,version_text:roundTrip(draft)});
  }
@@ -386,7 +396,12 @@ test('January capture requires verified December and respects a January-only exc
  const january=assembled.snapshot.reviewInput;
  assert.equal(january.months['2026-12'].overrides[dec].shifts.find(s=>s.personId==='b').startMinute,540);
  assert.equal(january.months[month].store.people.find(p=>p.id==='b').scheduleExclusions[month],'Authorized January scheduling roster');
- assert.equal(review.reviewMonth(january,{sha256:hash}).openIssues,0);
+ const reviewed=review.reviewMonth(january,{sha256:hash});
+ assert.equal(reviewed.openIssues,0);
+ assert.equal(reviewed.weeklyAudits.find(w=>w.start===dec&&w.personId==='b').weeklyTarget.scheduledMinutes,2400);
+ const shortened=copy(raw);
+ reseal(shortened,'2026-12',draft=>{draft.overrides[dec].shifts[0].endMinute=1080;});
+ assert.throws(()=>assembleManualSource(shortened),error=>error.code==='SOURCE_STAFFING_REVIEW'&&error.shortfalls.some(item=>item.personId==='b'&&item.actual===2340&&item.target===2400));
  assert.throws(()=>assembleManualSource(raw,{staffingApproval:{...staffingApproval,sourceEpoch:2}}),/SOURCE_CONFLICT/);
  const spoofed=copy(raw);
  reseal(spoofed,month,draft=>{draft.store.people[0].scheduleExclusions={[month]:'Client-only reason'};});

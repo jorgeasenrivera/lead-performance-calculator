@@ -421,7 +421,8 @@ export function reviewMonth(raw, { sha256 } = {}) {
         const scopeMonth = date.slice(0, 7);
         if (known?.scheduleExclusions?.[scopeMonth] !== value?.scheduleExclusions?.[scopeMonth])
           issue("Scheduler exclusion differs from the captured policy.");
-        if ((known?.weeklyPolicy || value?.weeklyPolicy) &&
+        if (!(excludedFromSchedule(known, date) && excludedFromSchedule(value, date)) &&
+            (known?.weeklyPolicy || value?.weeklyPolicy) &&
             canonicalJson([known?.weeklyPolicy, known?.maxHours, known?.off]) !== canonicalJson([value?.weeklyPolicy, value?.maxHours, value?.off]))
           issue("Weekly policy differs from the captured policy.");
       }
@@ -440,25 +441,27 @@ export function reviewMonth(raw, { sha256 } = {}) {
       weeklyAudits.push(audit);
       const contexts = hasPolicy ? audit.days.map(({ date }) => planner.context(0, date)) : [];
       const versions = contexts.map(c => c.store.people.find(p => p.id === personId));
-      const weeklyPolicies = versions.map((p, i) => excludedFromSchedule(p, audit.days[i].date) ? undefined : p?.weeklyPolicy);
+      const eligible = versions.map((p, i) => !excludedFromSchedule(p, audit.days[i].date));
+      const weeklyPolicies = versions.map((p, i) => eligible[i] ? p?.weeklyPolicy : undefined);
       const activePolicies = weeklyPolicies.filter(Boolean);
       const issue = reason => completenessIssues.push({ date: start, personId, reason });
       if (activePolicies.length) {
         if (versions.some((p,i) => !excludedFromSchedule(p, audit.days[i].date) && weeklyCapMinutes(p) === null)) issue("Weekly maximum is unknown across the complete week.");
         const numericCaps = versions.filter((p,i) => !excludedFromSchedule(p, audit.days[i].date)).map(weeklyCapMinutes).filter(Number.isFinite);
         if (numericCaps.some(cap => audit.knownMinutes > cap)) issue("Weekly hours exceed a known cap.");
-        const targets = new Set(weeklyPolicies.map(policy => policy?.minimumMinutes ?? null));
+        const targets = new Set(weeklyPolicies.filter((_, i) => eligible[i]).map(policy => policy?.minimumMinutes ?? null));
         if (targets.size > 1) issue("Weekly minimum changed or is unavailable across the complete week.");
         const minimum = Math.max(0, ...activePolicies.map(policy => policy.minimumMinutes ?? 0));
         if (minimum > 0) {
           const basis = activePolicies[0].minimumBasis;
-          const basisKnown = activePolicies.length === 7 && basis && Object.values(basis).every(value => value !== null) &&
+          const basisKnown = activePolicies.length === eligible.filter(Boolean).length && basis && Object.values(basis).every(value => value !== null) &&
             activePolicies.every(policy => canonicalJson(policy.minimumBasis) === canonicalJson(basis));
           if (!basisKnown) issue("Weekly minimum policy needs confirmed break, leave, partial-week and shortfall rules.");
-          const partial = versions.some((p, i) => !p || employmentProblem(p, audit.days[i].date));
+          const partial = versions.some((p, i) => eligible[i] && (!p || employmentProblem(p, audit.days[i].date)));
           if (partial) issue("Partial employment week needs review.");
           let vacationMinutes = 0, leaveKnown = true;
           for (const [i, day] of audit.days.entries()) {
+            if (!eligible[i]) continue;
             const kind = contexts[i].record?.absences?.[personId]?.kind;
             const policy = weeklyPolicies[i];
             const enteredCredit = policy?.vacationMinutes[day.date];
@@ -480,7 +483,7 @@ export function reviewMonth(raw, { sha256 } = {}) {
             }
           }
           const complete = Boolean(basisKnown && !partial && targets.size === 1 && leaveKnown &&
-            audit.days.every(day => day.reasons.every(reason => reason === "Break information unavailable")));
+            audit.days.every((day, i) => !eligible[i] || day.reasons.every(reason => reason === "Break information unavailable")));
           audit.weeklyTarget = { minimumMinutes: minimum, scheduledMinutes: audit.knownMinutes, vacationMinutes, complete };
           const credited = audit.knownMinutes + vacationMinutes;
           if (complete && credited < minimum &&
