@@ -118,7 +118,7 @@ const browser = await engine.launch({ executablePath });
    assert.equal(await requestedTab.getAttribute("aria-selected"),"true");
    assert.equal(await page.locator(".sf-panes.sf-held").count(),0);
    const grabStyle = await grab.evaluate(button => getComputedStyle(button).backgroundImage);
-   assert(grabStyle.includes("162deg, rgb(225, 214, 255), rgb(170, 146, 255) 69%"), grabStyle);
+   assert(grabStyle.includes("162deg, rgb(225, 214, 255), rgb(160, 155, 255) 69%"), grabStyle);
    assert.deepEqual(await grab.evaluate(button => {
      const style = getComputedStyle(button);
      return [style.color, style.borderTopColor];
@@ -251,7 +251,7 @@ const browser = await engine.launch({ executablePath });
    assert.deepEqual(await page.locator(".room-claim-action").evaluate(button => {
      const style = getComputedStyle(button);
      return [style.backgroundColor, style.color];
-   }), ["rgb(170, 146, 255)", "rgb(37, 16, 67)"]);
+   }), ["rgb(160, 155, 255)", "rgb(37, 16, 67)"]);
    if (evidence && mode === "flight") await page.screenshot({
      path: `${evidence}/grab-confirm-${engine.name()}-${pane.replaceAll(" ", "-")}.png`,
    });
