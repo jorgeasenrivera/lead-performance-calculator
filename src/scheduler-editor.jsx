@@ -41,6 +41,7 @@ export default function SchedulerEditor({store,data,timezone,now,principalEpoch,
           try{handle.view({day:month+'-01',store:built.stores[0].id});return true;}catch{return false;}
         },
         currentViewMonth:viewMonth,requestClose,retire:()=>{if(mounted.current?.api===api)mounted.current.readyOff?.();offBinding?.();binding?.dispose();bindingAttention=false;handle.dispose();},
+        reviewStrictImport:(...args)=>handle.reviewStrictImport(...args),
         reviewMaterialization:(...args)=>handle.reviewMaterialization(...args),applyMaterialization:(...args)=>handle.applyMaterialization(...args),
         exportMonth:(...args)=>handle.exportMonth(...args),acknowledgeMonth:(...args)=>handle.acknowledgeMonth(...args),
         reviewRecovery:(...args)=>handle.reviewRecovery(...args),confirmRecovery:(...args)=>handle.confirmRecovery(...args),
