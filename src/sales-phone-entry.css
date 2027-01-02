@@ -353,3 +353,64 @@
   border-color: #ebcd8bb0; background: #f1d79b1c; color: #fce6ab;
 }
 .sales-phone-desk-cells [data-desk-state="held"] { border-color: #e2f0ff; color: #19364c; }
+
+/* The entry deck and pass share the Floor entrance's vertical lanes. Allow
+   extra desk rows and wrapped text to grow in the Phone scrollport. */
+.sf-live.sales-phone-entry {
+  gap: 0;
+  padding-top: calc(var(--sat,0px) + 7px);
+}
+
+.sales-phone-entry > :is(.sales-phone-entry-deck, .mcf-track) {
+  display: grid;
+  align-items: center;
+  min-height: var(--room-entry-track);
+  margin-block: var(--room-entry-start) var(--room-entry-track-gap);
+}
+.sales-phone-entry > .mcf-track { height: var(--room-entry-track); }
+.sales-phone-entry-deck .sales-phone-desk-cells {
+  grid-template-columns: repeat(auto-fit, minmax(calc(42px / var(--sftxt,1)), 1fr));
+}
+.sales-phone-entry-deck .sales-phone-desk-cells > span { min-height: calc(50px / var(--sftxt,1)); }
+.sales-phone-entry-deck .sales-phone-desk-traces { height: calc(29px / var(--sftxt,1)); }
+.sales-phone-entry-card[data-eligible="true"] { grid-template-columns: minmax(0, 1fr); }
+.sales-phone-entry-card[data-eligible="true"] h2 {
+  font: 800 clamp(26px,8.65vw,34px)/1.15 var(--font-display);
+  letter-spacing: -.045em;
+}
+.sales-phone-entry-card[data-eligible="true"] p { font-size: 14px; line-height: 1.5; }
+.sales-phone-entry-card[data-eligible="true"] .sales-phone-entry-count { font-size: .8em; order: 1; }
+.sales-phone-entry-badge { width: calc(74px / var(--sftxt,1)); height: calc(74px / var(--sftxt,1)); }
+.sales-phone-entry-card .sales-phone-entry-join { min-height: calc(65px / var(--sftxt,1)); }
+.sales-phone-entry-join strong { min-width: 0; overflow-wrap: anywhere; }
+@media (min-height:681px) {
+  .sales-phone-entry-card[data-eligible="true"] .sales-phone-entry-pass { margin-bottom: 25px; }
+  .sales-phone-entry-card[data-eligible="true"] h2 + p { margin-top: 18px; }
+}
+@media (max-height:680px) {
+  .sf-live.sales-phone-entry { padding-inline: 12px; padding-top: calc(var(--sat,0px) + 4px); }
+  .sales-phone-entry > :is(.sales-phone-entry-deck, .mcf-track) { margin-block: 1px 0; }
+  .sales-phone-entry > .sales-phone-heading { min-height: 34px; }
+  .sales-phone-entry > .sales-phone-heading h1 { font-size: 22px; }
+  .sales-phone-entry > .sales-phone-heading > span {
+    width: calc(35px / var(--sftxt,1));
+    height: calc(35px / var(--sftxt,1));
+  }
+  .sales-phone-entry-card[data-eligible="true"] { gap: 5px; padding: 8px 0; }
+  .sales-phone-entry-card .sales-phone-entry-join { margin-top: 0; }
+}
+
+/* Joined rooms share the toolbar lane. Wide waiting scenes can also use the
+   Floor queue's starting lane, while the taller desk deck stays in flow. */
+.sf-live.sales-phone-joined:not(.sales-phone-queue) {
+  padding-top: calc(var(--sat,0px) + 7px);
+}
+@media (min-width:351px) and (min-height:741px) {
+  .sales-phone-joined-scene:has(.sales-phone-queue-rail[data-status="waiting"]) .sales-phone-stage {
+    margin-top: var(--room-entry-start);
+    padding-top: 0;
+  }
+  .sales-phone-joined-scene:has(.sales-phone-queue-rail[data-status="waiting"]) .sales-phone-scene {
+    padding-top: 0;
+  }
+}
