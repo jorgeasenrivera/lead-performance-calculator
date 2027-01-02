@@ -11684,7 +11684,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
         </button>}
         {onYou && <SalesProfileButton initials={initialsOf(meFull || meLabel || "")} onClick={onYou} />}
       </div>
-      <SalesHomeWeek today={date} offDays={calendarOff} openDay={openScheduleDay} calendarIcon={<PixIcon glyph="calendar" size={17} />} />
+      <SalesHomeWeek today={date} offDays={calendarOff} openDay={openScheduleDay} />
       <SalesHomeHero mode={homeMode} reduce={homeMotion?.effective}
         pace={(
           <div className={"mc-hero sh-pace" + (paceState ? " mc-" + paceState : "")}>

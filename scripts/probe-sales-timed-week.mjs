@@ -39,7 +39,7 @@ try {
    if (textScale===200) await p.evaluate(()=>document.documentElement.style.fontSize="200%");
    await p.getByRole("group",{name:/Monthly sales: .* sold/}).waitFor();
    const pace=await p.locator(".sh-pace").textContent();
-   await p.getByRole("button",{name:"Open schedule for today"}).click();
+   await p.locator('.sh-week-day[aria-current="date"]').click();
    const month=p.getByRole("button",{name:"Month",exact:true});
    await month.waitFor();
    const cdp=engine===chromium ? await c.newCDPSession(p) : null;

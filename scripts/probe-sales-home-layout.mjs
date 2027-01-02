@@ -477,7 +477,7 @@ try {
         return selected && home && !home.closest("[inert]") && Math.abs(rail.scrollLeft) <= 2 &&
           !rail.classList.contains("sf-ramp") && !document.querySelector(".ar-stack.x");
       });
-      await p.getByRole("button",{name:"Open schedule for today"}).click();
+      await p.locator('.sh-week-day[aria-current="date"]').click();
       await p.getByRole("button",{name:"Next month"}).waitFor();
       measurements.push({width,height,text,scale,candidate});
       console.log(engine.name(),width,text,"Home, off-floor rail, Coaching, Floor routing, Schedule PASS");
