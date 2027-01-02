@@ -681,7 +681,7 @@ export default async function handler(req, res) {
     const failures = [];
 
     const importDay = todayET();
-    const importMonth = importDay.slice(0, 7);
+    const importMonthStart = importDay.slice(0, 7) + "-01";
     for (const a of csvs) {
       const text = Buffer.from(a.content).toString("utf8").replace(/^\ufeff/, "");
       const { data: rows, errors } = Papa.parse(text, { skipEmptyLines: true });
@@ -723,9 +723,9 @@ export default async function handler(req, res) {
       }
       const range = type === "appointment" || type === "video" ? videoFilenameRange(a.filename) : null;
       // The store writer uses this Eastern processing date for month-to-date figures.
-      // Refuse an explicit incompatible range before any part of the file can land.
-      if (range && (range.from.slice(0, 7) !== importMonth || range.through > importDay)) {
-        const why = `report range ${range.from} to ${range.through} is outside ${importMonth} through ${importDay}`;
+      // Refuse an explicit entirely earlier range before any part of the file can land.
+      if (range && range.through < importMonthStart) {
+        const why = `report range ${range.from} to ${range.through} ends before the import month starts (${importMonthStart})`;
         skippedFiles.push({ file: a.filename, why });
         failures.push({ file: a.filename, why });
         continue;
