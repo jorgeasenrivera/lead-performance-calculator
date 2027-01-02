@@ -211,3 +211,16 @@ test("a Standard export qualifies for the month it is imported into", () => {
   assert.deepEqual(videoFilenameCoverage("Standard-Appointment 2026-12-30.csv", "2026-12"),
     { from: "2026-12-01", through: "2026-12-30", exported: "2026-12-30" });
 });
+
+test("another store's Standard export cannot set this store's ring", () => {
+  const exported = { videos: 9, of: 10, from: "2026-12-01", through: "2026-12-26", exported: "2026-12-26" };
+  const ring = (stats, metric = "bhVideoPct") =>
+    videoRing({ stats, videoTotals: { [metric]: exported } }, metric, [40], ["A"], "2026-12");
+  assert.equal(ring({ a: { bhVideoPct: 0.2, videoUpdated: "2026-12-26" } }).source, "Store report");
+  assert.equal(ring({ a: { bhVideoPct: 0.2, videoUpdated: "2026-12-27" } }).rate, 0.9);
+  const stale = ring({ a: { bhVideoPct: 0.2, videoUpdated: "2026-12-20" } });
+  assert.deepEqual([stale.source, stale.rate], ["Associate average", 0.2]);
+  assert.equal(ring({ a: { appointmentUpdated: "2026-12-26" } }).source, "No report");
+  assert.equal(ring({}).source, "No report");
+  assert.equal(ring({ a: { appointmentUpdated: "2026-12-26" } }, "apptVideoDayPct").source, "Store report");
+});

@@ -129,6 +129,15 @@ export function videoCoverageUpdates(previous, rows, type, filename, month, toda
   return updates;
 }
 
+// A Standard export carries no store name, and one store's file can be uploaded
+// to another. Its people are then all held or excluded, so nobody here is stamped
+// by it. Use its counts only when somebody at this store was updated since.
+function landedHere(month, metric, pair) {
+  if (!pair?.exported) return true;
+  const stamp = metric === "apptVideoDayPct" ? "appointmentUpdated" : "videoUpdated";
+  return Object.values(month?.stats || {}).some(person => person?.[stamp] >= pair.through);
+}
+
 export function videoRing(month, metric, goals, associateNames = [], monthKey) {
   const frequencies = new Map();
   for (const goal of goals) {
@@ -137,7 +146,8 @@ export function videoRing(month, metric, goals, associateNames = [], monthKey) {
   const goal = [...frequencies].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? null;
   const pair = month?.videoTotals?.[metric];
   const weighted = monthToDate(pair?.from, pair?.through) && (!monthKey || pair.from.slice(0, 7) === monthKey) &&
-    validCount(pair?.videos) && validCount(pair?.of) && pair.of > 0 && pair.videos <= pair.of;
+    validCount(pair?.videos) && validCount(pair?.of) && pair.of > 0 && pair.videos <= pair.of &&
+    landedHere(month, metric, pair);
   const reported = weighted ? [] : [...new Set(associateNames.map(clean).filter(Boolean))]
     .map(name => month?.stats?.[name]?.[metric])
     .filter(rate => Number.isFinite(rate) && rate >= 0 && rate <= 1);
