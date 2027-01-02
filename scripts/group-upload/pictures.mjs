@@ -6,7 +6,7 @@
  *   VIEWS=after  node scripts/group-upload/pictures.mjs    with manager-views.mjs applied
  *
  * "after" also uploads the two fictional files through the page, undoes them,
- * and drops both kinds of Video report on a store page, against the route's own code with a
+ * and drops three kinds of Video report on a store page, against the route's own code with a
  * store of rows in memory. People and stores here are made up.
  */
 import assert from "node:assert/strict";
@@ -109,12 +109,17 @@ async function manager(size) {
     await shot("import", true);
     await page.locator(".import").screenshot({ path: `${OUT}/${tag}-${mobile ? "phone" : "desktop"}-import-only.png` });
     if (after) {
-      /* The page is the backstop, so it still takes a store's own file. */
-      const one = { ...files()[0], name: `Standard-Video ${DAY}.csv`, buffer: Buffer.from(files()[0].buffer.toString().split("\r\n").filter((l, i) => i < 2 || l.startsWith(STORES[0])).map((l) => l.replace(/^[^,]*,/, "")).join("\r\n")) };
-      await page.locator(".dropzone.dz2 input[type=file]").setInputFiles([one, files()[0]]);
+      /* The page is the backstop, so it still takes a store's own file, and
+         turns away the group's and another store's. */
+      const top = files()[0].buffer.toString().split("\r\n").slice(0, 2);
+      const one = (names, n) => ({ name: `Standard-Video ${DAY} (${n}).csv`, mimeType: "text/csv",
+        buffer: Buffer.from([...top, ...names.map((p) => v("x", p, [9, 5], [14, 4]))].map((l) => l.replace(/^[^,]*,/, "")).join("\r\n")) });
+      await page.locator(".dropzone.dz2 input[type=file]").setInputFiles([one(["Marisol Vantry", "Dev Okonjo", "Priya Ramanan"], 1), one(people(0), 2), files()[0]]);
+      await page.getByText("3 associates updated", { exact: false }).waitFor();
       await page.getByText("has every store in it", { exact: false }).waitFor();
-      await page.getByText("held rather than added", { exact: false }).waitFor();
-      console.log("PASS the Import page takes a store's own file and turns the group's away");
+      await page.getByText("looks like another store's report", { exact: false }).waitFor();
+      await shot("import-other-store");
+      console.log("PASS the Import page takes a store's own file and turns away the group's and another store's");
     }
   } catch (e) { console.error("showing:", await page.locator("select.view-select").inputValue({ timeout: 2000 }).catch(() => "no store picker")); await shot("FAILED").catch(() => {}); throw e; }
   finally { await ctx.unrouteAll({ behavior: "ignoreErrors" }); await ctx.close(); }

@@ -101,12 +101,12 @@ test("unequal opportunities and missing row coverage cannot become an exact rost
     ["User", "Total Show", "Video Day of Appt"], ["A", "2", "1"]], "appointment").apptVideoDayPct, null);
 });
 
-test("a partial detail set, duplicate identity, or absent grand total cannot certify the rate", () => {
+test("a partial detail set or duplicate identity cannot certify the rate, and rows alone can", () => {
   assert.equal(video([["A", "3", "1", "5", "4"], ["Grand Total", "717", "412", "5", "4"]]).bhVideoPct, null);
-  assert.equal(video([["A", "3", "1", "5", "4"]]).bhVideoPct, null);
+  assert.deepEqual(video([["A", "3", "1", "5", "4"]]).bhVideoPct, { videos: 1, of: 3 });
   assert.equal(video([["A", "3", "1", "5", "4"], [" a ", "3", "1", "5", "4"],
     ["Grand Total", "6", "2", "10", "8"]]).bhVideoPct, null);
-  assert.equal(video([["A", "3", "1", "5", "4"], ["Team A subtotal", "3", "1", "5", "4"]]).bhVideoPct, null);
+  assert.deepEqual(video([["A", "3", "1", "5", "4"], ["Team A subtotal", "3", "1", "5", "4"]]).bhVideoPct, { videos: 1, of: 3 });
 });
 
 test("only a single explicit, valid, ordered MTD range qualifies", () => {
@@ -192,4 +192,35 @@ test("each ring prefers qualified coverage and falls back to valid linked associ
   assert.equal(videoRing(january, "bhVideoPct", [], names, "2027-01").source, "Store report");
   assert.equal(videoRing(january, "bhVideoPct", [], names, "2027-01").rate, 0.25);
   assert.equal(videoRing(december, "bhVideoPct", [], names, "2026-12").rate, 0.3);
+});
+
+/* The shape DriveCentric sends: no total row, and one date in the name. */
+test("a Standard export qualifies for the month it is imported into", () => {
+  const rows = count => [band, header, ["A", "10", count, "10", "4"], ["B", "0", "0", "0", "0"]];
+  const update = (name, count = "8", saved = {}, month = "2026-12", today = "2026-12-31") =>
+    videoCoverageUpdates(saved, rows(count), "video", name, month, today).bhVideoPct;
+  const first = update("Standard-Video 2026-12-30 (1).csv");
+  assert.deepEqual(first, { videos: 8, of: 10, from: "2026-12-01", through: "2026-12-30", exported: "2026-12-30" });
+  const saved = { bhVideoPct: first };
+  assert.equal(videoRing({ stats: { a: { videoUpdated: "2026-12-30" } }, videoTotals: saved }, "bhVideoPct", [40]).source, "Store report");
+  assert.equal(update("Standard-Video 2026-12-30 (2).csv", "7", saved).videos, 7, "the same day again is a correction");
+  assert.equal(update("Standard-Video 2026-12-29.csv", "1", saved), undefined, "an older pull is not");
+  assert.equal(update("Standard-Video 2027-01-02.csv", "9", saved, "2026-12", "2027-01-02").through, "2026-12-31", "a finished month pulled in January");
+  assert.equal(update("Standard-Video 2026-12-31.csv", "9", {}, "2027-01", "2027-01-02"), undefined, "an old file in a new month");
+  assert.equal(update("Standard-Video 2027-01-02.csv"), undefined, "a date that has not happened");
+  assert.deepEqual(videoFilenameCoverage("Standard-Appointment 2026-12-30.csv", "2026-12"),
+    { from: "2026-12-01", through: "2026-12-30", exported: "2026-12-30" });
+});
+
+test("another store's Standard export cannot set this store's ring", () => {
+  const exported = { videos: 9, of: 10, from: "2026-12-01", through: "2026-12-26", exported: "2026-12-26" };
+  const ring = (stats, metric = "bhVideoPct") =>
+    videoRing({ stats, videoTotals: { [metric]: exported } }, metric, [40], ["A"], "2026-12");
+  assert.equal(ring({ a: { bhVideoPct: 0.2, videoUpdated: "2026-12-26" } }).source, "Store report");
+  assert.equal(ring({ a: { bhVideoPct: 0.2, videoUpdated: "2026-12-27" } }).rate, 0.9);
+  const stale = ring({ a: { bhVideoPct: 0.2, videoUpdated: "2026-12-20" } });
+  assert.deepEqual([stale.source, stale.rate], ["Associate average", 0.2]);
+  assert.equal(ring({ a: { appointmentUpdated: "2026-12-26" } }).source, "No report");
+  assert.equal(ring({}).source, "No report");
+  assert.equal(ring({ a: { appointmentUpdated: "2026-12-26" } }, "apptVideoDayPct").source, "Store report");
 });

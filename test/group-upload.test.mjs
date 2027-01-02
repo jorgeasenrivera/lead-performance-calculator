@@ -3,6 +3,9 @@ import assert from "node:assert";
 import { handle } from "../api/group-upload.mjs";
 import { exportDay, planGroup, readGroupFile } from "../api/_group-upload.mjs";
 import { videoRing } from "../api/_video-totals.mjs";
+import { filing } from "../api/ingest.mjs";
+import { anotherStores } from "../src/another-stores.mjs";
+import Papa from "papaparse";
 import { storeKey } from "../api/_store-keys.mjs";
 import { VIDEO_TOP, v, video, appt } from "../scripts/group-upload/fixture.mjs";
 
@@ -47,7 +50,7 @@ test("both files land at every store, and the store's rate is its Total row", as
   assert.deepEqual(res.out.upload.unknown, ["Somewhere Else"]);
   const M = r.store("n").months["2027-01"];
   // 16 from the Total row. The two people add up to 20, because they share deals.
-  assert.deepEqual(M.videoTotals.bhVideoPct, { videos: 6, of: 16, from: "2027-01-01", through: "2027-01-02" });
+  assert.deepEqual(M.videoTotals.bhVideoPct, { videos: 6, of: 16, from: "2027-01-01", through: "2027-01-02", group: "2027-01-02" });
   assert.equal(videoRing(M, "bhVideoPct", "2027-01", 99).rate, 6 / 16);
   assert.equal(M.videoTotals.apptVideoDayPct.of, 5);
   assert.equal(M.stats["pat blue"].bhVideoPct, 50);
@@ -182,4 +185,44 @@ test("the export day comes from the file name or not at all", () => {
   for (const n of ["x.csv", "2027-02-31.csv", "2027-01-01 - 2027-01-02.csv"]) assert.equal(exportDay(n), null);
   const plan = planGroup([readGroupFile([["", ""], ["Store", "User"]], "x.csv")], { stores: [], setUp: () => true, today: "2027-01-02" });
   assert.equal(plan.errors.length, 1);
+});
+
+/* A store's own Standard export: no Store column, no Total row. */
+const standard = (day, from = "North Store") => {
+  const rows = Papa.parse(video(day).text.replace("\ufeff", "")).data;
+  return { type: "video", fileName: `Standard-Video ${day}.csv`, cleanCsv: true,
+    rows: [...rows.slice(0, 2), ...rows.slice(2).filter((x) => x[0] === from && x[1] !== "Total")].map((x) => x.slice(1)) };
+};
+
+test("the group's rings hold for their own day, and a store's later file moves them", async () => {
+  const r = rig(); await r.call(file([video(), appt()]));
+  const ring = (day) => {
+    const M = filing.applyToStore(r.store("n"), [standard(day)], "Store", day).next.months["2027-01"];
+    return [M.videoTotals.bhVideoPct.of, videoRing(M, "bhVideoPct", [], ["Pat Blue", "Sam Green"], "2027-01").source];
+  };
+  assert.deepEqual(ring("2027-01-02"), [16, "Store report"], "the same day: the Total row stands over people who share deals");
+  assert.deepEqual(ring("2027-01-03"), [20, "Store report"], "the next day: the store's own file is the newer one");
+});
+
+test("last month's group rings hold until a later export of last month", async () => {
+  const r = rig(); await r.call(file([video(), appt()], { month: "2026-12" }));
+  const { videoCoverageUpdates } = await import("../api/_video-totals.mjs");
+  const saved = r.store("n").months["2026-12"].videoTotals;
+  const moves = (day) => !!videoCoverageUpdates(saved, standard(day).rows, "video", `Standard-Video ${day}.csv`, "2026-12", day).bhVideoPct;
+  assert.equal(moves("2027-01-02"), false); assert.equal(moves("2027-01-03"), true);
+});
+
+test("a report whose people aren't here is another store's", () => {
+  const here = (data, people) => anotherStores([[], [], ...people.map(([name, opps = "4"]) => [name, opps, "0", "0%"])], data);
+  const store = { roster: [{ name: "Pat Blue" }, { name: "Sam  Green" }], aliases: { "samuel green": "sam green" }, excluded: ["House Sales", "Kim Red", "Team A"], departed: [{ name: "Old Hand" }] };
+  const own = standard("2027-01-02").rows, theirs = standard("2027-01-02", "South Store").rows;
+  assert.equal(anotherStores(own, store), null);
+  assert.deepEqual(anotherStores(theirs, store), ["Lee Gray", "New Face"]);
+  assert.equal(here(store, [["Pat Blue"], ["House Sales"], ["Kim Red"], ["Team A"], ["Old Hand"]]), null, "names already turned away say nothing beside somebody who works here");
+  assert.deepEqual(here(store, [["Kim Red"], ["Team A"]]), ["Kim Red", "Team A"], "and everything when nobody does, which is how it kept getting through");
+  assert.equal(here(store, [["Pat Blue"], ["Samuel Green"], ["New Hire"]]), null, "one new hire among two, one of them renamed");
+  assert.deepEqual(here(store, [["Pat Blue"], ["New One"]]), ["New One"], "half");
+  assert.equal(here(store, [["Pat Blue"], ["Never Used", "0"], ["Nor This", ""]]), null, "accounts with nothing in them");
+  assert.equal(here({ roster: [] }, [["Anybody"]]), null, "a store's first report");
+  assert.equal(here(store, []), null);
 });

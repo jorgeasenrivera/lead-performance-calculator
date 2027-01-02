@@ -111,7 +111,7 @@ export async function handle(req, res, deps) {
         /* The store's own rate is the Total row. The people are theirs. */
         const M = after.months[plan.month];
         for (const [type, f] of Object.entries(s.files)) if (!newer.includes(type)) for (const [metric, t] of Object.entries(f.totals)) if (t.of > 0) {
-          M.videoTotals = { ...M.videoTotals, [metric]: { ...t, from: plan.month + "-01", through: day } };
+          M.videoTotals = { ...M.videoTotals, [metric]: { ...t, from: plan.month + "-01", through: day, group: plan.day } };
         }
         // Its undo lives here, not in the store's one restore point.
         after.importLog = (after.importLog || []).map((e, i) => (i < entries.length ? { ...e, label: GROUP_LABEL[e.type] || e.label, snapT: null, group: uploadId, month: plan.month } : e));

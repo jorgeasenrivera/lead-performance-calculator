@@ -47,6 +47,18 @@ const edits = [
       }
       const type = detectReportType(rows, file.name);
       if (type === "wrong-channel-report") {`],
+  /* DriveCentric's Standard exports never say which store they are, so the people
+     in one are the only thing that can. */
+  [LPC, `      if (!type) {
+        log.push({ ok: false, msg: \`\${file.name} isn't a Delivery,`, `      const strangers = (type === "appointment" || type === "video") && anotherStores(rows, storeData);
+      if (strangers) {
+        const here = (config?.stores || []).find((x) => x.id === view)?.name || "this store";
+        log.push({ ok: false, msg: \`\${file.name} looks like another store's report, so it was skipped. \${strangers.length === 1 ? "1 name in it isn't" : \`\${strangers.length} names in it aren't\`} at \${here}: \${strangers.slice(0, 3).join(", ")}\${strangers.length > 3 ? ", and more" : ""}. If they are, add them under People and drop it again.\` });
+        continue;
+      }
+      if (!type) {
+        log.push({ ok: false, msg: \`\${file.name} isn't a Delivery,`],
+  [LPC, `import { videoCoverageUpdates } from "../api/_video-totals.mjs";\n`, `import { videoCoverageUpdates } from "../api/_video-totals.mjs";\nimport { anotherStores } from "./another-stores.mjs";\n`],
   /* Dropped beside a file that lands, a skipped one lost its reason: the landing
      wrote its own log over the top. */
   [LPC, `  const applyEntries = async (entries) => {\n`, `  const applyEntries = async (entries, said = []) => {\n`],

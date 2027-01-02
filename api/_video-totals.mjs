@@ -48,7 +48,20 @@ export function videoFilenameRange(filename) {
   return validDate(from) && validDate(through) && from <= through ? { from, through } : null;
 }
 
-export function videoFilenameCoverage(filename) {
+// DriveCentric names its Standard exports by the day they were pulled:
+// "Standard-Video 2026-12-30 (1).csv". The month is the one being imported, the
+// same as each person's rate from the same file.
+const standardExport = /^standard[- ](?:video|appointment)[- _]+(20\d{2}-\d{2}-\d{2})(?:[ _]*\(\d+\))?\.csv$/i;
+
+// Any other name needs a single explicit range, month to date.
+export function videoFilenameCoverage(filename, month) {
+  const exported = standardExport.exec(String(filename ?? "").trim())?.[1];
+  if (exported) {
+    const from = `${month}-01`;
+    if (!validDate(from) || !validDate(exported) || exported < from) return null;
+    const end = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5), 0)).toISOString().slice(0, 10);
+    return { from, through: exported < end ? exported : end, exported };
+  }
   const range = videoFilenameRange(filename);
   return range && monthToDate(range.from, range.through) ? range : null;
 }
@@ -76,7 +89,9 @@ function total(rows, header, videosAt, ofAt) {
     of += opportunities;
     if (!validCount(videos) || !validCount(of)) return null;
   }
-  return detail.size && declared?.videos === videos && declared.of === of ? declared : null;
+  // The Standard exports print no total row, so the rows are the total. When a
+  // file does print one, it has to agree.
+  return detail.size && (!declared || (declared.videos === videos && declared.of === of)) ? { videos, of } : null;
 }
 
 // Each recognized file owns only its metrics. A null result does not establish counts.
@@ -96,19 +111,34 @@ export function videoTotalsOf(rows, type) {
   }));
 }
 
-// A filename and reconciled counts qualify coverage, but do not establish a
-// revision within an identical range. Keep the saved snapshot in that case.
+// A named range has no revision, so an identical one keeps the saved snapshot.
+// A Standard export pulled the same day or later replaces it, because uploading
+// again is how a manager corrects a file.
+// The group upload's count is the store's own Total row, and a Standard export
+// only has its people, who share deals and add up to more. So that one holds for
+// the day it was exported, and a store's file moves it from the next day on.
 export function videoCoverageUpdates(previous, rows, type, filename, month, today) {
-  const coverage = videoFilenameCoverage(filename);
-  if (!coverage || coverage.from.slice(0, 7) !== month || coverage.through > today) return {};
+  const coverage = videoFilenameCoverage(filename, month);
+  if (!coverage || coverage.from.slice(0, 7) !== month || (coverage.exported ?? coverage.through) > today) return {};
   const updates = {};
   for (const [metric, pair] of Object.entries(videoTotalsOf(rows, type) || {})) {
     const saved = previous?.[metric];
-    if (!pair || (monthToDate(saved?.from, saved?.through) && saved?.from === coverage.from &&
-      saved.through >= coverage.through)) continue;
+    const current = monthToDate(saved?.from, saved?.through) && saved.from === coverage.from;
+    if (!pair || (current && (coverage.exported
+      ? saved.group >= coverage.exported || (saved.exported ?? saved.through) > coverage.exported
+      : saved.through >= coverage.through))) continue;
     updates[metric] = { ...pair, ...coverage };
   }
   return updates;
+}
+
+// A Standard export carries no store name, and one store's file can be uploaded
+// to another. Its people are then all held or excluded, so nobody here is stamped
+// by it. Use its counts only when somebody at this store was updated since.
+function landedHere(month, metric, pair) {
+  if (!pair?.exported) return true;
+  const stamp = metric === "apptVideoDayPct" ? "appointmentUpdated" : "videoUpdated";
+  return Object.values(month?.stats || {}).some(person => person?.[stamp] >= pair.through);
 }
 
 export function videoRing(month, metric, goals, associateNames = [], monthKey) {
@@ -119,7 +149,8 @@ export function videoRing(month, metric, goals, associateNames = [], monthKey) {
   const goal = [...frequencies].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? null;
   const pair = month?.videoTotals?.[metric];
   const weighted = monthToDate(pair?.from, pair?.through) && (!monthKey || pair.from.slice(0, 7) === monthKey) &&
-    validCount(pair?.videos) && validCount(pair?.of) && pair.of > 0 && pair.videos <= pair.of;
+    validCount(pair?.videos) && validCount(pair?.of) && pair.of > 0 && pair.videos <= pair.of &&
+    landedHere(month, metric, pair);
   const reported = weighted ? [] : [...new Set(associateNames.map(clean).filter(Boolean))]
     .map(name => month?.stats?.[name]?.[metric])
     .filter(rate => Number.isFinite(rate) && rate >= 0 && rate <= 1);
