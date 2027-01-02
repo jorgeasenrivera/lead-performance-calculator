@@ -142,6 +142,57 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  // Only the linked Home room-switch candidate can enter this inverse.
+  if (sha(source) === "abeaf50814ff72ef9b17d4a68aee6ed6abac68f5d98770e6dbec7460a9fe9cbb") {
+    const lines = source.match(/[^\n]*\n|[^\n]+$/g);
+    const slots = [
+      [17689, 17694, ["/* Both rooms switched off. Somebody did that deliberately, so it is said\n", "   plainly rather than drawn as an empty shell they will tap at. */\n", ".ar-none{ min-height:var(--dvh); display:flex; flex-direction:column; align-items:center;\n", "  justify-content:center; gap:12px; padding:32px 26px; text-align:center;\n", "  background:#10141F; color:rgba(255,255,255,.8); }\n", ".ar-none-h{ font-family:var(--mffont); font-size:19px; font-weight:600; color:#fff; }\n", ".ar-none p{ margin:0; max-width:34ch; font-size:13.5px; line-height:1.55; color:rgba(255,255,255,.6); }\n"]],
+      [13812, 13813, ["      <HelpButton config={cfg} who={meLabel} store={store} context={`Live Floor sign-in, ${store}, ${date}`} dark />\n"]],
+      [13791, 13792, ["            <div className=\"mc-cap\">ROOMS AND SIGN OUT</div>\n"]],
+      [13788, 13789, ["                <span>Your account<span className=\"hint\">{account ? \"Linked to your name on this floor\" : \"Signed in on this phone\"}</span></span><span className=\"on\"><PixIcon glyph=\"arrow\" size={11} /></span></button></div>\n"]],
+      [13734, 13736, ["                const cur = openToOf(store);\n"]],
+      [13732, 13733, ["                const choices = OPEN_TO.filter(([k]) => k === \"last\" || (k === \"line\" ? rooms.includes(\"line\") : rooms.includes(\"floor\")));\n"]],
+      [13559, 13560, ["      {account && pageRef.current?.parentElement && createPortal(<SalesNextUp\n"]],
+      [13545, 13546, ["      </div>\n"]],
+      [13542, 13543, ["      <div className={\"sf-pane sf-pane-floor\" + (at === 1 ? \" on\" : \"\") + (inShell ? \" mc-floor\" : \"\")}\n"]],
+      [13443, 13444, ["    if (!el) return undefined;\n"]],
+      [13435, 13436, ["  const useRoomSwipe = !!(account && corner && active && !checkoutOpen && !floorExitPending);\n"]],
+      [13390, 13391, ["    if (!el || !corner) return undefined;\n"]],
+      [13151, 13152, ["        line={line} myPos={0} availableAhead={0} joinable={open && !!accountPerson} toFloor={() => setTab(\"floor\")}\n"]],
+      [13149, 13150, ["        offToday={offToday} offState={offState} activityNow={activityNow} onOffAnswer={answerOff}\n"]],
+      [13126, 13127, ["    content = (\n"]],
+      [12922, 12923, ["    if (!(typeof window !== \"undefined\" && window.ReactNativeWebView) || !supabase) return;\n"]],
+      [12903, 12904, ["    if (!(typeof window !== \"undefined\" && window.ReactNativeWebView)) return undefined;\n"]],
+      [12490, 12491, ["  if (row === undefined || knownAs === undefined) screen = \"loading\";\n"]],
+      [12195, 12196, ["  useEffect(() => { refetch(); const t = setInterval(refetch, live || !active ? 30000 : 5000); return () => clearInterval(t); }, [refetch, live, active]);\n"]],
+      [12191, 12192, ["  const live = useLiveRow(FLOOR_TABLE, floorRowId(store, date), refetch);\n"]],
+      [12176, 12177, ["    if (writes.current > 0) return;            // a tap is still landing; its answer is the next read\n"]],
+      [12167, 12168, ["  useEffect(() => { loadShared(\"lpc:config:v2\", null).then(setCfg).catch(() => {}); }, []);\n"]],
+      [12074, 12075, ["    if (!account) return;\n"]],
+      [12019, 12021, ["  const [cfg, setCfg] = useState(null);\n"]],
+      [11970, 11973, []],
+      [11968, 11969, ["  tab: tabFrom = null, onTab = null, onHold = null, onSlide = null, onReady = null, dualDeparture = null }) {\n"]],
+      [11659, 11663, []],
+      [11518, 11523, ["  const canOpenFloor = roomListOf(cfg, store).includes(\"floor\");\n"]],
+      [11338, 11339, ["                    line, toFloor, upsToday = 0, roster = [], still = false }) {\n"]],
+      [8918, 8920, ["        {list.includes(\"floor\") && seen.current.floor && (<RoomBoundary name=\"floor\">\n", "          <FloorSignIn key={\"floor:\" + store + \":\" + date} store={store} date={date} token={null}\n"]],
+      [8820, 8821, ["    if (!el) return undefined;\n"]],
+      [8603, 8606, ["  useLiveStanding({ config, store, date, account, room });\n", "\n", "  /* Both switched off. A real state — somebody has done it deliberately — and\n", "     worth saying plainly rather than drawing an empty shell they will tap at. */\n", "  if (!room) {\n", "    return (\n", "      <div className=\"ar-none\">\n", "        <div className=\"ar-none-h\">Nothing to show yet</div>\n", "        <p>This store has not turned on the floor or the phone line for its people. A manager can switch either on in the store&rsquo;s settings.</p>\n", "        {onSignOut && <button type=\"button\" className=\"btn\" onClick={onSignOut}>Sign out</button>}\n", "      </div>\n", "    );\n", "  }\n", "\n", "  /* One bar at the foot for everywhere this phone can be. Home is the person's\n", "     own corner, which lives inside the floor's shell, so a store with no floor\n", "     has no corner either and the bar is just its one room — which is a bar\n", "     with one button on it, so it is not drawn at all.\n", "\n", "     The floor's own pill is suppressed while this is showing. Two pills at the\n", "     foot, one of them a subset of the other, is how somebody ends up tapping\n", "     the wrong one. */\n", "  const tabs = [];\n", "  if (list.includes(\"floor\")) tabs.push(\"home\", \"floor\");\n"]],
+      [8595, 8597, ["    setWant(r); try { localStorage.setItem(key, r); } catch (e) {}\n"]],
+      [8472, 8473, ["  if (warm) { if (list.includes(\"line\")) seen.current.line = true; if (list.includes(\"floor\")) seen.current.floor = true; }\n"]],
+      [8427, 8428, ["  useEffect(() => { setReportContext({ store, person: account || null, screen: room }); }, [store, account, room]);\n"]],
+      [8421, 8426, ["  const room = openRoom(config, store, want);\n"]],
+      [8383, 8384, ["  const [tab, setTab] = useState(openTo === \"floor\" ? \"floor\" : \"corner\");\n"]],
+      [8369, 8370, []],
+      [8322, 8323, []],
+      [8310, 8311, ["  }, [account, store, date, pullLine]);\n"]],
+      [8295, 8296, ["    if (!account) return undefined;\n"]],
+      [3676, 3677, ["        <AssociateRooms key={session.id + \":\" + home.store + \":\" + doorDay} config={config} store={home.store}\n"]]
+    ];
+    for (const [start, end, previous] of slots) lines.splice(start, end - start, ...previous);
+    source = lines.join("");
+    if (sha(source) !== "3ee74a9a26af8968e899bcc95c92da300b590bd14f545e6c85e7aadec10b2d5d") throw Error("Home room-switch inverse did not restore its reviewed base.");
+  }
   if (sha(source) === "3ee74a9a26af8968e899bcc95c92da300b590bd14f545e6c85e7aadec10b2d5d") {
     source = source.replace("<SalesBadgePicker name={meFull || meLabel} accountId=", "<SalesBadgePicker accountId=");
     if (sha(source) !== "6c4be7a3c4f49c01a81eb215adf157e58b4531e397a2c5644749a87fd07203af") throw Error("Badge name inverse did not restore its reviewed base.");

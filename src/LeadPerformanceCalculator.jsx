@@ -3674,7 +3674,7 @@ export default function LeadPerformanceCalculator() {
       /* Their corner, through the account. The daily QR stays the second door
          into the very same screen. No ground: the phone routes draw their own. */
       return wrap(<Shell ground={false}>
-        <AssociateRooms key={session.id + ":" + home.store + ":" + doorDay} config={config} store={home.store}
+        <AssociateRooms key={session.id + ":" + home.store + ":" + doorDay + ":" + roomListOf(config, home.store).join(",")} config={config} store={home.store}
           date={doorDay} account={home.person_id} motionAccount={session.id} onSignOut={signOut} />
         <Style />
       </Shell>);
@@ -8293,7 +8293,7 @@ function useLiveStanding({ config, store, date, account, room }) {
      standard's gate in one place, so it goes the same way rather than being
      applied here without it. The floor's words are the floor screen's. */
   useEffect(() => {
-    if (!account) return undefined;
+    if (!account || !wantLine) return undefined;
     const on = async (e) => {
       const act = e && e.detail && e.detail.action;
       if (!/-(desk|line)$/.test(String(act || ""))) return;
@@ -8308,7 +8308,7 @@ function useLiveStanding({ config, store, date, account, room }) {
     };
     window.addEventListener("lpc:action", on);
     return () => window.removeEventListener("lpc:action", on);
-  }, [account, store, date, pullLine]);
+  }, [account, store, date, pullLine, wantLine]);
   const last = useRef(null);
   useEffect(() => {
     if (!env) return;
@@ -8320,6 +8320,7 @@ function useLiveStanding({ config, store, date, account, room }) {
     last.current = key;
     postToNativeShell(env);
   }, [env]);
+  return env?.phone;
 }
 
 /* A screen that throws while drawing becomes a small card with a way back,
@@ -8366,6 +8367,7 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
     setMotionOverride({ key: motionKey, enabled });
   } };
   const list = roomListOf(config, store);
+  const hasFloor = list.includes("floor");
   const checkoutScope = useRef(null);
   checkoutScope.current = list.includes("floor") && list.includes("line") && account ? { account, store, date } : null;
   useEffect(() => () => { checkoutScope.current = null; }, []);
@@ -8379,7 +8381,7 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
     if (openTo === "home" || openTo === "floor") return "floor";
     try { return localStorage.getItem(key) || null; } catch (e) { return null; }
   });
-  const [tab, setTab] = useState(openTo === "floor" ? "floor" : "corner");
+  const [tab, setTab] = useState(hasFloor && openTo === "floor" ? "floor" : "corner");
   /* Home and Live Floor are two panes of the floor page since C29, side by
      side, and the pane is what travels: under the thumb while a finger is
      down, and on the rooms' clock from wherever the thumb left it. The floor
@@ -8417,9 +8419,13 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
     if (!paintRaf.current) paintRaf.current = requestAnimationFrame(() => { paintRaf.current = 0; paintRef.current(posRef.current); });
     if (ind) { ind.style.transition = "none"; ind.style.transform = `translateX(${(i + frac) * 100}%)`; }
   }, []);
-  const room = openRoom(config, store, want);
+  // Home shares the Floor shell, but is available to linked salespeople independently.
+  // "floor" is also the existing Home motion track opposite Phone. Never
+  // use that internal track name as a room permission or remembered choice.
+  const room = hasFloor ? openRoom(config, store, want)
+    : want === "line" && list.includes("line") ? "line" : "floor";
   const roomNow = useRef(room); roomNow.current = room;
-  useEffect(() => { setReportContext({ store, person: account || null, screen: room }); }, [store, account, room]);
+  useEffect(() => { setReportContext({ store, person: account || null, screen: !hasFloor && room !== "line" ? "home" : room }); }, [store, account, room, hasFloor]);
   /* Remembered for the next cold start: index.html paints the curtain's green
      and the boot waits under the curtain, so opening the app is the curtain
      from the first frame to the room. The sign-in screen writes the other
@@ -8464,7 +8470,7 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
     return () => clearTimeout(t);
   }, [ready]);
   useEffect(() => { const t = setTimeout(() => setWarm(true), 2500); return () => clearTimeout(t); }, []);
-  if (warm) { if (list.includes("line")) seen.current.line = true; if (list.includes("floor")) seen.current.floor = true; }
+  if (warm) { if (list.includes("line")) seen.current.line = true; seen.current.floor = true; }
   const scrolls = useRef({ floor: 0, line: 0 });
   /* ---- one gesture, one clock ----
      The salesperson's own mark, the mint pip on the floor's rail or the
@@ -8587,37 +8593,17 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
       try { const el = roomPage(room); scrolls.current[room === "line" ? "line" : "floor"] = el ? el.scrollTop : 0; } catch (e) {}
       crossRooms(room === "line" ? "line" : "floor", r === "line" ? "line" : "floor", dx);
     }
-    setWant(r); try { localStorage.setItem(key, r); } catch (e) {}
+    const preferred = !hasFloor && r === "floor" ? "home" : r;
+    setWant(preferred); try { localStorage.setItem(key, preferred); } catch (e) {}
   };
   useLayoutEffect(() => {
     if (!room) return;
     const el = roomPage(room);
     if (el) el.scrollTop = scrolls.current[room === "line" ? "line" : "floor"] || 0;
   }, [room]);
-  useLiveStanding({ config, store, date, account, room });
-
-  /* Both switched off. A real state — somebody has done it deliberately — and
-     worth saying plainly rather than drawing an empty shell they will tap at. */
-  if (!room) {
-    return (
-      <div className="ar-none">
-        <div className="ar-none-h">Nothing to show yet</div>
-        <p>This store has not turned on the floor or the phone line for its people. A manager can switch either on in the store&rsquo;s settings.</p>
-        {onSignOut && <button type="button" className="btn" onClick={onSignOut}>Sign out</button>}
-      </div>
-    );
-  }
-
-  /* One bar at the foot for everywhere this phone can be. Home is the person's
-     own corner, which lives inside the floor's shell, so a store with no floor
-     has no corner either and the bar is just its one room — which is a bar
-     with one button on it, so it is not drawn at all.
-
-     The floor's own pill is suppressed while this is showing. Two pills at the
-     foot, one of them a subset of the other, is how somebody ends up tapping
-     the wrong one. */
-  const tabs = [];
-  if (list.includes("floor")) tabs.push("home", "floor");
+  const phone = useLiveStanding({ config, store, date, account, room });
+  const tabs = ["home"];
+  if (hasFloor) tabs.push("floor");
   if (list.includes("line")) tabs.push("line");
   const active = room === "line" ? "line" : tab === "corner" ? "home" : "floor";
   const tabsRef = useRef(tabs); tabsRef.current = tabs;
@@ -8832,7 +8818,7 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
   const stackRef = useRef(null);
   useEffect(() => {
     const el = stackRef.current;
-    if (!el) return undefined;
+    if (!el || tabs.length < 2) return undefined;
     const one = (e) => (e.touches && e.touches.length === 1 ? e.touches[0] : null);
     const down = (e) => { const t = one(e); if (t) hRef.current.onDown(t, e.target); };
     const move = (e) => { const t = one(e); if (t) hRef.current.onMove(t); };
@@ -8930,8 +8916,8 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
         + (drag ? (drag.room === "floor" ? " ar-nxt" : " ar-cur") : "")} data-room="floor"
         hidden={room === "line" && !(cross && cross.from === "floor") && !(drag && drag.room === "floor")}
         inert={room === "line" ? "" : undefined}>
-        {list.includes("floor") && seen.current.floor && (<RoomBoundary name="floor">
-          <FloorSignIn key={"floor:" + store + ":" + date} store={store} date={date} token={null}
+        {seen.current.floor && (<RoomBoundary name={hasFloor ? "floor" : "home"}>
+          <FloorSignIn homeConfig={hasFloor ? null : config} phoneStatus={hasFloor ? null : phone} key={"floor:" + store + ":" + date} store={store} date={date} token={null}
             account={account} paceAccount={motionAccount} onSignOut={onSignOut} tab={tab} onTab={chooseTab} onHold={onHold} onSlide={onSlide} active={room !== "line"} onReady={onReady} dualDeparture={dualDeparture} /></RoomBoundary>)}
       </div>
       </div>
@@ -11350,7 +11336,7 @@ function CornerMilestone({ mile, goalMade, units, daysLeft, onClose }) {
 
 function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, cfg,
                     homeMonth, off, scheduleOff, scheduleAccount, days, activityScope, activityReport, paceDay, setPaceDay, dailyReport, offToday, offState, activityNow, onOffAnswer, onHelp, onYou = null,
-                    line, toFloor, upsToday = 0, roster = [], still = false }) {
+                    line, toFloor, phoneStatus, upsToday = 0, roster = [], still = false }) {
   const [sheet, setSheet] = useState(null);
   const coachingTrigger = useRef(null);
   const closeCoaching = () => {
@@ -11530,7 +11516,11 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
       setScheduleView("week");
     });
   }, [sheet, scheduleView, scheduleAccount, calendarFocus]);
-  const canOpenFloor = roomListOf(cfg, store).includes("floor");
+  const canOpenFloor = roomListOf(cfg, store).includes("floor") && !!toFloor;
+  const phoneNote = phoneStatus?.state === "desk" && phoneStatus.desk ? "At desk " + phoneStatus.desk
+    : phoneStatus?.state === "offer" ? "Desk offered"
+    : phoneStatus?.state === "off" ? "Paused"
+    : phoneStatus?.position > 0 ? "#" + phoneStatus.position + " in line" : null;
   const homeLine = (line || []).filter(person =>
     person.status === "waiting" && (person.id !== meId || me?.status === "waiting"));
   const shownLine = homeLine.slice(0, 8);
@@ -11667,6 +11657,10 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
         </div>
       )}
       <div className="sh-home-header">
+        {!toFloor && <div className="sh-personal">
+          <strong>{greetingFor()}{meFull ? ", " + meFull.trim().split(/\s+/)[0] : ""}</strong>
+          {phoneNote && <span>Phone Line · {phoneNote}</span>}
+        </div>}
         {canOpenFloor && <button type="button" className="mc-railw" onClick={() => { buzz(8); toFloor(); }} aria-label={upLineLabel}>
           <span className={"mc-rail" + (iAmUp ? " up" : "")} data-away={me?.status !== "waiting" || undefined} ref={railRef}>
             <s className="sh-rail-light" aria-hidden="true" />
@@ -11972,8 +11966,11 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
    to type; the corner is home whether or not they are on the line
    yet, and the floor tab is where they get on. */
 function FloorSignIn({ store, date, token, tag = null, test = false, account = null, paceAccount = null, onSignOut = null, active = true,
-  tab: tabFrom = null, onTab = null, onHold = null, onSlide = null, onReady = null, dualDeparture = null }) {
+  homeConfig = null, phoneStatus = null, tab: tabFrom = null, onTab = null, onHold = null, onSlide = null, onReady = null, dualDeparture = null }) {
   const salesMotion = React.useContext(SalesMotion);
+  // The performance-only shell reuses board, schedule and settings readers.
+  // No Floor row, subscription, scheduled opening or room action is needed.
+  // Keep undefined here. Null means an enabled, verified unopened day.
   const [row, setRow] = useState(undefined);
   const [leaveChoice, setLeaveChoice] = useState(false);
   const [leftFloor, setLeftFloor] = useState(null);
@@ -12020,7 +12017,8 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   // Same as Phone Line: somebody standing on the floor should be able to see their own
   // list and their own numbers without asking a manager for them.
   const [myDay, setMyDay] = useState(false);
-  const [cfg, setCfg] = useState(null);
+  const [readConfig, setCfg] = useState(null);
+  const cfg = homeConfig || readConfig;
   const [mine, setMine] = useState(null);
   const [mineAt, setMineAt] = useState(null);
   const [activitySnapshot, setActivitySnapshot] = useState(null);
@@ -12074,7 +12072,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
      and the store, so it does the registering. Once per token per store: the
      endpoint merges, so a repeat costs nothing but a round trip. */
   useEffect(() => {
-    if (!account) return;
+    if (!account || homeConfig) return;
     let dead = false;
     const send = async (nat) => {
       const body = registrationBody(nat, store);
@@ -12167,7 +12165,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     document.addEventListener("visibilitychange", onShow);
     return () => { dead = true; clearTimeout(late); document.removeEventListener("visibilitychange", onShow); };
   }, [ownOn, ownAt]);   // eslint-disable-line
-  useEffect(() => { loadShared("lpc:config:v2", null).then(setCfg).catch(() => {}); }, []);
+  useEffect(() => { if (!homeConfig) loadShared("lpc:config:v2", null).then(setCfg).catch(() => {}); }, []);
   const std = { ...DEFAULT_ACTIVITY_STANDARDS, ...(((cfg && cfg.stores) || []).find((s) => s.id === store)?.activityStandards || {}) };
 
   const writes = useRef(0);
@@ -12176,7 +12174,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   const haveRow = useRef(false);
   haveRow.current = row !== undefined;
   const refetch = useCallback(async (force, remainsCurrent = null) => {
-    if (writes.current > 0) return;            // a tap is still landing; its answer is the next read
+    if (homeConfig || writes.current > 0) return;            // a tap is still landing; its answer is the next read
     if (remainsCurrent) {
       if (!remainsCurrent()) return;
       // A claim reconciliation must not change shared row caches after sign-out.
@@ -12191,11 +12189,11 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   }, [store, date]);
   const mutateRow = useCallback((fn, remainsCurrent) => mutateFloorRow(store, date, fn, remainsCurrent), [store, date]);
   const commit = useCommit(setRow, mutateRow, refetch, writes);
-  const live = useLiveRow(FLOOR_TABLE, floorRowId(store, date), refetch);
+  const live = useLiveRow(FLOOR_TABLE, homeConfig ? null : floorRowId(store, date), refetch);
   const opensAt = useScheduledOpen({ cfg, store, room: "floor", row, refetch });
   /* Looked at: every five seconds, or thirty with the socket open. Not looked
      at (the other room is up): thirty, and a fresh read the moment it is. */
-  useEffect(() => { refetch(); const t = setInterval(refetch, live || !active ? 30000 : 5000); return () => clearInterval(t); }, [refetch, live, active]);
+  useEffect(() => { if (homeConfig) return; refetch(); const t = setInterval(refetch, live || !active ? 30000 : 5000); return () => clearInterval(t); }, [refetch, live, active]);
 
   const isToday = date === today();
   /* A table tag carries no daily token; it is valid only for a phone that is
@@ -12490,7 +12488,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     : null;
 
   let screen;
-  if (row === undefined || knownAs === undefined) screen = "loading";
+  if ((!homeConfig && row === undefined) || knownAs === undefined) screen = "loading";
   else if (!isToday || !valid) screen = "invalid";
   else if (step === "done" && me) screen = "done";
   /* Through the door and not on the line: the corner is still home. */
@@ -12903,7 +12901,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
      and told to stop when they are off. When it notices the exit it either
      asks on the lock screen or, with the app in front, hands the question here. */
   useEffect(() => {
-    if (!(typeof window !== "undefined" && window.ReactNativeWebView)) return undefined;
+    if (homeConfig || !(typeof window !== "undefined" && window.ReactNativeWebView)) return undefined;
     const ring = storeFence && Array.isArray(storeFence.ring) && storeFence.ring.length >= 3 ? storeFence.ring : null;
     const circle = me && ring ? watchCircle(ring, 60) : null;
     if (circle) nativePost("fence", { on: true, lat: circle.lat, lng: circle.lng, radius: Math.max(150, circle.radius) });
@@ -12922,7 +12920,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
      where it is going, and the day, and again whenever the token is refreshed.
      The shell keeps it for the intents; nothing else reads it. */
   useEffect(() => {
-    if (!(typeof window !== "undefined" && window.ReactNativeWebView) || !supabase) return;
+    if (homeConfig || !(typeof window !== "undefined" && window.ReactNativeWebView) || !supabase) return;
     let dead = false;
     const hand = async () => {
       try {
@@ -13126,7 +13124,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
        are joining, and a plain word when the desk has not opened the day. */
     const open = !!row;
     const initials = initialsOf(meFull || meLabel);
-    content = (
+    content = !homeConfig && (
       <div className="sf-live mcf mcf-home v108-floor-live">
         <SalesRoomToolbar tone="floor" title="Live Floor" icon={<PixIcon glyph="door" size={20} />}
           badge={<SalesOwnBadge initials={initials} />}
@@ -13149,9 +13147,9 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
         mine={mine} mineAt={mineAt} std={std} cfg={cfg} homeMonth={homeMonth}
         off={boardExtra.off} scheduleOff={myOff} scheduleAccount={ownOn && import.meta.env.VITE_SALES_TIMED_WEEK === "1" ? account : null} days={days}
         activityScope={activityScope} activityReport={activityReport} paceDay={paceDay} setPaceDay={setPaceDay} dailyReport={dailyReport}
-        offToday={offToday} offState={offState} activityNow={activityNow} onOffAnswer={answerOff}
+        offToday={!homeConfig && offToday} offState={offState} activityNow={activityNow} onOffAnswer={answerOff}
         onHelp={() => { buzz(8); setHelpPanel(true); }} onYou={() => { buzz(8); setHelpOpen(true); }}
-        line={line} myPos={0} availableAhead={0} joinable={open && !!accountPerson} toFloor={() => setTab("floor")}
+        line={line} myPos={0} availableAhead={0} joinable={open && !!accountPerson} phoneStatus={phoneStatus} toFloor={homeConfig ? null : () => setTab("floor")}
         upsToday={((row && row.history) || []).filter((e) => e && e.id === meId && e.action === "assigned").length} roster={roster} />
     );
   } else if (eff === "done" && me) {
@@ -13390,7 +13388,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   useLayoutEffect(() => {
     const el = pageRef.current;
     const r = rail.current;
-    if (!el || !corner) return undefined;
+    if (homeConfig || !el || !corner) return undefined;
     if (active && r.syncSwipe?.(at)) return undefined;
     if (!active) r.handoff = null;
     const w = el.clientWidth;
@@ -13435,7 +13433,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
     r.ramp = requestAnimationFrame(step);
     return () => { cancelAnimationFrame(r.ramp); el.classList.remove("sf-ramp"); r.driving = false; };
   }, [at, !!corner, active]);   // eslint-disable-line
-  const useRoomSwipe = !!(account && corner && active && !checkoutOpen && !floorExitPending);
+  const useRoomSwipe = !homeConfig && !!(account && corner && active && !checkoutOpen && !floorExitPending);
   const swipeReduced = systemOrSalesMotion(salesMotion?.enabled);
   useLayoutEffect(() => {
     if (!useRoomSwipe || !pageRef.current) return;
@@ -13443,7 +13441,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
   }, [useRoomSwipe, onSlide, swipeReduced]); // tab changes sync above without dropping an in-progress contact
   useEffect(() => {
     const el = pageRef.current;
-    if (!el) return undefined;
+    if (homeConfig || !el) return undefined;
     const r = rail.current;
     const on = () => {
       /* Not the room: a page on its way out under the rooms' cross still
@@ -13542,10 +13540,10 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
           <div className="sf-scroll"><div className="q-stage">{corner}</div></div>
         </div>
       )}
-      <div className={"sf-pane sf-pane-floor" + (at === 1 ? " on" : "") + (inShell ? " mc-floor" : "")}
+      {(!homeConfig || !corner) && <div className={"sf-pane sf-pane-floor" + (at === 1 ? " on" : "") + (inShell ? " mc-floor" : "")}
         inert={at === 1 && !checkoutOpen && !floorExitPending ? undefined : ""}>
         <div className="sf-scroll"><div className="q-stage" key={eff + (eff === "done" && me ? ":" + floorScene : "")}>{content}</div></div>
-      </div>
+      </div>}
       {inShell && !onTab && !checkoutOpen && (() => {
         const idx = line.findIndex((p2) => p2.id === meId);
         const upRoot = !!me && me.status === "waiting" && idx >= 0 && line.slice(0, idx).filter((p2) => p2.status === "waiting").length === 0;
@@ -13559,7 +13557,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
           </div>
         );
       })()}
-      {account && pageRef.current?.parentElement && createPortal(<SalesNextUp
+      {!homeConfig && account && pageRef.current?.parentElement && createPortal(<SalesNextUp
         scope={JSON.stringify([account, meId, store, date, me?.joinedAt])}
         position={nextUpPosition}
         eligible={up && date === today()}
@@ -13732,9 +13730,10 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
               </div>
               {(() => {
                 const rooms = roomListOf(cfg, store);
-                const choices = OPEN_TO.filter(([k]) => k === "last" || (k === "line" ? rooms.includes("line") : rooms.includes("floor")));
+                const choices = OPEN_TO.filter(([k]) => k === "last" || k === "home" || (k === "line" ? rooms.includes("line") : rooms.includes("floor")));
                 if (choices.length < 3) return null;
-                const cur = openToOf(store);
+                const preferred = openToOf(store);
+                const cur = choices.some(([k]) => k === preferred) ? preferred : "home";
                 return (
                   <div className="mc-set-row stack">
                     <span className="ic"><PixIcon glyph="door" size={16} /></span>
@@ -13787,10 +13786,10 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
               <div className="mc-cap">ACCOUNT</div>
               <div className="mc-card mc-you-card"><button type="button" className="mc-set-row" onClick={() => { setHelpOpen(false); setAcctOpen(true); }}>
                 <span className="ic"><PixIcon glyph="home" size={16} /></span>
-                <span>Your account<span className="hint">{account ? "Linked to your name on this floor" : "Signed in on this phone"}</span></span><span className="on"><PixIcon glyph="arrow" size={11} /></span></button></div>
+                <span>Your account<span className="hint">{homeConfig ? "Linked to your store" : account ? "Linked to your name on this floor" : "Signed in on this phone"}</span></span><span className="on"><PixIcon glyph="arrow" size={11} /></span></button></div>
             </>}
 
-            <div className="mc-cap">ROOMS AND SIGN OUT</div>
+            <div className="mc-cap">{homeConfig ? "SIGN OUT" : "ROOMS AND SIGN OUT"}</div>
             <div className="mc-card mc-you-card">
               {me && <button type="button" className="mc-set-row mc-set-out" onClick={() => { setHelpOpen(false); startTicket(); }}>
                 <span className="ic"><PixIcon glyph="door" size={16} /></span>
@@ -13811,7 +13810,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
         onClose={() => setHelpPanel(false)} />}
       {!account && <SageCurtain wiping={wiping} hold={held} />}
       {/* Everyone gets a way out of a problem, including the people with no account. */}
-      <HelpButton config={cfg} who={meLabel} store={store} context={`Live Floor sign-in, ${store}, ${date}`} dark />
+      {!homeConfig && <HelpButton config={cfg} who={meLabel} store={store} context={`Live Floor sign-in, ${store}, ${date}`} dark />}
       {myDay && (
         <MyDay store={store} date={date} meId={meId} meName={meFull || meLabel} stats={mine} std={std} variant={variant}
           config={cfg} updatedAt={mineAt} monthStats={monthStats} thresholds={boardThr}
@@ -17688,13 +17687,11 @@ html.net-off .q-page.sf{ --glow:rgba(140,150,160,.35); --a1:#7A8794; --a2:#8C97A
 .lpc:has(> .ar-bar) .q-page.sf.sf-line .q-stage:has(.sf-uptake),
 .lpc:has(> .ar-bar) .q-page.sf.sf-line .sf-live:has(> .sf-uptake){ min-height:var(--dvh); }
 .lpc:has(> .ar-bar) .mc{ padding-bottom:104px; }
-/* Both rooms switched off. Somebody did that deliberately, so it is said
-   plainly rather than drawn as an empty shell they will tap at. */
-.ar-none{ min-height:var(--dvh); display:flex; flex-direction:column; align-items:center;
-  justify-content:center; gap:12px; padding:32px 26px; text-align:center;
-  background:#10141F; color:rgba(255,255,255,.8); }
-.ar-none-h{ font-family:var(--mffont); font-size:19px; font-weight:600; color:#fff; }
-.ar-none p{ margin:0; max-width:34ch; font-size:13.5px; line-height:1.55; color:rgba(255,255,255,.6); }
+/* Linked Home without an Up line. Only a real Phone lane adds a second line. */
+.sh-home-v108 .sh-personal{ flex:1; min-width:0; margin-left:16px; text-align:left; overflow-wrap:anywhere; }
+.sh-personal strong{ display:block; font:780 22px/1.16 var(--font-display); letter-spacing:-.04em; }
+.sh-personal span{ display:block; font-size:12px; margin-top:4px; color:#f1d789; }
+.lpc:not(:has(> .ar-bar)) .mc.sh-home-v108:has(.sh-personal){ padding-bottom:calc(var(--sab,0px) + 20px); }
 /* The phone room's own settings card. Two questions, and only the first of
    them actually differs between most stores. */
 .prc-mode.on{ border-color:transparent; background:color-mix(in srgb,#4C6FFF 8%, #fff);
