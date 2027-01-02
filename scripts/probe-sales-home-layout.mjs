@@ -477,7 +477,7 @@ try {
         return selected && home && !home.closest("[inert]") && Math.abs(rail.scrollLeft) <= 2 &&
           !rail.classList.contains("sf-ramp") && !document.querySelector(".ar-stack.x");
       });
-      await p.getByRole("button",{name:"Open schedule for today"}).click();
+      await p.locator('.sh-week-day[aria-current="date"]').click();
       await p.getByRole("button",{name:"Next month"}).waitFor();
       measurements.push({width,height,text,scale,candidate});
       console.log(engine.name(),width,text,"Home, off-floor rail, Coaching, Floor routing, Schedule PASS");
@@ -491,7 +491,7 @@ try {
     await c.unrouteAll({behavior:"wait"});
     await c.close();
   }
-  // Home belongs to the Floor room; the existing room switches have no Home-only value.
+  // Linked Home remains available for every store room combination.
   for(const [name,rooms] of [
     ["floor-only-badge-arrival",{floor:true,line:false}],
     ["floor-only-scrolled",{floor:true,line:false}],
@@ -529,6 +529,14 @@ try {
       const payload=await response.json();
       const configure=row=>row?.value?.stores?{...row,value:{...row.value,stores:row.value.stores.map(store=>store.id==="sage-demo"?{...store,rooms,...(refused?{fence:{ring:[{lat:0,lng:0},{lat:0,lng:1},{lat:1,lng:1},{lat:1,lng:0}]}}:{})}:store)}}:row;
       await route.fulfill({response,json:Array.isArray(payload)?payload.map(configure):configure(payload)});
+    });
+    const disabledRequests=[];
+    if (!rooms.floor) context.on("request",request=>{
+      const {pathname}=new URL(request.url());
+      if (pathname==="/rest/v1/floor_public" || (!rooms.line && pathname==="/rest/v1/queue_public")
+        || (pathname==="/api/open-room" && (!rooms.line || request.postDataJSON()?.room!=="line"))) {
+        disabledRequests.push(request.method()+" "+pathname);
+      }
     });
     const page=await context.newPage();
     await page.clock.setFixedTime(new Date("2026-12-18T16:00:00Z"));
@@ -659,9 +667,25 @@ try {
       }
       await page.screenshot({path:base+"/"+engine.name()+"-"+name+".png",animations:"disabled"});
     } else {
-      if (rooms.line) await page.locator(".sales-room-phone-wash").waitFor({state:"attached"});
-      else await page.getByText(/has not turned on the floor or the phone line/).waitFor();
-      assert.equal(await page.locator(".sh-home-v108,.mc-railw,.sales-room-dock").count(),0);
+      // The saved Phone preference opens an enabled line, otherwise linked Home.
+      const dock=page.locator(".sales-room-dock");
+      if (rooms.line) {
+        await page.locator(".sales-room-phone-wash").waitFor({state:"attached"});
+        await page.getByRole("tab",{name:"Phone Line",selected:true}).waitFor();
+        await page.locator('.ar-room[data-room="line"]:not([hidden]) .sf-line').waitFor();
+        await page.getByRole("tab",{name:"Home",exact:true}).click();
+        await page.getByRole("tab",{name:"Home",selected:true}).waitFor();
+      }
+      const home=page.locator(".sf-pane-home.on .sh-home-v108");
+      for (const part of [".sh-personal strong",'.sh-week-day[aria-current="date"]',".sh-pace",".sh-today",".sh-coaching-open"]) {
+        await home.locator(part).waitFor();
+      }
+      assert.equal(await dock.count(),Number(rooms.line));
+      assert.deepEqual(await dock.locator("[role=tab]").allTextContents(),rooms.line?["Home","Phone Line"]:[]);
+      assert.equal(await page.locator(".mc-railw,.sf-pane-floor,.grab-next").count(),0);
+      if (!rooms.line) assert.equal(await page.locator('.ar-room[data-room="line"] .sf-line').count(),0);
+      assert.deepEqual(disabledRequests,[]);
+      assert.deepEqual([floorWrites.length,queueWrites.length],[0,0]);
     }
     console.log(engine.name(),name,rooms.floor
       ? refused ? "navigation only and lot refusal with no arrival or writes PASS" : "navigation only and explicit Join with one confirmed write PASS"

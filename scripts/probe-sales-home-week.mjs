@@ -34,7 +34,11 @@ try {
   assert.equal(await p.locator('.sh-week-day[aria-current=date]').textContent(),'Fri18');
   assert.match(await p.locator(".sh-pace-title").innerText(), /Goal 20/);
   assert.match(await p.locator('.sh-pace path.pace').getAttribute('d'), /^M[^L]+L[^L]+$/);
-  await p.getByRole('button',{name:'Open schedule for today'}).click();
+  const todayTile = p.locator('.sh-week-day[aria-current="date"]');
+  assert.equal(await p.locator('.sh-week-tools, .sh-week-open').count(), 0);
+  assert.equal(await todayTile.getAttribute('aria-haspopup'), 'dialog');
+  assert.ok((await todayTile.boundingBox()).height >= 57);
+  await todayTile.press('Enter');
   await p.getByRole('button',{name:'Next month'}).waitFor();
   assert.match(await p.locator('.sc-days button[aria-pressed=true]').getAttribute('aria-label'),/December 18/);
   await p.getByRole('button',{name:'Next month'}).click();
