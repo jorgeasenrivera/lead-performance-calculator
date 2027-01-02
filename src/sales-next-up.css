@@ -144,16 +144,17 @@
   font: 850 clamp(35px,10.8vw,64px)/1 "Plus Jakarta Sans", system-ui, sans-serif;
   display: block;
 }
+/* Grab keeps its own action color independently of the salesperson’s badge. */
 button.grab-next {
   z-index: 10;
   /* Reserve the dock’s 59px height at the active Sales text scale. */
   inset: auto 16px calc(max(26px, var(--sab, 0px)) + 17px + 59px * var(--sftxt, 1));
   text-align: left;
-  border: 1px solid var(--badge-rim, #fff0bb);
+  border: 1px solid #e1d6ff;
   min-height: 70px;
-  color: var(--badge-ink, #3b2b13);
-  background: linear-gradient(162deg, var(--badge-rim, #fff0bb), var(--badge-fill, #f1d789) 69%);
-  box-shadow: inset 0 2px #ffffffa0, inset 0 -4px color-mix(in srgb, currentColor 21%, transparent), 0 5px 0 color-mix(in srgb, var(--badge-fill, #f1d789) 53%, #0b261e), 0 11px 24px #041910b3;
+  color: #251043;
+  background: linear-gradient(162deg, #e1d6ff, #aa92ff 69%);
+  box-shadow: inset 0 2px #ffffffa0, inset 0 -4px color-mix(in srgb, currentColor 21%, transparent), 0 5px 0 color-mix(in srgb, #aa92ff 53%, #290e63), 0 11px 24px #041910b3;
   border-radius: 15px;
   grid-template-columns: 46px minmax(0,1fr) 30px;
   align-items: center;
@@ -189,7 +190,7 @@ button.grab-next[hidden] { display: none; }
   align-self: stretch;
 }
 button.grab-next:active:not(:disabled) {
-  box-shadow: inset 0 2px 6px color-mix(in srgb, currentColor 23%, transparent), 0 1px 0 color-mix(in srgb, var(--badge-fill, #f1d789) 53%, #0b261e);
+  box-shadow: inset 0 2px 6px color-mix(in srgb, currentColor 23%, transparent), 0 1px 0 color-mix(in srgb, #aa92ff 53%, #290e63);
 }
 button.grab-next:focus-visible { outline-offset: 4px; outline: 2px solid #fff9e2; }
 
