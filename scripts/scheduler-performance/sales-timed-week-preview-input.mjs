@@ -142,6 +142,10 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  if (sha(source) === "3ee74a9a26af8968e899bcc95c92da300b590bd14f545e6c85e7aadec10b2d5d") {
+    source = source.replace("<SalesBadgePicker name={meFull || meLabel} accountId=", "<SalesBadgePicker accountId=");
+    if (sha(source) !== "6c4be7a3c4f49c01a81eb215adf157e58b4531e397a2c5644749a87fd07203af") throw Error("Badge name inverse did not restore its reviewed base.");
+  }
   // Undo only the reviewed Phone presentation overlay before the frozen chain.
   if (sha(source) === "6c4be7a3c4f49c01a81eb215adf157e58b4531e397a2c5644749a87fd07203af") {
     const lines = source.match(/[^\n]*\n|[^\n]+$/g);

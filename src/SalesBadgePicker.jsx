@@ -41,11 +41,11 @@ function BadgeMark({ choice, initials }) {
 }
 
 // Mount only while the picker is open.
-export function SalesBadgePicker({ accountId, initials, onClose, onBack, onSaved }) {
-  return <Picker key={accountId ?? ''} {...{ accountId, initials, onClose, onBack, onSaved }} />;
+export function SalesBadgePicker({ accountId, initials, name, onClose, onBack, onSaved }) {
+  return <Picker key={accountId ?? ''} {...{ accountId, initials, name, onClose, onBack, onSaved }} />;
 }
 
-function Picker({ accountId, initials, onClose, onBack, onSaved }) {
+function Picker({ accountId, initials, name, onClose, onBack, onSaved }) {
   const [choice, setChoice] = useState(() => readBadge(accountId));
   const [section, setSection] = useState('Everyday badges');
   const [error, setError] = useState(false);
@@ -55,34 +55,54 @@ function Picker({ accountId, initials, onClose, onBack, onSaved }) {
     node.showModal();
     return () => node.close();
   }, []);
+  const update = next => { setError(false); setChoice(next); };
+  const shuffle = () => {
+    setSection('Everyday badges');
+    const another = (options, current) => {
+      const pool = options.filter(value => value !== current);
+      return pool[Math.floor(Math.random() * pool.length)];
+    };
+    update({ color: another(Object.keys(badgeColors), choice.color), icon: another(badgeIcons, choice.icon) });
+  };
   const mark = (icon, color) => <BadgeMark choice={{ icon, color }} initials={initials} />;
   return (
     <dialog ref={dialog} className="sbp" aria-label="Customize your badge"
       onCancel={event => { event.preventDefault(); onClose(); }}>
+        <header>
+          <button type="button" className="sbp-back" onClick={onBack} aria-label="Back to Settings">‹</button>
+          <h2>Badge Studio</h2>
+          <button type="button" aria-label="Close" onClick={onClose}>×</button>
+        </header>
       <div className="sbp-editor">
-        <header><h2>Customize your badge</h2>
-          <button type="button" aria-label="Close" onClick={onClose}>×</button></header>
-        <button type="button" className="sbp-back" onClick={onBack}>‹ Settings</button>
-        <div className="sbp-preview">{mark(choice.icon, choice.color)}
-          <div><strong>Your badge</strong><small aria-live="polite">{choice.color} · {choice.icon}</small></div>
+        <div className="sbp-preview">
+          <div className="sbp-medal" key={choice.color + choice.icon}>
+            {mark(choice.icon, choice.color)}
+          </div>
+          <div className="sbp-identity">
+            <strong>{name || 'Your badge'}</strong>
+            <small aria-live="polite" aria-atomic="true">{choice.color} · {choice.icon}</small>
+            <button className="sbp-shuffle" type="button" onClick={shuffle}>
+              <i aria-hidden="true" />Shuffle
+            </button>
+          </div>
         </div>
         <fieldset>
-          <legend>Color</legend>
-          <div className="sbp-grid">
+          <legend>Color <span>{choice.color}</span></legend>
+          <div className="sbp-colors">
             {Object.entries(badgeColors).map(([name, color]) => <button type="button" key={name}
-              aria-pressed={choice.color === name} onClick={() => setChoice({ ...choice, color: name })}>
-              <span className="sbp-swatch" style={{ backgroundColor: color }} /><span>{name}</span></button>)}
+              aria-pressed={choice.color === name} aria-label={name} onClick={() => update({ ...choice, color: name })}>
+              <span className="sbp-swatch" style={{ backgroundColor: color }} /></button>)}
           </div>
         </fieldset>
         <fieldset>
-          <legend>Badge</legend>
+          <legend className="sbp-only">Badge</legend>
           <div className="sbp-switch" role="group" aria-label="Badge collection">
             {['Everyday badges', 'Podium badges'].map(name => <button type="button" key={name}
-              aria-pressed={section === name} onClick={() => setSection(name)}>{name}</button>)}
+              aria-pressed={section === name} onClick={() => setSection(name)} aria-label={name}>{name.split(" ")[0]}</button>)}
           </div>
           {section === 'Everyday badges' ? <div className="sbp-grid">
             {badgeIcons.map(icon => <button type="button" key={icon}
-              aria-pressed={choice.icon === icon} onClick={() => setChoice({ ...choice, icon })}>
+              aria-pressed={choice.icon === icon} onClick={() => update({ ...choice, icon })}>
               {mark(icon, choice.color)}<span>{icon}</span></button>)}
           </div> : <div className="sbp-podium-detail">
             <h3>Earned in closed months</h3>
@@ -91,15 +111,16 @@ function Picker({ accountId, initials, onClose, onBack, onSaved }) {
               <li key={name}><strong>{name}</strong><span>Not available</span></li>)}</ul>
           </div>}
         </fieldset>
-        {section === 'Everyday badges' && <>
-          <button type="button" className="sbp-save" disabled={!accountId} onClick={() => {
+      </div>
+      <footer>
+        {error && <p role="alert">Couldn’t save your badge on this device.</p>}
+        <button type="button" onClick={onClose}>Cancel</button>
+        {section === 'Everyday badges' && <button type="button" className="sbp-save" disabled={!accountId} onClick={() => {
             if (!saveBadge(accountId, choice)) { setError(true); return; }
             onSaved?.(choice);
             onClose();
-          }}>Save badge</button>
-          {error && <p role="alert">Couldn’t save your badge on this device.</p>}
-        </>}
-      </div>
+          }}>Save badge</button>}
+      </footer>
     </dialog>
   );
 }
