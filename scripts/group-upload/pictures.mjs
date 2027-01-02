@@ -93,6 +93,8 @@ async function manager(size) {
   try {
     await page.locator(mobile ? ".bp-row" : ".s2-chip-acts").first().waitFor({ timeout: 40000 });
     await page.waitForTimeout(2500);
+    await shot("first-visit");
+    await page.getByRole("button", { name: "Dismiss", exact: true }).click();
     await shot("dashboard");
     if (mobile) {
       await page.getByRole("button", { name: "More", exact: true }).click();

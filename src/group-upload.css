@@ -1,6 +1,7 @@
 /* The group upload page, and the two quiet lines a store sees instead of an
    upload box. Colours come from the manager shell's own variables. */
-.gu { display: grid; gap: 14px; max-width: 860px; margin: 0 auto; padding: 8px 0 40px; color: var(--ink); font-family: var(--font-ui); }
+/* Above the shell's light wash, like every other page. */
+.gu { position: relative; z-index: 1; display: grid; gap: 14px; max-width: 860px; margin: 0 auto; padding: 8px 0 40px; color: var(--ink); font-family: var(--font-ui); }
 .gu-head h2 { margin: 0; font: 700 24px/1.2 var(--font-display); }
 .gu-head p { margin: 6px 0 0; font-size: 15px; line-height: 1.5; color: var(--ink-2); }
 .gu-drop { display: grid; justify-items: start; gap: 12px; padding: 18px; border: 1.5px dashed #9db29a; border-radius: 14px; background: var(--card); }
@@ -60,9 +61,18 @@
 .rs-list li b { flex: 1 1 auto; font-weight: 600; }
 .rs-list li span { color: var(--ink-2); font-size: 13px; }
 .rs-hand { border: 1px solid var(--line); border-radius: 14px; background: var(--card); padding: 0 16px; }
-.rs-hand > summary { display: flex; align-items: center; min-height: 48px; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--ink-2); }
+.rs-hand > summary { display: flex; align-items: center; gap: 8px; list-style: none; min-height: 48px; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--ink-2); }
+.rs-hand > summary::-webkit-details-marker { display: none; }
+.rs-hand > summary::after { content: ""; width: 7px; height: 7px; margin-left: auto; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.rs-hand[open] > summary::after { transform: rotate(225deg); }
 .rs-hand[open] { padding-bottom: 16px; }
 .rs-hand > p { margin: 0 0 12px; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
 .rs-when { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 13px; color: var(--ink-2); }
 .imp-ph > .rs-hand { margin: 12px; }
 .drawer-item .rs-drawer { margin-left: auto; font: 500 12px/1.3 var(--font-ui); opacity: .75; }
+/* Uploads makes the admin's strip eight sections. Squeezed to fit, a phone broke
+   their names mid-word, so the strip slides instead. */
+@media (max-width: 760px) {
+  html.manager-signal .lpc .sect-strip:has(.sect-chip:nth-child(8):last-child) { overflow-x: auto; margin-inline: 12px; padding: 3px; }
+  html.manager-signal .lpc .sect-strip:has(.sect-chip:nth-child(8):last-child) .sect-chip { flex: 0 0 auto; width: auto; min-width: 44px; padding-inline: 12px; white-space: nowrap; overflow-wrap: normal; word-break: normal; }
+}

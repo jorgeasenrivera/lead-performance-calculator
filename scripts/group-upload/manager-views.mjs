@@ -145,6 +145,11 @@ function importProgress(storeData, activity) {
             </button>
 `, `            <ReportsFresh data={data} Icon={PixIcon} onOpen={() => onGoTab("import")} />
 `],
+  [MGR, `            <b>Import each morning</b>
+            <p>Drop the DriveCentric exports on the Import tab. The tool sorts out which report is which.</p>`, `            <b>Check how fresh it is</b>
+            <p>Reports come in for you. The Reports page says when each one last updated.</p>`],
+  [MGR, `Drop today's Standard Daily Activity report in the Import tab to build the checkout sheet.`, `If today's email didn't come, drop the Standard Daily Activity report on the Reports page.`],
+  [MGR, `No associates yet. Drop today's three reports in the Import tab and the roster builds itself.`, `No associates yet. Drop a Delivery Summary on the Reports page and the roster builds itself.`],
   /* The phone's month card and the desk's both said "Last import", for a job
      nobody reading them does any more. Same time, in words that fit. */
   [MGR, `<span>Last import: <b>{new Date(lastImport.t).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" })}</b></span></div>}
