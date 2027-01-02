@@ -1,3 +1,4 @@
+import { recurringOffApplies, staffWindow, weeklyCapMinutes } from './staffing-policy.mjs';
 import {planShiftTransfer} from './shift-transfer.mjs';
 import {planOffDay} from './off-day-command.mjs';
 import { nameKey, reservedTeamName } from './name-key.mjs';
@@ -191,7 +192,7 @@ export function createPlanner(stores, { assignmentForDay = () => null, explicitA
     // Honor the strictest applicable limit across the entire destination week,
     // including adjacent months with their own draft settings.
     const monday=addDays(command.to,-((weekday(command.to)+6)%7));let total=0,cap=Infinity;
-    for(let i=0;i<7;i++){const day=addDays(monday,i),c=simulated(day),person=c.store.people.find(p=>p.id===command.personId),rule=ruleFor(c.store.rules,day);if(!person||!Number.isFinite(person.maxHours))throw Error('Weekly limit is unknown.');cap=Math.min(cap,person.maxHours*60);const assigned=(c.record?.on||[]).includes(command.personId)||(c.record?.shifts||[]).some(s=>s.personId===command.personId);if(assigned){if(!rule||!Number.isFinite(rule.open)||!Number.isFinite(rule.close)||(strictHours && (!c.store.timezone || !(c.record?.shifts||[]).some(s=>s.personId===command.personId)))||(c.record?.shifts||[]).filter(s=>s.personId===command.personId).some(s=>shiftProblem(s,c.store,day,{strictHours})))throw Error('Weekly hours are unknown.');total+=unionMinutes(personIntervals(c.record,command.personId,rule,{strictHours}));}}
+    for(let i=0;i<7;i++){const day=addDays(monday,i),c=simulated(day),person=c.store.people.find(p=>p.id===command.personId),rule=ruleFor(c.store.rules,day);if(!person||weeklyCapMinutes(person) === null)throw Error('Weekly limit is unknown.');cap=Math.min(cap,weeklyCapMinutes(person));const assigned=(c.record?.on||[]).includes(command.personId)||(c.record?.shifts||[]).some(s=>s.personId===command.personId);if(assigned){if(!rule||!Number.isFinite(rule.open)||!Number.isFinite(rule.close)||(strictHours && (!c.store.timezone || !(c.record?.shifts||[]).some(s=>s.personId===command.personId)))||(c.record?.shifts||[]).filter(s=>s.personId===command.personId).some(s=>shiftProblem(s,c.store,day,{strictHours})))throw Error('Weekly hours are unknown.');total+=unionMinutes(personIntervals(c.record,command.personId,rule,{strictHours}));}}
     if(total>cap)throw Error('Destination conflicts: weekly hours exceed the strictest applicable limit.');
     const token=Object.freeze(structuredClone(planned.summary));shiftReviews.set(token,{command:structuredClone(command),changes:planned.changes,stamp:shiftStamp(command)});return token;
   };
@@ -214,7 +215,7 @@ export function createPlanner(stores, { assignmentForDay = () => null, explicitA
     const conflicts=(result?.conflicts?.[personId]||[]).filter(reason=>!lenient||!gaps.includes(reason));
     if(conflicts.length)throw Error('Shift conflicts: '+conflicts.join('; '));
     const monday=addDays(day,-((weekday(day)+6)%7));let total=0,cap=Infinity;
-    for(let i=0;i<7;i++){const date=addDays(monday,i),item=simulated(date),p=item.store.people.find(x=>x.id===personId),rule=ruleFor(item.store.rules,date);if(!p||!Number.isFinite(p.maxHours)){if(lenient)return;throw Error('Weekly limit is unknown.');}cap=Math.min(cap,p.maxHours*60);const assigned=(item.record?.on||[]).includes(personId)||(item.record?.shifts||[]).some(shift=>shift.personId===personId);if(assigned){if(!rule||!Number.isFinite(rule.open)||!Number.isFinite(rule.close)||(strictHours && (!item.store.timezone || !(item.record?.shifts||[]).some(shift=>shift.personId===personId)))||(item.record?.shifts||[]).filter(shift=>shift.personId===personId).some(shift=>shiftProblem(shift,item.store,date,{strictHours}))){if(lenient)return;throw Error('Weekly hours are unknown.');}total+=unionMinutes(personIntervals(item.record,personId,rule,{strictHours}));}}
+    for(let i=0;i<7;i++){const date=addDays(monday,i),item=simulated(date),p=item.store.people.find(x=>x.id===personId),rule=ruleFor(item.store.rules,date);if(!p||weeklyCapMinutes(p) === null){if(lenient)return;throw Error('Weekly limit is unknown.');}cap=Math.min(cap,weeklyCapMinutes(p));const assigned=(item.record?.on||[]).includes(personId)||(item.record?.shifts||[]).some(shift=>shift.personId===personId);if(assigned){if(!rule||!Number.isFinite(rule.open)||!Number.isFinite(rule.close)||(strictHours && (!item.store.timezone || !(item.record?.shifts||[]).some(shift=>shift.personId===personId)))||(item.record?.shifts||[]).filter(shift=>shift.personId===personId).some(shift=>shiftProblem(shift,item.store,date,{strictHours}))){if(lenient)return;throw Error('Weekly hours are unknown.');}total+=unionMinutes(personIntervals(item.record,personId,rule,{strictHours}));}}
     if(total>cap)throw Error('Weekly hours exceed the strictest applicable limit.');
   };
   const reviewDayRecord=(index,day,record,personIds)=>{
@@ -545,20 +546,22 @@ export function enteredMonth(month, resolveDay, { conflictDay = null } = {}) {
       if (!p) reasons.push("Unknown person");
       else {
         const employment=employmentProblem(p,r.day);if(employment)reasons.push(employment);
-        if (!Array.isArray(p.off) || !Number.isFinite(p.start) || !Number.isFinite(p.end) || !Number.isFinite(p.maxHours)) reasons.push("Availability or weekly limit unknown");
+        if (!Array.isArray(p.off) || !Number.isFinite(p.start) || !Number.isFinite(p.end) || weeklyCapMinutes(p) === null) reasons.push("Availability or weekly limit unknown");
         else {
-          if (p.off.includes(weekday(r.day))) reasons.push("day off");
           const intervals = personIntervals(r.record,id,r.rule,{strictHours:r.strictHours});
           if (intervals.some(([a,b])=>a<p.start*60 || b>p.end*60)) reasons.push("outside availability");
           const shifts = (r.record?.shifts || []).filter(s=>s.personId===id);
+          if (recurringOffApplies(p, r.day, shifts.length > 0)) reasons.push("day off");
           for(const shift of shifts) { const problem=shiftProblem(shift,r.store,r.day,{strictHours:r.strictHours}); if(problem)reasons.push(problem); }
           if (unionMinutes(intervals) < intervals.reduce((sum,[a,b])=>sum+b-a,0)) reasons.push("overlapping shifts");
-          if (shifts.length && intervals.some(([a,b])=>a<r.rule?.open*60 || b>r.rule?.close*60)) reasons.push("outside store hours");
+          const window = staffWindow(r.rule, r.day);
+          if (shifts.length && !window) reasons.push("staff scheduling window unknown");
+          if (shifts.length && window && intervals.some(([a,b])=>a<window[0] || b>window[1])) reasons.push(r.rule?.staffingPolicy ? "outside staff scheduling window" : "outside store hours");
           if (unknownWeeks.has(r.week + ":" + id)) reasons.push("weekly hours unknown because another entered shift has unknown hours");
           const total = totals.get(r.week + ':' + id) || 0;
-          if (total > p.maxHours*60) reasons.push(`weekly hours exceeded (${total/60}/${p.maxHours})`);
+          if (total > weeklyCapMinutes(p)) reasons.push(`weekly hours exceeded (${total/60}/${p.maxHours})`);
         }
-        if ((r.record?.off || []).includes(id)) reasons.push("also marked off");
+        if ((r.record?.off || []).includes(id) || (p.weeklyPolicy && Object.hasOwn(r.record?.absences || {}, id))) reasons.push("also marked off");
         if(r.store.planningPolicy && r.store.planningPolicy.people?.[id]?.eligible!==true)reasons.push("Store eligibility unknown or excluded");
         if(r.store.planningPolicy&&(r.record?.shifts||[]).some(s=>s.personId===id&&s.role&&!r.store.planningPolicy.people?.[id]?.roles?.includes(s.role)))reasons.push("Assigned role not qualified");
       }
@@ -577,18 +580,29 @@ export function enteredMonth(month, resolveDay, { conflictDay = null } = {}) {
     const counted = [...eligibleIds, ...pending];
     const coverage = r.state === 'open' && !hoursUnknown ? coverageSegments(r.rule,r.record,counted,{strictHours:r.strictHours}) : [];
     const minimumCoverage = hoursUnknown ? null : coverage.length ? Math.min(...coverage.map(s=>s.count)) : 0;
-    if (r.state === 'open' && r.record && minimumCoverage !== null && minimumCoverage < r.rule.minimum) issues.push(`${r.rule.minimum - minimumCoverage} more eligible people needed for entered minimum coverage.`);
+    let dailyHeadcount;
+    if (r.state === 'open' && r.rule.staffingPolicy) {
+      const policy = r.rule.staffingPolicy;
+      if (!staffWindow(r.rule, r.day)) issues.push('Staff scheduling window unknown.');
+      const required = policy.dailyHeadcount[weekday(r.day)];
+      const eligible = new Set(eligibleIds);
+      const scheduled = new Set((r.record?.shifts || []).filter(shift => eligible.has(shift.personId)).map(shift => shift.personId)).size;
+      dailyHeadcount = { required, scheduled, complete: !hoursUnknown && r.record != null };
+      if (required === null) issues.push('Daily headcount policy unknown.');
+      else if (Number.isInteger(required) && scheduled < required) issues.push(`${required - scheduled} more distinct people with timed shifts needed.`);
+    }
+    if (r.state === 'open' && r.rule.staffingPolicy?.concurrentCoverage !== false && r.record && minimumCoverage !== null && minimumCoverage < r.rule.minimum) issues.push(`${r.rule.minimum - minimumCoverage} more eligible people needed for entered minimum coverage.`);
     if(r.state==='open'&&r.store.planningPolicy){
       const policy=r.store.planningPolicy;
       if(r.strictHours && !r.store.timezone) issues.push('Store timezone unknown.');
       else if(!stableLocalDate(r.day,storeTimezone(r.store)))issues.push('Generated planning does not support this DST-change date.');
-      if(r.store.people.some(p=>!Array.isArray(p.off)||!Number.isFinite(p.start)||!Number.isFinite(p.end)||p.end<=p.start||!Number.isFinite(p.maxHours)||policy.people?.[p.id]?.eligible===undefined||!Array.isArray(policy.people?.[p.id]?.roles)||r.record?.unknownNotes?.[p.id]||r.record?.generationLocks?.includes(p.id)&&!r.ids.includes(p.id)&&!(r.record?.off||[]).includes(p.id)))issues.push('Planning inputs incomplete: review availability, eligibility and roles.');
+      if(r.store.people.some(p=>!Array.isArray(p.off)||!Number.isFinite(p.start)||!Number.isFinite(p.end)||p.end<=p.start||weeklyCapMinutes(p) === null||policy.people?.[p.id]?.eligible===undefined||!Array.isArray(policy.people?.[p.id]?.roles)||r.record?.unknownNotes?.[p.id]||r.record?.generationLocks?.includes(p.id)&&!r.ids.includes(p.id)&&!(r.record?.off||[]).includes(p.id)))issues.push('Planning inputs incomplete: review availability, eligibility and roles.');
       for(const [role,minimum] of Object.entries(policy.requiredRoles||{}))if(coverage.some(segment=>new Set(counted.filter(id=>personIntervals(r.record,id,r.rule,{strictHours:r.strictHours}).some(([a,b])=>a<=segment.start&&b>=segment.end&&((r.record?.shifts||[]).find(s=>s.personId===id&&s.startMinute===a&&s.endMinute===b)?.role||(policy.people[id]?.roles?.length===1?policy.people[id].roles[0]:null))===role))).size<minimum))issues.push(`Required ${role} coverage is incomplete.`);
     }
     const estimate = r.state === 'open' ? forecast(r.store.history, r.day) : null;
     const target = r.state === 'open' ? Math.max(r.rule.minimum, r.rule.useCapacity && estimate && r.rule.capacity > 0 ? Math.ceil(estimate.high / r.rule.capacity) : 0) : null;
     const suggestions = r.state !== 'open' ? [] : r.store.people.filter(p => !employmentProblem(p,r.day) && !(r.record?.shifts || []).some(s=>s.personId===p.id) && !unknownWeeks.has(r.week + ':' + p.id) && !(r.record?.off || []).includes(p.id) && Array.isArray(p.off) && !p.off.includes(weekday(r.day)) && p.start <= r.rule.open && p.end >= r.rule.close && Number.isFinite(p.maxHours) && (totals.get(r.week + ':' + p.id) || 0) - (r.ids.includes(p.id) ? unionMinutes(personIntervals(r.record,p.id,r.rule,{strictHours:r.strictHours})) : 0) + r.hours*60 <= p.maxHours*60).slice(0, target).map(p => p.id);
-    return { coverage, minimumCoverage, strictHours:r.strictHours, day:r.day, state:r.state, rule:r.rule, record:r.record, ids:r.ids, eligibleIds, pending, conflicts, issues, required:r.state === 'open' ? r.rule.minimum : null, recommendationTarget:target, suggestions, estimate, hours:r.hours, override:r.override, weeklyHours:Object.fromEntries(r.store.people.map(p => [p.id, r.strictHours && unknownWeeks.has(r.week + ':' + p.id) ? null : (totals.get(r.week + ':' + p.id) || 0)/60])) };
+    return { coverage, minimumCoverage, ...(dailyHeadcount ? { dailyHeadcount } : {}), strictHours:r.strictHours, day:r.day, state:r.state, rule:r.rule, record:r.record, ids:r.ids, eligibleIds, pending, conflicts, issues, required:r.state === 'open' ? r.rule.minimum : null, recommendationTarget:target, suggestions, estimate, hours:r.hours, override:r.override, weeklyHours:Object.fromEntries(r.store.people.map(p => [p.id, r.strictHours && unknownWeeks.has(r.week + ':' + p.id) ? null : (totals.get(r.week + ':' + p.id) || 0)/60])) };
   });
 }
 

@@ -37,6 +37,9 @@ import { createPlanner, monthDays, validMonth } from "../../../../scheduler-perf
 import { validDate, employmentProblem } from "../../../../scheduler-performance/shift-intervals.mjs";
 import { weeklyHoursAudit } from "../../../../scheduler-performance/weekly-hours.mjs";
 
+import { ruleFor } from "../../../../scheduler-proposal/model.mjs";
+import { staffWindow, validStaffingPolicy, validWeeklyPolicy, weeklyCapMinutes } from "../../../../scheduler-performance/staffing-policy.mjs";
+
 export const REVIEW_DEFINITION = "month-review/1";
 
 // Every bound is a refusal, not a truncation: input that is too large is an error.
@@ -171,7 +174,8 @@ function validateStore(store, storeId, where, { timezoneOptional }) {
   const ids = new Set();
   store.people.forEach((p, i) => {
     const w = `${where}.people[${i}]`;
-    keysOnly(p, ["id", "name", "off", "start", "end", "maxHours", "teamIds", "maxHoursSource", "hiredAt", "departedAt"], ["id", "name", "off", "start", "end", "maxHours"], w);
+    keysOnly(p, ["id", "name", "off", "start", "end", "maxHours", "teamIds", "maxHoursSource", "hiredAt", "departedAt", "weeklyPolicy"], ["id", "name", "off", "start", "end", "maxHours"], w);
+    if (Object.hasOwn(p, "weeklyPolicy")) need(validWeeklyPolicy(p, isDay), "shape", `${w}.weeklyPolicy`);
     for (const field of ["hiredAt", "departedAt"]) if (Object.hasOwn(p, field)) need(p[field] === null || employmentDate(p[field]), "employment", `${w}.${field}`);
     if (p.hiredAt && p.departedAt) need(p.hiredAt <= p.departedAt, "employment", w);
     if (Object.hasOwn(p, "maxHoursSource")) need(typeof p.maxHoursSource === "string" && p.maxHoursSource.length > 0 && p.maxHoursSource.length <= 40, "shape", `${w}.maxHoursSource`);
@@ -186,8 +190,9 @@ function validateStore(store, storeId, where, { timezoneOptional }) {
   need(Array.isArray(store.rules) && store.rules.length <= LIMITS.rules, "shape", `${where}.rules`);
   store.rules.forEach((r, i) => {
     const w = `${where}.rules[${i}]`;
-    keysOnly(r, ["effective", "open", "close", "minimum", "useCapacity", "capacity", "closedDays", "holidays"], ["effective", "closedDays", "holidays"], w);
+    keysOnly(r, ["effective", "open", "close", "minimum", "useCapacity", "capacity", "closedDays", "holidays", "staffingPolicy"], ["effective", "closedDays", "holidays"], w);
     need(isDay(r.effective), "shape", `${w}.effective`);
+    if (Object.hasOwn(r, "staffingPolicy")) need(validStaffingPolicy(r.staffingPolicy, r, isDay, LIMITS.people), "shape", `${w}.staffingPolicy`);
     for (const k of ["open", "close", "minimum", "capacity"]) if (Object.hasOwn(r, k)) need(numOrNull(r[k]), "shape", `${w}.${k}`);
     if (Object.hasOwn(r, "useCapacity")) need(typeof r.useCapacity === "boolean", "shape", `${w}.useCapacity`);
     need(Array.isArray(r.closedDays) && r.closedDays.length <= 7 && r.closedDays.every((d) => Number.isInteger(d) && d >= 0 && d <= 6), "shape", `${w}.closedDays`);
@@ -376,6 +381,30 @@ export function reviewMonth(raw, { sha256 } = {}) {
   // Keep the planner's rows byte-for-byte comparable. Break/completeness facts
   // are the accepted audit's results, separately bound into the same review.
   const weeklyAudits = [], completenessIssues = [];
+  const usesPolicy = store => store.people.some(p => p.weeklyPolicy) || store.rules.some(rule => rule.staffingPolicy);
+  const hasPolicy = usesPolicy(input.baseStore) || Object.values(input.months).some(draft => usesPolicy(draft.store));
+  if (hasPolicy) {
+    for (const date of span.days) {
+      const draft = input.months[date.slice(0, 7)];
+      const issue = reason => completenessIssues.push({ date, reason });
+      if (!draft) {
+        issue("Policy review requires a captured draft for the complete week.");
+        continue;
+      }
+      const authorized = ruleFor(input.baseStore.rules, date);
+      const entered = ruleFor(draft.store.rules, date);
+      if ((authorized?.staffingPolicy || entered?.staffingPolicy) &&
+          canonicalJson(authorized) !== canonicalJson(entered)) issue("Staff policy differs from the captured policy.");
+      const capturedPeople = new Map(input.baseStore.people.map(p => [p.id, p]));
+      const enteredPeople = new Map(draft.store.people.map(p => [p.id, p]));
+      for (const id of new Set([...capturedPeople.keys(), ...enteredPeople.keys()])) {
+        const known = capturedPeople.get(id), value = enteredPeople.get(id);
+        if ((known?.weeklyPolicy || value?.weeklyPolicy) &&
+            canonicalJson([known?.weeklyPolicy, known?.maxHours, known?.off]) !== canonicalJson([value?.weeklyPolicy, value?.maxHours, value?.off]))
+          issue("Weekly policy differs from the captured policy.");
+      }
+    }
+  }
   const personVersions = new Map();
   for (const store of [input.baseStore, ...Object.values(input.months).map(d => d.store)]) for (const p of store.people) {
     if (!personVersions.has(p.id)) personVersions.set(p.id, []);
@@ -387,6 +416,59 @@ export function reviewMonth(raw, { sha256 } = {}) {
     for (const personId of [...people].sort()) {
       const audit = weeklyHoursAudit(start, personId, day => planner.context(0, day));
       weeklyAudits.push(audit);
+      const contexts = hasPolicy ? audit.days.map(({ date }) => planner.context(0, date)) : [];
+      const versions = contexts.map(c => c.store.people.find(p => p.id === personId));
+      const weeklyPolicies = versions.map(p => p?.weeklyPolicy);
+      const activePolicies = weeklyPolicies.filter(Boolean);
+      const issue = reason => completenessIssues.push({ date: start, personId, reason });
+      if (activePolicies.length) {
+        if (versions.some(p => weeklyCapMinutes(p) === null)) issue("Weekly maximum is unknown across the complete week.");
+        const numericCaps = versions.map(weeklyCapMinutes).filter(Number.isFinite);
+        if (numericCaps.some(cap => audit.knownMinutes > cap)) issue("Weekly hours exceed a known cap.");
+        const targets = new Set(weeklyPolicies.map(policy => policy?.minimumMinutes ?? null));
+        if (targets.size > 1) issue("Weekly minimum changed or is unavailable across the complete week.");
+        const minimum = Math.max(0, ...activePolicies.map(policy => policy.minimumMinutes ?? 0));
+        if (minimum > 0) {
+          const basis = activePolicies[0].minimumBasis;
+          const basisKnown = activePolicies.length === 7 && basis && Object.values(basis).every(value => value !== null) &&
+            activePolicies.every(policy => canonicalJson(policy.minimumBasis) === canonicalJson(basis));
+          if (!basisKnown) issue("Weekly minimum policy needs confirmed break, leave, partial-week and shortfall rules.");
+          const partial = versions.some((p, i) => !p || employmentProblem(p, audit.days[i].date));
+          if (partial) issue("Partial employment week needs review.");
+          let vacationMinutes = 0, leaveKnown = true;
+          for (const [i, day] of audit.days.entries()) {
+            const kind = contexts[i].record?.absences?.[personId]?.kind;
+            const credit = weeklyPolicies[i]?.vacationMinutes[day.date];
+            if (kind === "vacation") {
+              if (basis?.leave !== "dated-vacation-credit" || credit == null) {
+                leaveKnown = false;
+                issue("Dated vacation credit is unresolved.");
+              }
+              else vacationMinutes += credit;
+            } else if (credit != null) {
+              leaveKnown = false;
+              issue("Vacation credit has no matching vacation record.");
+            }
+            if (kind === "unavailable") {
+              leaveKnown = false;
+              issue("Leave treatment needs review.");
+            }
+          }
+          const complete = Boolean(basisKnown && !partial && targets.size === 1 && leaveKnown &&
+            audit.days.every(day => day.reasons.every(reason => reason === "Break information unavailable")));
+          audit.weeklyTarget = { minimumMinutes: minimum, scheduledMinutes: audit.knownMinutes, vacationMinutes, complete };
+          if (complete && audit.knownMinutes + vacationMinutes < minimum)
+            issue("Weekly scheduled minutes and confirmed vacation credit fall below the minimum.");
+        }
+      }
+      for (const [i, c] of contexts.entries()) {
+        const day = audit.days[i], rule = ruleFor(c.store.rules, day.date);
+        if (!rule?.staffingPolicy) continue;
+        const shifts = (c.record?.shifts || []).filter(shift => shift.personId === personId);
+        const window = staffWindow(rule, day.date);
+        if (shifts.some(shift => !window || shift.startMinute < window[0] || shift.endMinute > window[1]))
+          completenessIssues.push({ date: day.date, personId, reason: "Shift lacks an authorized staff scheduling window." });
+      }
       for (const day of audit.days) {
         const c = planner.context(0, day.date), versions = personVersions.get(personId) || [];
         const assigned = (c.record?.on || []).includes(personId) || (c.record?.shifts || []).some(s => s.personId === personId);

@@ -1,3 +1,4 @@
+import {weeklyCapMinutes} from '../scheduler-performance/staffing-policy.mjs';
 // Injected trusted capture port only. No environment, driver, route or live grants.
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
@@ -23,7 +24,7 @@ export function assembleSource(raw,{explicitManual=false}={}){
  const identities=people=>people.map(p=>({id:p.id,name:p.name,hiredAt:p.hiredAt??null,departedAt:p.departedAt??null})).sort((a,b)=>a.id.localeCompare(b.id));
  if(!Array.isArray(supplement.baseStore?.people)||!isDeepStrictEqual(identities(supplement.baseStore.people),identities(peopleFor(scope.month))))fail('SOURCE_ROSTER_MISMATCH');
  const head=x.heads?.[scope.month];if(!head?.draft_rev)fail('SOURCE_DRAFT_MISSING');
- const complete=store=>{if(!Array.isArray(store?.rules)||!store.rules.length||store.timezone!=='America/New_York'||!Array.isArray(store.people)||store.people.some(p=>!Array.isArray(p.off)||![p.start,p.end,p.maxHours].every(Number.isFinite)))fail('SOURCE_INPUTS_INCOMPLETE');};
+ const complete=store=>{if(!Array.isArray(store?.rules)||!store.rules.length||store.timezone!=='America/New_York'||!Array.isArray(store.people)||store.people.some(p=>!Array.isArray(p.off)||![p.start,p.end].every(Number.isFinite)||weeklyCapMinutes(p)===null))fail('SOURCE_INPUTS_INCOMPLETE');};
  complete(supplement.baseStore);
  const text=(month,kind,rev)=>{if(!rev)return null;const found=x.versions.filter(v=>v.month===month&&v.kind===kind&&v.rev===rev&&v.store_id===scope.storeId);if(found.length!==1)fail('SOURCE_INPUTS_INVALID');return found[0].version_text;};
  const months={};

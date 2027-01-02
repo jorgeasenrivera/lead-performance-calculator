@@ -289,3 +289,31 @@ test('publication independently refuses draft-only imported work with unresolved
   assert.throws(()=>assembleManualSource(raw));
  }
 });
+
+test('captured opt-in policy publishes fictional early intervals and rejects mismatched authorization', async () => {
+  const raw = completedCapture(), { storeId, month } = raw.scope, day = '2026-12-07';
+  const policy = {version:1, maximum:'uncapped', minimumMinutes:null, minimumBasis:null, vacationMinutes:{}, recurringOffExceptions:{}};
+  const staffingPolicy = {
+    version:1, staffWindows:Array(7).fill(null), holidayWindows:{[day]:[450,1020]},
+    dailyHeadcount:[1,2,1,1,1,1,'exempt'], concurrentCoverage:false,
+  };
+  const configure = store => {
+    store.rules[0].staffingPolicy = copy(staffingPolicy);
+    const person = store.people.find(p => p.id === 'a');
+    person.start = 7.5;
+    person.maxHours = null;
+    person.weeklyPolicy = copy(policy);
+  };
+  configure(raw.supplement.baseStore);
+  for (const key of Object.keys(raw.heads)) reseal(raw, key, draft => {
+    configure(draft.store);
+    if (key === month) draft.overrides[day].shifts[0].startMinute = 450;
+  });
+  const assembled = assembleManualSource(raw);
+  const result = await prepare(assembled);
+  assert.deepEqual(result.context.projection.find(p => p.personId === 'a').days.find(d => d.date === day).intervals, [[450,1020]]);
+  reseal(raw, month, draft => { draft.store.rules[0].staffingPolicy.holidayWindows[day] = [400,1020]; });
+  assert.throws(() => assembleManualSource(raw), /SOURCE_REVIEW_ISSUES/);
+  assert.equal(raw.heads[month].published_rev, 0);
+  assert.equal(raw.scope.storeId, storeId);
+});
