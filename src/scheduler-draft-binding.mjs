@@ -233,19 +233,19 @@ export function createSchedulerDraftBinding({auth, transport, getEditor, storeId
         e.accepted = true;
       });
     },
-    reviewImport(month,text,file) {
+    reviewImport(month,text,file,incomplete=false) {
       const e = get(month), state = e.controller.getSnapshot(), latest = status();
       if (!e.accepted || [...entries.values()].some(x=>x.submission || (x.operation && x.operation.kind!=='load')) || e.operation || e.recoveryNeedsSave
           || !['ready','absent','saved'].includes(state.status) || latest.pending || latest.dirtyMonths.includes(month))
         throw Error('Load a clean draft before reviewing an import.');
       const {projection:baseline} = exportMonth(month);
-      const review = editor.reviewStrictImport({month,revision:state.draftRev,text,file},index);
+      const review = editor.reviewStrictImport({month,revision:state.draftRev,text,file,incomplete},index);
       if (review.storeId !== storeId || review.month !== month || review.revision !== state.draftRev)
         throw draftError('scope');
       const projection = structuredClone(baseline);
       for (const change of review.diffs) projection.overrides[change.date] = copyDraftJson(change.after);
       const token = {};
-      e.importReview = {token, baseline, projection, text, file, review, revision:state.draftRev, allowed:!review.blocked && review.diffs.length>0};
+      e.importReview = {token, baseline, projection, text, file, incomplete, review, revision:state.draftRev, allowed:!review.blocked && review.diffs.length>0};
       return {...structuredClone(review),token};
     },
     cancelImport(month,token) {
@@ -259,7 +259,7 @@ export function createSchedulerDraftBinding({auth, transport, getEditor, storeId
           || state.draftRev !== review.revision || latest.pending || latest.dirtyMonths.includes(month)
           || !equal(exportMonth(month).projection,review.baseline))
         throw Error('The draft changed. Review the file again.');
-      const fresh = editor.reviewStrictImport({month,revision:review.revision,text:review.text,file:review.file},index);
+      const fresh = editor.reviewStrictImport({month,revision:review.revision,text:review.text,file:review.file,incomplete:review.incomplete},index);
       if (!equal(fresh,review.review)) throw Error('The schedule or its source changed. Review the file again.');
       e.importReview = null;
       e.controller.edit(review.projection);

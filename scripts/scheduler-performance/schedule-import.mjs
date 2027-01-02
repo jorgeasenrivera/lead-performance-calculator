@@ -38,21 +38,30 @@ export function reviewImport(planner,index,rows,choices={}) {
 }
 
 // This review never mutates the planner or delegates to the preview Apply path.
-export function reviewStrictMonthImport(planner,index,{storeId,month,revision},rows) {
+export function reviewStrictMonthImport(planner,index,{storeId,month,revision,incomplete=false},rows) {
   if(!validMonth(month)||!Number.isSafeInteger(revision)||revision<0) throw Error('An accepted strict draft revision is required.');
   const context=planner.context(index,month+'-01');
   if(context.strictHours!==true||context.store.id!==storeId) throw Error('The reviewed draft scope does not match.');
   if(rows.some(row=>!validDate(row.raw.date)||row.raw.date.slice(0,7)!==month||row.raw.team))
     throw Error('Import must cover one reviewed month and cannot edit team membership.');
-  const reviewed=reviewRows(planner,index,rows,{});
+  const reviewed=reviewRows(planner,index,rows,{},incomplete);
   const diffs=[...reviewed.candidates].sort(([a],[b])=>a.localeCompare(b)).map(([date,after])=>({
     date, before:structuredClone(planner.context(index,date).record), after:structuredClone(after),
   }));
   return {storeId,month,revision,snapshot:reviewed.snapshot,items:reviewed.items,diffs,
-    weeklyAudits:reviewed.weeklyAudits,staffing:reviewed.staffing,blocked:reviewed.blocked};
+    weeklyAudits:reviewed.weeklyAudits,staffing:reviewed.staffing,incomplete:reviewed.items.some(item=>item.unresolved?.length),blocked:reviewed.blocked};
 }
 
-function reviewRows(planner,index,rows,choices) {
+const unresolvedFacts = new Set(['Availability or weekly limit unknown',
+  'weekly hours unknown because another entered shift has unknown hours','store hours unknown']);
+
+function reviewRows(planner,index,rows,choices,incomplete=false) {
+  function report(item,reasons,prefix='') {
+    for(const reason of reasons) {
+      if(incomplete&&unresolvedFacts.has(reason)) (item.unresolved??=[]).push(prefix+reason);
+      else {item.state='blocked';item.messages.push(prefix+reason);}
+    }
+  }
   const snapshot=importSnapshot(planner,index),candidates=new Map(),items=[],membershipChanges=new Map(),declarations=new Map();
   for(const row of rows){
     const raw=row.raw,context=planner.context(index,raw.date),store=context.store;
@@ -72,7 +81,7 @@ function reviewRows(planner,index,rows,choices) {
     if(zone!==storeTimezone(store))item.messages.push('Timezone does not match this store.');
     if(status!=='work' && (raw.start||raw.end||endDate!==raw.date))item.messages.push('A non-work row must have blank times and the same end date.');
     const shift={storeId:store.id,personId:person?.id,date:raw.date,endDate,timezone:zone,startMinute:minute(raw.start||''),endMinute:minute(raw.end||''),source:row.source};
-    if(status==='work'){const problem=shiftProblem(shift,store,raw.date);if(problem)item.messages.push(problem);}
+    if(status==='work'){const problem=shiftProblem(shift,store,raw.date,{strictHours:context.strictHours});if(problem)item.messages.push(problem);}
     item.shift=status==='work'?shift:null;item.status=status;
     let acceptedTeam=null,teamChange=null,declaredTeams=null;
     if(person&&validDate(raw.date)) {
@@ -136,17 +145,42 @@ function reviewRows(planner,index,rows,choices) {
   const workItems=items.filter(i=>i.state==='ready'&&i.status==='work');
   for(const item of workItems){
     const reasons=after.get(item.raw.date)?.conflicts[item.personId]||[];
-    if(reasons.length){item.state='blocked';item.messages.push(...reasons);}
+    report(item,reasons);
   }
   for(const [day,row] of after)for(const [personId,reasons] of Object.entries(row.conflicts)){
     if(!before.get(day)?.ids.includes(personId))continue;
     const added=reasons.filter(reason=>!(before.get(day).conflicts[personId]||[]).includes(reason));
     if(!added.length)continue;
     for(const item of workItems.filter(i=>i.personId===personId&&weekStart(i.raw.date)===weekStart(day))){
-      item.state='blocked';item.messages.push(`Existing assignment on ${day}: ${added.join('; ')}. Skip this row or resolve that assignment first.`);
+      report(item,added,`Existing assignment on ${day}: `);
     }
   }
   const weeklyAudits=[...weeks].flatMap(start=>planner.context(index,start).store.people.map(person=>weeklyHoursAudit(start,person.id,day=>{const context=planner.context(index,day);return {...context,record:candidates.get(day)||context.record};})));
+  if(incomplete)for(const item of workItems){
+    const date=item.raw.date, personId=item.personId;
+    // enteredMonth groups missing availability and cap together. Check every
+    // independently known hard constraint even when the other fields are absent.
+    const resolve=day=>{const context=planner.context(index,day);return {...context,record:candidates.get(day)||context.record};};
+    const audit=weeklyHoursAudit(date,personId,resolve);
+    if(audit.caps.some(cap=>audit.knownMinutes>cap.minutes))report(item,['Known weekly limit exceeded.']);
+    for(const {date:day} of audit.days){
+      const context=resolve(day), person=context.store.people.find(p=>p.id===personId);
+      if(context.unread)(item.unresolved??=[]).push(`Shared week needs a saved draft on ${day}.`);
+      const row=after.get(day), weekday=new Date(day+'T12:00:00Z').getUTCDay();
+      const shifts=(context.record?.shifts||[]).filter(shift=>shift.personId===personId);
+      for(const shift of shifts){
+        if(person?.off?.includes(weekday))report(item,[`Recurring day off on ${day}.`]);
+        if((Number.isFinite(person?.start)&&shift.startMinute<person.start*60)
+            ||(Number.isFinite(person?.end)&&shift.endMinute>person.end*60))report(item,[`Outside known availability on ${day}.`]);
+        if(row?.rule&&(shift.startMinute<row.rule.open*60||shift.endMinute>row.rule.close*60))
+          report(item,[`Outside known store hours on ${day}.`]);
+      }
+    }
+    if(item.state==='ready'&&item.unresolved?.length){
+      const added=candidates.get(date).shifts.find(shift=>shift.source?.line===item.source.line&&sameShift(shift,item.shift));
+      added.source={...added.source,kind:'CSV incomplete draft'};
+    }
+  }
   const staffing=[...candidates.keys()].sort().flatMap(date=>{
     const row=after.get(date);
     if(!row||row.state!=='open')return [];
