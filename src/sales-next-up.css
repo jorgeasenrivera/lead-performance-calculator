@@ -144,16 +144,18 @@
   font: 850 clamp(35px,10.8vw,64px)/1 "Plus Jakarta Sans", system-ui, sans-serif;
   display: block;
 }
+/* Grab keeps its own action color independently of the salesperson’s badge. */
 button.grab-next {
   z-index: 10;
   /* Reserve the dock’s 59px height at the active Sales text scale. */
   inset: auto 16px calc(max(26px, var(--sab, 0px)) + 17px + 59px * var(--sftxt, 1));
   text-align: left;
-  border: 1px solid var(--badge-rim, #fff0bb);
+  border: 1px solid #bfdcff;
   min-height: 70px;
-  color: var(--badge-ink, #3b2b13);
-  background: linear-gradient(162deg, var(--badge-rim, #fff0bb), var(--badge-fill, #f1d789) 69%);
-  box-shadow: inset 0 2px #ffffffa0, inset 0 -4px color-mix(in srgb, currentColor 21%, transparent), 0 5px 0 color-mix(in srgb, var(--badge-fill, #f1d789) 53%, #0b261e), 0 11px 24px #041910b3;
+  color: #f5f1e3;
+  background: linear-gradient(#ffffff78, #c9e6ff42 5px, transparent 13px),
+    linear-gradient(162deg, #3262e5, #2659dd 69%);
+  box-shadow: inset 0 2px #ffffffe0, inset 0 -4px #0b246e69, 0 5px 0 #163685, 0 11px 24px #041910b3;
   border-radius: 15px;
   grid-template-columns: 46px minmax(0,1fr) 30px;
   align-items: center;
@@ -178,8 +180,9 @@ button.grab-next[hidden] { display: none; }
 .grab-next strong { letter-spacing: -.046em; font: 800 calc(clamp(19px,5.6vw,26px) * var(--sftxt, 1))/1.05 "Plus Jakarta Sans", system-ui, sans-serif; }
 .grab-next-stamp, .grab-next-arrow { place-items: center; display: grid; }
 .grab-next-stamp {
-  background: color-mix(in srgb, currentColor 12%, transparent);
-  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  background: #081b631f;
+  border: 1px solid #c7e1ffad;
+  box-shadow: inset 0 2px #ffffff70, 0 1px #10278075;
   border-radius: 10px;
   width: 42px;
   height: 42px;
@@ -189,7 +192,7 @@ button.grab-next[hidden] { display: none; }
   align-self: stretch;
 }
 button.grab-next:active:not(:disabled) {
-  box-shadow: inset 0 2px 6px color-mix(in srgb, currentColor 23%, transparent), 0 1px 0 color-mix(in srgb, var(--badge-fill, #f1d789) 53%, #0b261e);
+  box-shadow: inset 0 2px 6px #0b246e52, 0 1px 0 #163685;
 }
 button.grab-next:focus-visible { outline-offset: 4px; outline: 2px solid #fff9e2; }
 

@@ -118,7 +118,11 @@ const browser = await engine.launch({ executablePath });
    assert.equal(await requestedTab.getAttribute("aria-selected"),"true");
    assert.equal(await page.locator(".sf-panes.sf-held").count(),0);
    const grabStyle = await grab.evaluate(button => getComputedStyle(button).backgroundImage);
-   assert(grabStyle.includes(customBadge?.fill ?? "rgb(241, 215, 137)"), grabStyle);
+   assert(grabStyle.includes("162deg, rgb(50, 98, 229), rgb(38, 89, 221) 69%"), grabStyle);
+   assert.deepEqual(await grab.evaluate(button => {
+     const style = getComputedStyle(button);
+     return [style.color, style.borderTopColor];
+   }), ["rgb(245, 241, 227)", "rgb(191, 220, 255)"]);
    if (mode!=="reduce") {
     const state=await page.evaluate(async()=>{
       const timeout = new Promise((_,reject)=>setTimeout(()=>{
@@ -147,7 +151,7 @@ const browser = await engine.launch({ executablePath });
           backdrop: css(".next-iris-backdrop").backgroundImage,
           particleMask: css(".next-iris-owned-pix").maskImage,
           particleSize: css(".next-iris-owned-pix").width,
-          ink: getComputedStyle(document.querySelector(".grab-next")).color,
+          ink: badge.color,
           wordmark: css(".next-up-wordmark strong").color,
           particles: [...root.querySelectorAll(".next-iris-pix")].map(item => getComputedStyle(item).color),
         };
@@ -161,7 +165,6 @@ const browser = await engine.launch({ executablePath });
       }
       assert.equal(palette.rim, customBadge.rim);
       assert.equal(palette.ink, customBadge.ink);
-      assert(grabStyle.includes(`162deg, ${customBadge.rim}, ${customBadge.fill} 69%`), grabStyle);
       assert(palette.particleMask.includes(mask), palette.particleMask);
       assert.equal(palette.particleSize, "23px");
       assert.equal(palette.wordmark, palette.rim);
@@ -245,6 +248,10 @@ const browser = await engine.launch({ executablePath });
    }
    await grab.click();
    await page.getByRole("dialog",{name:"Grab the next up?"}).waitFor();
+   assert.deepEqual(await page.locator(".room-claim-action").evaluate(button => {
+     const style = getComputedStyle(button);
+     return [style.backgroundColor, style.color];
+   }), ["rgb(38, 89, 221)", "rgb(245, 241, 227)"]);
    if (evidence && mode === "flight") await page.screenshot({
      path: `${evidence}/grab-confirm-${engine.name()}-${pane.replaceAll(" ", "-")}.png`,
    });
