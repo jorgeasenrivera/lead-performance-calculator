@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { badgeColors, badgeIcons } from './sales-badge-choice.mjs';
+import { badgeColors, badgeIcons, localBadgeIsAbsent } from './sales-badge-choice.mjs';
 
 export const sharedSalesBadges = import.meta.env.VITE_SALES_SHARED_BADGES === '1';
 const validChoice = part => part && Object.hasOwn(badgeColors, part.color) && badgeIcons.includes(part.icon);
 
-export function useSharedSalesBadges(accountId, store, request) {
+// One claim attempt per authenticated account in this browser runtime.
+// Across sessions the private account row is the durable idempotency key.
+const initializationAttempted = new Set();
+
+export function useSharedSalesBadges(accountId, store, request, initialize = false) {
   const scope = sharedSalesBadges && request && accountId && store ? JSON.stringify([accountId,store]) : null;
   const [snapshot, setSnapshot] = useState(null);
   const generation = useRef(0);
@@ -22,11 +26,24 @@ export function useSharedSalesBadges(accountId, store, request) {
     const data = await response.json().catch(() => null);
     if (active.current !== owner || generation.current !== attempt) return false;
     if (!Array.isArray(data?.badges)) { setSnapshot(null); return false; }
+    if (initialize && data.canInitialize === true && data.own === null &&
+        !initializationAttempted.has(accountId) && localBadgeIsAbsent(accountId)) {
+      initializationAttempted.add(accountId);
+      const claim = await request(store, {action:'initialize'}, owner.signal).catch(() => null);
+      const confirmed = await claim?.json().catch(() => null);
+      if (active.current !== owner || generation.current !== attempt) return false;
+      if (claim?.status === 401 || claim?.status === 403) {
+        setSnapshot(null);
+        return false;
+      }
+      if (claim?.ok && confirmed?.status === 'initialized' && validChoice(confirmed.own) &&
+          Number.isSafeInteger(confirmed.own.revision)) data.own = confirmed.own;
+    }
     const roster = new Map();
     for (const badge of data.badges) if (typeof badge?.person === 'string' && validChoice(badge)) roster.set(badge.person,badge);
-    setSnapshot({scope, roster, canInitialize:data.canInitialize === true, own: validChoice(data.own) && Number.isSafeInteger(data.own.revision) ? data.own : null});
+    setSnapshot({scope, roster, own: validChoice(data.own) && Number.isSafeInteger(data.own.revision) ? data.own : null});
     return true;
-  }, [scope, store, request]);
+  }, [scope, store, request, accountId, initialize]);
   useEffect(() => {
     if (!scope) return;
     const controller = new AbortController();
@@ -51,7 +68,7 @@ export function useSharedSalesBadges(accountId, store, request) {
     if (active.current !== owner) return 'unavailable';
     const body = await response?.json().catch(() => null);
     if (active.current !== owner) return 'unavailable';
-    if (response?.ok && ['saved','replay','initialized'].includes(body?.status)) {
+    if (response?.ok && ['saved','replay'].includes(body?.status)) {
       await refresh();
       return active.current === owner ? 'saved' : 'unavailable';
     }
