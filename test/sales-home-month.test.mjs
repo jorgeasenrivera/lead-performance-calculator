@@ -55,3 +55,12 @@ test("the daily name identity rejects unlinked and duplicate normalized roster n
   ]), null);
   assert.equal(salesHomeMonthSnapshot(make({ "dev okonjo": {} }, {}), "store", month, "unlinked"), null);
 });
+
+test("shared badge identity uses only unique exact or existing unambiguous short report keys", () => {
+  const bob = {id:"bob",name:"Bob García"};
+  assert.equal(snapshot({"dev okonjo":{}, "bob garcía":{}}, {}, [bob]).reportPeople.get("bob garcía"),"bob");
+  assert.equal(snapshot({"dev okonjo":{}, "bob g.":{}}, {}, [bob]).reportPeople.get("bob g."),"bob");
+  assert.equal(snapshot({"dev okonjo":{}, "bob g.":{}}, {}, [bob,{id:"another",name:"Bob Gordon"}]).reportPeople.has("bob g."),false);
+  assert.equal(snapshot({"dev okonjo":{}, "bob garcía":{}}, {}, [bob,{...bob,id:"another"}]).reportPeople.has("bob garcía"),false);
+  assert.equal(snapshot({"dev okonjo":{}, "bob garcía":{}}, {}, []).reportPeople.has("bob garcía"),false);
+});

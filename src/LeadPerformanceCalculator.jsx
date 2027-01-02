@@ -11614,7 +11614,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   const board = (() => {
     if (!monthStats) return null;
     const all = Object.entries(monthStats).map(([k, s2]) => ({
-      k, units: deliveredUnits(s2),
+      k, personId: homeMonth?.reportPeople?.get(k), units: deliveredUnits(s2),
     })).filter((r) => r.units > 0 || r.k === reportKey);
     all.sort((x2, y2) => y2.units - x2.units || x2.k.localeCompare(y2.k));
     /* Ties share a place: two on 8 are both third and the next is fifth, the

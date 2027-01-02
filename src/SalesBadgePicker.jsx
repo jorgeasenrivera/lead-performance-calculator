@@ -38,7 +38,7 @@ export function SalesProfileButton({ initials, onClick }) {
   </button>;
 }
 
-function BadgeMark({ choice, initials }) {
+export function BadgeMark({ choice, initials }) {
   const { color, icon } = choice;
   return <span className="sbp-mark" style={{ backgroundColor: badgeColors[color] }} aria-hidden="true">
     {icon === 'Initials' ? initials : <i style={{
