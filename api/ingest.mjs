@@ -608,6 +608,10 @@ function applyToStore(data, entries, sourceLabel, day) {
   return { next, results, archiveDue, restorePoint };
 }
 
+/* The group upload files the same two reports the same way, from a signed-in
+   screen instead of an inbox. It borrows these rather than keeping its own. */
+export { applyToStore, refreshBoardRow, sbGet, sbPut, sbSwap, todayET };
+
 /* ---------- routing helpers ---------- */
 
 /* Match a store name read out of a PDF against the configured stores.
