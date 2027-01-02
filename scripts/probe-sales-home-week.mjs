@@ -32,7 +32,7 @@ try {
   const visible=()=>strip.evaluate(el=>{const b=el.getBoundingClientRect();return [...el.querySelectorAll('button')].filter(x=>{const r=x.getBoundingClientRect();return r.left>=b.left-1&&r.right<=b.right+1}).map(x=>x.getAttribute('aria-label'));});
   const week=await visible(); assert.equal(week.length,7,JSON.stringify(week));assert.match(week[0],/December 13/);assert.match(week[6],/December 19/);
   assert.equal(await p.locator('.sh-week-day[aria-current=date]').textContent(),'Fri18');
-  assert.match(await p.locator(".sh-pace-title").innerText(), /of 20 goal/);
+  assert.match(await p.locator(".sh-pace-title").innerText(), /Goal 20/);
   assert.match(await p.locator('.sh-pace path.pace').getAttribute('d'), /^M[^L]+L[^L]+$/);
   await p.getByRole('button',{name:'Open schedule for today'}).click();
   await p.getByRole('button',{name:'Next month'}).waitFor();

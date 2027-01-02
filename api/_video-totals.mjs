@@ -38,13 +38,22 @@ function monthToDate(from, through) {
     from.endsWith("-01") && from.slice(0, 7) === through.slice(0, 7) && from <= through;
 }
 
+// Only a single explicit range establishes coverage. A month or lone date
+// says nothing about the first day actually included in the file.
+export function videoFilenameRange(filename) {
+  const range = /^[^\d/\\]*(20\d{2}-\d{2}-\d{2})(?:[-_ ]*to[-_ ]*|[-_ –—]+)(20\d{2}-\d{2}-\d{2})\.csv$/i;
+  const match = range.exec(String(filename ?? ""));
+  if (!match) return null;
+  const [, from, through] = match;
+  return validDate(from) && validDate(through) && from <= through ? { from, through } : null;
+}
+
 // DriveCentric names its Standard exports by the day they were pulled:
 // "Standard-Video 2026-12-30 (1).csv". The month is the one being imported, the
 // same as each person's rate from the same file.
 const standardExport = /^standard[- ](?:video|appointment)[- _]+(20\d{2}-\d{2}-\d{2})(?:[ _]*\(\d+\))?\.csv$/i;
 
-// Any other name needs a single explicit range. A month or lone date there says
-// nothing about the first day actually included in the file.
+// Any other name needs a single explicit range, month to date.
 export function videoFilenameCoverage(filename, month) {
   const exported = standardExport.exec(String(filename ?? "").trim())?.[1];
   if (exported) {
@@ -53,11 +62,8 @@ export function videoFilenameCoverage(filename, month) {
     const end = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5), 0)).toISOString().slice(0, 10);
     return { from, through: exported < end ? exported : end, exported };
   }
-  const range = /^[^\d/\\]*(20\d{2}-\d{2}-\d{2})(?:[-_ ]*to[-_ ]*|[-_ –—]+)(20\d{2}-\d{2}-\d{2})\.csv$/i;
-  const match = range.exec(String(filename ?? ""));
-  if (!match) return null;
-  const [, from, through] = match;
-  return monthToDate(from, through) ? { from, through } : null;
+  const range = videoFilenameRange(filename);
+  return range && monthToDate(range.from, range.through) ? range : null;
 }
 
 function total(rows, header, videosAt, ofAt) {

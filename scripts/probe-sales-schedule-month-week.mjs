@@ -44,10 +44,9 @@ try {
     await p.waitForFunction(()=>{
       const card=document.querySelector(".sh-pace");
       const title=card?.querySelector(".sh-pace-title")?.textContent||"";
-      const legend=card?.querySelector(".mc-legend")?.textContent||"";
+      const count=card?.querySelector(".sh-current")?.textContent||"";
       const svg=card?.querySelector(".mc-trail svg");
-      return /December Pace/.test(title) && /\d+(?:\.\d+)? sold/.test(title) &&
-        /Total \d/.test(legend) && svg?.querySelectorAll(".grid .sh-axis").length===5 &&
+      return /December Pace/.test(title) && /^\d+(?:\.\d+)?$/.test(count) && svg?.querySelectorAll(".grid .sh-axis").length===5 &&
         svg.querySelector(".todaydot")!==null;
     });
     return p.locator(".sh-pace").evaluate(card=>{
@@ -56,6 +55,7 @@ try {
       return {
         title:card.querySelector(".sh-pace-title").textContent,
         legend:[...card.querySelectorAll(".mc-legend span")].map(node=>node.textContent),
+        count:svg.querySelector(".sh-current").textContent,
         chart:attrs(svg,["aria-label","viewBox"]),
         ticks:[...svg.querySelectorAll(".sh-axis")].map(node=>[node.textContent,...attrs(node,["x","y"])]),
         paths:[...svg.querySelectorAll("path")].map(node=>attrs(node,["class","d","fill"])),
@@ -70,8 +70,9 @@ try {
   await p.waitForFunction(() => document.querySelector(".sh-pace .mc-trail .edge")
     ?.getAttribute("d")?.startsWith("M0 84.8 L"));
   const pace=await readPace();
-  assert.match(pace.title,/15 sold/);
-  assert(pace.legend.includes("Total 15"));
+  assert.equal(pace.count,"15");
+  assert.match(pace.chart[0],/Monthly sales: 15 sold/);
+  assert(!pace.legend.some(label=>label.startsWith("Total ")));
   assert.equal(pace.ticks.length,12);
   await p.getByRole("button",{name:"Open schedule for today"}).click();
   await p.locator('[data-week-anchor="2026-12-29"]').click();

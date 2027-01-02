@@ -31,6 +31,8 @@ jobs:
       - run: npm i --no-save playwright@1.63.0
       - name: Exercise Sales sheets with a fictional store
         shell: bash
+        env:
+          SAGE_MOCK_SEED_AT: 2026-12-18T16:00:00Z
         run: |
           SALESPERSON=1 node scripts/mock-supabase.mjs &
           mock=$!

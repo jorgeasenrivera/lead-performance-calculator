@@ -25,7 +25,7 @@
 .mc .sh-pace .mc-trail { height: auto; margin: 8px 0 2px; }
 .mc .sh-pace .mc-trail svg { height: auto; aspect-ratio: 340/130; }
 .sh-pace .sh-axis { fill: #d1d4be; font: 9px var(--sfmono); }
-.sh-pace .sh-current { fill: #1c422f; font: 800 11px var(--sfmono); text-anchor: middle; dominant-baseline: middle; }
+.sh-pace .sh-current { fill: #1c422f; font: 800 14px var(--sfmono); text-anchor: middle; dominant-baseline: middle; }
 .sh-pace .sh-current-bg { fill: #efe7d0; }
 .mc .sh-pace .pace { stroke: #efd19c; stroke-width: 1.55px; stroke-dasharray: 5 4; stroke-linecap: round; }
 .mc .sh-pace .mc-legend { display: flex; justify-content: center; margin-top: 4px; flex-wrap: wrap; color: #efe7d0; }
@@ -130,20 +130,23 @@
 .sf-pane-home:has(.sh-home-v108) > .sf-scroll { margin-inline: 0; width: 100%; }
 .mc.sh-home-v108 {
   box-sizing: border-box; width: 100%; max-width: none;
-  padding: calc(var(--sat,0px) + 7px) 16px 110px; gap: 0;
+  padding: calc(var(--sat,0px) + 9px) 16px 110px; gap: 0;
   color: #fcf2d9; font: 500 14px var(--font-ui);
 }
 .sh-home-v108 .sh-home-header {
   display: flex; align-items: center; gap: 9px; min-height: 42px;
-  margin-inline-start: -16px;
+  margin-inline-start: -16px; margin-bottom: 1px;
 }
 .sh-home-v108 .mc-railw { flex: 1; min-width: 0; margin: 0 19px 0 0; }
-.sh-home-v108 .mc-rail {
+/* Match Live Floor in every state, including the legacy .mc-rail.up override. */
+.sf-pane-home .sh-home-v108 .mc-rail {
   box-sizing: border-box; height: 40px; border-radius: 0 999px 999px 0;
   background: #000; border: 1.5px solid #829c82; border-left: 0; box-shadow: none;
 }
-.sh-home-v108 .mc-rail[data-away] { border-color: #556c5f; }
-.sh-home-v108 .mc-pip.hd {
+/* Match the Floor marker and front rim without Home's pulsing halo. */
+.sh-home-v108 .mc-rail .mc-pip.you::after { content: none; animation: none; box-shadow: none; }
+.sh-home-v108 .mc-rail .mc-pip.you:not(.hd) { box-shadow: 0 0 12px rgba(143,216,175,.95); }
+.sh-home-v108 .mc-rail .mc-pip.hd {
   border: 1px solid #f3db9c;
   box-shadow: inset 0 1px #fff5de6e, inset 0 -2px #3625104d, 0 0 0 1px #eacd8a55, 0 0 6px #f3cb7548;
 }
@@ -171,6 +174,7 @@
 .sh-home-v108 .sh-rates { min-height: 42px; padding: 0 7px; color: #f4e2b9; font: 720 14px var(--font-ui); }
 .mc-shell.mc-light .sh-home-v108 .sh-rates { color: #294537; }
 .sh-home-v108 .sh-rates span { display: inline-flex; align-items: center; gap: 6px; }
+.sh-home-v108 .sh-rates b { font-size: 20px; }
 .sh-home-v108 .sh-rates svg { color: #f7d18a; }
 .mc-shell.mc-light .sh-home-v108 .sh-rates svg { color: inherit; }
 .sh-home-v108 button:active, .sales-room-dock > button:active { filter: brightness(1.1); }
@@ -182,7 +186,7 @@
 .sh-home-v108 .sh-today .mc-tx b { font: 730 14px var(--font-ui); }
 .sh-coaching-label { display: inline-flex; align-items: center; gap: 6px; }
 .sh-coaching-target {
-  flex: none; width: 16px; height: 16px; background: currentColor;
+  flex: none; width: 18px; height: 18px; background: currentColor;
   -webkit-mask: url("/sage/target.png") center / contain no-repeat;
   mask: url("/sage/target.png") center / contain no-repeat;
 }
@@ -196,7 +200,7 @@
 .ar-bar.sales-room-dock {
   box-sizing: border-box; width: calc(100% - 28px / var(--sftxt,1));
   gap: 2px; border: 0; border-radius: 999px; bottom: calc(var(--sab,0px) + 5px);
-  background: #0c291fef; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 9px 26px #07161080,inset 0 0 0 1px #77948266;
+  background: #080b0a; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 9px 26px #07161080,inset 0 0 0 1px #77948266;
 }
 .sales-room-dock .ar-tab {
   flex: 1 1 0; min-width: 0; width: auto; min-height: 51px; color: #e5ede2;
@@ -208,7 +212,7 @@
 .sales-room-dock .ar-ind { background: transparent; }
 .sales-room-dock .ar-ind::before {
   content: ""; position: absolute; inset: 0 2px 0 0; border-radius: 999px;
-  background: color-mix(in srgb, #355b76 calc(var(--sales-phone-wash,0) * 100%), #3a5d4b); box-shadow: inset 0 1px #c2e3cb30;
+  background: color-mix(in srgb, #355b76 calc(var(--sales-phone-wash,0) * 100%), #3a5d4b); box-shadow: inset 0 1px #c2e3cb30, inset 0 0 0 1px #677e76;
 }
 @media (prefers-reduced-motion: reduce) { .sales-room-dock .ar-tab { transition: none; } }
 
@@ -268,3 +272,8 @@
 }
 .sh-coaching-sheet summary { cursor: pointer; min-height: 44px; padding-block: 10px; font-size: .8rem; }
 .sh-coaching-sheet .mc-ptslbl b,.sh-coaching-sheet .mc-ptslbl .mc-streak,.sh-coaching-sheet .mc-week .wd { color: #294537; }
+
+/* Keep focus in place when Safari gives a tapped scroller or newly opened
+   Schedule's first button keyboard-style focus. */
+[data-sales-schedule-pointer] .sh-week-scroll:focus,
+[data-sales-schedule-pointer] .sc-page .sc-home:focus { outline: none; }

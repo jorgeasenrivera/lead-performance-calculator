@@ -15,7 +15,7 @@ import {
   detectReportType, parseReport, parseDeliverySummaryRows, parseStoreRollup,
   mapDailyActivityGrid, mapDeliverySummaryGrid, matchStoreByName,
 } from "./_report-parsers.mjs";
-import { videoCoverageUpdates } from "./_video-totals.mjs";
+import { videoCoverageUpdates, videoFilenameRange } from "./_video-totals.mjs";
 /* Where a store's figures live and which of them travel, shared with the app for
    the same reason the reader is: both sides write these rows, and a field list
    that drifts writes a row of the right shape in the right place with one column
@@ -320,8 +320,8 @@ function clearAbsentFromSummary(M, parsed, range, month, day, keep = () => false
 }
 
 /* ---------- the merge: a faithful port of the app's applyEntries ---------- */
-function applyToStore(data, entries, sourceLabel) {
-  const month = ymET(); const day = todayET();
+function applyToStore(data, entries, sourceLabel, day) {
+  const month = day.slice(0, 7);
   const archiveDue = [];   // activitySnaps day keys old enough for the cold store
   const next = JSON.parse(JSON.stringify(data || {}));
   next.roster = next.roster || [];
@@ -680,6 +680,8 @@ export default async function handler(req, res) {
     // that used to answer 200 and disappear, taking a whole day's report with it.
     const failures = [];
 
+    const importDay = todayET();
+    const importMonthStart = importDay.slice(0, 7) + "-01";
     for (const a of csvs) {
       const text = Buffer.from(a.content).toString("utf8").replace(/^\ufeff/, "");
       const { data: rows, errors } = Papa.parse(text, { skipEmptyLines: true });
@@ -715,6 +717,15 @@ export default async function handler(req, res) {
          guessed: a report in the wrong store is worse than a report nowhere. */
       if (!addressStore) {
         const why = "a CSV names no store, and this address names no store either. Send it to that store's own address";
+        skippedFiles.push({ file: a.filename, why });
+        failures.push({ file: a.filename, why });
+        continue;
+      }
+      const range = type === "appointment" || type === "video" ? videoFilenameRange(a.filename) : null;
+      // The store writer uses this Eastern processing date for month-to-date figures.
+      // Refuse an explicit entirely earlier range before any part of the file can land.
+      if (range && range.through < importMonthStart) {
+        const why = `report range ${range.from} to ${range.through} ends before the import month starts (${importMonthStart})`;
         skippedFiles.push({ file: a.filename, why });
         failures.push({ file: a.filename, why });
         continue;
@@ -884,7 +895,7 @@ export default async function handler(req, res) {
       // rather than replaying against the copy we first read.
       let next = null, lastResults = [], lastArchiveDue = [], lastRestorePoint = null;
       const swap = await sbSwap(key, (cur) => {
-        const out = applyToStore(cur, mine, "Auto-import (email)");
+        const out = applyToStore(cur, mine, "Auto-import (email)", importDay);
         next = out.next; lastResults = out.results; lastArchiveDue = out.archiveDue;
         lastRestorePoint = out.restorePoint;
         return out.next;
@@ -919,7 +930,7 @@ export default async function handler(req, res) {
       for (const e of mine) {
         if (!e.fileB64 || e.fileB64.length > 6_000_000) continue;
         try {
-          await sbPut(reportFileKey(st.id, todayET(), e.fileName), {
+          await sbPut(reportFileKey(st.id, importDay, e.fileName), {
             name: e.fileName, mime: e.fileMime || "application/octet-stream",
             at: new Date().toISOString(), b64: e.fileB64,
           });

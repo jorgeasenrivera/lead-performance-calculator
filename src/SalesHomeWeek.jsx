@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { offsetDay, weekDates, weekStart } from "./sales-home-week.mjs";
 import "./sales-home-week.css";
 
@@ -10,6 +10,26 @@ export function SalesHomeWeek({ today, offDays, openDay, calendarIcon }) {
   const scroller = useRef(null);
   const current = useRef(null);
   const [visible, setVisible] = useState(radius);
+  useEffect(() => {
+    const root = document.documentElement;
+    const clear = () => root.removeAttribute("data-sales-schedule-pointer");
+    const onPointer = event => {
+      if (!event.isTrusted) return;
+      if (event.target.closest?.(".sh-week, .sc-page")) root.setAttribute("data-sales-schedule-pointer", "");
+      else clear();
+    };
+    const onKey = event => { if (event.isTrusted) clear(); };
+    const onClick = event => { if (event.isTrusted && event.detail === 0) clear(); };
+    document.addEventListener("pointerdown", onPointer, true);
+    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("click", onClick, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer, true);
+      document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("click", onClick, true);
+      clear();
+    };
+  }, []);
   const pages = useMemo(() => Array.from({ length: radius * 2 + 1 }, (_, i) => offsetDay(start, (i - radius) * 7)), [start]);
   useLayoutEffect(() => {
     const rail = scroller.current;

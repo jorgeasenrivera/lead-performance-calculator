@@ -1,0 +1,110 @@
+/* The centered stage is inside the zoomed Sales scrollport. Keep its far
+   end inset but extend the flat end all the way to the pane edge. */
+.v108-floor-live .v108-floor-rail.floor-up-compact {
+  position:relative; min-height:0;
+  margin-left:calc(50% - 50vw / var(--sftxt,1));
+  width:calc((100vw - 16px - clamp(32px, 12vw - 3.84px, 53px)) / var(--sftxt,1));
+  height:calc(88px / var(--sftxt,1)); --face:32px; --front:52px; --cap:41px; --gap:10px;
+}
+.v108-floor-live .v108-floor-guest-header .v108-floor-rail.floor-up-guest {
+  margin-right:42px; width:calc((100vw - 80px) / var(--sftxt,1)); flex-shrink:0;
+  height:calc(40px / var(--sftxt,1)); --face:25px; --front:32px; --cap:19px; --gap:9px;
+}
+.sf-pane-floor .v108-floor-live .v108-floor-rail.floor-up-compact .mcf-track {
+  height:100%; min-height:0; --edge:calc(var(--cap) / var(--sftxt,1));
+  --rim:calc((var(--front) - var(--face)) / 2 / var(--sftxt,1));
+  --front-space:calc((var(--front) / 2 + var(--gap)) / var(--sftxt,1));
+  --pitch:min(calc((var(--face) + var(--gap)) / var(--sftxt,1)),
+    calc((100 * var(--slot,1cqw) - var(--edge) - var(--rim) - 26px) / var(--tail,1)));
+  --label-space:calc(var(--pitch) - 1px);
+}
+.v108-floor-live .v108-floor-rail.floor-up-compact .mcf-track :is(.mcf-pip,.mcf-you) {
+  --diameter:calc(var(--face) / var(--sftxt,1));
+  top:50%; width:var(--diameter); height:var(--diameter); max-width:none; max-height:none;
+}
+.v108-floor-live .v108-floor-rail.floor-up-compact .mcf-track :is(.mcf-pip.hd,.mcf-you[data-front]) {
+  --diameter:calc(var(--front) / var(--sftxt,1)); --label-space:calc(var(--pitch) + var(--rim));
+  font-size:calc(15px / var(--sftxt,1));
+  border:1px solid #f3db9c;
+  box-shadow:inset 0 1px #fff5de6e,inset 0 -2px #3625104d,0 0 0 1px #eacd8a55,0 0 6px #f3cb7548;
+}
+.v108-floor-live .v108-floor-rail .mcf-track :is([data-floor-name],[data-queue-name]) {
+  position:absolute; top:calc(100% + 3px); left:50%; transform:translateX(-50%);
+  font:710 9px/1 var(--font-ui); color:#dfede0; letter-spacing:.02em; text-align:center;
+  white-space:nowrap; max-width:min(5.3em, var(--label-space,5.3em)); overflow:hidden; text-overflow:ellipsis;
+}
+.v108-floor-live .v108-floor-rail.floor-up-guest [data-floor-name] { display:none }
+.lpc .v108-floor-rail button.floor-roster-toggle {
+  position:absolute; left:0; width:100%; top:50%; transform:translateY(-50%);
+  /* Keep at least 44px during the shared press scale, including zoom rounding. */
+  height:max(100%,46px / var(--sftxt,1)); background:transparent; border:0; border-radius:0 99px 99px 0;
+  box-shadow:none; padding:0; cursor:pointer;
+}
+.floor-roster-toggle:focus-visible,.floor-roster-pop ul:focus-visible {outline:2px solid #ffe39c;outline-offset:-2px}
+.floor-roster-pop{position:absolute;z-index:4;top:0;left:0;width:min(320px,calc((100vw - 24px) / var(--sftxt,1)));box-sizing:border-box;padding:9px 12px 10px;border:1px solid #8baf83;border-radius:12px;background:#12261b;color:#f4ecd5;box-shadow:0 14px 28px #050d09ad,inset 0 2px #91bb7829;visibility:hidden}
+.floor-roster-pop[data-ready=true]{visibility:visible}
+.floor-roster-pop:before{content:"";position:absolute;left:calc(var(--roster-arrow,80%) - 5.5px);top:-7px;width:11px;height:11px;border-top:1px solid #8baf83;border-left:1px solid #8baf83;background:#12261b;transform:rotate(45deg);pointer-events:none}
+.floor-roster-pop[data-side=above]:before{top:auto;bottom:-7px;transform:rotate(225deg)}
+.floor-roster-pop header{display:flex;align-items:center;gap:7px;color:#d5e8a6}
+.lpc .floor-roster-pop h2{font-size:15px;margin:0;line-height:1.15}
+.floor-roster-pop header small{margin-left:auto;font:750 9px var(--sfmono),monospace;color:#d3e6bd}
+.roster-snake{display:block;width:100%;height:12px;margin:5px 0 3px}
+.roster-snake path{stroke:#9ad06b;stroke-width:2;stroke-linecap:square;stroke-linejoin:round;fill:none;vector-effect:non-scaling-stroke}
+.floor-roster-pop ul{display:grid;gap:0;list-style:none;margin:0;padding:0;max-height:var(--roster-list-max,216px);overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+.floor-roster-pop li{display:grid;grid-template-columns:23px minmax(0,1fr) auto;align-items:center;gap:7px;min-height:33px;border-top:1px solid #6f926348;font-size:11px}
+.floor-roster-pop li span{color:#d4dfbf;font-size:10px}
+.floor-person.roster-you{background:#f0d58e}.floor-person.roster-blue{background:#b5d9eb}.floor-person.roster-plum{background:#d9b6dd}.floor-person.roster-mint{background:#afd0af}
+.floor-roster-pop .floor-person{width:23px;height:23px;display:grid;place-items:center;border-radius:50%;font:710 8px var(--sfmono),monospace;font-style:normal;color:#182d24}
+.floor-roster-pop .floor-person.guest-mark{background:#a8c4da}.floor-roster-pop .floor-person.break-mark{background:#e3c992}
+.floor-roster-pop{text-align:left;overflow-wrap:anywhere}
+.floor-roster-pop li:only-child:first-child:not(:has(i)){display:block;padding-top:6px}
+.floor-roster-pop li strong{color:#f4ecd5}
+.floor-roster-pop[data-reduced=false] .roster-snake path{stroke-dasharray:1;animation:roster-trace .48s cubic-bezier(.22,.78,.24,1)}
+@keyframes roster-trace{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@supports (width:1cqw){
+ .v108-floor-live .v108-floor-rail .mcf-track :is(.mcf-you,.mcf-pip) {
+  transform:translate(calc(-1 * var(--edge) - min(1,var(--rank,0)) * var(--rim) - var(--rank,0) * var(--pitch) - 50%),-50%);
+ }
+}
+.v108-floor-rail .mcf-track[data-measuring] :is(.mcf-you,.mcf-pip){transition:none}
+.lpc [data-carry] :is(.mc-pip,.mcf-pip,.mcf-you,.mc-rail,.mcf-track) { transition:none!important }
+/* A pressed Home strip remains flush with the viewport as it leaves. */
+.sh-home-v108 button.mc-railw { scale:1!important }
+.sh-home-v108 .mc-rail .mc-pip.hd { width:32px; height:32px; font-size:10px }
+.sh-home-v108 .mc-rail { --edge:18px }
+.v108-floor-rail .mcf-you[data-front] > .sbp-mark { font-size:15px }
+
+.v108-floor-live .v108-floor-rail.floor-up-guest .mcf-track .mcf-pip.hd { font-size:calc(10px / var(--sftxt,1)) }
+.sh-home-v108 .mc-rail .mc-pip {
+  left:100%; transform:translate(calc(-1 * var(--edge) - var(--p,0) * var(--home-slot,var(--slot,1cqw)) - 50%), -50%);
+}
+
+/* At 320px/Largest, a 13% stride would overlap even two visible people.
+   Allow space for the leading face while keeping a long queue on the strip. */
+.sh-home-v108 .mc-rail:not(:has(.mc-pip:nth-of-type(6))) {
+  --home-slot:max(var(--slot,1cqw), min(36px, calc((100 * var(--slot,1cqw) - 31px) / 4)) / 13);
+}
+
+.q-page.sf.sf-panes[data-up-swipe] { overflow-x:hidden }
+.q-page.sf.sf-panes[data-up-glide] { scroll-snap-type:none }
+.sf-panes[data-up-swipe] > .sf-pane > .sf-scroll { touch-action:pan-y pinch-zoom }
+[data-lifted-line] { visibility:hidden!important }
+[data-swipe-rail] {
+  position:fixed; left:0; top:0; z-index:105; pointer-events:none; box-sizing:border-box;
+  border-radius:0 999px 999px 0; border:1px solid #829c82; border-left:none; background:#000;
+}
+[data-swipe-rail] > span:first-child {
+  position:absolute; left:0; top:calc(50% - 4px); height:8px;
+  background:radial-gradient(circle at 5px 50%,#dcc88b73 0 1.15px,transparent 1.7px) left center/80px 100% repeat-x;
+  mask-image:linear-gradient(90deg,#000 0%,#000 86%,transparent)
+}
+[data-swipe-rail] > span:not(:first-child) {
+  position:absolute; left:0; top:0; transform-origin:top left; display:grid;
+  place-items:center; box-sizing:border-box; border-radius:50%
+}
+[data-swipe-rail] .sbp-mark {width:100%;height:100%}
+[data-swipe-rail] small {
+  position:absolute; top:calc(100% + 3px); left:50%; transform:translateX(-50%);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  font:710 9px/1 "Public Sans",system-ui,sans-serif; color:#dfede0; letter-spacing:.02em
+}

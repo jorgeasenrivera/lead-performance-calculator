@@ -20,7 +20,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import handler from "../api/ingest.mjs";
-import { storeKey, boardKey } from "../api/_store-keys.mjs";
+import { storeKey, boardKey, restoreKey, reportFileKey } from "../api/_store-keys.mjs";
+
+import worker from "../workers/lpc-mail.js";
 
 const SECRET = "test-secret";
 const STORE = { id: "classic-mazda", name: "Classic Mazda" };
@@ -30,6 +32,7 @@ const STORE = { id: "classic-mazda", name: "Classic Mazda" };
    and the conditional PATCH the CAS save uses. */
 function fakeSupabase(seed) {
   const db = new Map(Object.entries(seed));
+  const writes = [];
   const fetch = async (url, opts = {}) => {
     const u = new URL(url);
     const key = decodeURIComponent((u.searchParams.get("key") || "").replace(/^eq\./, ""));
@@ -37,6 +40,7 @@ function fakeSupabase(seed) {
     const json = (body) => ({ ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) });
     if (method === "GET") return json(db.has(key) ? [{ value: db.get(key) }] : []);
     if (method === "POST") {
+      writes.push(...JSON.parse(opts.body).map(row => row.key));
       for (const row of JSON.parse(opts.body)) db.set(row.key, row.value);
       return json([]);
     }
@@ -47,12 +51,13 @@ function fakeSupabase(seed) {
       const held = want === "is.null" ? cur.rev == null : String(cur.rev) === want.replace(/^eq\./, "");
       if (!held) return json([]);
       const next = JSON.parse(opts.body).value;
+      writes.push(key);
       db.set(key, next);
       return json([{ value: next }]);
     }
     throw new Error("unexpected " + method);
   };
-  return { db, fetch };
+  return { db, fetch, writes };
 }
 
 /* One CSV attachment, in a body PostalMime will read. */
@@ -90,7 +95,7 @@ async function run(seed, msg) {
   process.env.INGEST_SECRET = SECRET;
   process.env.SUPABASE_URL = "https://sb.test";
   process.env.SUPABASE_SERVICE_ROLE_KEY = "service-key";
-  try { return { out: await call(msg), db: sb.db }; }
+  try { return { out: await call(msg), db: sb.db, writes: sb.writes }; }
   finally { globalThis.fetch = realFetch; process.env = env; }
 }
 
@@ -211,7 +216,6 @@ test("video attachments only advance qualified private MTD counts and never publ
     ["0", file("2026-12-01", "2026-12-31"), "2026-12-31", 0],
     ["412", undefined, "2026-12-31", 0],
     ["412", "video.csv", "2026-12-31", 0],
-    ["412", "video-2025-10-01_to_2025-10-31.csv", "2026-12-31", 0],
   ]) {
     const { out, db } = await run(seed, report(value, name, tail));
     assert.equal(out.code, 200, JSON.stringify(out.body));
@@ -222,5 +226,122 @@ test("video attachments only advance qualified private MTD counts and never publ
     assert.deepEqual(db.get(storeKey(other.id)), initial[storeKey(other.id)]);
     assert.doesNotMatch(JSON.stringify(db.get(boardKey(STORE.id))), /videoTotals/);
     seed = Object.fromEntries(db);
+  }
+});
+
+test("explicit fully prior-month video ranges leave current email import state untouched", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2027-01-01T18:00:00Z") });
+  const initial = seeded();
+  initial[storeKey(STORE.id)].roster = [{ id: "p-fin", name: "Fin Smith", roleId: "sales" }];
+  initial[boardKey(STORE.id)] = { roles: [{ id: "sales" }] };
+  const send = (seed, type, coverage, count) => run(seed, message({
+    to: "lpc-classicmazda@hollercrmreports.com", subject: type,
+    filename: [type, coverage].filter(Boolean).join("-") + ".csv",
+    csv: (type === "appointment" ? [
+      "User,Appt Data,Appt Video,", "User,Total Scheduled,Video Day of Appt,Video Day of Appt %",
+      ...["Fin Smith", "Fictional Unlinked", "Grand Total"].map((name, i) =>
+        i === 1 ? `${name},0,0,0` : `${name},10,${count},${count / 10}`),
+    ] : [
+      "User,BH Lead,,,Engaged,,",
+      "User,Opps,Personalized Video,Personalized Video %,Opps,Personalized Video,Personalized Video %",
+      ...["Fin Smith", "Fictional Unlinked", "Grand Total"].map((name, i) =>
+        i === 1 ? `${name},0,0,0,0,0,0` : `${name},10,${count},${count / 10},10,${count},${count / 10}`),
+    ]).join("\n"),
+  }));
+  for (const [type, metric, olderCount] of [["appointment", "apptVideoDayPct", 7], ["video", "bhVideoPct", 8]]) {
+    const prior = "2026-12-01_to_2026-12-31";
+    const before = await send(initial, type, prior, olderCount);
+    const current = await send(initial, type, "2027-01-01_to_2027-01-01", 2);
+    const after = await send(Object.fromEntries(current.db), type, prior, olderCount);
+    const currentMonth = current.db.get(storeKey(STORE.id)).months["2027-01"];
+    assert.equal(current.out.code, 200, JSON.stringify(current.out.body));
+    assert.equal(currentMonth.stats['fin smith'][metric], 0.2);
+    assert.equal(currentMonth.videoTotals[metric].videos, 2);
+    assert.equal(currentMonth.imports["2027-01-01"][type], true);
+    assert.equal(before.out.code, 422, JSON.stringify(before.db.get(storeKey(STORE.id)).months));
+    assert.deepEqual(Object.fromEntries(before.db), initial);
+    assert.equal(after.out.code, 422);
+    assert.deepEqual(after.db, current.db);
+    assert.deepEqual(before.writes, []);
+    assert.deepEqual(after.writes, []);
+
+    for (const coverage of ["", "2026-12-31", "2026-12-31_to_2026-12-01",
+      "2026-12-31_to_2027-01-01", "2027-01-01_to_2027-01-31", "2027-02-01_to_2027-02-01"]) {
+      const { out, db } = await send(initial, type, coverage, 3);
+      assert.equal(out.code, 200, JSON.stringify(out.body));
+      const month = db.get(storeKey(STORE.id)).months["2027-01"];
+      assert.equal(month.stats['fin smith'][metric], 0.3);
+      assert.equal(month.videoTotals?.[metric], undefined);
+    }
+  }
+});
+
+test("mixed email matches current-only mutations exactly; worker stops on 422", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2027-01-01T18:00:00Z") });
+  const key = storeKey(STORE.id);
+  const seed = seeded();
+  seed[key].roster = [{ id: "p-fin", name: "Fin Smith", roleId: "sales" }];
+  const accepted = "appointment-2027-01-01_to_2027-01-01.csv";
+  const rejected = "video-2026-12-01_to_2026-12-31.csv";
+  const acceptedCsv = ["User,Appt Data,Appt Video,", "User,Total Scheduled,Video Day of Appt,Video Day of Appt %",
+    "Fin Smith,10,2,0.2", "Grand Total,10,2,0.2"].join("\n");
+  const rejectedCsv = ["User,BH Lead,,,Engaged,,",
+    "User,Opps,Personalized Video,Personalized Video %,Opps,Personalized Video,Personalized Video %",
+    "Fin Smith,10,8,0.8,10,8,0.8", "Fictional Unlinked,10,7,0.7,10,7,0.7",
+    "Grand Total,20,15,0.75,20,15,0.75"].join("\n");
+  const current = message({ to: "lpc-classicmazda@hollercrmreports.com", subject: "Reports",
+    filename: accepted, csv: acceptedCsv });
+  const mixed = Buffer.from(current.toString().replace("--b0undary--", [
+    "--b0undary", `Content-Type: text/csv; name="${rejected}"`,
+    `Content-Disposition: attachment; filename="${rejected}"`, "", rejectedCsv, "",
+    "--b0undary--",
+  ].join("\r\n")));
+  const control = await run(structuredClone(seed), current);
+  const result = await run(structuredClone(seed), mixed);
+  assert.equal(control.out.code, 200);
+  assert.equal(result.out.code, 422);
+  assert.equal(result.out.body.error, "some attachments could not be filed");
+  assert.deepEqual(result.out.body.stores, control.out.body.stores);
+  assert.deepEqual(result.out.body.stores[0].results.map(x => x.file), [accepted]);
+  assert.deepEqual(result.out.body.failures.map(x => x.file), [rejected]);
+  assert.deepEqual(result.out.body.skippedFiles, result.out.body.failures);
+  const normalized = db => {
+    const data = structuredClone(db);
+    for (const row of data.get(key).importLog) delete row.id;
+    return data;
+  };
+  assert.deepEqual(normalized(result.db), normalized(control.db));
+  assert.deepEqual(result.writes, control.writes);
+  for (const destination of [key, restoreKey(STORE.id), reportFileKey(STORE.id, "2027-01-01", accepted)]) {
+    assert.equal(result.writes.filter(k => k === destination).length, 1, destination);
+  }
+  assert.equal(result.db.get(reportFileKey(STORE.id, "2027-01-01", accepted)).b64,
+    control.db.get(reportFileKey(STORE.id, "2027-01-01", accepted)).b64);
+  assert.ok(!result.db.has(reportFileKey(STORE.id, "2027-01-01", rejected)));
+  assert.deepEqual(result.db.get(key).months["2027-01"].imports, { "2027-01-01": {appointment:true} });
+
+  const logs = t.mock.method(console, "error", () => {});
+  const realFetch = globalThis.fetch;
+  let requests = 0;
+  const mail = () => ({ to: "fictional@example.test", raw: new Response(mixed).body });
+  const env = { INGEST_URL: "https://fictional.test/ingest", INGEST_SECRET: "fictional" };
+  try {
+    globalThis.fetch = async () => {
+      requests++;
+      return new Response(JSON.stringify(result.out.body), { status: 422 });
+    };
+    await worker.email(mail(), env);
+    assert.equal(requests, 1);
+    assert.equal(logs.mock.calls[0].arguments[2], 422);
+    assert.ok(logs.mock.calls[0].arguments[3].includes(rejected));
+    globalThis.fetch = async () => {
+      requests++;
+      return new Response("fictional failure", { status: 500 });
+    };
+    await assert.rejects(worker.email(mail(), env), /ingest failed with 500/);
+    assert.equal(requests, 2);
+    assert.equal(logs.mock.calls[1].arguments[2], 500);
+  } finally {
+    globalThis.fetch = realFetch;
   }
 });

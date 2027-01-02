@@ -11,6 +11,162 @@ const appUrl = process.env.FEEL_URL || "http://127.0.0.1:5590";
 assert.match(appUrl, /^http:\/\/127\.0\.0\.1:\d+\/?$/, "Join checks may only run against a disposable local app");
 const identity=await fetch("http://127.0.0.1:"+mockPort+"/rest/v1/floor_people").then(r=>r.json()).then(r=>r[0].person_id);
 const measurements=[];
+// A tab change alone is insufficient: on #659 a trusted drag exposed two
+// discontinuous rails. WebKit exercises the JS recognizer, not native scrolling.
+async function checkRailSwipe(page) {
+  const session = engine === chromium ? await page.context().newCDPSession(page) : null;
+  async function send(type,x,y) {
+    const end = type === "touchEnd" || type === "touchCancel";
+    if (session) return session.send("Input.dispatchTouchEvent",{type,touchPoints:end ? [] : [{x,y,id:1}]});
+    await page.evaluate(({type,x,y,end}) => {
+      if(type==="touchStart") window.swipeStart = document.elementFromPoint(x,y);
+      const event=new Event(type.toLowerCase(),{bubbles:true,cancelable:true});
+      const point={clientX:x,clientY:y};
+      Object.defineProperties(event,{touches:{value:end?[]:[point]},changedTouches:{value:[point]}});
+      window.swipeStart.dispatchEvent(event);
+      if(end) delete window.swipeStart;
+    },{type,x,y,end});
+  }
+  try {
+    for(const [reverse,cancel] of [[false,true],[false,false],[true,false]]) {
+      const rail=await page.locator(reverse?".sf-pane-floor.on .mcf-track":".sf-pane-home.on .mc-rail").boundingBox();
+      const dock=await page.locator(".ar-ind").boundingBox();
+      const x=Math.round(rail.width*(reverse?.25:.78)),y=Math.round(rail.y+rail.height/2);
+      const step=(reverse?1:-1)*Math.round(page.viewportSize().width*.08);
+      // Same target, registered after the recognizer. Read in the move event,
+      // before Playwright can yield to the first animation frame.
+      await page.locator(".sf-panes").evaluate(panes=>{
+        // Effective text size includes the pane zoom, circle and glyph scales.
+        window.railType=node=>{
+          const text=node.querySelector("[data-rail-initials]") || node.querySelector(".sbp-mark") || node;
+          const style=getComputedStyle(text);
+          const width=node.getBoundingClientRect().width;
+          return {width,em:parseFloat(style.fontSize)*(parseFloat(style.scale)||1)*width/parseFloat(getComputedStyle(node).width)};
+        };
+        window.firstLift=null;
+        panes.addEventListener("touchmove",function sample(){
+          const layer=document.querySelector("[data-swipe-rail]");
+          if(!layer)return;
+          panes.removeEventListener("touchmove",sample);
+          const source=panes.querySelector(".sf-pane.on [data-lifted-line]");
+          const rect=node=>{const r=node.getBoundingClientRect();return [r.x,r.y,r.width,r.height]};
+          window.firstLift={source:rect(source),copy:rect(layer),
+            original:railType(source.querySelector("[data-id]")),carried:railType(layer.children[1]),
+            stream:layer.firstElementChild.style.width,
+            badges:[...layer.children].slice(1).map(face=>face.style.transform)};
+        },{passive:true});
+      });
+      await send("touchStart",x,y);
+      for(let i=1;i<=5;i++) {
+        await send("touchMove",x+i*step,y);
+        await page.evaluate(()=>new Promise(requestAnimationFrame));
+      }
+      const first=await page.evaluate(()=>window.firstLift);
+      assert(first && first.copy.every((value,i)=>Math.abs(value-first.source[i])<1), JSON.stringify(first));
+      assert(first.stream && first.badges.length && first.badges.every(Boolean));
+      assert(Math.abs(first.original.em-first.carried.em)<.08,"initials must match at lift "+JSON.stringify(first));
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      const mid=await page.evaluate(()=>{
+        const bounds=s=>document.querySelector(s)?.getBoundingClientRect();
+        const panes=document.querySelector(".sf-panes"),shell=bounds("[data-swipe-rail]");
+        return {progress:panes.scrollLeft/panes.clientWidth, left:shell?.x, height:shell?.height,
+          home:bounds(".mc-rail").height, floor:bounds(".v108-floor-rail .mcf-track").height,
+          type:[".mc-rail [data-id]",".mcf-track [data-id]","[data-swipe-rail] > span:nth-child(2)"]
+            .map(selector=>railType(document.querySelector(selector))),
+          paint:[".mc-rail",".v108-floor-rail .mcf-track","[data-swipe-rail]"].map(selector=>{
+            const style=getComputedStyle(document.querySelector(selector));
+            return [style.backgroundColor,style.borderTopColor,style.backgroundImage,style.opacity];
+          }),
+          pill:bounds(".ar-ind").x, hidden:document.querySelectorAll("[data-lifted-line]").length};
+      });
+      const [home,floor,copy]=mid.type;
+      const progress=(copy.width-home.width)/(floor.width-home.width);
+      assert(Math.abs(copy.em-(home.em+(floor.em-home.em)*progress))<.08,"swipe initials follow the badge "+JSON.stringify(mid.type));
+      assert.deepEqual(mid.paint[0],mid.paint[1],"Home surface matches Floor");
+      assert.deepEqual(mid.paint[2],mid.paint[1],"carried surface matches Floor");
+      assert.equal(mid.hidden,2,"one shared rail replaces both endpoints while dragging");
+      assert(Math.abs(mid.left)<1, "swipe rail must remain flush "+JSON.stringify({reverse,cancel,mid}));
+      assert(mid.progress>.25 && mid.progress<.75, "swipe must follow contact "+JSON.stringify({reverse,cancel,mid}));
+      assert(Math.abs(mid.height-(mid.home+(mid.floor-mid.home)*mid.progress))<1);
+      assert(Math.abs(mid.pill-dock.x-(mid.progress-Number(reverse))*dock.width)<2);
+      // Switching tabs must not snap the scroller ahead of the moving rail.
+      await page.evaluate(({home,floor})=>{
+        const panes=document.querySelector(".sf-panes");
+        window.releaseErrors=[];
+        // Catch a snap at the tab commit even when the next rAF comes
+        // after the whole transition. Also compare each rail pose as written.
+        const shell=document.querySelector("[data-swipe-rail]");
+        const observer=new MutationObserver(()=>{
+          if(!shell.isConnected){observer.disconnect();return;}
+          const k=(shell.getBoundingClientRect().height-home)/(floor-home);
+          window.releaseErrors.push(Math.abs(panes.scrollLeft-k*panes.clientWidth));
+        });
+        observer.observe(panes,{attributes:true,attributeFilter:["class"]});
+        observer.observe(shell,{attributes:true,attributeFilter:["style"]});
+        observer.observe(document.body,{childList:true});
+      },{home:mid.home,floor:mid.floor});
+      await send(cancel?"touchCancel":"touchEnd",x+5*step,y);
+      await page.waitForFunction(home=>document.querySelector(home?".sf-pane-home.on":".sf-pane-floor.on")
+        && !document.querySelector("[data-swipe-rail],[data-lifted-line],.sf-ramp"),reverse||cancel);
+      const errors=await page.evaluate(()=>window.releaseErrors);
+      assert(errors.length && Math.max(...errors)<2,"pane/rail release drift in px "+JSON.stringify(errors));
+      assert.equal(await page.locator(".floor-roster-toggle[aria-expanded=true]").count(),0);
+    }
+  } finally { await session?.detach(); }
+}
+
+// Reverse across the inert trailing edge in the first frame of a crossing.
+// A final Floor selection alone would miss dropped intermediate swipes.
+async function checkInterrupt(page) {
+  await page.getByRole("tab",{name:"Live Floor"}).click();
+  await page.waitForFunction(()=>document.querySelector(".sf-pane-floor.on") && !document.querySelector(".sf-ramp"));
+  const result=await page.evaluate(async()=>{
+    const stack=document.querySelector(".ar-stack"),pill=document.querySelector(".ar-ind");
+    const frame=()=>new Promise(requestAnimationFrame);
+    const at=()=>document.querySelector(".ar-tab.on").textContent;
+    const pos=()=>new DOMMatrix(getComputedStyle(pill).transform).m41/pill.getBoundingClientRect().width;
+    const send=(node,type,x)=>{
+      const event=new Event("touch"+type,{bubbles:true,cancelable:true}), point={clientX:x,clientY:220};
+      Object.defineProperties(event,{touches:{value:type==="end"?[]:[point]},changedTouches:{value:[point]}});
+      node.dispatchEvent(event);
+    };
+    send(stack,"start",280);send(stack,"move",145);
+    for(let i=0;i<60&&!stack.classList.contains("ar-dragging");i++)await frame();
+    // A busy WebKit frame can span the entire crossing. Acquire the actual
+    // incoming pane on mount, before the first paint, with the same frame cap.
+    await new Promise((resolve,reject)=>{
+      let raf, frames=0;
+      const observer=new MutationObserver(check);
+      function check(){
+        if(!stack.classList.contains("x") && frames<60)return;
+        observer.disconnect();
+        cancelAnimationFrame(raf);
+        if(stack.classList.contains("x"))resolve();
+        else reject(new Error("Phone crossing never mounted"));
+      }
+      function tick(){ frames++; if(frames===60)check(); else raf=requestAnimationFrame(tick); }
+      observer.observe(stack,{attributes:true,attributeFilter:["class"]});
+      raf=requestAnimationFrame(tick);
+      send(stack,"end",145);
+    });
+    const line=stack.querySelector(".ar-in > .q-page.sf");
+    const target=document.elementFromPoint(55,220),first=at();
+    send(target,"start",55);
+    const before=line.getBoundingClientRect().x,slot=pos();
+    send(target,"move",80);
+    for(let i=0;i<8&&!stack.classList.contains("ar-dragging");i++)await frame();
+    const moved=line.getBoundingClientRect().x-before,delta=(slot-pos())*innerWidth;
+    send(target,"move",195);send(target,"end",195);
+    return {first,before,moved,delta,inside:stack.contains(target)};
+  });
+  assert.equal(result.first,"Phone Line");
+  assert(result.inside && result.before>55 && Math.abs(result.moved-25)<2 && Math.abs(result.delta-25)<2, JSON.stringify(result));
+  await page.waitForFunction(()=>document.querySelector(".ar-tab.on").textContent==="Live Floor" &&
+    !document.querySelector(".ar-stack.x,.ar-dragging,.ar-fly,.ar-room>.q-page.sf[style*='translate:']"));
+  await page.getByRole("tab",{name:"Home",exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector(".sf-pane-home.on") && !document.querySelector(".sf-ramp"));
+}
+
 async function pageLightCheck(page, light, moving) {
   await page.waitForFunction(() => !!document.querySelector(".sh-rail-light")?.style.transform);
   const initial = await light.evaluate(el=>el.style.transform);
@@ -81,6 +237,12 @@ try {
       const get=()=>p.evaluate(()=>Object.fromEntries([".sh-week-scroll",".sh-pace",".sh-today",".ar-bar"].map(key=>{
         const box=document.querySelector(key)?.getBoundingClientRect();return [key,box&&{x:box.x,width:box.width,height:box.height}];
       })));
+      if (width===393 && text==="Normal") {
+        await p.emulateMedia({reducedMotion:"no-preference"});
+        await p.waitForSelector(".ar-stack:not([data-sales-motion-root]) .mc-railw");
+        await checkRailSwipe(p);
+        await checkInterrupt(p);
+      }
       await p.emulateMedia({reducedMotion:text==="Large" ? "no-preference" : "reduce"});
       // Wait for the app's media-query listener before sampling queue paint.
       await p.waitForFunction(reduced =>
@@ -90,6 +252,7 @@ try {
       const light = rail.locator(".sh-rail-light").first();
       await light.waitFor();
       await pageLightCheck(p, light, text === "Large");
+      if (text==="Large") await checkRailSwipe(p);
       const profile = await p.locator(".owned-badge").evaluate(el=>({
         dimensions: [el.offsetWidth,el.offsetHeight], border:getComputedStyle(el).borderColor,
         background:getComputedStyle(el).backgroundColor, inner:el.querySelectorAll(".sbp-mark").length,
@@ -108,7 +271,7 @@ try {
         };
       });
       assert.deepEqual(referenceStyles,{
-        weight:"500", rail:"rgb(0, 0, 0)", rim:"rgb(85, 108, 95)", leftStroke:"0px",
+        weight:"500", rail:"rgb(0, 0, 0)", rim:"rgb(130, 156, 130)", leftStroke:"0px",
         dots:"80px 100%", thumb:"rgba(126, 77, 41, 0.25) 0px -3px 0px 0px inset",
         day:"rgba(126, 77, 41, 0.25) 0px -3px 0px 0px inset",
       });
@@ -167,10 +330,18 @@ try {
         assert.ok(Math.abs(candidate[".sh-week-scroll"].width-361)<2);
         assert.ok(Math.abs(candidate[".ar-bar"].width-365)<2);
       }
+      const target=await home.locator(".sh-coaching-target").evaluate(el=>[el.offsetWidth,el.offsetHeight]);
+      assert.deepEqual(target,[18,18]);
+      assert.equal(await home.locator(".sh-rates svg").evaluate(el=>getComputedStyle(el).color),"rgb(247, 209, 138)");
       await p.screenshot({path:file+"-home.png",animations:"disabled"});
       await p.getByRole("button",{name:"Coaching"}).click();
       const coaching=p.getByRole("dialog",{name:"Coaching"});
       await coaching.getByRole("heading",{name:"Today’s standards"}).waitFor();
+      const handset=await coaching.locator(".sh-coaching-icon").first().locator("svg circle").evaluateAll(nodes=>
+        nodes.map(dot=>[Math.floor(Number(dot.getAttribute("cx"))*7/18),Math.floor(Number(dot.getAttribute("cy"))*7/18)]));
+      const originalHandset=["0110000","1110000","1100000","0110000","0011011","0001111","0000110"];
+      assert.deepEqual(handset,originalHandset.flatMap((row,y)=>[...row].flatMap((pixel,x)=>pixel==="1"?[[x,y]]:[])));
+
       const style=await coaching.evaluate(el=>({
         background:getComputedStyle(el).backgroundColor,
         height:el.getBoundingClientRect().height,
@@ -203,8 +374,55 @@ try {
       await p.screenshot({path:file+"-coaching.png",animations:"disabled"});
       await p.keyboard.press("Escape");
       assert.equal(await p.getByRole("button",{name:"Coaching"}).evaluate(el=>document.activeElement===el),true);
+      if (text === "Large") await p.evaluate(() => {
+        window.carry = [];
+        const observe = () => {
+          const rail = document.querySelector(".sf-pane-floor.on .mcf-track");
+          if (rail) {
+            const r = rail.getBoundingClientRect();
+            window.carry.push([r.x, r.width, r.height,railType(rail.querySelector(".mcf-pip.hd"))]);
+            if (!rail.parentElement.dataset.carry) return;
+          }
+          requestAnimationFrame(observe);
+        };
+        requestAnimationFrame(observe);
+      });
       await rail.click();
       await p.getByRole("tab",{name:"Live Floor"}).and(p.locator("[aria-selected=true]")).waitFor();
+      await p.waitForFunction(() => !document.querySelector(".sf-pane-floor.on [data-carry]"));
+      const expanded = p.locator(".sf-pane-floor.on .v108-floor-rail .mcf-track");
+      // Exercise the next-up cascade in the same mounted theme without changing queue state.
+      const surfaces = await expanded.evaluate(floor=>{
+        const home=document.querySelector(".sf-pane-home .mc-rail"), next=home.cloneNode(false);
+        next.removeAttribute("data-away");
+        next.classList.add("up");
+        next.style.position="absolute";
+        home.after(next);
+        try {
+          return [floor,home,next].map(node=>{
+            const s=getComputedStyle(node);
+            return [s.backgroundColor,s.borderTopColor,s.backgroundImage,s.opacity,s.boxShadow];
+          });
+        } finally { next.remove(); }
+      });
+      assert.deepEqual(surfaces[1],surfaces[0]);
+      assert.deepEqual(surfaces[2],surfaces[0]);
+      const strip = await expanded.boundingBox();
+      assert(Math.abs(strip.x)<1 && Math.abs(strip.height-88)<1);
+      const lead = expanded.locator(".mcf-pip.hd");
+      assert(Math.abs((await lead.boundingBox()).width-52)<1);
+      assert.equal(await lead.locator("[data-floor-name]:visible").innerText(),"Morgan");
+      if (text === "Large") {
+        const frames = await p.evaluate(() => window.carry);
+        const origin=await p.locator(".mc-rail .mc-pip.hd").evaluate(node=>railType(node));
+        const destination=await lead.evaluate(node=>railType(node));
+        for(const [,,,sample] of frames) {
+          const k=(sample.width-origin.width)/(destination.width-origin.width);
+          assert(Math.abs(sample.em-(origin.em+(destination.em-origin.em)*k))<.08,"tap initials follow the badge "+JSON.stringify(sample));
+        }
+        assert(frames.some(([x,w,h])=>Math.abs(x)<1 && w<strip.width && h>47 && h<87.9),
+          "real expanding Up line between Home and Floor " + JSON.stringify(frames));
+      }
       if(text==="Normal") {
         const dock = p.locator(".sales-room-dock");
         const dockStyle = await dock.evaluate(el=>({
@@ -251,6 +469,14 @@ try {
         await p.screenshot({path:file+"-phone.png",animations:"disabled"});
       }
       await p.getByRole("tab",{name:"Home"}).click();
+      // Hit-test Schedule only after Home finishes sliding into place.
+      await p.waitForFunction(() => {
+        const rail = document.querySelector(".sf-panes");
+        const home = rail?.querySelector(".sf-pane-home.on");
+        const selected = document.querySelector('[role="tab"][aria-label="Home"][aria-selected="true"]');
+        return selected && home && !home.closest("[inert]") && Math.abs(rail.scrollLeft) <= 2 &&
+          !rail.classList.contains("sf-ramp") && !document.querySelector(".ar-stack.x");
+      });
       await p.getByRole("button",{name:"Open schedule for today"}).click();
       await p.getByRole("button",{name:"Next month"}).waitFor();
       measurements.push({width,height,text,scale,candidate});
@@ -267,19 +493,29 @@ try {
   }
   // Home belongs to the Floor room; the existing room switches have no Home-only value.
   for(const [name,rooms] of [
+    ["floor-only-badge-arrival",{floor:true,line:false}],
+    ["floor-only-scrolled",{floor:true,line:false}],
     ["floor-only-lot-refusal",{floor:true,line:false}],
     ["floor-only",{floor:true,line:false}],
     ["phone-only",{floor:false,line:true}],
     ["no-room",{floor:false,line:false}],
   ]) {
+    const scrolled = name === "floor-only-scrolled";
+    const movingJoin = scrolled || name === "floor-only-badge-arrival";
     const refused = name.endsWith("lot-refusal");
     const floorWrites = [];
     const queueWrites = [];
-    const context=await browser.newContext({viewport:{width:393,height:852},isMobile:true,hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block"});
+    const context=await browser.newContext({viewport:{width:scrolled?320:393,height:852},isMobile:true,hasTouch:true,reducedMotion:movingJoin?"no-preference":"reduce",serviceWorkers:"block"});
     await context.route(/\/rest\/v1\/(floor_public|queue_public)(?:\?|$)/,async route=>{
       if (!["GET","HEAD","OPTIONS"].includes(route.request().method())) {
         const target = route.request().url().includes("/floor_public") ? floorWrites : queueWrites;
         target.push(route.request().postDataJSON());
+        // Keep this extra normal-motion scenario independent of the real
+        // fixture write exercised by the following reduced-motion scenario.
+        if (movingJoin && target === floorWrites) {
+          assert.equal(route.request().method(),"PATCH");
+          return route.fulfill({json:[{id:"fixture"}]});
+        }
       }
       await route.continue();
     });
@@ -296,10 +532,17 @@ try {
     });
     const page=await context.newPage();
     await page.clock.setFixedTime(new Date("2026-12-18T16:00:00Z"));
-    await page.addInitScript(()=>{
+    await page.addInitScript(scrolled=>{
       localStorage.setItem("lpc:last-view","sage-demo");
       localStorage.setItem("lpcf:pref:open:sage-demo","line");
-    });
+      if (scrolled) {
+        localStorage.setItem("lpcf:pref:text","1.3");
+        document.addEventListener("DOMContentLoaded",()=>{
+          document.documentElement.style.setProperty("--shell-inset-top","54px");
+          document.documentElement.style.setProperty("--shell-inset-bottom","34px");
+        });
+      }
+    },scrolled);
     await page.goto(appUrl);
     await page.locator('input[type=email],input[autocomplete=username]').fill("demo@sageonline.app");
     await page.locator('input[type=password]').fill("x");
@@ -309,20 +552,74 @@ try {
       await page.getByRole("button",{name:/Up line.*Open Live Floor/}).waitFor();
       assert.equal(await page.locator(".sales-room-dock [role=tab]").count(),2);
       const dock=await page.locator(".sales-room-dock").boundingBox();
-      assert.ok(Math.abs(dock.width-365)<2);
+      assert.ok(Math.abs(dock.width-(scrolled?292:365))<2);
       await page.getByRole("button",{name:/Up line.*Open Live Floor/}).click();
       await page.getByRole("tab",{name:"Live Floor",selected:true}).waitFor();
-      const join = page.getByRole("button",{name:"Get me on",exact:true});
+      const join = page.getByRole("button",{name:"Join the floor",exact:true});
       await join.waitFor();
+      assert.equal(await join.locator('.room-cue-pix[style*="walk.png"]').count(),0);
+      assert.equal(await join.locator('.room-cue-pix[style*="arrow.png"]').count(),1);
+      const entry=page.locator(".sf-pane-floor.on .v108-floor-entry-stage");
+      await entry.getByRole("heading",{name:"Off the floor",exact:true}).waitFor();
+      assert.equal(await entry.locator(".floor-entry-lamps i").count(),6);
+      assert.equal(await entry.locator(".floor-entry-badge").count(),1);
+      assert.equal(await entry.locator(".mcf-you").count(),0);
+      if (movingJoin) {
+        const toggle=entry.getByRole("button",{name:/Up line.*Show names/});
+        await toggle.tap();
+        const roster=page.getByRole("region",{name:"On the floor",exact:true});
+        await roster.waitFor();
+        const rail=await entry.locator(".mcf-track").boundingBox();
+        assert(Math.abs(rail.x)<1 && Math.abs(rail.height-88)<1,"expanded Floor rail reaches left edge");
+        assert((await entry.getByRole("button",{name:/Up line.*Hide names/}).boundingBox()).height>=44);
+        assert.equal(await entry.locator("[data-floor-name]:visible").count(),await entry.locator(".mcf-pip").count());
+        assert((await roster.locator("li strong").count())>0);
+        await page.keyboard.press("Escape");
+        await roster.waitFor({state:"hidden"});
+        assert(await toggle.evaluate(el=>document.activeElement===el));
+        await page.keyboard.press("Enter");
+        await roster.waitFor();
+        await page.keyboard.press("Escape");
+      }
+      const pane=page.locator(".sf-pane-floor.on > .sf-scroll");
+      if (scrolled) {
+        // Mobile WebKit has no Playwright wheel input. Scroll the same real overflow pane.
+        if (engine===webkit) await pane.evaluate(el=>el.scrollBy(0,38));
+        else {
+          await page.mouse.move(130,310);
+          await page.mouse.wheel(0,50);
+        }
+        await page.waitForFunction(()=>document.querySelector(".sf-pane-floor.on > .sf-scroll").scrollTop>30);
+      }
+      if (movingJoin) await page.evaluate(()=>{
+        window.joinFrames=[];
+        const watch=new MutationObserver(()=>{
+          const badge=document.querySelector(".sf-pane-floor.on .mcf-you");
+          if(!badge)return;
+          watch.disconnect();
+          function read(){
+            const r=badge.getBoundingClientRect();
+            const rail=badge.closest(".mcf-track").getBoundingClientRect();
+            window.joinFrames.push({left:r.left,right:r.right,center:r.y+r.height/2,rail:rail.y+rail.height/2});
+            if(badge.style.translate)requestAnimationFrame(read);
+            else window.joinRest=true;
+          }
+          read();
+        });
+        watch.observe(document.body,{childList:true,subtree:true});
+      });
       assert.deepEqual([floorWrites.length,queueWrites.length],[0,0],"Opening Floor from Home only navigates");
-      if (!refused) await page.screenshot({path:base+"/"+engine.name()+"-floor-entrance.png",animations:"disabled"});
-      const arrival = page.locator(".mcf-title").filter({hasText:/You're (on the floor|up)/});
+      if (!refused) await page.screenshot({path:base+"/"+engine.name()+(scrolled?"-scrolled":"")+"-floor-entrance.png",animations:"disabled"});
+      const arrival = page.locator(".sf-pane-floor .mcf-title, .sf-pane-floor .v108-floor-status h2").filter({hasText:/You're (on the floor|up)/});
       if (refused) {
         await join.click();
         await page.getByText("Not on the lot yet",{exact:true}).waitFor();
         assert.equal(await arrival.count(),0);
         assert.deepEqual([floorWrites.length,queueWrites.length],[0,0]);
       } else {
+        const preRail=await entry.locator(".mcf-track").boundingBox();
+        const center=preRail.y+preRail.height/2;
+        const scrollBefore=await pane.evaluate(el=>el.scrollTop);
         const response = page.waitForResponse(r=>r.url().includes("/rest/v1/floor_public") && r.request().method()==="PATCH");
         await join.click();
         assert.ok((await response).ok());
@@ -330,6 +627,35 @@ try {
         assert.deepEqual([floorWrites.length,queueWrites.length],[1,0]);
         const signedIn = floorWrites[0].data.history.filter(entry=>entry.action==="signed-in" && entry.id===identity);
         assert.equal(signedIn.length,1);
+        const self=page.locator(".sf-pane-floor.on .mcf-you");
+        if (movingJoin) {
+          await page.waitForFunction(()=>window.joinRest);
+          const samples=await page.evaluate(()=>window.joinFrames);
+          const end=await self.boundingBox();
+          const scrollAfter=await pane.evaluate(el=>el.scrollTop);
+          assert(samples.every(r=>Math.abs(r.center-center)<1 && Math.abs(r.rail-center)<1),
+            "badge and rail stay on the entry centerline "+JSON.stringify({center,scrollBefore,scrollAfter,first:samples[0],last:samples.at(-1)}));
+          assert(samples[0].right<=1,"badge starts beyond the left edge");
+          assert(new Set(samples.filter(r=>r.left>0 && r.left<end.x-2).map(r=>Math.round(r.left))).size>=4,"distinct visible badge poses");
+          assert(samples.every((r,i)=>!i||r.left>=samples[i-1].left-1),"no reverse jump");
+          assert(Math.abs(samples.at(-1).left-end.x)<2,"badge settles in the real slot");
+          assert.deepEqual([floorWrites.length,queueWrites.length],[1,0]);
+        } else assert.equal(await self.evaluate(el=>el.style.translate),"");
+        const [homeFace,floorFace]=await self.evaluate(floor=>{
+          const home=document.querySelector(".sf-pane-home .mc-rail .mc-pip.you");
+          return [home,floor].map(node=>{
+            const after=getComputedStyle(node,"::after");
+            return [node.dataset.id,getComputedStyle(node).boxShadow,after.content,after.animationName];
+          });
+        });
+        assert.deepEqual(homeFace,floorFace,"own Up line badge uses the Floor shadow without a Home-only pulse");
+        const joined=await page.locator(".sf-pane-floor.on .mcf-track").boundingBox();
+        assert(Math.abs(joined.y+joined.height/2-center)<1,"joining keeps the rail level");
+        if (scrolled) {
+          assert(await pane.evaluate(el=>el.scrollTop>30),"join retains the visible scroll position");
+          await pane.evaluate(el=>el.scrollTo(0,0));
+          await page.waitForFunction(()=>document.querySelector(".sf-pane-floor.on > .sf-scroll").scrollTop===0);
+        }
       }
       await page.screenshot({path:base+"/"+engine.name()+"-"+name+".png",animations:"disabled"});
     } else {

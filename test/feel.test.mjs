@@ -320,8 +320,8 @@ test("C29 and C74: Home and Live Floor are two pages of the floor page's own scr
   /* S2, S4 as before; A2 and A3 from the third recording. */
   assert.ok((core.match(/<MyCorner still=\{tab !== "corner"\} store=\{store\}/g) || []).length === 2 && /const \[arrived\] = useState\(!!still\);/.test(core),
     "the corner reads at birth whether it was born in the frame");
-  assert.ok(/const holdWhy = up \? "up" : corner \? null : "one";/.test(core) && /\+ \(up \? " sf-held" : ""\)/.test(core) && /if \(next === "corner" && holdRef\.current === "up"\) return;/.test(core),
-    "You're up locks the scroller and refuses Home from the bar until it is taken");
+  assert.ok(/const holdWhy = up && !account \? "up" : corner \? null : "one";/.test(core) && /\+ \(up && !account \? " sf-held" : ""\)/.test(core) && /if \(next === "corner" && holdRef\.current === "up"\) return;/.test(core),
+    "standalone next-up keeps the old navigation hold while authenticated rooms can reach Grab on both panes");
   assert.ok(/\.sf-pane > \.sf-scroll\{[^}]*margin:0 -1px; width:calc\(100% \+ 2px\);/.test(core), "A2: each pane's scroll box bleeds a pixel past its pane, so two panes overlap rather than meet at a fraction");
   assert.ok(/\.sf-pane > \.mc-aurora\{ -webkit-mask-image:linear-gradient\(90deg, transparent, #000 48px, #000 calc\(100% - 48px\), transparent\);/.test(core),
     "A3: the corner's lights fade out over the last 48 points at each side of the pane");
@@ -841,8 +841,11 @@ test("the swipe follows the thumb, and gives way to the three things that outran
      decided when the gesture starts; both follow the thumb since C29. */
   assert.ok(/s0\.slide = roomOfTab\(to\) !== roomOfTab\(active\);/.test(core), "whether the drag tiles two rooms or two panes is decided when the gesture starts");
   assert.ok(!/if \(!s0\.slide\) return;/.test(core), "and neither pair commits on release without having followed the thumb");
-  assert.ok(/\.ar-stack\.ar-dragging > \.ar-room\.ar-cur > \.q-page\.sf\{ z-index:102;\n\s*transform:translate3d\(var\(--ar-drag, 0px\), 0, 0\); \}/.test(core),
-    "the sheet being left moves with the finger");
+  assert.ok(core.includes('current.style.translate = dx + " 0"') &&
+    core.includes('incoming.style.translate = "calc(" + dx + " + " + (drag.dx < 0 ? 100 : -100) + "%) 0"'),
+    "both panes follow the same finger displacement and stay one screen apart");
+  assert.ok(!core.includes("--ar-drag") && !core.includes("--ar-nxt"),
+    "held displacement is never inherited from the shared room stack");
   assert.ok(/\.ar-stack\.ar-dragging > \.ar-room > \.q-page\.sf\{ animation:none !important; transition:none;/.test(core),
     "and nothing animates while a finger is down, or the sheet lags behind the thumb");
 });
