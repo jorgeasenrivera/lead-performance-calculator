@@ -77,13 +77,13 @@ async function open({ width, height, role }) {
   await page.addInitScript(([day, view]) => {
     localStorage.setItem("lpc:last-view", view);
     localStorage.setItem("lpc:roundup:sage-demo:" + day, "1");
-  }, [DAY, role === "admin" ? "admin" : "sage-demo"]);
+  }, [DAY, "sage-demo"]);
   await page.goto(origin);
   await page.locator("input[type=email],input[autocomplete=username]").fill("demo@sageonline.app");
   await page.locator("input[type=password]").fill("fictional");
   for (const name of ["Close the round-up", "Back to work"]) await page.addLocatorHandler(page.getByRole("button", { name, exact: true }), (b) => b.click());
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  const shot = async (name, full = false) => { await page.waitForTimeout(700); await page.screenshot({ path: `${OUT}/${tag}-${mobile ? "phone" : "desktop"}-${name}.png`, fullPage: full }); console.log("saved", tag, mobile ? "phone" : "desktop", name); };
+  const shot = async (name, full = false) => { await page.waitForTimeout(700); await page.screenshot({ path: `${OUT}/${tag}-${mobile ? "phone" : "desktop"}-${name}.jpg`, type: "jpeg", quality: 82, fullPage: full }); console.log("saved", tag, mobile ? "phone" : "desktop", name); };
   return { ctx, page, shot, db, mobile };
 }
 
@@ -122,7 +122,10 @@ async function manager(size) {
 async function admin(size) {
   const { ctx, page, shot, db } = await open({ ...size, role: "admin" });
   try {
-    await page.getByRole(size.width < 600 ? "button" : "button", { name: "Uploads", exact: true }).first().click({ timeout: 40000 });
+    // The group has its own view; the app opens on the first store.
+    await page.locator("select.view-select").waitFor({ timeout: 40000 });
+    await page.selectOption("select.view-select", "admin");
+    await page.getByRole("button", { name: "Uploads", exact: true }).locator("visible=true").first().click({ timeout: 15000 });
     await page.getByText("Choose both files").waitFor();
     await shot("uploads");
     const [V, A] = files(), input = page.locator(".gu input[type=file]");

@@ -41,12 +41,12 @@ jobs:
       - name: Picture the screens before and after
         shell: bash
         run: |
-          node scripts/mock-supabase.mjs & mock=$!
+          node scripts/mock-supabase.mjs > /dev/null 2>&1 & mock=$!
           app=
           trap 'kill $mock $app 2>/dev/null || true' EXIT
           look() {
             npm run build > /dev/null
-            npx vite preview --host 127.0.0.1 --port 5596 --strictPort > /dev/null & app=$!
+            node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 5596 --strictPort > /dev/null & app=$!
             for i in $(seq 1 60); do curl -sf http://127.0.0.1:5596 > /dev/null && break; sleep 0.5; done
             VIEWS=$1 node scripts/group-upload/pictures.mjs
             kill $app; wait $app 2>/dev/null || true
@@ -61,3 +61,8 @@ jobs:
           path: group-upload-pictures
           if-no-files-found: error
           retention-days: 30
+      # Temporary: the pictures in the log, because the artifact store is out of
+      # reach from where this branch is written. Comes out before the merge.
+      - if: always() && matrix.engine == 'chromium'
+        shell: bash
+        run: cd group-upload-pictures && for f in *.jpg; do echo "PICTURE $f"; base64 -w 3000 "$f"; echo "PICTURE-END"; done
