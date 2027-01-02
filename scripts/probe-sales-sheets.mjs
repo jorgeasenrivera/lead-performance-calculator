@@ -82,6 +82,16 @@ try {
         return clipped ? [radio.textContent.trim()] : [];
       }));
       assert.deepEqual(clippedLabels, [], `${width}×${viewportHeight} ${size}: radio label fit`);
+      const offsetRows = await settings.locator("button.mc-set-row").evaluateAll(rows => rows.flatMap(row => {
+        const children = [...row.children].map(el => el.getBoundingClientRect());
+        const center = rect => rect.top + rect.height / 2;
+        return children.some(rect => Math.abs(center(rect) - center(children[0])) > 1)
+          ? [row.textContent.trim()] : [];
+      }));
+      assert.deepEqual(offsetRows, [], `${width}×${viewportHeight} ${size}: setting row alignment`);
+      assert.equal(await settings.getByRole("button", { name: "Your account", exact: true }).count(), 1);
+      assert.equal(await settings.getByRole("button", { name: "Something looks wrong", exact: true }).count(), 1);
+      assert.equal(await settings.getByRole("button", { name: "Sign out", exact: true }).count(), 1);
       await settings.getByRole("button", { name: /Sign out/i }).click({ trial: true });
       await settings.getByRole("button", { name: "Close", exact: true }).click({ trial: true });
     }

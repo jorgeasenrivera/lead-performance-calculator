@@ -54,8 +54,13 @@
 .v108-floor-live > .v108-room-toolbar .v108-room-profile { width:41px; height:41px; padding:2.5px; }
 .v108-floor-stage { width:100%; min-width:0; margin-block:auto; padding-block:8px 10px; }
 /* Like the shared v108 room scene, keep the rail anchored while the content below it changes. */
+.v108-floor-live, .sales-phone-entry, .sales-phone-joined {
+  --room-entry-start: calc(clamp(18px,(var(--dvh,100dvh) - 566px)*.29,91px) + 21px);
+  --room-entry-track: calc(88px / var(--sftxt,1));
+  --room-entry-track-gap: 44px;
+}
 .v108-floor-entry-stage, .v108-floor-stage[data-guest=false] {
-  margin-block:calc(clamp(18px,(var(--dvh,100dvh) - 566px)*.29,91px) + 21px) auto;
+  margin-block:var(--room-entry-start) auto;
   padding-top:0;
 }
 .v108-floor-rail { margin:7px clamp(32px,12%,53px) 7px -16px; min-height:calc(62px / var(--sftxt,1)); }

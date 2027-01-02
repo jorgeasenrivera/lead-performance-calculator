@@ -42,7 +42,7 @@ try {
         await settings.getByRole("button",{name:"Close",exact:true}).click();
       }
       await stack.waitFor({state:reduced?"attached":"detached"});
-      await button("Open schedule for today").click();
+      await page.locator('.sh-week-day[aria-current="date"]').click();
       await page.locator(".sc-rest .sc-days").waitFor();
       assert.equal(await page.locator("[data-sales-reduce-motion] .sc-page").count(),Number(reduced));
       assert.equal(await page.evaluate(()=>matchMedia("(prefers-reduced-motion: reduce)").matches),mode==="os");
