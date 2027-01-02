@@ -35,7 +35,10 @@ for(const [width, state] of [[320,"waiting"],[390,"guest"],[390,"waiting"]]) {
   p.on("pageerror",e=>errors.push(e.message));
   p.setDefaultTimeout(16000);
   await p.clock.setFixedTime(new Date("2026-12-18T16:00:00Z"));
-  await p.addInitScript(()=>localStorage.setItem("lpc:last-view","sage-demo"));
+  await p.addInitScript(() => {
+    localStorage.setItem("lpc:last-view", "sage-demo");
+    localStorage.setItem("lpcf:pref:mile", "0");
+  });
   await p.goto(url);
   await p.locator('input[type=email],input[autocomplete=username]').fill("demo@sageonline.app");
   await p.locator('input[type=password]').fill("x");
@@ -88,9 +91,35 @@ for(const [width, state] of [[320,"waiting"],[390,"guest"],[390,"waiting"]]) {
     }
   }
   await p.getByRole("tab",{name:"Phone Line"}).click();
-  const desk=p.getByRole("radio",{name:"Leave the desk",exact:true});
+  const desk=p.getByRole("button",{name:"Leave the desk",exact:true});
   await desk.waitFor();
   const before=writes.length;
+  const myDay = p.getByRole("button", {name:"My day",exact:true});
+  await myDay.tap();
+  const summary = p.getByRole("dialog", {name:"My day at the desk"});
+  await summary.getByRole("button", {name:"Activity details"}).tap();
+  const details = p.getByRole("dialog", {name:"My day",exact:true});
+  const back = details.getByRole("button", {name:"Back to the line"});
+  await back.waitFor();
+  assert.ok(await back.evaluate(el => el === document.activeElement), "Details must initially own focus");
+  const frame = await details.locator(".sf-day-root").boundingBox();
+  assert.ok(Math.abs(frame.x) < 2 && Math.abs(frame.y) < 2 &&
+    Math.abs(frame.width - width) < 2 && Math.abs(frame.height - 844) < 2);
+  await p.screenshot({path:`${evidence}/phone-details-${width}-${state}.png`});
+  for (let i=0;i<8;i++) {
+    await p.keyboard.press("Tab");
+    assert.ok(await details.evaluate(el => el.contains(document.activeElement) || document.activeElement === document.body));
+    assert.equal(await p.locator(".ar-dock :focus, .ar-bar :focus").count(),0);
+  }
+  await back.tap();
+  assert.ok(await myDay.evaluate(el => el === document.activeElement), "Back restores My day focus");
+  await p.keyboard.press("Enter");
+  await summary.getByRole("button", {name:"Activity details"}).press("Enter");
+  await back.waitFor();
+  await p.keyboard.press("Escape");
+  await details.waitFor({state:"detached"});
+  assert.ok(await myDay.evaluate(el => el === document.activeElement), "Escape restores My day focus");
+  assert.equal(writes.length,before);
   await desk.click();
   const d=p.getByRole("dialog",{name:"Leave this desk?"});
   await d.waitFor();await boxFits(d);

@@ -37,7 +37,7 @@ try {
    await p.addLocatorHandler(p.getByRole("button",{name:"Close the round-up"}),async x=>x.click());
    await p.addLocatorHandler(p.getByRole("button",{name:"Back to work",exact:true}),async x=>x.click());
    if (textScale===200) await p.evaluate(()=>document.documentElement.style.fontSize="200%");
-   await p.locator(".sh-pace-title").filter({hasText:/sold/}).waitFor();
+   await p.getByRole("group",{name:/Monthly sales: .* sold/}).waitFor();
    const pace=await p.locator(".sh-pace").textContent();
    await p.getByRole("button",{name:"Open schedule for today"}).click();
    const month=p.getByRole("button",{name:"Month",exact:true});

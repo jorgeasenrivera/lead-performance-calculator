@@ -8,6 +8,23 @@ const browser = await (engine === "webkit" ? webkit : chromium).launch(
 const origin = process.env.FEEL_URL || "http://127.0.0.1:5590";
 assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+\/?$/);
 
+// Node wall time stays independent of page.clock. A stuck Playwright call
+// must fail the probe even if the browser also stops answering close().
+async function stage(name, run) {
+  const started = performance.now();
+  console.log(engine, "START", name);
+  const deadline = setTimeout(() => {
+    throw new Error(`Sales home-month stalled at ${name} after 30000 ms wall time`);
+  }, 30000);
+  try {
+    const result = await run();
+    console.log(engine, "DONE", name, `${Math.round(performance.now() - started)} ms`);
+    return result;
+  } finally {
+    clearTimeout(deadline);
+  }
+}
+
 try {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 },
     isMobile: true, hasTouch: true, reducedMotion: "reduce", serviceWorkers: "block", timezoneId: "America/New_York" });
@@ -90,17 +107,21 @@ try {
     assert.match(await page.locator(".sh-position").innerText(), /No leaderboard position/);
     await page.getByRole("button", { name: "Pace", exact: true }).click();
   };
-  const reloadBoard = async (mode, expectAward = false) => {
+  const reloadBoard = async (mode, expectAward = false, observe = (_, run) => run()) => {
     boardMode = mode;
     const response = page.waitForResponse(res => new URL(res.url()).searchParams.get("key") === "eq.lpc:board:sage-demo:v1");
-    await page.reload();
-    await (await response).finished();
+    await observe(`${mode}: reload page`, () => page.reload());
+    const boardResponse = await observe(`${mode}: wait for board response`, () => response);
+    await observe(`${mode}: finish board response`, () => boardResponse.finished());
     if (expectAward) return;
-    await page.waitForFunction(() => !document.querySelector("#root").inert && !!document.querySelector(".sh-pace-title"));
+    await observe(`${mode}: wait for Home ready`, () =>
+      page.waitForFunction(() => !document.querySelector("#root").inert && !!document.querySelector(".sh-pace-title")));
   };
 
   const waitTitle = expected => page.waitForFunction(t =>
     document.querySelector(".sh-pace-title")?.textContent === t, expected);
+  const waitCount = expected => page.waitForFunction(value =>
+    document.querySelector(".sh-pace .sh-current")?.textContent === value, expected);
   const foreground = () => page.evaluate(() => {
     document.dispatchEvent(new Event("visibilitychange"));
     window.dispatchEvent(new Event("pageshow"));
@@ -115,7 +136,8 @@ try {
   assert.deepEqual(await page.evaluate(() => window.awardWrites), []);
   boardMode = "zero";
   await foreground();
-  await waitTitle("January Pace0 of 23 goal");
+  await waitTitle("January PaceGoal 23");
+  await waitCount("0");
   assert.equal(reads, mounted + 1, "coalesce simultaneous foreground signals");
   assert.match(await chart.getAttribute("aria-label"), /Monthly sales: 0 sold/);
   await foreground();
@@ -127,7 +149,8 @@ try {
   await reloadBoard("december", true);
   await acknowledge("2026-12", "Unit 15.", "19", "15");
   await page.clock.fastForward(61000);
-  await waitTitle("December Pace19 of 23 goal");
+  await waitTitle("December PaceGoal 23");
+  await waitCount("19");
   await page.clock.setFixedTime(new Date("2027-01-01T05:00:00Z"));
   await page.clock.fastForward(61000);
   await waitTitle("January Pace");
@@ -137,29 +160,34 @@ try {
   boardMode = "goal";
   await foreground();
   await acknowledge(jan, "Goal made.", "7.5", "7");
-  await waitTitle("January Pace7.5 of 7 goal");
+  await waitTitle("January PaceGoal 7");
+  await waitCount("7.5");
   await foreground();
   await page.clock.fastForward(121000);
   assert.deepEqual(await page.evaluate(k => window.awardWrites.filter(([name]) => name === k), key(jan)), [[key(jan), "7"]]);
   await reloadBoard("goal");
-  await waitTitle("January Pace7.5 of 7 goal");
+  await waitTitle("January PaceGoal 7");
+  await waitCount("7.5");
   assert.equal(await award.count(), 0);
   assert.deepEqual(await page.evaluate(() => window.awardWrites), []);
   console.log(engine, "PASS enabled milestones, no stale key, valid December threshold and one January goal after recovery");
 
   for (const mode of ["other-store", "absent", "identical"]) {
-    await reloadBoard(mode);
-    await expectUnavailable();
+    await reloadBoard(mode, false, stage);
+    await stage(`${mode}: check unavailable board`, expectUnavailable);
   }
   boardMode = "fraction";
-  await page.clock.fastForward(121000);
-  await waitTitle("January Pace0.5 sold");
+  await stage("half-credit: advance page clock", () => page.clock.fastForward(121000));
+  await stage("half-credit: wait for Pace title and plotted count", async () => {
+    await waitTitle("January Pace");
+    await waitCount("0.5");
+  });
   assert.equal(await award.count(), 0);
   assert.equal(await saved(jan), "7");
   await page.getByRole("button", { name: "Position", exact: true }).click();
   assert.equal(await page.locator(".sh-position strong").innerText(), "#2");
   console.log(engine, "PASS ET year rollover, store, identity, cadence, zero and half-credit");
-  await context.close();
+  await stage("close browser context", () => context.close());
 } finally {
-  await browser.close();
+  await stage("close browser", () => browser.close());
 }

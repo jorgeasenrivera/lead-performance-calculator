@@ -44,3 +44,14 @@ test("a late snapshot cannot fill another store, month, account or associate", (
     salesHomeMonthScope("store", "2027-02", "own"), salesHomeMonthScope("store", month, "other")])
     assert.equal(currentSalesHomeMonth(captured, scope, "own", "own"), null);
 });
+
+test("the daily name identity rejects unlinked and duplicate normalized roster names", () => {
+  assert.equal(snapshot({ "dev okonjo": {} }, {}).linkedFullName, "dev okonjo");
+  assert.equal(snapshot({ "dev okonjo": {} }, {}, [
+    { id: "other", name: "  DEV   OKONJO  " },
+  ]), null);
+  assert.equal(snapshot({ "dev okonjo": {} }, {}, [
+    { id: "own", name: "A different name" },
+  ]), null);
+  assert.equal(salesHomeMonthSnapshot(make({ "dev okonjo": {} }, {}), "store", month, "unlinked"), null);
+});

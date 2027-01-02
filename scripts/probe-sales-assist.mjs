@@ -38,7 +38,7 @@ async function waitForOwnRequest() {
   assert.fail("the fictional report never recorded the request");
 }
 const guest = (row) => ({...row,assists:[],line:[...row.line.filter(x=>x.id!==id),
-  {id,label:"Dev Demo",name:"Dev Demo",joinedAt:day + "T14:00:00Z",status:"customer",table:3}]});
+  {id,label:"Dev Demo",name:"Dev Demo",joinedAt:day + "T14:00:00Z",status:"customer",statusAt:day+"T15:51:00Z",table:3}]});
 function luminance(rgb) {
   const linear = rgb.match(/\d+/g).map(Number).map((channel) => {
     const value = channel / 255;
@@ -65,13 +65,102 @@ try {
     p.setDefaultTimeout(20000);
     await p.clock.setFixedTime(new Date(day + "T16:00:00Z"));
     await p.addInitScript(()=>localStorage.setItem("lpc:last-view","sage-demo"));
+    const checkLocation = width === 320 && kind === "fly";
+    const building = {ring:[{lat:1,lng:1},{lat:1,lng:1.01},{lat:1.01,lng:1.01},{lat:1.01,lng:1}]};
+    await c.route("**/rest/v1/app_data?**", async route => {
+      if (route.request().method() !== "GET" || !decodeURIComponent(route.request().url()).includes("lpc:config:v2")) return route.continue();
+      const response = await route.fetch();
+      const data = await response.json();
+      const floorPlan = { tables: [{n:"2",x:20,y:20},{n:"3",x:40,y:20}], zones:[], doors:[] };
+      const seed = row => row?.value?.stores ? {...row,value:{...row.value,stores:row.value.stores.map(
+        store => store.id === "sage-demo" ? {...store,floorPlan,...(checkLocation ? {fence:{building}} : {})} : store)}} : row;
+      return route.fulfill({response,json:Array.isArray(data) ? data.map(seed) : seed(data)});
+    });
     await p.goto(url);
     await p.locator('input[type=email],input[autocomplete=username]').fill("demo@sageonline.app");
     await p.locator('input[type=password]').fill("x");
     await p.getByRole("button",{name:"Sign in",exact:true}).click();
     for(const name of ["Close the round-up","Back to work"]) await p.addLocatorHandler(p.getByRole("button",{name,exact:true}),x=>x.click());
     await p.getByRole("tab",{name:"Live Floor"}).click();
+    if (kind === "to" && width === 390) {
+      // Same person and status, different customer. Poll the real room clock.
+      let attempts = 0, loseNext = false;
+      const replace = minute => changeFloor(row => ({...row, line:row.line.map(person =>
+        person.id === id ? {...person,statusAt:day+"T15:"+minute+":00Z"} : person)}));
+      await p.route("**/rest/v1/floor_public?**", async route => {
+        if (route.request().method() === "PATCH") {
+          attempts++;
+          if (loseNext) {
+            loseNext = false;
+            await replace(55);
+            return route.fulfill({json:[]}); // the original CAS lost
+          }
+        }
+        return route.continue();
+      });
+      const clock = minute => p.locator('.v108-floor-clock[data-primary=true] time[datetime="PT'+(60-minute)*60+'S"]').waitFor();
+      const request = async () => {
+        await p.locator(".fba-btn.to").click();
+        await p.locator('.sales-ask [data-n="2"]').click();
+        return p.getByRole("button",{name:"Request T.O.",exact:true});
+      };
+      await clock(51);
+      for (const [selector,minute] of [[".sales-ask",52],[".v108-floor-guest-sheet",53],[".v108-floor-action-confirm",54]]) {
+        if (minute === 52) await request();
+        if (minute === 53) {
+          await p.locator(".v108-seat-open").click();
+          await p.locator('.v108-floor-guest-sheet [data-n="2"]').click();
+        }
+        if (minute === 54) await p.locator(".v108-guest-return").click();
+        const dialog = p.locator(selector);
+        await dialog.waitFor();
+        await replace(minute);
+        await clock(minute);
+        assert.equal(await dialog.count(),0,selector+" must close on the new turn");
+        assert.equal(attempts,0);
+      }
+      loseNext = true;
+      await (await request()).click();
+      await clock(55);
+      await p.locator(".fba-receipt").waitFor({state:"detached"});
+      assert.equal(attempts,1,"no replay on replacement after CAS loss");
+      assert.equal(await ownRequest(),undefined);
+      const person = (await readFloor()).data.line.find(x=>x.id===id);
+      assert.equal(person.status,"customer");
+      assert.equal(person.table,3);
+      console.log(engine.name(),"guest changes close all drafts and fence CAS replay PASS");
+    }
     const label=kind==="to"?"T.O.":"FlyBy";
+    let writes = 0;
+    if (checkLocation) {
+      p.on("request", r => {
+        if (r.url().includes("/rest/v1/floor_public") && ["PATCH","POST"].includes(r.method())) writes++;
+      });
+      await p.evaluate(() => {
+        window.fixes = [];
+        Object.defineProperty(navigator, "geolocation", {configurable:true, value:{
+          getCurrentPosition: success => window.fixes.push(success)
+        }});
+      });
+      const reply = (index, lat) => p.evaluate(async ([i,latitude]) => {
+        window.fixes[i]({coords:{latitude,longitude:1.005,accuracy:3}});
+        await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+      }, [index,lat]);
+      const ask = p.locator(".fba-sheet.ask"), suggestion = ask.locator(".fba-lot");
+      const dismiss = async () => { await p.keyboard.press("Escape"); await ask.waitFor({state:"detached"}); };
+      await p.locator(".fba-btn.fly").click();
+      await ask.waitFor(); await dismiss();
+      await p.locator(".fba-btn.to").click();
+      await ask.waitFor();
+      await reply(1,1.005); // T.O. inside
+      await reply(0,1.1); // dismissed FlyBy outside
+      assert.equal(await suggestion.getAttribute("aria-pressed"),"false","stale fix must not pin T.O.");
+      await dismiss();
+      await p.locator(".fba-btn.fly").click();
+      await ask.waitFor(); await reply(2,1.1);
+      assert.equal(await suggestion.getAttribute("aria-pressed"),"true","current outside suggestion");
+      await dismiss();
+    }
     await p.locator(".fba-btn."+kind).click();
     const picker=p.locator(".fba-sheet.ask");
     const send=picker.getByRole("button",{name:kind==="to"?"Request T.O.":"Request Flyby",exact:true});
@@ -85,12 +174,19 @@ try {
     await lot.click();
     await expectColors(send, unselected);
 
+    if (checkLocation) {
+      await p.evaluate(() => window.fixes[3]({coords:{latitude:1.1,longitude:1.005,accuracy:3}}));
+      await p.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      assert.equal(await lot.getAttribute("aria-pressed"),"false","manual clear wins");
+      assert.equal(writes,0);
+    }
     // Preserve the existing no-location request at both supported widths.
     if (kind === "fly") {
       await send.click();
       const unpinned = await waitForOwnRequest();
       assert.equal(unpinned.table, null);
       assert.equal(unpinned.spot, "floor");
+      if (checkLocation) assert.equal(writes,1,"exactly one unpinned submit");
       await p.getByRole("button", {name:"Never mind", exact:true}).click();
       await p.getByRole("button", {name:"Cancel request", exact:true}).click();
       await p.locator(".fba-receipt").waitFor({state:"hidden"});
