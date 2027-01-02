@@ -12,9 +12,9 @@
  * is the mistake this codebase has paid for most.
  *
  * ---- the Total row is the store's figure, not the sum of its people ----
- * A shared deal is credited to everybody on it. One store's people added to 26
- * lead opportunities where the store had 16. The store's rings read the Total
- * row; the people read their own.
+ * A shared deal is credited to everybody on it, so a store's people add up to
+ * more than the store had. The store's rings read the Total row; the people read
+ * their own.
  *
  * Nothing here touches a network or a database.
  */

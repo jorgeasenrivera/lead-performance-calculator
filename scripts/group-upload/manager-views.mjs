@@ -153,6 +153,19 @@ function importProgress(storeData, activity) {
   [MGR, `                    <span>Last import: <b>`, `                    <span>Figures updated <b>`],
   [MGR, `setActivityScope, flags = [], onHelp, restorePoint, onLoadRestorePoint, onSaveRestorePoint, onChange }) {`, `setActivityScope, flags = [], onHelp, restorePoint, onLoadRestorePoint, onSaveRestorePoint, onChange, isAdmin }) {`],
 
+  /* ---- and the lamp that asked for them ---- */
+  [MGR, `.s2-lampbtn{ padding:7px 12px 7px 7px; gap:10px; }
+.s2-lampbtn .s2-lamp{ width:34px; height:34px; border-radius:50%; display:grid; place-items:center; flex:0 0 auto; color:#fff; }
+.s2-lampbtn .s2-lamp.g{ background:#1F8A6B; box-shadow:0 0 0 4px rgba(31,138,107,.2); }
+.s2-lampbtn .s2-lamp.y{ background:#E0A100; color:#3A2A00; box-shadow:0 0 0 4px rgba(224,161,0,.22); animation:lampPulse 1.8s ease-in-out infinite; }
+.s2-lampbtn .s2-imp-tx b{ font-size:13px; }
+.s2-lampbtn .s2-imp-tx i{ font-size:9.5px; }
+@keyframes lampPulse{ 0%,100%{ box-shadow:0 0 0 4px rgba(224,161,0,.22) } 50%{ box-shadow:0 0 0 8px rgba(224,161,0,.1) } }
+@media (prefers-reduced-motion: reduce){ .s2-lampbtn .s2-lamp.y{ animation:none; } }
+`, ``],
+  [FEELT, `  assert.ok(/className=\\{"s2-imp s2-lampbtn" \\+ \\(missing\\.length \\? "" : " done"\\)\\}/.test(mgr) && /<b>\\{missing\\.length \\? \`\\$\\{missing\\.length\\} due today\` : "All in"\\}<\\/b>/.test(mgr), "the imports card is the lamp");
+  assert.ok(/\\.s2-lampbtn \\.s2-lamp\\.y\\{ background:#E0A100;[^}]*animation:lampPulse/.test(mgr) && !/className="s2-answers"/.test(mgr), "the lamp breathes while a report is owed, and there is no lamp row");`, `  assert.ok(/<ReportsFresh data=\\{data\\} Icon=\\{PixIcon\\} onOpen=/.test(mgr) && !/due today/.test(mgr), "the hero says how fresh the figures are and asks for nothing");
+  assert.ok(!/s2-lamp|lampPulse/.test(mgr) && !/className="s2-answers"/.test(mgr), "no lamp on the hero, and no lamp row");`],
   /* ---- the Pages rail: no Import button, and Reports last in the panel ---- */
   [NAV, `const useBrowserLayoutEffect = typeof document === "undefined" ? useEffect : useLayoutEffect;
 
