@@ -26,9 +26,21 @@ try {
   await p.locator('input[type=email],input[autocomplete=username]').fill('demo@sageonline.app');
   await p.locator('input[type=password]').fill('x');await p.getByRole('button',{name:'Sign in',exact:true}).click();
   await p.addLocatorHandler(p.getByRole('button',{name:'Close the round-up'}),async x=>x.click());
-  await p.addLocatorHandler(p.getByRole('button',{name:'Back to work',exact:true}),async x=>x.click());
   const strip=p.locator('.sh-week-scroll');await strip.waitFor();
   await p.evaluate(()=>document.fonts.ready);
+  const award = p.getByRole("button", { name: "Back to work", exact: true });
+  await award.waitFor();
+  assert.equal(await award.evaluate(el => el === document.activeElement), true);
+  await p.keyboard.press('Enter');
+  await award.waitFor({ state: "detached" });
+  await p.keyboard.press('Tab');
+  const next = await p.evaluate(() => {
+    const el = document.activeElement;
+    return { tag: el.tagName, label: el.getAttribute('aria-label'), inert: Boolean(el.closest('[inert]')) };
+  });
+  assert.notEqual(next.tag, 'BODY');
+  assert.equal(next.inert, false);
+  console.log('Keyboard dismissal next Tab', JSON.stringify(next));
   const visible=()=>strip.evaluate(el=>{const b=el.getBoundingClientRect();return [...el.querySelectorAll('button')].filter(x=>{const r=x.getBoundingClientRect();return r.left>=b.left-1&&r.right<=b.right+1}).map(x=>x.getAttribute('aria-label'));});
   const week=await visible(); assert.equal(week.length,7,JSON.stringify(week));assert.match(week[0],/December 13/);assert.match(week[6],/December 19/);
   assert.equal(await p.locator('.sh-week-day[aria-current=date]').textContent(),'Fri18');
@@ -38,7 +50,9 @@ try {
   assert.equal(await p.locator('.sh-week-tools, .sh-week-open').count(), 0);
   assert.equal(await todayTile.getAttribute('aria-haspopup'), 'dialog');
   assert.ok((await todayTile.boundingBox()).height >= 57);
-  await todayTile.press('Enter');
+  await todayTile.focus();
+  assert.equal(await todayTile.evaluate(el => el === document.activeElement), true);
+  await p.keyboard.press('Enter');
   await p.getByRole('button',{name:'Next month'}).waitFor();
   assert.match(await p.locator('.sc-days button[aria-pressed=true]').getAttribute('aria-label'),/December 18/);
   await p.getByRole('button',{name:'Next month'}).click();
