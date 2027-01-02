@@ -49,7 +49,7 @@ function copyInto(source, parent) {
   return copy;
 }
 
-export function SalesLeaderboard({ board, month, title, getInitials, rankNumber, trophy, origin, trigger, close }) {
+export function SalesLeaderboard({ board, month, title, getInitials, trophy, origin, trigger, close }) {
   const back = useRef(null);
   const ranking = useRef(null);
   const snapshot = useRef(null);
@@ -184,7 +184,7 @@ export function SalesLeaderboard({ board, month, title, getInitials, rankNumber,
               {open && <span className="sales-podium-ping" aria-hidden="true"><Mark name="sparkle" size={20} /></span>}
               <span className="sales-rank-emblem" aria-hidden="true"><span className="sales-rank-avatar">{mine ? <SalesOwnBadge initials={initials(row)} /> : row.rank === 1 ? trophy : <Mark name="flame" size={18} />}</span></span>
               <strong>{nm.split(" ")[0]}</strong>
-              <span className="sales-rank-units" aria-hidden="true">{rankNumber(row.units)}</span>
+              <span className="sales-rank-units" aria-hidden="true">{row.units}</span>
               <span className="sales-rank-place"><Mark name="step" />{place}{mine && <small>You</small>}</span>
             </button>;
           })}

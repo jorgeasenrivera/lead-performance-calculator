@@ -264,6 +264,7 @@ try {
       const phone = rates.getByRole("button", { name: /Phone/ });
       const trend = rates.locator(".mc-clopen");
       const plot = trend.locator(".mc-cline-svg");
+      assert.equal(await rates.getByText(/The line is your month so far\./).count(), 0);
       await plot.waitFor();
       assert.equal(await internet.getAttribute("aria-pressed"), "true");
       if (width !== 393) {

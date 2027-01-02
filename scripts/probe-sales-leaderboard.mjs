@@ -26,7 +26,7 @@ try {
       const data = await response.json();
       const setStats = row => {
         for (const month of Object.values(row.value?.months || {})) {
-          month.stats = Object.fromEntries([["morgan lee",10],["dev okonjo",8],["jordan ellis",8],["riley chen",7],["casey reed",6.5]]
+          month.stats = Object.fromEntries([["morgan lee",10.5],["dev okonjo",8.5],["jordan ellis",8.5],["riley chen",7],["casey reed",6.5]]
             .map(([key, units]) => [key,{showroomUnits:units}]));
         }
       };
@@ -136,6 +136,24 @@ try {
     const box = await lb.boundingBox();
     assert.ok(box.y >= -1 && box.y <= 1 && Math.abs(box.height - 844) < 2);
     assert.equal(await lb.locator(".sales-podium-card").count(),matched ? 3 : 4);
+    const checkPodiumNumbers = async () => {
+      for (const card of await lb.locator(".sales-podium-card").all()) {
+        const units = card.locator(".sales-rank-units");
+        const label = await card.getAttribute("aria-label");
+        assert.equal(await units.textContent(), label.match(/, ([0-9.]+) this month$/)[1]);
+        assert.equal(await units.getAttribute("aria-hidden"), "true");
+        assert.equal(await units.locator(".dm").count(), 0);
+        assert.ok(await units.evaluate(el => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const text = range.getBoundingClientRect();
+          const card = el.closest(".sales-podium-card").getBoundingClientRect();
+          return getComputedStyle(el).fontFamily.includes("Geist Mono") &&
+            text.left >= card.left && text.right <= card.right;
+        }));
+      }
+    };
+    await checkPodiumNumbers();
     assert.equal(await lb.getByRole("button",{name:/, Tied 2nd,/}).count(),matched ? 2 : 3);
     const leaderSeat = lb.locator(".seat-1"), runnerSeat = lb.locator(".seat-2");
     const [leaderBox, runnerBox] = await Promise.all([leaderSeat.boundingBox(),runnerSeat.boundingBox()]);
@@ -154,6 +172,8 @@ try {
     assert.equal(await lb.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
     assert.equal(await back.evaluate(el=>document.activeElement===el),true);
     await p.screenshot({path:`${dir}/leaderboard-${engine.name()}-${width}${matched ? "-reference-data" : ""}.png`});
+    await p.evaluate(() => document.documentElement.style.setProperty("--sftxt","1.15"));
+    await checkPodiumNumbers();
     await p.evaluate(() => document.documentElement.style.setProperty("--sftxt","1.3"));
     assert.equal(await lb.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
     assert.equal(await lb.locator(".sales-ranking-inner").evaluate(el=>getComputedStyle(el).zoom),"1.3");
@@ -168,7 +188,7 @@ try {
     await leaderSeat.click();
     assert.equal(await leaderSeat.getAttribute("aria-expanded"),"true");
     assert.equal(await first.getAttribute("aria-expanded"),"true");
-    assert.equal(await detail.innerText(),matched ? "10 this month" : "11 this month");
+    assert.equal(await detail.innerText(),matched ? "10.5 this month" : "11 this month");
     await first.click();
     assert.equal(await detail.getAttribute("aria-hidden"),"true");
     await first.click();

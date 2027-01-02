@@ -11261,9 +11261,6 @@ function ChannelLine({ channel, series, col, target = null, configuredGoal = nul
           {pts.length} day{pts.length === 1 ? "" : "s"}
         </span>
       </div>
-      <div className="mc-cline-note">
-        The line is your month so far. Each dot is one day, and a handful of leads can swing it.
-      </div>
     </div>
   );
 }
@@ -11858,7 +11855,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
       {sheet === "board" && board && (
         <Overlay>
           <SalesLeaderboard board={board} month={calendarMonthLabelForHome} title={title}
-            getInitials={initialsOf} rankNumber={(n) => <LedNumber value={n} cell={4.5} gap={2} color="#f0e8cf" dim="transparent" />}
+            getInitials={initialsOf}
             trophy={<PixIcon glyph="trophy" size={24} />} origin={boardEntry.current?.origin}
             trigger={boardEntry.current?.trigger} close={() => setSheet(null)} />
         </Overlay>
@@ -13773,7 +13770,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
             <div className="mc-card mc-you-card">
               <button type="button" className="mc-set-row" onClick={() => { setHelpOpen(false); setHelpPanel(true); }}>
                 <span className="ic"><PixIcon glyph="doc" size={16} /></span>
-                <span>Something looks wrong<span className="hint">Send a number or a ticket back with a note</span></span><span className="on"><PixIcon glyph="arrow" size={11} /></span></button>
+                <span>Something looks wrong</span><span className="on"><PixIcon glyph="arrow" size={11} /></span></button>
               <button type="button" className="mc-set-row" onClick={() => { setHelpOpen(false); setHelpPanel(true); }}>
                 <span className="ic"><PixIcon glyph="user" size={16} /></span>
                 <span>Message {((cfg && cfg.support && cfg.support.name) || "Jorge").split(" ")[0]}</span><span className="on"><PixIcon glyph="arrow" size={11} /></span></button>
@@ -13785,9 +13782,9 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
             </div>
             {onSignOut && <>
               <div className="mc-cap">ACCOUNT</div>
-              <div className="mc-card mc-you-card"><button type="button" className="mc-set-row" onClick={() => { setHelpOpen(false); setAcctOpen(true); }}>
+              <div className="mc-card mc-you-card"><button type="button" className="mc-set-row mc-set-account" onClick={() => { setHelpOpen(false); setAcctOpen(true); }}>
                 <span className="ic"><PixIcon glyph="home" size={16} /></span>
-                <span>Your account<span className="hint">{account ? "Linked to your name on this floor" : "Signed in on this phone"}</span></span><span className="on"><PixIcon glyph="arrow" size={11} /></span></button></div>
+                <span>Your account</span><span className="on"><PixIcon glyph="arrow" size={11} /></span></button></div>
             </>}
 
             <div className="mc-cap">ROOMS AND SIGN OUT</div>
@@ -13795,9 +13792,9 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
               {me && <button type="button" className="mc-set-row mc-set-out" onClick={() => { setHelpOpen(false); startTicket(); }}>
                 <span className="ic"><PixIcon glyph="door" size={16} /></span>
                 <span>Leave the floor<span className="hint">Done for the day</span></span><span className="on"><PixIcon glyph="arrow" size={11} /></span></button>}
-              {onSignOut && <button type="button" className="mc-set-row" onClick={() => { setHelpOpen(false); onSignOut(); }}>
+              {onSignOut && <button type="button" className="mc-set-row mc-set-signout" onClick={() => { setHelpOpen(false); onSignOut(); }}>
                 <span className="ic"><PixIcon glyph="swap" size={16} /></span>
-                <span>Sign out<span className="hint">Somebody else's phone, or the wrong name</span></span><span className="on"><PixIcon glyph="arrow" size={11} /></span></button>}
+                <span>Sign out</span><span className="on"><PixIcon glyph="arrow" size={11} /></span></button>}
             </div>
           </div>
         </div></Overlay>

@@ -44,8 +44,8 @@
 .seat-1 .sales-rank-avatar,.mine .sales-rank-avatar { background:var(--board-sand); color:#3b2d14; }
 .sales-podium-card > strong { font-size:12px; padding-inline:3px; }
 .sales-rank-units { display:grid; place-items:center; min-height:26px; max-width:100%; }
-.sales-rank-units .dm { justify-content:center; max-width:100%; }
-.sales-podium-card:not(.seat-1) .sales-rank-units .dm { zoom:.8; }
+.sales-rank-units { color:#f0e8cf; font:750 26px/1 var(--font-mono); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.sales-podium-card:not(.seat-1) .sales-rank-units { font-size:21px; }
 .sales-rank-place { box-sizing:border-box; display:flex; gap:3px; justify-content:center; align-items:center; flex-wrap:wrap; width:100%; min-height:26px; padding:2px 3px; background:#030c083d; border-radius:0 0 9px 9px; border-top:1px solid #ffffff30; font-size:9px; font-weight:770; }
 .sales-rank-place svg { color:color-mix(in srgb,currentColor 65%,transparent); }
 .sales-rank-place small { color:#254833; background:#d3eacb; border-radius:8px; padding:2px 4px; font-size:7px; }
@@ -93,7 +93,7 @@ body:has(.lpc > [data-sales-motion-root]) .sales-ranking .sales-rank-disclosure 
 .sales-podium-card.extra .sales-rank-emblem { width:31px; height:31px; }
 .sales-podium-card.extra .sales-rank-avatar { width:25px; height:25px; }
 .sales-podium-card.extra .sales-rank-place { justify-content:flex-end; background:none; border:0; }
-.sales-podium-card.extra .sales-rank-units .dm { zoom:.65; }
+.sales-podium-card.extra .sales-rank-units { font-size:17px; }
 
 /* A wrapped tie label can grow a side seat on narrow phones. Keep the leader elevated. */
 @media (max-width:350px) {

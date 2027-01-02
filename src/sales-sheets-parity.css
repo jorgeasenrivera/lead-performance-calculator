@@ -51,7 +51,9 @@
 .mc-sales-paper .mc-you .mc-set-row { color:#173b2e; border-bottom-color:#dae2d5; gap:8px; padding:8px 0; }
 .mc-sales-paper .mc-you .mc-set-row .hint { color:#496659; }
 .mc-sales-paper .mc-you .mc-set-row .on { color:#375d4c; }
-.mc-sales-paper .mc-you .mc-set-row .ic { width:28px; height:28px; color:#30604a; background:#e5ede0; border-radius:7px; }
+.mc-sales-paper .mc-you .mc-set-row .ic { margin:0; width:28px; height:28px; color:#30604a; background:#e5ede0; border-radius:7px; }
+.mc-sales-paper .mc-you .mc-set-account .ic { color:#234f64; background:#dbeaf1; }
+.mc-sales-paper .mc-you .mc-set-signout .ic { color:#923c32; background:#f7e0da; }
 .mc-sales-paper .mc-you .mc-set-out,.mc-sales-paper .mc-you .mc-set-out .ic { color:#923c32; }
 .mc-sales-paper .mc-you .mc-seg3 { min-width:0; flex-wrap:wrap; padding:0; gap:4px; background:none; }
 .mc-sales-paper .mc-you .mc-seg3 button { flex:1 0 auto; min-height:40px; height:auto; padding:5px 6px; color:#234f3d; border:1px solid #bbcbbb; }

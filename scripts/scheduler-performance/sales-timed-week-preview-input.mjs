@@ -142,6 +142,13 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  // Restore the exact Sales polish input before the frozen chain.
+  if (sha(source) === "6e0d4db26bf7df46aabe2093f357f055a4e9b04745598ebe88c946d7da0493ea") {
+    const lines = source.match(/[^\n]*\n|[^\n]+$/g);
+    for (const [start, end, previous] of [[13796, 13797, ["                <span>Sign out<span className=\"hint\">Somebody else's phone, or the wrong name</span></span><span className=\"on\"><PixIcon glyph=\"arrow\" size={11} /></span></button>}\n"]], [13794, 13795, ["              {onSignOut && <button type=\"button\" className=\"mc-set-row\" onClick={() => { setHelpOpen(false); onSignOut(); }}>\n"]], [13786, 13787, ["                <span>Your account<span className=\"hint\">{account ? \"Linked to your name on this floor\" : \"Signed in on this phone\"}</span></span><span className=\"on\"><PixIcon glyph=\"arrow\" size={11} /></span></button></div>\n"]], [13784, 13785, ["              <div className=\"mc-card mc-you-card\"><button type=\"button\" className=\"mc-set-row\" onClick={() => { setHelpOpen(false); setAcctOpen(true); }}>\n"]], [13772, 13773, ["                <span>Something looks wrong<span className=\"hint\">Send a number or a ticket back with a note</span></span><span className=\"on\"><PixIcon glyph=\"arrow\" size={11} /></span></button>\n"]], [11857, 11858, ["            getInitials={initialsOf} rankNumber={(n) => <LedNumber value={n} cell={4.5} gap={2} color=\"#f0e8cf\" dim=\"transparent\" />}\n"]], [11263, 11263, ["      <div className=\"mc-cline-note\">\n", "        The line is your month so far. Each dot is one day, and a handful of leads can swing it.\n", "      </div>\n"]]]) lines.splice(start, end - start, ...previous);
+    source = lines.join("");
+    if (sha(source) !== "6c4be7a3c4f49c01a81eb215adf157e58b4531e397a2c5644749a87fd07203af") throw Error("Sales polish inverse did not restore its reviewed base.");
+  }
   // Undo only the reviewed Phone presentation overlay before the frozen chain.
   if (sha(source) === "6c4be7a3c4f49c01a81eb215adf157e58b4531e397a2c5644749a87fd07203af") {
     const lines = source.match(/[^\n]*\n|[^\n]+$/g);
