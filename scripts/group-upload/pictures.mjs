@@ -116,7 +116,7 @@ async function manager(size) {
       await shot("reports-by-hand", true);
       console.log("PASS a store page turns both reports away and says where they come from");
     }
-  } catch (e) { await shot("FAILED").catch(() => {}); throw e; }
+  } catch (e) { console.error("showing:", await page.locator("select.view-select").inputValue({ timeout: 2000 }).catch(() => "no store picker")); await shot("FAILED").catch(() => {}); throw e; }
   finally { await ctx.unrouteAll({ behavior: "ignoreErrors" }); await ctx.close(); }
 }
 
@@ -125,7 +125,9 @@ async function admin(size) {
   const { ctx, page, shot, db } = await open({ ...size, role: "admin" });
   try {
     // The group has its own view; the app opens on the first store.
-    await page.locator("select.view-select").waitFor({ timeout: 40000 });
+    /* Once it has: picked any earlier, the store that is still loading takes
+       the view back when it arrives. */
+    await page.locator(size.width < 600 ? ".bp-row" : ".s2-chip-acts").first().waitFor({ timeout: 40000 });
     await page.selectOption("select.view-select", "admin");
     await page.getByRole("button", { name: "Uploads", exact: true }).locator("visible=true").first().click({ timeout: 15000 });
     await page.getByText("Choose both files").waitFor();
@@ -148,7 +150,7 @@ async function admin(size) {
     await page.getByText("the file name has no export date", { exact: false }).waitFor();
     await shot("uploads-wrong-file", true);
     console.log("PASS upload, undo and a wrong file, through the page");
-  } catch (e) { await shot("FAILED").catch(() => {}); throw e; }
+  } catch (e) { console.error("showing:", await page.locator("select.view-select").inputValue({ timeout: 2000 }).catch(() => "no store picker")); await shot("FAILED").catch(() => {}); throw e; }
   finally { await ctx.unrouteAll({ behavior: "ignoreErrors" }); await ctx.close(); }
 }
 
