@@ -47,18 +47,18 @@ const edits = [
       }
       const type = detectReportType(rows, file.name);
       if (type === "wrong-channel-report") {`],
-  /* DriveCentric's Standard exports never say which store they are, so the people
-     in one are the only thing that can. */
+  /* A Standard export doesn't say which store it is, or that it was pulled by
+     lead source. The names in it are the only thing that can. */
   [LPC, `      if (!type) {
-        log.push({ ok: false, msg: \`\${file.name} isn't a Delivery,`, `      const strangers = (type === "appointment" || type === "video") && anotherStores(rows, storeData);
+        log.push({ ok: false, msg: \`\${file.name} isn't a Delivery,`, `      const strangers = (type === "appointment" || type === "video") && notOurPeople(rows, storeData);
       if (strangers) {
         const here = (config?.stores || []).find((x) => x.id === view)?.name || "this store";
-        log.push({ ok: false, msg: \`\${file.name} looks like another store's report, so it was skipped. \${strangers.length === 1 ? "1 name in it isn't" : \`\${strangers.length} names in it aren't\`} at \${here}: \${strangers.slice(0, 3).join(", ")}\${strangers.length > 3 ? ", and more" : ""}. If they are, add them under People and drop it again.\` });
+        log.push({ ok: false, msg: \`\${file.name} was skipped. \${strangers.length === 1 ? "1 name in it isn't a person" : \`\${strangers.length} names in it aren't people\`} at \${here}: \${strangers.slice(0, 3).join(", ")}\${strangers.length > 3 ? ", and more" : ""}. If those are lead sources, select the User tab in DriveCentric and export it again. If it's another store's report, drop it there. If they're new here, add them under People first.\` });
         continue;
       }
       if (!type) {
         log.push({ ok: false, msg: \`\${file.name} isn't a Delivery,`],
-  [LPC, `import { videoCoverageUpdates } from "../api/_video-totals.mjs";\n`, `import { videoCoverageUpdates } from "../api/_video-totals.mjs";\nimport { anotherStores } from "./another-stores.mjs";\n`],
+  [LPC, `import { videoCoverageUpdates } from "../api/_video-totals.mjs";\n`, `import { videoCoverageUpdates } from "../api/_video-totals.mjs";\nimport { notOurPeople } from "./not-our-people.mjs";\n`],
   /* Dropped beside a file that lands, a skipped one lost its reason: the landing
      wrote its own log over the top. */
   [LPC, `  const applyEntries = async (entries) => {\n`, `  const applyEntries = async (entries, said = []) => {\n`],

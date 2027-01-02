@@ -1,10 +1,11 @@
 /**
- * Is this Appointment or Video report another store's?
+ * Does this Appointment or Video report list this store's people?
  * -------------------------------------------------------------------------
- * A Standard export has no store name anywhere in it. Dropped on the wrong
- * store it updated nobody, held or passed over every name, and still checked the
- * report off for the day, so the store's figures sat still and looked done.
- * The people are the only thing in the file that says whose it is.
+ * A Standard export has no store name anywhere in it, and DriveCentric will
+ * break the same report out by lead source in place of user, under the same
+ * file name. Either one dropped here updated nobody, held or passed over every
+ * row, and still checked the report off for the day, so the store's figures sat
+ * still and looked done. The names are the only thing in the file that can say.
  */
 import { admitsEveryone } from "../api/_people-status.mjs";
 
@@ -14,16 +15,16 @@ const norm = (s) => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
  * `rows` is the file as read: two header rows, and a name first on every other.
  * Returns the names that give it away, or null when the file can go in.
  *
- * It is another store's when nobody in it works here, or when half or more of
- * the names are new. Two kinds of name are not evidence:
+ * It isn't ours when nobody in it works here, or when half or more of the names
+ * are new. Two kinds of name are not evidence:
  *
- *   already turned away   a store's own export is full of them (house accounts,
- *                         managers, a BDC), close to half at one of ours
+ *   already turned away   a store's own export can be close to half names it has
+ *                         already said aren't its people
  *   new, all zeros        an account nobody has used says nothing either way
  *
  * A store with nobody on it yet takes its first report whole.
  */
-export function anotherStores(rows, data) {
+export function notOurPeople(rows, data) {
   if (!data || admitsEveryone(data)) return null;
   const aliases = data.aliases || {};
   const here = new Set((data.roster || []).map((a) => norm(a && a.name)));
