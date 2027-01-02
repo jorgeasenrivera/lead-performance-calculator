@@ -179,3 +179,40 @@ test('the review endpoint sends back the short days, checked, and never with a m
   assert.deepEqual(await answer(Object.assign(new Error('m'),{code:'MANUAL_EXPLICIT_DAY_REQUIRED',missing:[{personId:'a',day:'2026-12-08'}],short:['2026-12-09']})),
     {code:422,body:{error:'review-incomplete',missing:[{personId:'a',day:'2026-12-08'}]}});
 });
+
+test('staffing review requires a second explicit request for the same saved revision and never skips server review',async()=>{
+  const item={kind:'daily',day:'2027-01-04',personId:null,actual:8,target:9};
+  const {calls,impl}=fetchWith([
+    reply(422,{error:'staffing-review',draftRev:2,sourceEpoch:7,shortfalls:[item]}),
+    reply(409,{error:'conflict'}),
+  ]);
+  const publisher=createSchedulerPublisher({auth:auth(),fetchImpl:impl,requestId:ids()});
+  const request={storeId:'north',month:'2027-01',expectedRev:2,expectedEpoch:3};
+  const reviewed=await publisher.publish(request);
+  assert.deepEqual(reviewed,{ok:false,reason:'staffing-review',draftRev:2,sourceEpoch:7,shortfalls:[item]});
+  const staffingApproval={draftRev:2,sourceEpoch:7,items:[{...item,reason:'Fictional acknowledged shortfall'}]};
+  assert.equal((await publisher.publish({...request,staffingApproval})).ok,false);
+  assert.deepEqual(calls.map(c=>c.body.action),['review','review']);
+  assert.deepEqual(calls[1].body.staffingApproval,staffingApproval);
+});
+
+test('shortfalls are not disclosed when the authorized manager loses access during capture',async()=>{
+  const {createManualSchedulerHandler}=await import('../api/scheduler-manual.mjs');
+  let allowed=true;
+  const handler=createManualSchedulerHandler({
+    enabled:true,identity:{
+      verifyToken:async()=>({id:'manager'}),
+      profileOf:async()=>({id:'manager',role:'manager',stores:['north'],active:true,pending:false}),
+    },
+    draftHandler:async()=>assert.fail('unexpected draft operation'),
+    publication:{own:async()=>{},publish:async()=>assert.fail('unexpected publication'),status:async()=>{}},
+    capture:{capture:async()=>{allowed=false;throw Object.assign(Error('fixture'),{code:'SOURCE_STAFFING_REVIEW',draftRev:2,sourceEpoch:7,shortfalls:[{personId:'private'}]});}},
+    grantFor:async()=>allowed,
+    now:()=>new Date().toISOString(),
+  });
+  const response={code:0,value:null,setHeader(){},status(code){this.code=code;return this;},json(value){this.value=value;}};
+  await handler({method:'POST',headers:{authorization:'Bearer fixture'},body:{action:'review',storeId:'north',month:'2027-01',requestId:'review-1'}},response);
+  assert.equal(response.code,403);
+  assert.deepEqual(response.value,{error:'forbidden'});
+  assert.equal(allowed,false);
+});

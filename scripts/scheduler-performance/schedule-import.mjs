@@ -1,3 +1,4 @@
+import { excludedFromSchedule, recurringOffApplies, staffWindow } from './staffing-policy.mjs';
 import { weeklyHoursAudit } from "./weekly-hours.mjs";
 import { membershipAt, sameTeams, absenceKind, validateMembership } from "./team-model.mjs";
 import { validDate, minute, shiftProblem, storeTimezone } from './shift-intervals.mjs';
@@ -82,6 +83,7 @@ function reviewRows(planner,index,rows,choices,incomplete=false) {
     if(status!=='work' && (raw.start||raw.end||endDate!==raw.date))item.messages.push('A non-work row must have blank times and the same end date.');
     const shift={storeId:store.id,personId:person?.id,date:raw.date,endDate,timezone:zone,startMinute:minute(raw.start||''),endMinute:minute(raw.end||''),source:row.source};
     if(status==='work'){const problem=shiftProblem(shift,store,raw.date,{strictHours:context.strictHours});if(problem)item.messages.push(problem);}
+    if (person && validDate(raw.date) && excludedFromSchedule(person, raw.date)) item.messages.push('This person is excluded from this month’s schedule.');
     item.shift=status==='work'?shift:null;item.status=status;
     let acceptedTeam=null,teamChange=null,declaredTeams=null;
     if(person&&validDate(raw.date)) {
@@ -166,14 +168,15 @@ function reviewRows(planner,index,rows,choices,incomplete=false) {
     for(const {date:day} of audit.days){
       const context=resolve(day), person=context.store.people.find(p=>p.id===personId);
       if(context.unread)(item.unresolved??=[]).push(`Shared week needs a saved draft on ${day}.`);
-      const row=after.get(day), weekday=new Date(day+'T12:00:00Z').getUTCDay();
+      const row=after.get(day);
       const shifts=(context.record?.shifts||[]).filter(shift=>shift.personId===personId);
       for(const shift of shifts){
-        if(person?.off?.includes(weekday))report(item,[`Recurring day off on ${day}.`]);
+        if(recurringOffApplies(person, day, true))report(item,[`Recurring day off on ${day}.`]);
         if((Number.isFinite(person?.start)&&shift.startMinute<person.start*60)
             ||(Number.isFinite(person?.end)&&shift.endMinute>person.end*60))report(item,[`Outside known availability on ${day}.`]);
-        if(row?.rule&&(shift.startMinute<row.rule.open*60||shift.endMinute>row.rule.close*60))
-          report(item,[`Outside known store hours on ${day}.`]);
+        const window = staffWindow(row?.rule, day);
+        if (window && (shift.startMinute < window[0] || shift.endMinute > window[1]))
+          report(item,[`Outside known ${row?.rule?.staffingPolicy ? 'staff scheduling window' : 'store hours'} on ${day}.`]);
       }
     }
     if(item.state==='ready'&&item.unresolved?.length){
@@ -184,8 +187,17 @@ function reviewRows(planner,index,rows,choices,incomplete=false) {
   const staffing=[...candidates.keys()].sort().flatMap(date=>{
     const row=after.get(date);
     if(!row||row.state!=='open')return [];
-    if(row.minimumCoverage==null)return [{date,message:'Coverage unknown'}];
-    return row.minimumCoverage<row.rule.minimum?[{date,message:'Below minimum staffing'}]:[];
+    const warnings = [];
+    const daily = row.dailyHeadcount;
+    if (daily && daily.required !== 'exempt') {
+      if (!daily.complete || daily.required === null) warnings.push({date,message:'Daily headcount unknown'});
+      else if (daily.scheduled < daily.required) warnings.push({date,message:'Below minimum daily headcount'});
+    }
+    if (row.rule.staffingPolicy?.concurrentCoverage !== false) {
+      if(row.minimumCoverage==null) warnings.push({date,message:'Coverage unknown'});
+      else if (row.minimumCoverage<row.rule.minimum) warnings.push({date,message:'Below minimum staffing'});
+    }
+    return warnings;
   });
   return {index,staffing,storeId:planner.context(index,'2014-01-01').store.id,snapshot,items,candidates,weeklyAudits,membershipChanges:[...membershipChanges.values()],blocked:items.some(i=>i.state==='blocked'),applied:false};
 }

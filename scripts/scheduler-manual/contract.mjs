@@ -1,3 +1,4 @@
+import { excludedFromSchedule } from '../scheduler-performance/staffing-policy.mjs';
 // Manual-first review profile. Reuses C113 and the reviewed policy/weekly engine.
 import {originalC113 as c113} from '../../api/_scheduler-c113.mjs';
 import {assembleSource} from '../scheduler-source-capture/adapter.mjs';
@@ -10,7 +11,7 @@ const fail=code=>{throw Object.assign(new Error(code),{code});};
 // back so the manager is told which day to cover, not to add hours already in.
 const shortDays=rows=>[...new Set(rows.filter(r=>r.issues?.some(i=>typeof i==='string'&&/ more eligible people needed for entered minimum coverage\.$|^Required .+ coverage is incomplete\.$/.test(i))).map(r=>r.day))].sort();
 const withShort=(error,short)=>short.length?Object.assign(error,{short}):error;
-export function assembleManualSource(raw){
+export function assembleManualSource(raw,{staffingApproval}={}){
  const copied=c113.plainSnapshot(raw,{maxDepth:24});if(!copied.ok)fail('MANUAL_DRAFT_INVALID');
  raw=copied.value;
  const scope=raw.scope,span=review.reviewSpan(scope.month),supplement=raw.supplement;
@@ -43,7 +44,7 @@ export function assembleManualSource(raw){
   if(state!=='open')stop('MANUAL_HOURS_REQUIRED');
   const record=d.overrides[day];
   if(!record||Array.isArray(record)){
-   for(const p of d.store.people)if(!employmentProblem(p,day))flag('MANUAL_EXPLICIT_DAY_REQUIRED',p.id,day);
+   for(const p of d.store.people)if(!employmentProblem(p,day)&&!excludedFromSchedule(p,day))flag('MANUAL_EXPLICIT_DAY_REQUIRED',p.id,day);
    if(!missing.length)fail('MANUAL_EXPLICIT_DAY_REQUIRED');
    continue;
   }
@@ -52,6 +53,10 @@ export function assembleManualSource(raw){
   for(const id of bare)flag('MANUAL_EXPLICIT_TIMES_REQUIRED',id,day);
   for(const shift of record.shifts||[])if(shiftProblem(shift,{...d.store,id:scope.storeId},day,{strictHours:true}))stop('MANUAL_EXPLICIT_TIMES_REQUIRED');
   for(const p of d.store.people){
+   if(excludedFromSchedule(p,day)){
+    if(shifted.has(p.id)||(record.on||[]).includes(p.id))stop('MANUAL_SCHEDULE_EXCLUSION_CONFLICT');
+    continue;
+   }
    const employment=employmentProblem(p,day);
    if(employment){if(shifted.has(p.id)||(record.on||[]).includes(p.id))stop('MANUAL_EMPLOYMENT_CONFLICT');continue;}
    if(!shifted.has(p.id)&&!bare.includes(p.id)&&!(record.off||[]).includes(p.id))flag('MANUAL_EXPLICIT_DAY_REQUIRED',p.id,day);
@@ -59,7 +64,7 @@ export function assembleManualSource(raw){
  }
  if(missing.length)stop(missingCode);
  let assembled;
- try{assembled=assembleSource(raw,{explicitManual:true});}
+ try{assembled=assembleSource(raw,{explicitManual:true,staffingApproval});}
  catch(error){
   // The capture's own review refuses first. The same review on the same
   // drafts says which days are short, so that refusal names them too.

@@ -37,6 +37,9 @@ import { createPlanner, monthDays, validMonth } from "../../../../scheduler-perf
 import { validDate, employmentProblem } from "../../../../scheduler-performance/shift-intervals.mjs";
 import { weeklyHoursAudit } from "../../../../scheduler-performance/weekly-hours.mjs";
 
+import { ruleFor } from "../../../../scheduler-proposal/model.mjs";
+import { excludedFromSchedule, validScheduleExclusions, staffWindow, validStaffingPolicy, validWeeklyPolicy, weeklyCapMinutes, shortfallKey, validShortfallApproval } from "../../../../scheduler-performance/staffing-policy.mjs";
+
 export const REVIEW_DEFINITION = "month-review/1";
 
 // Every bound is a refusal, not a truncation: input that is too large is an error.
@@ -171,7 +174,9 @@ function validateStore(store, storeId, where, { timezoneOptional }) {
   const ids = new Set();
   store.people.forEach((p, i) => {
     const w = `${where}.people[${i}]`;
-    keysOnly(p, ["id", "name", "off", "start", "end", "maxHours", "teamIds", "maxHoursSource", "hiredAt", "departedAt"], ["id", "name", "off", "start", "end", "maxHours"], w);
+    keysOnly(p, ["id", "name", "off", "start", "end", "maxHours", "teamIds", "maxHoursSource", "hiredAt", "departedAt", "weeklyPolicy", "scheduleExclusions"], ["id", "name", "off", "start", "end", "maxHours"], w);
+    if (Object.hasOwn(p, "scheduleExclusions")) need(validScheduleExclusions(p.scheduleExclusions), "shape", `${w}.scheduleExclusions`);
+    if (Object.hasOwn(p, "weeklyPolicy")) need(validWeeklyPolicy(p, isDay), "shape", `${w}.weeklyPolicy`);
     for (const field of ["hiredAt", "departedAt"]) if (Object.hasOwn(p, field)) need(p[field] === null || employmentDate(p[field]), "employment", `${w}.${field}`);
     if (p.hiredAt && p.departedAt) need(p.hiredAt <= p.departedAt, "employment", w);
     if (Object.hasOwn(p, "maxHoursSource")) need(typeof p.maxHoursSource === "string" && p.maxHoursSource.length > 0 && p.maxHoursSource.length <= 40, "shape", `${w}.maxHoursSource`);
@@ -186,8 +191,9 @@ function validateStore(store, storeId, where, { timezoneOptional }) {
   need(Array.isArray(store.rules) && store.rules.length <= LIMITS.rules, "shape", `${where}.rules`);
   store.rules.forEach((r, i) => {
     const w = `${where}.rules[${i}]`;
-    keysOnly(r, ["effective", "open", "close", "minimum", "useCapacity", "capacity", "closedDays", "holidays"], ["effective", "closedDays", "holidays"], w);
+    keysOnly(r, ["effective", "open", "close", "minimum", "useCapacity", "capacity", "closedDays", "holidays", "staffingPolicy"], ["effective", "closedDays", "holidays"], w);
     need(isDay(r.effective), "shape", `${w}.effective`);
+    if (Object.hasOwn(r, "staffingPolicy")) need(validStaffingPolicy(r.staffingPolicy, r, isDay, LIMITS.people), "shape", `${w}.staffingPolicy`);
     for (const k of ["open", "close", "minimum", "capacity"]) if (Object.hasOwn(r, k)) need(numOrNull(r[k]), "shape", `${w}.${k}`);
     if (Object.hasOwn(r, "useCapacity")) need(typeof r.useCapacity === "boolean", "shape", `${w}.useCapacity`);
     need(Array.isArray(r.closedDays) && r.closedDays.length <= 7 && r.closedDays.every((d) => Number.isInteger(d) && d >= 0 && d <= 6), "shape", `${w}.closedDays`);
@@ -270,7 +276,7 @@ function boundWork(input) {
  */
 export function validateReviewInput(raw) {
   const input = frozenJson(raw, "input");
-  keysOnly(input, ["definition", "scope", "baseStore", "teamState", "months", "base"], ["definition", "scope", "baseStore", "teamState", "months", "base"], "input");
+  keysOnly(input, ["definition", "scope", "baseStore", "teamState", "months", "base", "staffingApproval"], ["definition", "scope", "baseStore", "teamState", "months", "base"], "input");
   need(input.definition === REVIEW_DEFINITION, "definition", String(input.definition));
   keysOnly(input.scope, ["storeId", "month"], ["storeId", "month"], "scope");
   need(typeof input.scope.storeId === "string" && STORE_ID.test(input.scope.storeId), "scope", "storeId");
@@ -375,7 +381,52 @@ export function reviewMonth(raw, { sha256 } = {}) {
   catch (e) { if (e instanceof ReviewInputError) throw e; refuse("planner", String(e && e.message).slice(0, 120)); }
   // Keep the planner's rows byte-for-byte comparable. Break/completeness facts
   // are the accepted audit's results, separately bound into the same review.
-  const weeklyAudits = [], completenessIssues = [];
+  const weeklyAudits = [], completenessIssues = [], shortfalls = [];
+  const approval = input.staffingApproval;
+  if (approval !== undefined) {
+    keysOnly(approval, ["actorId", "draftRev", "sourceEpoch", "items"], ["actorId", "draftRev", "sourceEpoch", "items"], "staffingApproval");
+    need(typeof approval.actorId === "string" && approval.actorId.length > 0 && approval.actorId.length <= 80 &&
+      [approval.draftRev, approval.sourceEpoch].every(value => Number.isSafeInteger(value) && value > 0) &&
+      Array.isArray(approval.items) && approval.items.length > 0 && approval.items.length <= 200 &&
+      approval.items.every(item => validShortfallApproval(item, isDay)) &&
+      new Set(approval.items.map(shortfallKey)).size === approval.items.length, "shape", "staffingApproval");
+  }
+  const approved = new Set(approval?.items.map(shortfallKey));
+  const matched = new Set();
+  const assess = shortfall => {
+    shortfalls.push(shortfall);
+    const key = shortfallKey(shortfall);
+    if (!approved.has(key)) return false;
+    matched.add(key);
+    return true;
+  };
+  const usesPolicy = store => store.people.some(p => p.weeklyPolicy || p.scheduleExclusions) || store.rules.some(rule => rule.staffingPolicy);
+  const hasPolicy = usesPolicy(input.baseStore) || Object.values(input.months).some(draft => usesPolicy(draft.store));
+  if (hasPolicy) {
+    for (const date of span.days) {
+      const draft = input.months[date.slice(0, 7)];
+      const issue = reason => completenessIssues.push({ date, reason });
+      if (!draft) {
+        issue("Policy review requires a captured draft for the complete week.");
+        continue;
+      }
+      const authorized = ruleFor(input.baseStore.rules, date);
+      const entered = ruleFor(draft.store.rules, date);
+      if ((authorized?.staffingPolicy || entered?.staffingPolicy) &&
+          canonicalJson(authorized) !== canonicalJson(entered)) issue("Staff policy differs from the captured policy.");
+      const capturedPeople = new Map(input.baseStore.people.map(p => [p.id, p]));
+      const enteredPeople = new Map(draft.store.people.map(p => [p.id, p]));
+      for (const id of new Set([...capturedPeople.keys(), ...enteredPeople.keys()])) {
+        const known = capturedPeople.get(id), value = enteredPeople.get(id);
+        const scopeMonth = date.slice(0, 7);
+        if (known?.scheduleExclusions?.[scopeMonth] !== value?.scheduleExclusions?.[scopeMonth])
+          issue("Scheduler exclusion differs from the captured policy.");
+        if ((known?.weeklyPolicy || value?.weeklyPolicy) &&
+            canonicalJson([known?.weeklyPolicy, known?.maxHours, known?.off]) !== canonicalJson([value?.weeklyPolicy, value?.maxHours, value?.off]))
+          issue("Weekly policy differs from the captured policy.");
+      }
+    }
+  }
   const personVersions = new Map();
   for (const store of [input.baseStore, ...Object.values(input.months).map(d => d.store)]) for (const p of store.people) {
     if (!personVersions.has(p.id)) personVersions.set(p.id, []);
@@ -387,6 +438,64 @@ export function reviewMonth(raw, { sha256 } = {}) {
     for (const personId of [...people].sort()) {
       const audit = weeklyHoursAudit(start, personId, day => planner.context(0, day));
       weeklyAudits.push(audit);
+      const contexts = hasPolicy ? audit.days.map(({ date }) => planner.context(0, date)) : [];
+      const versions = contexts.map(c => c.store.people.find(p => p.id === personId));
+      const weeklyPolicies = versions.map((p, i) => excludedFromSchedule(p, audit.days[i].date) ? undefined : p?.weeklyPolicy);
+      const activePolicies = weeklyPolicies.filter(Boolean);
+      const issue = reason => completenessIssues.push({ date: start, personId, reason });
+      if (activePolicies.length) {
+        if (versions.some((p,i) => !excludedFromSchedule(p, audit.days[i].date) && weeklyCapMinutes(p) === null)) issue("Weekly maximum is unknown across the complete week.");
+        const numericCaps = versions.filter((p,i) => !excludedFromSchedule(p, audit.days[i].date)).map(weeklyCapMinutes).filter(Number.isFinite);
+        if (numericCaps.some(cap => audit.knownMinutes > cap)) issue("Weekly hours exceed a known cap.");
+        const targets = new Set(weeklyPolicies.map(policy => policy?.minimumMinutes ?? null));
+        if (targets.size > 1) issue("Weekly minimum changed or is unavailable across the complete week.");
+        const minimum = Math.max(0, ...activePolicies.map(policy => policy.minimumMinutes ?? 0));
+        if (minimum > 0) {
+          const basis = activePolicies[0].minimumBasis;
+          const basisKnown = activePolicies.length === 7 && basis && Object.values(basis).every(value => value !== null) &&
+            activePolicies.every(policy => canonicalJson(policy.minimumBasis) === canonicalJson(basis));
+          if (!basisKnown) issue("Weekly minimum policy needs confirmed break, leave, partial-week and shortfall rules.");
+          const partial = versions.some((p, i) => !p || employmentProblem(p, audit.days[i].date));
+          if (partial) issue("Partial employment week needs review.");
+          let vacationMinutes = 0, leaveKnown = true;
+          for (const [i, day] of audit.days.entries()) {
+            const kind = contexts[i].record?.absences?.[personId]?.kind;
+            const policy = weeklyPolicies[i];
+            const enteredCredit = policy?.vacationMinutes[day.date];
+            const credit = policy && Object.hasOwn(policy.vacationMinutes, day.date)
+              ? enteredCredit : policy?.vacationDefaultMinutes;
+            if (kind === "vacation") {
+              if (basis?.leave !== "dated-vacation-credit" || credit == null) {
+                leaveKnown = false;
+                issue("Dated vacation credit is unresolved.");
+              }
+              else vacationMinutes += credit;
+            } else if (enteredCredit != null) {
+              leaveKnown = false;
+              issue("Vacation credit has no matching vacation record.");
+            }
+            if (kind === "unavailable") {
+              leaveKnown = false;
+              issue("Leave treatment needs review.");
+            }
+          }
+          const complete = Boolean(basisKnown && !partial && targets.size === 1 && leaveKnown &&
+            audit.days.every(day => day.reasons.every(reason => reason === "Break information unavailable")));
+          audit.weeklyTarget = { minimumMinutes: minimum, scheduledMinutes: audit.knownMinutes, vacationMinutes, complete };
+          const credited = audit.knownMinutes + vacationMinutes;
+          if (complete && credited < minimum &&
+              !(basis.shortfall === "manager-review" && assess({ kind: "weekly", day: start, personId, actual: credited, target: minimum })))
+            issue("Weekly scheduled minutes and confirmed vacation credit fall below the minimum.");
+        }
+      }
+      for (const [i, c] of contexts.entries()) {
+        const day = audit.days[i], rule = ruleFor(c.store.rules, day.date);
+        if (!rule?.staffingPolicy) continue;
+        const shifts = (c.record?.shifts || []).filter(shift => shift.personId === personId);
+        const window = staffWindow(rule, day.date);
+        if (shifts.some(shift => !window || shift.startMinute < window[0] || shift.endMinute > window[1]))
+          completenessIssues.push({ date: day.date, personId, reason: "Shift lacks an authorized staff scheduling window." });
+      }
       for (const day of audit.days) {
         const c = planner.context(0, day.date), versions = personVersions.get(personId) || [];
         const assigned = (c.record?.on || []).includes(personId) || (c.record?.shifts || []).some(s => s.personId === personId);
@@ -395,7 +504,9 @@ export function reviewMonth(raw, { sha256 } = {}) {
         // from the current roster or one convenient conflicting version.
         const consistent = new Set(versions.map(p => JSON.stringify([p.hiredAt ?? null, p.departedAt ?? null]))).size === 1;
         const excluded = versions.length > 0 && consistent && versions.every(p => ["Before employment start date.", "After employment end date."].includes(employmentProblem(p, day.date)));
-        if (assigned || !excluded) {
+        const policyExcluded = excludedFromSchedule(c.store.people.find(p => p.id === personId), day.date);
+        if (assigned && policyExcluded) completenessIssues.push({ date: day.date, personId, reason: "Excluded person has timed work or an On assignment." });
+        if (assigned || !excluded && !policyExcluded) {
           // Missing break times leave the weekly total reading "at least" but do not block a review (Jorge, 12 Dec):
           // no screen records breaks, and the scheduled intervals are known without them.
           for (const reason of day.reasons) if (reason !== "Break information unavailable") completenessIssues.push({ date: day.date, personId, reason });
@@ -404,7 +515,16 @@ export function reviewMonth(raw, { sha256 } = {}) {
       for (const cap of audit.confirmedCapConflicts) completenessIssues.push({ date: cap.date, personId, reason: "Weekly hours exceed confirmed cap", minutes: cap.minutes });
     }
   }
-  const openIssues = rows.reduce((n, r) => n + r.issues.length, 0) + completenessIssues.length;
+  let acceptedDaily = 0;
+  for (const row of rows) {
+    const headcount = row.dailyHeadcount;
+    if (row.rule?.staffingPolicy?.headcountShortfall === "manager-review" &&
+        headcount?.complete && Number.isInteger(headcount.required) && headcount.scheduled < headcount.required &&
+        assess({ kind: "daily", day: row.day, personId: null, actual: headcount.scheduled, target: headcount.required }))
+      acceptedDaily++;
+  }
+  if (matched.size !== approved.size) refuse("staffing-approval", "Approval does not match the recomputed shortfall.");
+  const openIssues = rows.reduce((n, r) => n + r.issues.length, 0) + completenessIssues.length - acceptedDaily;
   const canonical = canonicalJson({ definition: REVIEW_DEFINITION, scope: input.scope, span: { from: span.from, to: span.to }, input, rows, weeklyAudits, completenessIssues });
   return deepFreeze({
     definition: REVIEW_DEFINITION,
@@ -412,6 +532,7 @@ export function reviewMonth(raw, { sha256 } = {}) {
     span: { from: span.from, to: span.to },
     rows,
     weeklyAudits,
+    ...(hasPolicy ? { shortfalls } : {}),
     completenessIssues,
     openIssues,
     legacyFingerprint: JSON.stringify(rows),
