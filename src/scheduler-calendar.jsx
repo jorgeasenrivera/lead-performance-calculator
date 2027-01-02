@@ -433,19 +433,22 @@ function StaffingApprovalForm({review,people,onApprove}){
     const name=people?.find(person=>person.id===item.personId)?.name||item.personId;
     return `${name} · Week of ${item.day} · ${item.actual} of ${item.target} credited minutes`;
   };
-  return <form aria-label="Staffing shortfall review" onSubmit={event=>{
-    event.preventDefault();
-    const data=new FormData(event.currentTarget);
-    const items=review.shortfalls.map((item,index)=>({...item,reason:String(data.get(`reason-${index}`)||'').trim()}));
-    if(items.some(item=>!item.reason)) return;
-    onApprove({draftRev:review.draftRev,sourceEpoch:review.sourceEpoch,items});
-  }}>
+  return <form aria-label="Staffing shortfall review" onSubmit={event=>event.preventDefault()}>
     <fieldset><legend>Review staffing shortfalls for draft {review.draftRev}</legend>
-      {review.shortfalls.map((item,index)=><label key={`${item.kind}:${item.day}:${item.personId}`}>{label(item)}
-        <input name={`reason-${index}`} required pattern=".*\S.*" maxLength={200} autoComplete="off"/>
-      </label>)}
+      <ul>{review.shortfalls.map(item=><li key={`${item.kind}:${item.day}:${item.personId}`}>{label(item)}</li>)}</ul>
+      <label>Reason for all listed shortfalls
+        <input name="reason" required pattern=".*\S.*" maxLength={200} autoComplete="off" aria-describedby="staffing-reason-scope"/>
+      </label>
+      <p id="staffing-reason-scope">Sage records this reason on each of the {review.shortfalls.length} listed shortfalls. Publishing shares this saved schedule with the team.</p>
     </fieldset>
-    <button type="submit" className="sc-publish">Accept listed shortfalls and publish</button>
+    <button type="button" className="sc-publish" onClick={event=>{
+      const form=event.currentTarget.form;
+      if(!form.reportValidity())return;
+      const reason=String(new FormData(form).get('reason')||'').trim();
+      if(!reason||reason.length>200)return;
+      const items=review.shortfalls.map(item=>({...item,reason}));
+      onApprove({draftRev:review.draftRev,sourceEpoch:review.sourceEpoch,items});
+    }}>Accept listed shortfalls and publish final schedule</button>
   </form>;
 }
 
