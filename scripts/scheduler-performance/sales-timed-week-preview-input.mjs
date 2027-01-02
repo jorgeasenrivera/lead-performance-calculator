@@ -142,6 +142,19 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  // Restore the exact linked-account badge default overlay before the Phone inverse.
+  if (sha(source) === "8c025241f5fc34515dd9ef2dcae30ba54d2fefab67394c54d7e43c4546fcd337") {
+    const replacements = [
+      ["  return { ...data, authCreatedAt: session.user.created_at, claim, wants: data.wants || m.wants || null };", "  return { ...data, claim, wants: data.wants || m.wants || null };"],
+      ["          date={doorDay} account={home.person_id} motionAccount={session.id} accountCreatedAt={session.authCreatedAt} onSignOut={signOut} />", "          date={doorDay} account={home.person_id} motionAccount={session.id} onSignOut={signOut} />"],
+      ["function AssociateRooms({ config, store, date, account, motionAccount, accountCreatedAt, onSignOut }) {", "function AssociateRooms({ config, store, date, account, motionAccount, onSignOut }) {"],
+      ["    <SalesBadgeProvider accountId={motionAccount} accountCreatedAt={accountCreatedAt}>", "    <SalesBadgeProvider accountId={motionAccount}>"],
+    ];
+    for (const [current, previous] of replacements) source = source.replace(current, previous);
+    if (sha(source) !== "6c4be7a3c4f49c01a81eb215adf157e58b4531e397a2c5644749a87fd07203af") {
+      throw Error("Sales badge default inverse did not restore its reviewed source.");
+    }
+  }
   // Undo only the reviewed Phone presentation overlay before the frozen chain.
   if (sha(source) === "6c4be7a3c4f49c01a81eb215adf157e58b4531e397a2c5644749a87fd07203af") {
     const lines = source.match(/[^\n]*\n|[^\n]+$/g);
