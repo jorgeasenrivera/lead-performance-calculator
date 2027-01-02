@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { badgeColors, badgeIcons, readBadge, saveBadge } from './sales-badge-choice.mjs';
+import { badgeColors, badgeIcons, localBadgeIsAbsent, readBadge, saveBadge } from './sales-badge-choice.mjs';
 import './sales-badge-picker.css';
 import { useSharedSalesBadges } from './use-shared-sales-badges.js';
 
@@ -90,6 +90,19 @@ function Picker({ accountId, initials, name, onClose, onBack, onSaved }) {
       setSaving(false);
     }
   };
+  const initialize = async () => {
+    if (pending.current || !shared?.snapshot?.canInitialize || shared.snapshot.own || edited.current ||
+        !localBadgeIsAbsent(accountId)) return;
+    pending.current = true;
+    setSaving(true);
+    try {
+      if (await shared.save({action:"initialize"}) === "saved") onClose();
+      else setError(true);
+    } finally {
+      pending.current = false;
+      setSaving(false);
+    }
+  };
   const [section, setSection] = useState('Everyday badges');
   const [error, setError] = useState(false);
   const dialog = useRef(null);
@@ -157,6 +170,8 @@ function Picker({ accountId, initials, name, onClose, onBack, onSaved }) {
       </div>
       <footer>
         {error && <p role="alert">{shared?.enabled ? 'Couldn’t confirm the shared badge. Your draft is still here.' : 'Couldn’t save your badge on this device.'}</p>}
+        {shared?.snapshot?.canInitialize && !shared.snapshot.own && !edited.current && localBadgeIsAbsent(accountId) &&
+          <button type="button" disabled={saving} onClick={initialize}>Use a suggested badge</button>}
         <button type="button" onClick={onClose} disabled={saving}>Cancel</button>
         {section === 'Everyday badges' && <button type="button" className="sbp-save" disabled={!accountId || saving || (shared?.enabled && !shared.snapshot)} onClick={commit}>Save badge</button>}
       </footer>

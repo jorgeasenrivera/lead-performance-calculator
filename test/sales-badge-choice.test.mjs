@@ -17,3 +17,11 @@ test('badge choices persist only for the supplied account and valid everyday cho
   assert.deepEqual(readBadge('a', storage), defaultBadge);
   assert.equal(saveBadge('a', choice, { setItem() { throw Error('denied'); } }), false);
 });
+
+test('default assignment requires verified absence of any local badge record', async () => {
+  const {localBadgeIsAbsent}=await import('../src/sales-badge-choice.mjs');
+  assert.equal(localBadgeIsAbsent('a',{getItem:()=>null}),true);
+  assert.equal(localBadgeIsAbsent('a',{getItem:()=>'{'}),false);
+  assert.equal(localBadgeIsAbsent('a',{getItem:()=>JSON.stringify({color:'Blue',icon:'Rocket'})}),false);
+  assert.equal(localBadgeIsAbsent('a',{getItem(){throw Error('denied');}}),false);
+});

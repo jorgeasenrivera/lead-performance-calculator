@@ -7,6 +7,15 @@ export const defaultBadge = Object.freeze({ color: 'Yellow', icon: 'Initials' })
 const key = accountId => typeof accountId === 'string' && accountId.trim()
   ? 'sage:sales:badge:v1:' + encodeURIComponent(accountId) : null;
 const valid = value => value && Object.hasOwn(badgeColors, value.color) && badgeIcons.includes(value.icon);
+export function localBadgeIsAbsent(accountId, storage) {
+  const id = key(accountId);
+  if (!id) return false;
+  try {
+    return (storage ?? globalThis.localStorage).getItem(id) === null;
+  } catch {
+    return false;
+  }
+}
 export function readBadge(accountId, storage) {
   const id = key(accountId);
   if (id) {

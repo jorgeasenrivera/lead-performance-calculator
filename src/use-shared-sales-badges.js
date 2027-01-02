@@ -24,7 +24,7 @@ export function useSharedSalesBadges(accountId, store, request) {
     if (!Array.isArray(data?.badges)) { setSnapshot(null); return false; }
     const roster = new Map();
     for (const badge of data.badges) if (typeof badge?.person === 'string' && validChoice(badge)) roster.set(badge.person,badge);
-    setSnapshot({scope, roster, own: validChoice(data.own) && Number.isSafeInteger(data.own.revision) ? data.own : null});
+    setSnapshot({scope, roster, canInitialize:data.canInitialize === true, own: validChoice(data.own) && Number.isSafeInteger(data.own.revision) ? data.own : null});
     return true;
   }, [scope, store, request]);
   useEffect(() => {
@@ -51,7 +51,7 @@ export function useSharedSalesBadges(accountId, store, request) {
     if (active.current !== owner) return 'unavailable';
     const body = await response?.json().catch(() => null);
     if (active.current !== owner) return 'unavailable';
-    if (response?.ok && ['saved','replay'].includes(body?.status)) {
+    if (response?.ok && ['saved','replay','initialized'].includes(body?.status)) {
       await refresh();
       return active.current === owner ? 'saved' : 'unavailable';
     }

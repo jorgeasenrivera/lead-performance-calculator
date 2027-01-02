@@ -27,6 +27,7 @@ export default async function handler(req, res) {
     }).auth;
     const run = badgeEndpoint({
       enabled:true,
+      rolloutCutoff:process.env.SALES_BADGE_DEFAULT_ROLLOUT_UTC,
       verifyUser: async token => {
         const {data,error} = await auth.getUser(token);
         return error ? null : data.user;
