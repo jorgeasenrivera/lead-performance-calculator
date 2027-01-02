@@ -23,7 +23,7 @@
 @keyframes floor-entry-lamp{0%{opacity:.21}48%{opacity:1;background:#f1d9a5}100%{opacity:.58}}
 /* Balance the remaining arrow without inserting a second icon. */
 .floor-entry .floor-join::before{content:"";flex:0 0 19px}
-.v108-floor-entry-stage .v108-floor-rail{margin-bottom:44px}
+.v108-floor-entry-stage .v108-floor-rail{margin-bottom:var(--room-entry-track-gap)}
 .v108-floor-live .floor-entry :is(p,h2){margin:0}
 .v108-floor-live .floor-entry h2{font:800 clamp(26px,8.65vw,34px)/1.15 var(--font-display);letter-spacing:-.045em}
 .v108-floor-live .floor-entry p{line-height:1.5}
