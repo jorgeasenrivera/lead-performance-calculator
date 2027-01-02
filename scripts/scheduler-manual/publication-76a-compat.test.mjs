@@ -273,3 +273,19 @@ test('a day short of the store minimum refuses publication and is named, with ev
   // A complete month carries no short days.
   assert.equal(assembleManualSource(completedCapture()).short,undefined);
 });
+
+test('publication independently refuses draft-only imported work with unresolved inputs',()=>{
+ for(const change of [
+  d=>{d.store.rules=[];},
+  d=>{d.store.people.find(p=>p.id==='a').maxHours=null;},
+  d=>{d.store.people.find(p=>p.id==='a').start=null;},
+  d=>{delete d.overrides['2026-12-07'];},
+ ]){
+  const raw=completedCapture();
+  reseal(raw,'2026-12',d=>{
+   d.overrides['2026-12-07'].shifts[0].source={kind:'CSV incomplete draft',file:'synthetic.csv',line:2};
+   change(d);
+  });
+  assert.throws(()=>assembleManualSource(raw));
+ }
+});

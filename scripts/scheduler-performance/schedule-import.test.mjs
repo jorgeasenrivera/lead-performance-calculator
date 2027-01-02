@@ -136,3 +136,40 @@ test('strict month import reports incomplete weeks without converting omitted da
  assert.match(reviewed.items[0].messages.join(' '),/weekly hours unknown/);
  assert.equal(p.record(0,'2027-01-06'),null);
 });
+
+test('incomplete strict intake preserves a full 31 by 15 roster without inventing December facts',()=>{
+ const month='2027-01',scope={storeId:'s1',month,revision:1,incomplete:true};
+ const people=Array.from({length:15},(_,i)=>({id:'p'+i,name:'Fixture '+i,start:null,end:null,off:null,maxHours:null}));
+ const p=createPlanner([{...makeStore(),people,rules:[],teams:[],memberships:[]}],{strictHours:true});
+ const lines=Array.from({length:31},(_,i)=>people.map((person,j)=>
+  `${person.id},${month}-${String(i+1).padStart(2,'0')},${j===0?'09:00,17:00,work':j===1?',,vacation':j===2?',,unknown':',,off'}`).join('\n')).join('\n');
+ const rows=parseSchedule('Person ID,Date,Start,End,Status\n'+lines), before=importSnapshot(p,0);
+ assert.equal(reviewStrictMonthImport(p,0,{...scope,incomplete:false},rows).blocked,true);
+ const review=reviewStrictMonthImport(p,0,scope,rows);
+ assert.equal(review.blocked,false);
+ assert.equal(review.items.length,465);
+ assert.equal(review.diffs.length,31);
+ assert.ok(review.incomplete);
+ const first=review.diffs[0].after;
+ assert.equal(first.shifts[0].source.kind,'CSV incomplete draft');
+ assert.equal(first.absences.p1.kind,'vacation');
+ assert.ok(first.unknownNotes.p2);
+ assert.equal(p.record(0,'2026-12-31'),null);
+ assert.equal(importSnapshot(p,0),before);
+});
+
+test('incomplete intake cannot override independently known rules',()=>{
+ const scope={storeId:'s1',month:'2027-01',revision:1,incomplete:true};
+ for(const mutate of [
+  s=>{s.rules[0].closedDays=[5];},
+  s=>{s.people[0].start=10;},
+  s=>{s.people[0].maxHours=1;},
+  s=>{s.rules[0].open=10;},
+ ]){
+  const s={...makeStore(),teams:[],memberships:[]};
+  Object.assign(s.people[0],{start:null,end:null,off:null,maxHours:null});
+  mutate(s);
+  const p=createPlanner([s],{strictHours:true});
+  assert.equal(reviewStrictMonthImport(p,0,scope,csv('Alex One,2027-01-01,09:00,17:00,work')).blocked,true);
+ }
+});
