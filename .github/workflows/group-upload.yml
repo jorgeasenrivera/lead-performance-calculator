@@ -61,6 +61,3 @@ jobs:
           path: group-upload-pictures
           if-no-files-found: error
           retention-days: 30
-      - name: Show the new pictures (temporary)
-        if: always() && matrix.engine == 'chromium'
-        run: cd group-upload-pictures && for f in *import-other-store.jpg; do echo "PICTURE $f"; base64 -w 3000 "$f"; echo "PICTURE-END"; done
