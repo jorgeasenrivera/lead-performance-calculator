@@ -91,7 +91,7 @@ for(const [width, state] of [[320,"waiting"],[390,"guest"],[390,"waiting"]]) {
     }
   }
   await p.getByRole("tab",{name:"Phone Line"}).click();
-  const desk=p.getByRole("radio",{name:"Leave the desk",exact:true});
+  const desk=p.getByRole("button",{name:"Leave the desk",exact:true});
   await desk.waitFor();
   const before=writes.length;
   const myDay = p.getByRole("button", {name:"My day",exact:true});

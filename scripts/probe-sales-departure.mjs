@@ -63,7 +63,7 @@ try {
     await p.addLocatorHandler(p.getByRole("button",{name:"Back to work",exact:true}),x=>x.click());
     await p.getByRole("tab",{name:roomName}).click();
     const scope=p.locator(floor?".sf-pane-floor:not([inert])":".ar-room[data-room=line]:not([inert])");
-    if(!floor) await scope.getByRole("radio",{name:"Leave the desk"}).waitFor();
+    if(!floor) await scope.getByRole("button",{name:"Leave the desk"}).waitFor();
     if(checkout) await scope.getByRole("heading",{name:"You're up",exact:true}).waitFor();
     const trigger=scope.getByRole("button",{name:floor?"Leave the floor":"Leave the line",exact:true});
     await trigger.click();
