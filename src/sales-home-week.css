@@ -93,19 +93,15 @@
 .mc .sh-today .mc-row:last-child { background: #b9d6e8; color: #1c4358; }
 .mc .sh-today .mc-row[data-activity-goal="unknown"] { background: #eee6d3; color: #3d4940; }
 .mc .sh-today .mc-num { width: auto; min-width: 18px; }
-/* Videos is the second Today row. Its detail and Coaching use the same
-   v108 mask. Keep the other pixel glyphs and each surface’s own color. */
-:is(.sh-today .mc-row:nth-of-type(2) .sh-today-icon,
-    .sales-activity-icon[data-activity="Videos"],
+/* The Videos detail and Coaching retain their v108 mask. */
+:is(.sales-activity-icon[data-activity="Videos"],
     .sh-coaching-sheet .sh-coaching-icon.gold) > svg { display: none; }
-:is(.sh-today .mc-row:nth-of-type(2) .sh-today-icon,
-    .sales-activity-icon[data-activity="Videos"],
+:is(.sales-activity-icon[data-activity="Videos"],
     .sh-coaching-sheet .sh-coaching-icon.gold)::before {
   content: ""; display: block; width: 19px; height: 19px; background: currentColor;
   -webkit-mask: url("/sage/video.png") center / contain no-repeat;
   mask: url("/sage/video.png") center / contain no-repeat;
 }
-.sh-today .mc-row:nth-of-type(2) .sh-today-icon::before { width: 18px; height: 18px; }
 .mc .sh-today .mc-tx b { color: inherit; font-size: .84rem; }
 .sh-today-count {
   text-align: right; overflow-wrap: anywhere;

@@ -256,6 +256,15 @@ try {
           if (document.activeElement !== el) throw Error("Focus did not return to the Today row");
         });
       }
+      const iconDots = await page.locator(".sh-today-icon > svg").evaluateAll(icons => icons.map(icon => ({
+        box: icon.getAttribute("viewBox"),
+        radii: [...new Set([...icon.querySelectorAll("circle")].map(dot => dot.getAttribute("r")))],
+        count: icon.querySelectorAll("circle").length,
+      })));
+      assert.equal(iconDots.length, 3);
+      assert.equal(iconDots[1].count, 21);
+      assert.deepEqual(iconDots.map(({ box, radii }) => [box, radii]),
+        Array.from({length:3}, () => ["0 0 18 18", ["1.23"]]));
       const ratesOpener = page.getByRole("button", { name: "Closing detail", exact: true });
       await ratesOpener.focus();
       await page.keyboard.press("Enter");

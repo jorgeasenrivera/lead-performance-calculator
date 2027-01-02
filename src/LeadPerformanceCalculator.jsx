@@ -569,6 +569,7 @@ const PIX = {
   bar:       ["0001000","0011100","0111110","0000000","1111111","0000000","0000000"],
   copy:      ["0011111","0010001","1111101","1000101","1000111","1000100","1111100"],
   salesVideo: ["0000000","0000000","0100111","0000101","0000111","0111100","0000000"],
+  salesTodayVideo: ["0000000","1111100","1000111","1000101","1000111","1111100","0000000"],
   salesHandset: ["0110000","1110000","1100000","0110000","0011011","0001111","0000110"],
   target:    ["0111110","1000001","1011101","1010101","1011101","1000001","0111110"],
   fair:      ["0001000","1111111","1001001","0101010","0101010","1110111","0011100"],
@@ -11755,7 +11756,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
               buzz(8);
               setActivityDetail({ name: r2.label, scope: activityScope, opener: event.currentTarget });
             }}>
-            <span className="mc-num sh-today-icon" aria-hidden="true"><PixIcon glyph={r2.label === "Calls" ? "salesHandset" : r2.label === "Videos" ? "salesVideo" : "check"} size={18} /></span>
+            <span className="mc-num sh-today-icon" aria-hidden="true"><PixIcon glyph={r2.label === "Calls" ? "salesHandset" : r2.label === "Videos" ? "salesTodayVideo" : "check"} size={18} /></span>
             <span className="mc-tx">
               <b>{r2.label}</b>
               {r2.met
