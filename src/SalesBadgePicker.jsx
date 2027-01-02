@@ -4,9 +4,9 @@ import './sales-badge-picker.css';
 
 const BadgeContext = createContext(null);
 
-export function SalesBadgeProvider({ accountId, children }) {
+export function SalesBadgeProvider({ accountId, accountCreatedAt, children }) {
   const [saved, setSaved] = useState(null);
-  const choice = saved?.accountId === accountId ? saved.choice : readBadge(accountId);
+  const choice = saved?.accountId === accountId ? saved.choice : readBadge(accountId, undefined, accountCreatedAt);
   return <BadgeContext.Provider value={accountId ? {
     accountId, choice, apply: next => setSaved({ accountId, choice: next }),
   } : null}>{children}</BadgeContext.Provider>;
@@ -46,7 +46,9 @@ export function SalesBadgePicker({ accountId, initials, onClose, onBack, onSaved
 }
 
 function Picker({ accountId, initials, onClose, onBack, onSaved }) {
-  const [choice, setChoice] = useState(() => readBadge(accountId));
+  const badge = useSalesBadge();
+  const [choice, setChoice] = useState(() => badge?.accountId === accountId && badge?.choice
+    ? badge.choice : readBadge(accountId));
   const [section, setSection] = useState('Everyday badges');
   const [error, setError] = useState(false);
   const dialog = useRef(null);

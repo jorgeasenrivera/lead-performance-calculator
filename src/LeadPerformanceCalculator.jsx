@@ -1404,7 +1404,7 @@ async function authGetProfile() {
      and only the person and a manager can ever see it. */
   const m = (session.user && session.user.user_metadata) || {};
   const claim = m.claim_store ? { store: m.claim_store, person: m.claim_person || null, name: m.claim_name || "", at: m.claim_at || null } : null;
-  return { ...data, claim, wants: data.wants || m.wants || null };
+  return { ...data, authCreatedAt: session.user.created_at, claim, wants: data.wants || m.wants || null };
 }
 /* "I am this name at this store." Written by the person themselves; nothing
    acts on it until a manager taps Join. */
@@ -3675,7 +3675,7 @@ export default function LeadPerformanceCalculator() {
          into the very same screen. No ground: the phone routes draw their own. */
       return wrap(<Shell ground={false}>
         <AssociateRooms key={session.id + ":" + home.store + ":" + doorDay} config={config} store={home.store}
-          date={doorDay} account={home.person_id} motionAccount={session.id} onSignOut={signOut} />
+          date={doorDay} account={home.person_id} motionAccount={session.id} accountCreatedAt={session.authCreatedAt} onSignOut={signOut} />
         <Style />
       </Shell>);
     }
@@ -8345,7 +8345,7 @@ class RoomBoundary extends React.Component {
   }
 }
 
-function AssociateRooms({ config, store, date, account, motionAccount, onSignOut }) {
+function AssociateRooms({ config, store, date, account, motionAccount, accountCreatedAt, onSignOut }) {
   const motionKey = salesMotionKey(motionAccount);
   const [motionOverride, setMotionOverride] = useState(null);
   const motionEnabled = motionOverride?.key === motionKey ? motionOverride.enabled
@@ -8887,7 +8887,7 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
   useLayoutEffect(() => { const ind = indRef.current; if (ind && ind.style.transform !== pillX) ind.style.transform = pillX; }, [pillX, room]);
 
   return (
-    <SalesBadgeProvider accountId={motionAccount}>
+    <SalesBadgeProvider accountId={motionAccount} accountCreatedAt={accountCreatedAt}>
     <SalesMotion.Provider value={motion}>
       {(net.offline || back) && (
         <div className={"ar-net" + (back ? " back" : "")} role="status">
