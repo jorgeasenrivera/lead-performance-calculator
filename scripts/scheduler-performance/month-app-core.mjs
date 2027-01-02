@@ -1233,10 +1233,10 @@ listen(app,"touchend",event=>{
       if (!alive()) return { ok: false, reason: "disposed" };
       try { return { ok: true, ...planner.exportMonth(index, month) }; } catch(error) { return { ok: false, reason:error.code==='source-not-materialized'?error.code:'scope' }; }
     },
-    reviewStrictImport({month,revision,text,file},index=selected){
+    reviewStrictImport({month,revision,text,file,incomplete},index=selected){
       if(!alive()||opts.strictHours!==true||month!==app.dataset.hapticMonth)
         throw Error('Open the accepted draft month to review this file.');
-      return reviewStrictMonthImport(planner,index,{month,revision,storeId:stores[index].id},parseSchedule(text,file));
+      return reviewStrictMonthImport(planner,index,{month,revision,storeId:stores[index].id,incomplete},parseSchedule(text,file));
     },
     reviewMaterialization(month,index=selected){
       if(!alive())return {ok:false,reason:'disposed'};

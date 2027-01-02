@@ -90,3 +90,8 @@
   .sc-edge-header span { grid-column: 1; grid-row: 2; }
   .sc-edge-header .sc-close { grid-column: 2; grid-row: 1 / span 2; }
 }
+
+.sc-import-review { flex: 1 1 100%; box-sizing: border-box; width: 100%; max-height: 50dvh; }
+.sc-import-counts { position: sticky; inset-block-start: 0; z-index: 1; padding-block: 4px; background: #fffdf4; font-weight: 650; }
+.sc-import-rows { max-height: 16dvh; overflow: auto; overflow-wrap: anywhere; }
+.sc-import-rows ul { margin-block: 4px; padding-inline-start: 20px; }
