@@ -49,7 +49,7 @@ export function reviewStrictMonthImport(planner,index,{storeId,month,revision},r
     date, before:structuredClone(planner.context(index,date).record), after:structuredClone(after),
   }));
   return {storeId,month,revision,snapshot:reviewed.snapshot,items:reviewed.items,diffs,
-    weeklyAudits:reviewed.weeklyAudits,blocked:reviewed.blocked};
+    weeklyAudits:reviewed.weeklyAudits,staffing:reviewed.staffing,blocked:reviewed.blocked};
 }
 
 function reviewRows(planner,index,rows,choices) {
@@ -98,6 +98,7 @@ function reviewRows(planner,index,rows,choices) {
       if(item.teamMismatch&&item.teamDecision==='confirm'&&!item.knownTeams)item.messages.push('Unknown team name. Add it in Teams first, keep current teams, or skip.');
       const useDeclared=item.teamMismatch&&item.teamDecision==='confirm'&&item.knownTeams;
       acceptedTeam={...current,date:raw.date,from:raw.date,to:raw.date,membershipBasis:{from:current.from,to:current.to,source:current.source},unknown:useDeclared?false:current.unknown,teamIds:useDeclared?declared:current.teamIds,source:{kind:useDeclared?'CSV confirmed team change':raw.team?'CSV reviewed membership':'CSV retained membership',...row.source,declaredTeam:raw.team||null}};
+      if(context.strictHours)acceptedTeam={...current,date:raw.date,unknown:Boolean(current.unknown)};
       if(useDeclared)teamChange={...acceptedTeam,from:raw.date,to:raw.date};
     }
     if(item.messages.length)continue;
@@ -114,7 +115,7 @@ function reviewRows(planner,index,rows,choices) {
     if(status==='work' && existing.some(s=>shift.startMinute<s.endMinute && shift.endMinute>s.startMinute))item.messages.push('This interval overlaps an existing shift or another included row.');
     if(item.messages.length)continue;
     record.teamSnapshot={...record.teamSnapshot,[person.id]:acceptedTeam};
-    if(status==='work'){record.shifts.push({...shift,teamIds:acceptedTeam.teamIds,teamSource:acceptedTeam.source});record.on=[...new Set([...record.on,person.id])];if(record.unknownNotes)delete record.unknownNotes[person.id];}
+    if(status==='work'){record.shifts.push({...shift,teamIds:acceptedTeam.teamIds,...(context.strictHours?{}:{teamSource:acceptedTeam.source})});record.on=[...new Set([...record.on,person.id])];if(record.unknownNotes)delete record.unknownNotes[person.id];}
     else if(status==='unknown')record.unknownNotes={...record.unknownNotes,[person.id]:{source:row.source}};
     else {record.off.push(person.id);record.absences={...record.absences,[person.id]:{kind:status,source:{kind:'CSV',...row.source}}};if(record.unknownNotes)delete record.unknownNotes[person.id];}
     if(teamChange)membershipChanges.set(person.id+':'+raw.date,teamChange);
@@ -146,7 +147,13 @@ function reviewRows(planner,index,rows,choices) {
     }
   }
   const weeklyAudits=[...weeks].flatMap(start=>planner.context(index,start).store.people.map(person=>weeklyHoursAudit(start,person.id,day=>{const context=planner.context(index,day);return {...context,record:candidates.get(day)||context.record};})));
-  return {index,storeId:planner.context(index,'2014-01-01').store.id,snapshot,items,candidates,weeklyAudits,membershipChanges:[...membershipChanges.values()],blocked:items.some(i=>i.state==='blocked'),applied:false};
+  const staffing=[...candidates.keys()].sort().flatMap(date=>{
+    const row=after.get(date);
+    if(!row||row.state!=='open')return [];
+    if(row.minimumCoverage==null)return [{date,message:'Coverage unknown'}];
+    return row.minimumCoverage<row.rule.minimum?[{date,message:'Below minimum staffing'}]:[];
+  });
+  return {index,staffing,storeId:planner.context(index,'2014-01-01').store.id,snapshot,items,candidates,weeklyAudits,membershipChanges:[...membershipChanges.values()],blocked:items.some(i=>i.state==='blocked'),applied:false};
 }
 export function applyImport(planner,review) {
   if (!(review?.candidates instanceof Map) || planner.context(review.index,'2014-01-01').strictHours) throw Error('Import Apply is only available for preview drafts.');

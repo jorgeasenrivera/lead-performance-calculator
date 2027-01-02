@@ -66,7 +66,7 @@ export function createSchedulerDraftBinding({auth, transport, getEditor, storeId
     return e;
   };
   const reconcile = e => {
-    if (!e.accepted || e.operation?.kind === 'load') return;
+    if (!e.accepted || e.operation?.kind === 'load' || e.submission?.imported) return;
     const {projection} = exportMonth(e.month);
     if (!equal(projection, e.controller.getSnapshot().draft)) e.controller.edit(projection);
   };
@@ -112,7 +112,29 @@ export function createSchedulerDraftBinding({auth, transport, getEditor, storeId
     const s = e.controller.getSnapshot();
     if (!operation.response) {
       e.error = s.error || 'save-failed';
-      if (s.status !== 'uncertain') e.submission = null;
+      if (s.status !== 'uncertain') {
+        if (e.submission?.imported) { e.accepted=false; e.error='import-refused-reopen'; }
+        e.submission = null;
+      }
+      return;
+    }
+    if (e.submission?.imported) {
+      const submission = e.submission;
+      e.submission = null;
+      const latest = status();
+      if (latest.pending || latest.dirtyMonths.includes(e.month)
+          || !equal(exportMonth(e.month).projection,submission.baseline)
+          || operation.response.head.draftRev !== submission.revision+1
+          || !equal(s.draft,submission.projection)) {
+        e.accepted = false;
+        e.error = 'import-saved-reload-required';
+        return;
+      }
+      const applied = editor.hydrateMonth(s.draft,index,{storeId,month:e.month});
+      if (applied?.ok !== true) {
+        e.accepted = false;
+        e.error = 'import-saved-reload-required';
+      }
       return;
     }
     // Capture edits even if the host has not delivered a draft-change event yet.
@@ -210,6 +232,42 @@ export function createSchedulerDraftBinding({auth, transport, getEditor, storeId
         e.recoveryNeedsSave = true;
         e.accepted = true;
       });
+    },
+    reviewImport(month,text,file) {
+      const e = get(month), state = e.controller.getSnapshot(), latest = status();
+      if (!e.accepted || [...entries.values()].some(x=>x.submission || (x.operation && x.operation.kind!=='load')) || e.operation || e.recoveryNeedsSave
+          || !['ready','absent','saved'].includes(state.status) || latest.pending || latest.dirtyMonths.includes(month))
+        throw Error('Load a clean draft before reviewing an import.');
+      const {projection:baseline} = exportMonth(month);
+      const review = editor.reviewStrictImport({month,revision:state.draftRev,text,file},index);
+      if (review.storeId !== storeId || review.month !== month || review.revision !== state.draftRev)
+        throw draftError('scope');
+      const projection = structuredClone(baseline);
+      for (const change of review.diffs) projection.overrides[change.date] = copyDraftJson(change.after);
+      const token = {};
+      e.importReview = {token, baseline, projection, text, file, review, revision:state.draftRev, allowed:!review.blocked && review.diffs.length>0};
+      return {...structuredClone(review),token};
+    },
+    cancelImport(month,token) {
+      const e = get(month);
+      if (e.importReview?.token===token) e.importReview=null;
+    },
+    saveImport(month,token) {
+      const e = get(month), review = e.importReview, state = e.controller.getSnapshot(), latest = status();
+      if (!review?.allowed || review.token !== token || !e.accepted || e.operation || e.submission
+          || [...entries.values()].some(x=>x!==e&&(x.submission || (x.operation && x.operation.kind!=='load')))
+          || state.draftRev !== review.revision || latest.pending || latest.dirtyMonths.includes(month)
+          || !equal(exportMonth(month).projection,review.baseline))
+        throw Error('The draft changed. Review the file again.');
+      const fresh = editor.reviewStrictImport({month,revision:review.revision,text:review.text,file:review.file},index);
+      if (!equal(fresh,review.review)) throw Error('The schedule or its source changed. Review the file again.');
+      e.importReview = null;
+      e.controller.edit(review.projection);
+      e.submission = {...review,imported:true};
+      return start(e,'save',()=> {
+        try { return e.controller.save(); }
+        catch(error) { e.submission=null; throw error; }
+      },operation=>finishSave(e,operation));
     },
     save(month) {
       const e = get(month), running = busy(e, 'save');
