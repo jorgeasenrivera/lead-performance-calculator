@@ -159,3 +159,78 @@ test('nine distinct people meet the weekday policy and Saturday is explicitly ex
   assert.doesNotMatch(row().issues.join(' '), /more distinct/);
   assert.equal(read(input).rows.find(row => row.day === '2027-01-02').dailyHeadcount.required, 'exempt');
 });
+
+test('dated vacation override replaces configured credit and stays outside scheduled work', () => {
+  const day = '2027-01-01';
+  const input = example({working:4,policy:{...weekly,vacationDefaultMinutes:480}});
+  input.months[month].overrides[day].absences={a:{kind:'vacation',source:{kind:'fictional'}}};
+  assert.equal(firstWeek(read(input)).weeklyTarget.vacationMinutes,480);
+  for(const store of [input.baseStore,...Object.values(input.months).map(draft=>draft.store)]) store.people[0].weeklyPolicy.vacationMinutes[day]=420;
+  assert.equal(firstWeek(read(input)).weeklyTarget.vacationMinutes,420);
+  assert.equal(firstWeek(read(input)).knownMinutes,1920);
+});
+
+test('a captured January exclusion preserves December work and rejects unsupported or conflicting exclusions', () => {
+  const input=example({working:4});
+  for(const store of [input.baseStore,input.months[month].store])store.people[0].scheduleExclusions={[month]:'Fictional monthly roster review'};
+  assert.equal(firstWeek(read(input)).knownMinutes,1920);
+  assert.doesNotMatch(reasons(input),/differs from the captured policy|Excluded person has timed work/);
+  input.months[month].overrides['2027-01-01']={on:['a'],off:[],shifts:[shift('2027-01-01',450,930)]};
+  assert.match(reasons(input),/Excluded person has timed work/);
+  delete input.baseStore.people[0].scheduleExclusions;
+  assert.match(reasons(input),/Scheduler exclusion differs/);
+});
+
+test('shortfall approvals match only configured, independently recomputed day and person-week shortages', () => {
+  const input=example({working:4,policy:{...weekly,minimumBasis:{...basis,shortfall:'manager-review'}},
+    staffed:{...staffing,headcountShortfall:'manager-review'}});
+  const before=read(input);
+  const day=before.shortfalls.find(item=>item.kind==='daily'&&item.day==='2027-01-01');
+  const week=before.shortfalls.find(item=>item.kind==='weekly'&&item.day==='2026-12-28');
+  assert.deepEqual(day,{kind:'daily',day:'2027-01-01',personId:null,actual:0,target:1});
+  assert.deepEqual(week,{kind:'weekly',day:'2026-12-28',personId:'a',actual:1920,target:2400});
+  input.staffingApproval={actorId:'manager',draftRev:2,sourceEpoch:3,items:[day,week].map(item=>({...item,reason:'Fictional review'}))};
+  assert.equal(read(input).openIssues,before.openIssues-2);
+  input.staffingApproval.items[1].personId='other';
+  assert.throws(()=>read(input),/does not match/);
+  input.staffingApproval.items[1].personId='a';
+  for(const store of [input.baseStore,...Object.values(input.months).map(draft=>draft.store)])store.rules[0].staffingPolicy.headcountShortfall='no-exception';
+  assert.throws(()=>read(input),/does not match/);
+});
+
+test('a 465-row fictional January revision 1 hydrates into revision 2 with every interval and absence intact', async () => {
+  const {createPlanner} = await import('../scheduler-performance/month-model.mjs');
+  const {schedulerDraftCodec} = await import('../../src/scheduler-draft-codec.mjs');
+  const {weeklyPersonFromSettings} = await import('../scheduler-performance/staffing-settings.mjs');
+  const people = Array.from({length:20},(_,i)=>({id:'p'+i,name:'Fixture '+i,start:9,end:19,off:[],maxHours:null}));
+  const rules=[{effective:'2027-01-01',open:9,close:19,minimum:1,capacity:8,useCapacity:false,closedDays:[],holidays:{}}];
+  const store={timezone,people,rules,teams:[],memberships:[]},overrides={};
+  for(let n=1;n<=31;n++){
+    const day=`2027-01-${String(n).padStart(2,'0')}`,on=[],off=[],shifts=[],absences={},unknownNotes={};
+    for(let i=0;i<15;i++){
+      const personId='p'+i,source={kind:'Fictional imported CSV',line:(n-1)*15+i+2};
+      if((n+i)%7===0)unknownNotes[personId]={source};
+      else if((n+i)%5===0){off.push(personId);absences[personId]={kind:i%2?'vacation':'off',source};}
+      else{on.push(personId);shifts.push({...shift(day,i<2?450:540,i<2?990:1140),personId,source});}
+    }
+    overrides[day]={on,off,shifts,absences,unknownNotes};
+  }
+  const wire1=codec.serializeDraft({...scope,rev:1,draft:{...scope,store,overrides}});
+  assert.equal(wire1.ok,true);
+  const saved=codec.deserializeVersion(wire1.text,{...scope,kind:'draft',rev:1}).draft;
+  const editor=createPlanner([{...store,id:scope.storeId,history:[]}],{strictHours:true});
+  assert.equal(editor.hydrateMonth(0,saved,schedulerDraftCodec.verify,scope).ok,true);
+  const f=new FormData();
+  for(const [key,value] of Object.entries({'weekly-enabled':'on',maximum:'uncapped',minimum:'40','vacation-default':'480',
+    breaks:'scheduled-intervals',leave:'dated-vacation-credit',partialWeek:'manual-review',shortfall:'manager-review'})) f.set(key,value);
+  const model=editor.get(0,month);
+  model.store.people[0]=weeklyPersonFromSettings(f,model.store.people[0],'2027-01-01');
+  editor.settingsChanged(0,month);
+  const wire2=codec.serializeDraft({...scope,rev:2,draft:editor.exportMonth(0,month).projection});
+  assert.equal(wire2.ok,true,JSON.stringify(wire2.problems));
+  const reopened=codec.deserializeVersion(wire2.text,{...scope,kind:'draft',rev:2}).draft;
+  assert.deepEqual(reopened.overrides,overrides);
+  assert.equal(Object.values(reopened.overrides).reduce((total,record)=>total+record.on.length+record.off.length+Object.keys(record.unknownNotes).length,0),465);
+  assert.equal(reopened.store.people.length,20);
+  assert.equal(reopened.store.people[0].weeklyPolicy.vacationDefaultMinutes,480);
+});

@@ -1,4 +1,4 @@
-import { recurringOffApplies, staffWindow } from './staffing-policy.mjs';
+import { excludedFromSchedule, recurringOffApplies, staffWindow } from './staffing-policy.mjs';
 import { weeklyHoursAudit } from "./weekly-hours.mjs";
 import { membershipAt, sameTeams, absenceKind, validateMembership } from "./team-model.mjs";
 import { validDate, minute, shiftProblem, storeTimezone } from './shift-intervals.mjs';
@@ -83,6 +83,7 @@ function reviewRows(planner,index,rows,choices,incomplete=false) {
     if(status!=='work' && (raw.start||raw.end||endDate!==raw.date))item.messages.push('A non-work row must have blank times and the same end date.');
     const shift={storeId:store.id,personId:person?.id,date:raw.date,endDate,timezone:zone,startMinute:minute(raw.start||''),endMinute:minute(raw.end||''),source:row.source};
     if(status==='work'){const problem=shiftProblem(shift,store,raw.date,{strictHours:context.strictHours});if(problem)item.messages.push(problem);}
+    if (person && validDate(raw.date) && excludedFromSchedule(person, raw.date)) item.messages.push('This person is excluded from this month’s schedule.');
     item.shift=status==='work'?shift:null;item.status=status;
     let acceptedTeam=null,teamChange=null,declaredTeams=null;
     if(person&&validDate(raw.date)) {

@@ -13,6 +13,9 @@ const contract = createSchedulerContract({ c113, reviewProvider: provider, sha25
 export async function preparePublication({ request, actor, now, snapshot, sourceEpoch }) {
   if (request?.op !== 'publish' || !contract.validateRequest(request) ||
       !Number.isSafeInteger(sourceEpoch) || sourceEpoch < 1) fail();
+  const approval = snapshot.reviewInput.staffingApproval;
+  if (approval && (approval.actorId !== actor?.id || approval.draftRev !== snapshot.head.draftRev ||
+      approval.sourceEpoch !== sourceEpoch)) fail();
   const review = provider.reviewMonth(snapshot.reviewInput, { sha256 });
   if (review.openIssues !== 0 || review.digest !== request.input.review.digest) fail();
   const plan = await contract.plan({ request, actor, now, snapshot });

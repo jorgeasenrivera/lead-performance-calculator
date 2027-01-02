@@ -1,4 +1,4 @@
-import { recurringOffApplies, staffWindow, weeklyCapMinutes } from './staffing-policy.mjs';
+import { excludedFromSchedule, recurringOffApplies, staffWindow, weeklyCapMinutes } from './staffing-policy.mjs';
 import {planShiftTransfer} from './shift-transfer.mjs';
 import {planOffDay} from './off-day-command.mjs';
 import { nameKey, reservedTeamName } from './name-key.mjs';
@@ -527,6 +527,7 @@ export function enteredMonth(month, resolveDay, { conflictDay = null } = {}) {
       const statusKnown = Boolean(record && ((record.on || []).includes(id) || (record.off || []).includes(id) || shifted));
       const unknownNote = Object.hasOwn(record?.unknownNotes || {}, id);
       const absence = record?.absences;
+      if (excludedFromSchedule(person, r.day) && !r.ids.includes(id)) continue;
       const invalidAbsence = Object.hasOwn(absence || {}, id) && !['off','legacy-off','vacation','unavailable'].includes(absence[id]?.kind);
       if (!r.store.timezone || !statusKnown || unknownNote || invalidAbsence) {
         r.unknownPeople.push(id);
@@ -543,6 +544,7 @@ export function enteredMonth(month, resolveDay, { conflictDay = null } = {}) {
     const issues = [], conflicts = {}, eligibleIds = [], pending = [];
     for (const id of r.ids) {
       const p = r.store.people.find(p => p.id === id), reasons = [];
+      if (excludedFromSchedule(p, r.day)) reasons.push("Excluded from this month’s schedule");
       if (!p) reasons.push("Unknown person");
       else {
         const employment=employmentProblem(p,r.day);if(employment)reasons.push(employment);

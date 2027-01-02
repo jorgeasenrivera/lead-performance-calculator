@@ -317,3 +317,32 @@ test('captured opt-in policy publishes fictional early intervals and rejects mis
   assert.equal(raw.heads[month].published_rev, 0);
   assert.equal(raw.scope.storeId, storeId);
 });
+
+test('server captures a listed shortfall approval only for the current actor, revision and source epoch', async()=>{
+ const raw=completedCapture(),{scope}=raw,day='2026-12-07';
+ const policy={version:1,staffWindows:Array(7).fill(null),holidayWindows:{[day]:[540,1020]},
+  dailyHeadcount:[1,3,1,1,1,1,'exempt'],concurrentCoverage:true,headcountShortfall:'manager-review'};
+ raw.supplement.baseStore.rules[0].staffingPolicy=copy(policy);
+ for(const m of Object.keys(raw.heads))reseal(raw,m,d=>{d.store.rules[0].staffingPolicy=copy(policy);});
+ let pending;
+ assert.throws(()=>assembleManualSource(raw),error=>{pending=error;return error.code==='SOURCE_STAFFING_REVIEW';});
+ assert.deepEqual(pending.shortfalls,[{kind:'daily',day,personId:null,actual:2,target:3}]);
+ const staffingApproval={draftRev:pending.draftRev,sourceEpoch:pending.sourceEpoch,
+  items:pending.shortfalls.map(item=>({...item,reason:'Fictional manager review'}))};
+ let registrations=0;
+ const capture=createSourceCapture({enabled:true,assemble:assembleManualSource,port:{
+  snapshot:async requested=>{assert.deepEqual(requested,scope);return raw;},
+  register:async(_,text)=>{registrations++;return hash(text);},
+ }});
+ const request={scope,actor:{id:'fixture-manager'},now:'2026-12-01T12:00:00Z',requestId:'approval-1'};
+ await assert.rejects(capture.capture({...request,staffingApproval:{...staffingApproval,draftRev:2}}),/SOURCE_CONFLICT/);
+ await assert.rejects(capture.capture({...request,staffingApproval:{...staffingApproval,sourceEpoch:2}}),/SOURCE_CONFLICT/);
+ await assert.rejects(capture.capture({...request,staffingApproval:{...staffingApproval,items:[{...staffingApproval.items[0],day:'2026-12-08'}]}}),/SOURCE_INPUTS_INVALID/);
+ assert.equal(registrations,0);
+ const result=await capture.capture({...request,staffingApproval});
+ assert.equal(registrations,1);
+ assert.equal(result.context.plan.auditEntry.actor.id,request.actor.id);
+ assert.equal(JSON.parse(result.context.inputText).staffingApproval.actorId,request.actor.id);
+ assert.equal(JSON.parse(result.context.inputText).staffingApproval.draftRev,1);
+ assert.equal(result.context.expected.head.draftRev,1);
+});
