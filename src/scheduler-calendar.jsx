@@ -1,3 +1,4 @@
+import {SchedulerDraftImport} from './SchedulerDraftImport.jsx';
 import {Component,lazy,Suspense,useId,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import {createPortal} from 'react-dom';
 import {createRoot} from 'react-dom/client';
@@ -388,7 +389,10 @@ function PlannerHost(){
   const completion=session.current?.props===props?session.current.completion:null;
   const shown=!completion&&connection&&draft?.key===props.key?draft:null;
   return <ScheduleDialog hidden={!view.visible} closeRef={close} onClose={requestClose} storeName={props.store.name}
-    completion={completion} draft={shown} onDraftAction={run} onRetryEdges={retryEdges} onOpenEdgeReview={openEdgeReview} onReviewSources={reviewSources} confirming={shown&&confirming===shown.month} onPublish={()=>{if(shown?.month)setConfirming(shown.month);}}
+    completion={completion} draft={shown} importPanel={import.meta.env.VITE_SCHEDULER_STRICT_IMPORT==='1'&&shown?.loaded&&session.current?.binding
+      ? <SchedulerDraftImport key={props.key+':'+shown.month} month={shown.month} binding={session.current.binding}
+          disabled={shown.blocked||shown.dirty||shown.recoveryNeedsSave||publishPending(shown.publish)}/>
+      : null} onDraftAction={run} onRetryEdges={retryEdges} onOpenEdgeReview={openEdgeReview} onReviewSources={reviewSources} confirming={shown&&confirming===shown.month} onPublish={()=>{if(shown?.month)setConfirming(shown.month);}}
     onConfirmPublish={publishMonth} onCheckPublish={checkAgain} onCancelPublish={()=>setConfirming(null)} sourceReview={sourceReview?.key===props.key?sourceReview:null}
     onIncludeSources={includeSources} onCancelSources={()=>{if(session.current)session.current.review=null;setSourceReview(null);}} people={props.data.roster}>
     <EditorBoundary key={props.key}>
@@ -417,7 +421,7 @@ const teamNames=people=>{
   return shown.length<3?shown.join(' and '):shown.slice(0,-1).join(', ')+' and '+shown.at(-1);
 };
 
-function ScheduleDialog({hidden,closeRef,onClose,storeName,children,completion,draft,onDraftAction,onRetryEdges,onOpenEdgeReview,onReviewSources,sourceReview,onIncludeSources,onCancelSources,people,confirming,onPublish,onConfirmPublish,onCheckPublish,onCancelPublish}){
+function ScheduleDialog({hidden,closeRef,onClose,storeName,children,completion,draft,importPanel,onDraftAction,onRetryEdges,onOpenEdgeReview,onReviewSources,sourceReview,onIncludeSources,onCancelSources,people,confirming,onPublish,onConfirmPublish,onCheckPublish,onCancelPublish}){
   const box=useRef(null);
   const published=draft?publishView(draft,draft.publish,people):null;
   const publishedHead=draft?.publish?.published;
@@ -455,6 +459,7 @@ function ScheduleDialog({hidden,closeRef,onClose,storeName,children,completion,d
         {draft.issue&&!draft.issue.startsWith('source-')&&(draft.canLoad||draft.canSave)&&<button type="button" onClick={()=>onDraftAction(draft.canLoad?'load':'save')}>Try again</button>}
         {draft.canLoad&&['source-review-stale','source-review-changed','source-status-unavailable'].includes(draft.issue)&&<button type="button" onClick={()=>onDraftAction('load')}>Reload draft</button>}
         {draft.canRetry&&<button type="button" onClick={()=>onDraftAction('retry')}>Save again</button>}
+        {importPanel}
         {draft.recoveryNeedsSave&&draft.canSave&&<button type="button" onClick={()=>onDraftAction('save')}>Save recovered draft</button>}
         {(draft.sourceFacts>0||draft.recoverable)&&<button type="button" disabled={!draft.canReview} onClick={onReviewSources}>Review existing schedule</button>}
         {published.retry&&<button type="button" onClick={onConfirmPublish}>Try again</button>}

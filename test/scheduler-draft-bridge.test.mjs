@@ -6,6 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createPlanner } from "../scripts/scheduler-performance/month-model.mjs";
+import {parseSchedule,reviewStrictMonthImport} from '../scripts/scheduler-performance/schedule-import.mjs';
 import { mountMonthApp } from "../scripts/scheduler-performance/month-app-core.mjs";
 import {schedulerDraftCodec} from '../src/scheduler-draft-codec.mjs';
 import {createSchedulerDraftTransport} from '../src/scheduler-draft-transport.mjs';
@@ -55,6 +56,7 @@ const bindingFixture=(planner,respond=()=>answer(200,{result:{kind:'draft',revis
   const auth={getSnapshot:()=>({principalEpoch:epoch,sessionReady:true,disposed:false}),getAccessToken:async()=> 'synthetic-bearer',subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn);}};
   const transport=createSchedulerDraftTransport({auth,codec:schedulerDraftCodec,requestId:()=> 'fixture-'+(++sequence),fetchImpl:manualDraftFetch(async(url,init)=>{const command=JSON.parse(init.body);calls.push({url,command});return respond(command);})});
   const editor={
+    reviewStrictImport:({month,revision,text,file},index)=>reviewStrictMonthImport(planner,index,{storeId:'store-a',month,revision},parseSchedule(text,file)),
     exportMonth:(month,index)=>{try{return{ok:true,...planner.exportMonth(index,month)};}catch(error){return{ok:false,reason:error.code||'scope'};}},
     reviewMaterialization:(month,index)=>{if(pending)return{ok:false,reason:'pending-choices'};try{return{ok:true,review:planner.reviewMaterialization(index,month)};}catch{return{ok:false,reason:'source-unavailable'};}},
     applyMaterialization:token=>{applies++;return planner.applyMaterialization(token);},
@@ -526,4 +528,64 @@ test('recovery permission refusal is separate from stale sources and consumes th
   assert.equal(entry().recoveryNeedsSave,true);
   assert.ok(f.calls.every(({command})=>command.action==='load'));
   f.dispose();
+});
+
+for(const outcome of ['saved','conflict','refused','lost'])test('strict import detached save: '+outcome,async()=>{
+ const month='2026-11',day=month+'-04',p=wirePlanner();
+ const csv='Person ID,Date,Start,End,Status\na,'+day+',,,vacation';
+ let saves=0;
+ const f=bindingFixture(p,command=>{
+  if(command.action==='load')return answer(200,{result:{kind:'draft',revision:0,schedule:null}});
+  saves++;
+  if(outcome==='conflict')return answer(409,{error:'conflict'});
+  if(outcome==='refused')return answer(403,{error:'forbidden'});
+
+  if(outcome==='lost'&&saves===1)throw Error('fictional lost receipt');
+  return answer(200,{result:{head:{draftRev:1,publishedRev:0}},replayed:saves>1});
+ });
+ try{
+  await f.binding.load(month);
+  const canceled=f.binding.reviewImport(month,csv,'fixture.csv');
+  assert.equal(canceled.blocked,false);
+  f.binding.cancelImport(month,canceled.token);
+  assert.throws(()=>f.binding.saveImport(month,canceled.token),/Review the file again/);
+  assert.equal(saves,0);
+  assert.equal(p.record(0,day),null);
+  const review=f.binding.reviewImport(month,csv,'fixture.csv');
+  f.setPending(true);
+  assert.throws(()=>f.binding.saveImport(month,review.token),/Review the file again/);
+  assert.equal(saves,0);
+  f.setPending(false);
+  await f.binding.saveImport(month,review.token);
+  assert.equal(saves,1);
+  if(outcome==='lost'){
+   assert.equal(p.record(0,day),null);
+   assert.equal(f.binding.getSnapshot().months[0].awaitingAcknowledgement,true);
+   await f.binding.retry(month);
+   assert.equal(saves,2);
+   assert.deepEqual(f.calls[1].command,f.calls[2].command);
+  }
+  if(['conflict','refused'].includes(outcome))assert.equal(p.record(0,day),null);
+  else assert.equal(p.record(0,day)?.absences.a.kind,'vacation');
+ }finally{f.dispose();}
+});
+
+test('strict imported work round-trips through the existing save codec',async()=>{
+ const month='2026-11',day=month+'-02',seed=wirePlanner(),p=wirePlanner();
+ for(const n of ['03','04','05','06','07','08'])seed.setAssignment(0,month+'-'+n,{on:[],off:['a']});
+ const scope={storeId:'store-a',month};
+ const wire=schedulerDraftCodec.encode(seed.exportMonth(0,month).projection,scope);
+ let saves=0;
+ const f=bindingFixture(p,command=>command.action==='load'
+  ?answer(200,{result:{kind:'draft',revision:1,schedule:wire}})
+  :(saves++,answer(200,{result:{head:{draftRev:2,publishedRev:0}},replayed:false})));
+ try{
+  await f.binding.load(month);
+  const review=f.binding.reviewImport(month,'Person ID,Date,Start,End\na,'+day+',09:15,16:45','fixture.csv');
+  assert.equal(review.blocked,false,JSON.stringify(review.items));
+  await f.binding.saveImport(month,review.token);
+  assert.equal(saves,1);
+  assert.deepEqual(p.record(0,day).shifts.map(s=>[s.startMinute,s.endMinute,s.source.line]),[[555,1005,2]]);
+  assert.deepEqual(p.record(0,month+'-03').off,['a']);
+ }finally{f.dispose();}
 });
