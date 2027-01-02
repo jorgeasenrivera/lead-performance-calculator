@@ -131,6 +131,7 @@
   display: flex; align-items: center; gap: 9px; min-height: 42px;
   margin-inline-start: -16px; margin-bottom: 1px;
 }
+.sh-home-v108 > .sh-week { margin-block-start: 6px; }
 .sh-home-v108 .mc-railw { flex: 1; min-width: 0; margin: 0 19px 0 0; }
 /* Match Live Floor in every state, including the legacy .mc-rail.up override. */
 .sf-pane-home .sh-home-v108 .mc-rail {
