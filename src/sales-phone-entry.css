@@ -12,29 +12,6 @@
   min-height: 44px;
   color: #dceaf2;
 }
-.sales-phone-entry-deck {
-  padding: 5px;
-  border-radius: 12px;
-  background: #102733b8;
-}
-.sales-phone-entry-deck .sfd-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
-  gap: 4px;
-}
-.sales-phone-entry-deck .sfd-row .sfd {
-  box-sizing: border-box;
-  width: auto;
-  min-height: 48px;
-  color: #d2e0ea;
-  background: #274757;
-  box-shadow: none;
-  animation: none;
-}
-.sales-phone-entry-deck .sfd-row .sfd.free {
-  color: #173b57;
-  background: #9ebce4;
-}
 .sales-phone-entry-card {
   display: grid;
   justify-items: center;
@@ -165,15 +142,21 @@
 .sales-phone-joined-scene[data-seated="true"] .sales-phone-station-deck { margin-top: 11px; }
 .sales-phone-console { margin-top: 10px; }
 .sales-phone-joined-scene[data-seated="true"] .sales-phone-console { margin-top: 8px; }
-.sales-phone-console .sft-row { gap: 8px; }
-.sales-phone-console .sft-row > button {
+.sales-phone-room-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.sales-phone-room-actions > button {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
   min-height: 55px; padding: 5px; border: 1px solid #94bfcc85; border-radius: 7px;
   color: #dfeee6; background: #173d3f; font-size: 11px;
 }
-.sales-phone-console .sft-row > button:last-child {
+.sales-phone-room-actions > button:last-child {
   color: #183844; background: #c2ddeb; border-color: #d7ecf6; box-shadow: inset 0 -3px #7aa9bc94;
 }
-.sales-phone-console .sf-seg { min-height: 55px; }
+.sales-phone-room-actions > button:disabled { opacity: .56; }
+@media (prefers-reduced-motion: no-preference) {
+  .sales-phone-room-actions[data-still="false"] > button:active:not(:disabled) {
+    transform: scale(.94);
+  }
+}
 .sales-phone-day { min-height: min(216px, 85dvh); }
 @media (max-width: 350px), (max-height: 740px) {
   .sales-phone-joined-scene .sales-phone-stage,
@@ -183,8 +166,6 @@
 .sales-phone-joined-scene[data-seated="true"] .sales-phone-console { margin-top: 3px; }
 .sales-phone-desk-cells { gap: 3px; }
 .sales-phone-scene .sfl-tmr .l { margin-top: 1px; line-height: 12px; }
-.sales-phone-console .sf-seg { box-sizing: border-box; height: 55px; padding: 3px; border-radius: 9px; }
-.sales-phone-console .sf-seg-btn { min-height: 0; height: 47px; padding-block: 3px; font-size: 11px; gap: 3px; }
 
 .sales-phone-day-details {
   position: fixed; inset: 0; margin: 0; padding: 0; border: 0;
@@ -354,3 +335,21 @@
 .sf-live.sales-phone-joined .sf-links .sf-link-quiet:active {
   filter: brightness(1.1);
 }
+
+.sales-phone-station-deck {
+  background: linear-gradient(110deg, #193b48, #234962);
+  box-shadow: inset 0 0 0 1px #85aabe7a;
+}
+.sales-phone-desk-cells > span {
+  border: 1px solid #9dc5e042;
+  border-radius: 7px;
+  background: #102e403b;
+  color: #d6e9f4;
+}
+.sales-phone-desk-cells > span > b { font: 750 17px/1 var(--sfmono), monospace; }
+.sales-phone-desk-cells > span > small { font-size: 9px; }
+.sales-phone-desk-cells [data-desk-state="busy"] { border-color: transparent; color: #adc6d6; }
+.sales-phone-desk-cells [data-desk-state="offered"] {
+  border-color: #ebcd8bb0; background: #f1d79b1c; color: #fce6ab;
+}
+.sales-phone-desk-cells [data-desk-state="held"] { border-color: #e2f0ff; color: #19364c; }

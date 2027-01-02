@@ -98,23 +98,14 @@ export function PhoneHeading({ Icon }) {
   </header>;
 }
 
-export function PhoneJoinedScene({ title, guidance, status, seats, ownId, queuePosition, badge, Icon, clocks, controls, animatePresence }) {
-  const badgeFill = badgeColors[useSalesBadge()?.choice.color] || "#f1d789";
-  const held = seats.find(seat => seat.taken && seat.id === ownId);
+export function PhoneStationDeck({ seats, ownId, children }) {
   const stateOf = seat => {
     if (seat.taken) return seat.id === ownId ? ["held", "You"] : ["busy", "In use"];
     if (seat.offerTo) return seat.offerTo === ownId ? ["offered", "Offered"] : ["busy", "Reserved"];
     return ["open", "Free"];
   };
 
-  const rail = <div className="sales-phone-queue-rail" data-status={status}>
-      <header><span>Waiting line</span><span>{status === "waiting" && queuePosition != null ? `Position ${queuePosition}` : title}</span></header>
-      <div className="sales-phone-queue-track" aria-hidden="true">
-        <PhoneWaitingBadge waiting={status === "waiting"} animate={animatePresence} badge={badge} />
-      </div>
-    </div>;
-
-  const deck = seats.length > 0 && <div className="sales-phone-station-deck">
+  return seats.length ? <div className="sales-phone-station-deck">
       <div className="sales-phone-desk-cells" role="list" aria-label="Phone Line desks">
         {seats.map(seat => {
           const [state, label] = stateOf(seat);
@@ -133,8 +124,20 @@ export function PhoneJoinedScene({ title, guidance, status, seats, ownId, queueP
           </g>;
         })}
       </svg>
-      {!held && rail}
+      {children}
+    </div> : children;
+}
+
+export function PhoneJoinedScene({ title, guidance, status, seats, ownId, queuePosition, badge, Icon, clocks, controls, animatePresence }) {
+  const badgeFill = badgeColors[useSalesBadge()?.choice.color] || "#f1d789";
+  const held = seats.find(seat => seat.taken && seat.id === ownId);
+  const rail = <div className="sales-phone-queue-rail" data-status={status}>
+      <header><span>Waiting line</span><span>{status === "waiting" && queuePosition != null ? `Position ${queuePosition}` : title}</span></header>
+      <div className="sales-phone-queue-track" aria-hidden="true">
+        <PhoneWaitingBadge waiting={status === "waiting"} animate={animatePresence} badge={badge} />
+      </div>
     </div>;
+
   return <section className="sales-phone-joined-scene" data-seated={!!held} aria-label="Phone Line">
     <PhoneHeading Icon={Icon} />
     <div className="sales-phone-stage">
@@ -147,10 +150,10 @@ export function PhoneJoinedScene({ title, guidance, status, seats, ownId, queueP
             <h2 className="sfl-title">{title}</h2>
           </div>
           {clocks}
-          {deck}
+          <PhoneStationDeck seats={seats} ownId={ownId} />
         </> : <>
           <h2 className={status === "waiting" ? "mc-video-sr" : "sfl-title"}>{title}</h2>
-          {deck || rail}
+          <PhoneStationDeck seats={seats} ownId={ownId}>{rail}</PhoneStationDeck>
           {clocks}
         </>}
       </div>

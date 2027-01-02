@@ -142,6 +142,14 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  // Undo only the reviewed Phone presentation overlay before the frozen chain.
+  if (sha(source) === "6c4be7a3c4f49c01a81eb215adf157e58b4531e397a2c5644749a87fd07203af") {
+    const lines = source.match(/[^\n]*\n|[^\n]+$/g);
+    const slots = [[10162, 10163, ["        {roomOn && <div className=\"sales-phone-entry-deck\"><SfDeskRow seats={seats} meId={meId} /></div>}\n"]], [9762, 9762, ["      {/* One status control (consistency pass, item 3): the same pill the floor\n", "          has, in the line's own colour; the tiles stay only for the two actions\n", "          a seated person has, which are verbs, not states. */}\n"]], [9691, 9711, ["  const controls = mine\n"]], [9, 10, ["import { PhoneClock, PhoneDaySummary, PhoneHeading, PhoneJoinedScene, phoneElapsed } from \"./PhoneJoinedScene.jsx\";\n"]]];
+    for (const [start, end, previous] of slots) lines.splice(start, end - start, ...previous);
+    source = lines.join("");
+    if (sha(source) !== "3e481d810fcc10f82c3a3f46becc71bdd2e007c5bb53b86c54dcb477ab82942b") throw Error("Phone presentation inverse did not restore its reviewed base.");
+  }
   if (sha(source) === "3e481d810fcc10f82c3a3f46becc71bdd2e007c5bb53b86c54dcb477ab82942b") {
     const lines = source.match(/[^\n]*\n|[^\n]+$/g);
     for (const [start, end, previous] of [[11709, 11709, ["                  <span>Total {units}</span>\n"]], [11700, 11702, ["                    <rect className=\"sh-current-bg\" rx=\"4\" width=\"39\" height=\"17\" x={Math.max(0, Math.min(trail.W - 39, trail.todayX + 6))} y={Math.max(0, trail.todayY - 21)} />\n", "                    <text className=\"sh-current\" x={Math.max(0, Math.min(trail.W - 39, trail.todayX + 6)) + 19.5} y={Math.max(0, trail.todayY - 21) + 8.5}>{units}</text>\n"]], [11678, 11679, ["              {units != null && <span><strong>{units}</strong>{goal != null ? ` of ${goal} goal` : \" sold\"}</span>}\n"]], [11584, 11587, []]]) lines.splice(start, end - start, ...previous);

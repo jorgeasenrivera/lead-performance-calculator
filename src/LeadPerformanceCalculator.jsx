@@ -7,7 +7,7 @@ import { RoomCuePix, SalesNextUp } from "./SalesNextUp.jsx";
 import { captureGuestMove, SalesGuestClaim, SalesGuestVisual } from "./SalesGuestClaim.jsx";
 import { SalesAssistSheet } from "./SalesAssistSheet.jsx";
 import "./sales-phone-entry.css";
-import { PhoneClock, PhoneDaySummary, PhoneHeading, PhoneJoinedScene, phoneElapsed } from "./PhoneJoinedScene.jsx";
+import { PhoneClock, PhoneDaySummary, PhoneHeading, PhoneJoinedScene, PhoneStationDeck, phoneElapsed } from "./PhoneJoinedScene.jsx";
 import { currentSalesHomeMonth, linkedSalesFullName, salesHomeMonthScope, salesHomeMonthSnapshot } from "./sales-home-month.mjs";
 import { SalesHomeHero } from "./SalesHomeHero.jsx";
 import { SalesPaceSelection } from "./SalesPaceSelection.jsx";
@@ -9689,7 +9689,26 @@ function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease, styled = fal
     else onFlag(k);
   };
 
-  const controls = mine
+  const returnLabel = st === "lunch" ? "Return" : "Back to Here";
+  const phoneActions = mine ? options : [
+    st === "waiting" ? { key: "lunch", label: "Lunch" }
+      : { key: "waiting", glyph: "check", label: returnLabel },
+    { key: "away", label: "Away", disabled: st === "away" },
+  ];
+  const controls = styled ? (
+    <div className="sales-phone-room-actions" role="group" aria-label="Phone Line controls" data-still={systemOrSalesMotion(phoneMotion?.enabled)}>
+      {phoneActions.map(({ key, glyph, label, disabled }) => (
+        <button key={key} type="button" disabled={disabled} onClick={() => {
+          buzz(12);
+          if (key === "waiting") pick(key);
+          else setRoomConfirm({ action: key, key: roomKey });
+        }}>
+          <PixIcon glyph={glyph || key} size={23} />
+          <span>{label}</span>
+        </button>
+      ))}
+    </div>
+  ) : mine
         ? <SfTiles value={null} options={options} onPick={(action) => setRoomConfirm({ action, key: roomKey })} />
         : <SfStatusSelect value={st} variant={LEAD_VARIANTS.line} flags={LINE_SELF_FLAGS} deferPause
           onPick={(action) => action === "waiting" ? pick(action) : setRoomConfirm({ action, key: roomKey })} />;
@@ -9741,9 +9760,6 @@ function SfLineLive({ cfg, store, row, meId, me, onFlag, onRelease, styled = fal
         <SfLineTimers onLine={onLine} atDesk={atDesk} today={today} />
         <SfDeskRow seats={board.seats} meId={meId} />
       </div>{controls}</>)}
-      {/* One status control (consistency pass, item 3): the same pill the floor
-          has, in the line's own colour; the tiles stay only for the two actions
-          a seated person has, which are verbs, not states. */}
       {confirming && <SalesRoomConfirm tone="phone" glyph={confirming === "leave" ? "handset" : "clock"}
         title={confirming === "leave" ? "Leave this desk?" : confirming === "lunch" ? "Going to lunch?" : "Stepping away?"}
         action={confirming === "leave" ? "Leave the desk" : confirming === "lunch" ? "Confirm lunch" : "Confirm away"}
@@ -10144,7 +10160,7 @@ function QueueSignIn({ store, date, token, variant = LEAD_VARIANTS.line, test = 
     content = account && variant.kind === "line" ? (
       <section className="sf-live sales-phone-entry" aria-label="Phone Line">
         <PhoneHeading Icon={PixIcon} />
-        {roomOn && <div className="sales-phone-entry-deck"><SfDeskRow seats={seats} meId={meId} /></div>}
+        {roomOn && <div className="sales-phone-entry-deck"><PhoneStationDeck seats={seats} /></div>}
         {open && !roomOn && <McTrack line={line} meId={null} roster={row.roster || []} />}
         <div className="sales-phone-entry-card" data-eligible={!!(open && meEntry)}
           data-still={!active || !!entryMotion?.effective}>
