@@ -1,3 +1,4 @@
+import {parseSchedule,reviewStrictMonthImport} from "./schedule-import.mjs";
 import {projectWeekTimeline,projectMonthSchedule,describeTimelineTeam} from './week-timeline.mjs';
 import {readWeekRows} from './week-rows.mjs';
 import {displayDate} from './date-display.mjs';
@@ -1231,6 +1232,11 @@ listen(app,"touchend",event=>{
     exportMonth(month, index = selected) {
       if (!alive()) return { ok: false, reason: "disposed" };
       try { return { ok: true, ...planner.exportMonth(index, month) }; } catch(error) { return { ok: false, reason:error.code==='source-not-materialized'?error.code:'scope' }; }
+    },
+    reviewStrictImport({month,revision,text,file},index=selected){
+      if(!alive()||opts.strictHours!==true||month!==app.dataset.hapticMonth)
+        throw Error('Open the accepted draft month to review this file.');
+      return reviewStrictMonthImport(planner,index,{month,revision,storeId:stores[index].id},parseSchedule(text,file));
     },
     reviewMaterialization(month,index=selected){
       if(!alive())return {ok:false,reason:'disposed'};

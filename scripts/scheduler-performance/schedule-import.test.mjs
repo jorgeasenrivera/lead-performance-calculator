@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createPlanner} from './month-model.mjs';
-import {parseSchedule,reviewImport,applyImport,importSnapshot,csvRows} from './schedule-import.mjs';
+import {parseSchedule,reviewImport,applyImport,importSnapshot,csvRows,reviewStrictMonthImport} from './schedule-import.mjs';
 import {validDate,coverageSegments,unionMinutes} from './shift-intervals.mjs';
 const makeStore=(id='s1')=>({id,name:id,timezone:'America/New_York',people:[{id:'a',name:'Alex One',start:0,end:24,off:[],maxHours:40},{id:'b',name:'Blair Two',start:0,end:24,off:[],maxHours:40}],rules:[{effective:'2014-01-01',open:9,close:17,minimum:1,capacity:8,useCapacity:false,closedDays:[],holidays:{}}],history:[]});
 const setup=()=>createPlanner([makeStore(),makeStore('s2')]);
@@ -42,7 +42,7 @@ test('unknown formats, break columns and malformed CSV are explicit errors',()=>
 test('quoted CSV retains physical provenance and does not execute cell text',()=>{const rows=csvRows('Name,Date\r\n"A, B\nC",2026-11-02\r\n"D""E",2026-11-03');assert.equal(rows[1].cells[0],'A, B\nC');assert.equal(rows[2].line,4);assert.equal(rows[2].cells[0],'D"E');});
 test('ambiguous exact names and first names require explicit identity review',()=>{
  const stores=[makeStore()];stores[0].people.push({...stores[0].people[0],id:'c'});const p=createPlanner(stores),rows=csv('Alex One,2026-11-02,09:00,17:00,work');assert.equal(reviewImport(p,0,rows).blocked,true);
- const reviewed=reviewImport(p,0,rows,{0:{personId:'c'}});assert.equal(reviewed.blocked,false);applyImport(p,reviewed);assert.deepEqual(p.record(0,'2026-11-02').on,['c']);assert.equal(run(setup(),'Alex,2026-11-02,09:00,17:00,work').blocked,true);
+ const reviewed=reviewImport(p,0,rows,{0:{personId:'c'}});assert.equal(reviewed.blocked,false,JSON.stringify(reviewed.items));applyImport(p,reviewed);assert.deepEqual(p.record(0,'2026-11-02').on,['c']);assert.equal(run(setup(),'Alex,2026-11-02,09:00,17:00,work').blocked,true);
 });
 test('explicit skip resolves unsupported rows without silently dropping them',()=>{const p=setup(),rows=csv('Alex One,2026-11-02,09:00,17:00,work\nUnknown,11/03,10,6,work'),r=reviewImport(p,0,rows,{1:{skip:true}});assert.equal(r.items[1].state,'skipped');assert.equal(r.blocked,false);assert.equal(applyImport(p,r).changed,1);});
 test('same CSV twice and double Apply are no-ops',()=>{const p=setup(),line='Alex One,2026-11-02,09:15,16:45,work',r=run(p,line);assert.equal(applyImport(p,r).changed,1);const before=importSnapshot(p,0);assert.equal(applyImport(p,r).changed,0);const again=run(p,line);assert.equal(again.items[0].state,'duplicate');assert.equal(applyImport(p,again).changed,0);assert.equal(importSnapshot(p,0),before);});
@@ -107,4 +107,32 @@ test('Cedar December 31 cap eight blocks January 1 minute despite January cap fo
  const r=run(p,'Alex 1,2027-01-01,09:00,09:01,work');assert.equal(r.blocked,true);
  assert.ok(r.items[0].messages.some(m=>m.includes('Existing assignment on 2026-12-31')));
  assert.throws(()=>applyImport(p,r));assert.equal(importSnapshot(p,0),before);
+});
+
+test('strict month review is detached, keeps omitted assignments, and cannot use preview Apply',()=>{
+ const store={...makeStore(),teams:[],memberships:[]};
+ const p=createPlanner([store],{strictHours:true});
+ const day='2027-01-05';
+ for(const date of ['04','06','07','08','09','10'])p.setAssignment(0,'2027-01-'+date,{on:[],off:['a','b']});
+ p.setAssignment(0,day,{on:[],off:['b']});
+ const before=importSnapshot(p,0), scope={storeId:'s1',month:'2027-01',revision:4};
+ const reviewed=reviewStrictMonthImport(p,0,scope,csv('Alex One,2027-01-05,09:00,17:00,work'));
+ assert.equal(reviewed.blocked,false,JSON.stringify(reviewed.items));
+ assert.equal(reviewed.revision,4);
+ assert.deepEqual(reviewed.diffs[0].before.off,['b']);
+ assert.deepEqual(reviewed.diffs[0].after.off,['b']);
+ assert.deepEqual(reviewed.diffs[0].after.on,['a']);
+ assert.equal(importSnapshot(p,0),before);
+ assert.throws(()=>applyImport(p,reviewed),/only available for preview drafts/);
+ assert.throws(()=>reviewStrictMonthImport(p,0,scope,csv('Alex One,2026-12-31,09:00,17:00,work')),/one reviewed month/);
+ assert.equal(reviewStrictMonthImport(p,0,scope,csv('Unknown,2027-01-05,,,off')).blocked,true);
+});
+
+test('strict month import reports incomplete weeks without converting omitted dates to off',()=>{
+ const p=createPlanner([{...makeStore(),teams:[],memberships:[]}],{strictHours:true});
+ const reviewed=reviewStrictMonthImport(p,0,{storeId:'s1',month:'2027-01',revision:0},
+  csv('Alex One,2027-01-05,09:00,17:00,work'));
+ assert.equal(reviewed.blocked,true);
+ assert.match(reviewed.items[0].messages.join(' '),/weekly hours unknown/);
+ assert.equal(p.record(0,'2027-01-06'),null);
 });
