@@ -142,12 +142,16 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
-  // Restore the exact Sales polish input before the frozen chain.
-  if (sha(source) === "d05b0c11070ef16fe01011f748e4e806aebef19672c28af6cbeb4dae8f9f1f3b") {
+  // Remove only the reviewed polish overlay before the Badge Studio inverse.
+  if (sha(source) === "0e00582f7291e1bc1bb4d71c16dc1d4bfc1772ae721e9be3559c1e608c4946ef") {
     const lines = source.match(/[^\n]*\n|[^\n]+$/g);
     for (const [start, end, previous] of [[13797, 13798, ["                <span>Sign out<span className=\"hint\">Somebody else's phone, or the wrong name</span></span><span className=\"on\"><PixIcon glyph=\"arrow\" size={11} /></span></button>}\n"]], [13795, 13796, ["              {onSignOut && <button type=\"button\" className=\"mc-set-row\" onClick={() => { setHelpOpen(false); onSignOut(); }}>\n"]], [13787, 13788, ["                <span>Your account<span className=\"hint\">{account ? \"Linked to your name on this floor\" : \"Signed in on this phone\"}</span></span><span className=\"on\"><PixIcon glyph=\"arrow\" size={11} /></span></button></div>\n"]], [13785, 13786, ["              <div className=\"mc-card mc-you-card\"><button type=\"button\" className=\"mc-set-row\" onClick={() => { setHelpOpen(false); setAcctOpen(true); }}>\n"]], [13773, 13774, ["                <span>Something looks wrong<span className=\"hint\">Send a number or a ticket back with a note</span></span><span className=\"on\"><PixIcon glyph=\"arrow\" size={11} /></span></button>\n"]], [11858, 11859, ["            getInitials={initialsOf} rankNumber={(n) => <LedNumber value={n} cell={4.5} gap={2} color=\"#f0e8cf\" dim=\"transparent\" />}\n"]], [11758, 11759, ["            <span className=\"mc-num sh-today-icon\" aria-hidden=\"true\"><PixIcon glyph={r2.label === \"Calls\" ? \"salesHandset\" : r2.label === \"Videos\" ? \"salesVideo\" : \"check\"} size={18} /></span>\n"]], [11686, 11687, ["      <SalesHomeWeek today={date} offDays={calendarOff} openDay={openScheduleDay} calendarIcon={<PixIcon glyph=\"calendar\" size={17} />} />\n"]], [11264, 11264, ["      <div className=\"mc-cline-note\">\n", "        The line is your month so far. Each dot is one day, and a handful of leads can swing it.\n", "      </div>\n"]], [571, 572, []]]) lines.splice(start, end - start, ...previous);
     source = lines.join("");
-    if (sha(source) !== "6c4be7a3c4f49c01a81eb215adf157e58b4531e397a2c5644749a87fd07203af") throw Error("Sales polish inverse did not restore its reviewed base.");
+    if (sha(source) !== "3ee74a9a26af8968e899bcc95c92da300b590bd14f545e6c85e7aadec10b2d5d") throw Error("Sales polish inverse did not restore the reviewed Badge Studio input.");
+  }
+  if (sha(source) === "3ee74a9a26af8968e899bcc95c92da300b590bd14f545e6c85e7aadec10b2d5d") {
+    source = source.replace("<SalesBadgePicker name={meFull || meLabel} accountId=", "<SalesBadgePicker accountId=");
+    if (sha(source) !== "6c4be7a3c4f49c01a81eb215adf157e58b4531e397a2c5644749a87fd07203af") throw Error("Badge name inverse did not restore its reviewed base.");
   }
   // Undo only the reviewed Phone presentation overlay before the frozen chain.
   if (sha(source) === "6c4be7a3c4f49c01a81eb215adf157e58b4531e397a2c5644749a87fd07203af") {
