@@ -13803,7 +13803,7 @@ function FloorSignIn({ store, date, token, tag = null, test = false, account = n
         </div></Overlay>
       )}
       {helpOpen && salesBadge && badgeEditorAccount === salesBadge.accountId &&
-        <SalesBadgePicker accountId={salesBadge.accountId} initials={initialsOf(meFull || meLabel)}
+        <SalesBadgePicker name={meFull || meLabel} accountId={salesBadge.accountId} initials={initialsOf(meFull || meLabel)}
           onClose={closeBadgeEditor} onBack={closeBadgeEditor} onSaved={salesBadge.apply} />}
       {acctOpen && <AccountSheet name={meFull || meLabel} onClose={() => setAcctOpen(false)} onDeleted={() => { setAcctOpen(false); onSignOut(); }} />}
       {helpPanel && <HelpPanel config={cfg} who={meLabel || meFull} store={store} context={`My Corner, ${store}, ${date}`} dark
