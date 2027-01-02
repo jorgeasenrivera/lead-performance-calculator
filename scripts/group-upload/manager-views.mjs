@@ -150,6 +150,9 @@ function importProgress(storeData, activity) {
             <p>Reports come in for you. The Reports page says when each one last updated.</p>`],
   [MGR, `Drop today's Standard Daily Activity report in the Import tab to build the checkout sheet.`, `If today's email didn't come, drop the Standard Daily Activity report on the Reports page.`],
   [MGR, `No associates yet. Drop today's three reports in the Import tab and the roster builds itself.`, `No associates yet. Drop a Delivery Summary on the Reports page and the roster builds itself.`],
+  /* That guide teaches pulling the two files a store no longer pulls. */
+  [MGR, `        <button type="button" className="fr-tool dk" onClick={onHelp}><PixIcon glyph="question" size={16} />How to pull reports</button>`, `        {(activity || isAdmin) && <button type="button" className="fr-tool dk" onClick={onHelp}><PixIcon glyph="question" size={16} />How to pull reports</button>}`],
+  [MGR, `          <button className="da-hbtn" onClick={onHelp}><PixIcon glyph="question" size={11} /> How to pull reports</button>`, `          {(activity || isAdmin) && <button className="da-hbtn" onClick={onHelp}><PixIcon glyph="question" size={11} /> How to pull reports</button>}`],
   /* The phone's month card and the desk's both said "Last import", for a job
      nobody reading them does any more. Same time, in words that fit. */
   [MGR, `<span>Last import: <b>{new Date(lastImport.t).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" })}</b></span></div>}
