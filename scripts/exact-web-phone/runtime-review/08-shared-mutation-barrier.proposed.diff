@@ -1,0 +1,90 @@
+diff --git a/src/SalesPhoneLine.jsx b/src/SalesPhoneLine.jsx
+index 8600caf..4318290 100644
+--- a/src/SalesPhoneLine.jsx
++++ b/src/SalesPhoneLine.jsx
+@@ -249,7 +249,8 @@ export function SalesPhoneLine({ badge, Pix, toolbar, joined, available, joinDis
+     }, Date.parse(offered.expiresAt) - Date.now());
+     return () => clearTimeout(timeout);
+   }, [matchingOffer, offered?.expiresAt, review, scopeKey]);
+-  const canClaim = key && attempt?.key !== key &&
++  const mutationsBlocked = Boolean(deskAcceptance?.mutationsBlocked);
++  const canClaim = !mutationsBlocked && key && attempt?.key !== key &&
+     !["reviewing", "pending", "unknown", "checking", "seated"].includes(attempt?.phase);
+   const reviewDesk = async () => {
+     if (!canClaim || !offerCurrent(offered) || operation.current) return;
+@@ -343,11 +344,11 @@ export function SalesPhoneLine({ badge, Pix, toolbar, joined, available, joinDis
+       </div>
+       {joined ? <section className="room-console" aria-label="Line controls"><div className="room-actions">
+         <PhonePressButton type="button" reduced={reduced} className={paused ? "room-active" : undefined} aria-pressed={paused || onCall}
+-          onClick={paused || onCall ? onReturn : onLunch}><Pix glyph={paused || onCall ? "check" : "lunch"} size={23} />
++          disabled={mutationsBlocked} onClick={paused || onCall ? onReturn : onLunch}><Pix glyph={paused || onCall ? "check" : "lunch"} size={23} />
+           {onCall ? "Back to Here" : status === "away" ? "Back to Here" : status === "lunch" ? "Return" : "Lunch"}</PhonePressButton>
+-        {held ? <PhonePressButton type="button" reduced={reduced} onClick={onRelease}>
++        {held ? <PhonePressButton type="button" reduced={reduced} disabled={mutationsBlocked} onClick={onRelease}>
+           <Pix glyph="door" size={23} />Leave the desk
+-        </PhonePressButton> : !paused && !onCall && !canClaim && <PhonePressButton type="button" reduced={reduced} onClick={onAway}>
++        </PhonePressButton> : !paused && !onCall && !canClaim && <PhonePressButton type="button" reduced={reduced} disabled={mutationsBlocked} onClick={onAway}>
+           <Pix glyph="away" size={23} />Away
+         </PhonePressButton>}
+         {paused && !held && !queueOnly && <span className="phone-desk-unavailable">Desk unavailable</span>}
+@@ -364,7 +365,7 @@ export function SalesPhoneLine({ badge, Pix, toolbar, joined, available, joinDis
+           <span className="floor-entry-badge owned-badge">{badge}</span><span className="floor-entry-lamps"><i /><i /><i /></span>
+         </div>
+         <h2>Off the phone line</h2><p>{unavailableMessage || (outside ? "Return to the lot to join." : "Take your spot in the queue for a desk.")}</p>
+-        <PhonePressButton type="button" reduced={reduced} className="floor-join" scale={.969} drop={2} disabled={joinDisabled || outside} onClick={onJoin}>
++        <PhonePressButton type="button" reduced={reduced} className="floor-join" scale={.969} drop={2} disabled={joinDisabled || outside || mutationsBlocked} onClick={onJoin}>
+           <Pix glyph="handset" size={25} /><strong>Join the line</strong><Pix glyph="arrow" size={19} />
+         </PhonePressButton>
+       </section> : <section className="room-empty"><Pix glyph="handset" size={35} /><h2>Off the phone line</h2>
+@@ -385,7 +386,7 @@ export function SalesPhoneLine({ badge, Pix, toolbar, joined, available, joinDis
+       onClose={() => setReview(null)} onConfirm={claimDesk} />}
+     {joined && <div className="room-links">
+       <button type="button" onClick={onMyDay}><Pix glyph="clock" size={17} />My day <span aria-hidden="true">›</span></button>
+-      <button type="button" onClick={onLeave}><Pix glyph="door" size={16} />Leave the line</button>
++      <button type="button" disabled={mutationsBlocked} onClick={onLeave}><Pix glyph="door" size={16} />Leave the line</button>
+     </div>}
+   </section>;
+ }
+diff --git a/src/usePhoneDemo.jsx b/src/usePhoneDemo.jsx
+index 4739309..9496f9d 100644
+--- a/src/usePhoneDemo.jsx
++++ b/src/usePhoneDemo.jsx
+@@ -61,23 +61,33 @@ export function usePhoneDemo({ enabled, account, store, day, personId, row, getS
+     ({ store, date: day, personId, desk, offeredAt, expiresAt, revision });
+   const commandOffer = async (action, reviewed) => {
+     const held = attempt.current;
+-    if (!active() || pending.current?.scope === scope || held?.scope !== scope ||
++    const lock = pending.current?.scope === scope ? pending.current.phase : null;
++    const checking = action === "checkReceipt";
++    if (!active() || (checking ? lock !== "receipt" : lock !== null) || held?.scope !== scope ||
+         held.operation.reviewed.offerId !== reviewed.revision) return { state: "refused", offer: reviewed };
++    change(checking ? "checking" : "claiming");
+     const answer = await held.operation[action]();
+-    if (answer?.state === "accepted" && active()) await refresh("");
+-    return { state: answer?.state === "accepted" ? "seated" : answer?.state, offer: reviewed };
++    if (!active()) return { state: "refused", offer: reviewed };
++    if (answer?.state === "unknown") {
++      change("receipt");
++      return { state: "unknown", offer: reviewed };
++    }
++    await refresh("");
++    return { state: answer?.state === "accepted" ? "seated" : "refused", offer: reviewed };
+   };
++  const claimPhase = ["claiming", "receipt", "checking"].includes(visible?.phase);
+   return {
+-    send, refresh: () => refresh(""), blocked: !!visible?.phase, needsRefresh: visible?.phase === "unknown",
++    send, refresh: () => refresh(""), blocked: !!visible?.phase && !claimPhase, needsRefresh: visible?.phase === "unknown",
+     message: visible?.message, blockRead: () => pending.current?.scope === scope,
+     deskAcceptance: {
+       scope: { store, date: day, personId, sessionKey: account },
+       offer: offer ? offerView(desk, offer.at, offer.until, "review-at-server") : null,
+       reviewFromLive: true,
++      mutationsBlocked: !!visible?.phase,
+       async onReview() {
+         if (!active() || pending.current?.scope === scope) return { state: "refused" };
+         const operation = await signer.review?.();
+-        if (!operation || !active()) return { state: "refused" };
++        if (!operation || !active() || pending.current?.scope === scope) return { state: "refused" };
+         attempt.current = { scope, operation };
+         const { desk, offeredAt, until, offerId } = operation.reviewed;
+         return { state: "reviewed", offer: offerView(desk, offeredAt, until, offerId) };

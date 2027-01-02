@@ -1,0 +1,137 @@
+diff --git a/scripts/exact-web-phone/claim-barrier-browser.local.mjs b/scripts/exact-web-phone/claim-barrier-browser.local.mjs
+new file mode 100644
+--- /dev/null
++++ b/scripts/exact-web-phone/claim-barrier-browser.local.mjs
+@@ -0,0 +1,132 @@
++import assert from "node:assert/strict";
++import {chromium,webkit} from "playwright";
++
++const engine=process.env.ENGINE==="webkit"?webkit:chromium;
++const browser=await engine.launch(engine===chromium?{executablePath:"/usr/bin/chromium"}:{});
++const origin="http://127.0.0.1:5889";
++const control=async action=>{
++  const response=await fetch(origin+"/local-phone/control",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action})});
++  assert.ok(response.ok);
++  return response.json();
++};
++const audit=()=>fetch(origin+"/local-phone/audit").then(response=>response.json());
++function gate() {
++  let release;
++  const promise=new Promise(resolve=>{release=resolve;});
++  return {promise,release};
++}
++
++try {
++  await control("reset");
++  const page=await browser.newPage({viewport:{width:393,height:852},isMobile:true,hasTouch:true,reducedMotion:"reduce",timezoneId:"America/New_York"});
++  page.setDefaultTimeout(18000);
++  const button=name=>page.getByRole("button",{name,exact:true});
++  const tap=name=>button(name).tap();
++  const requests=[];
++  page.on("request",req=>{
++    if (req.url().endsWith("/api/web-phone-line") || req.url().endsWith("/api/web-phone-offer")) requests.push(req.postDataJSON());
++  });
++  await page.goto(origin);
++  await page.locator('input[type=email],input[autocomplete=username]').fill('demo@sageonline.app');
++  await page.locator('input[type=password]').fill('fictional');
++  await tap("Sign in");
++  await page.getByRole("tab",{name:"Phone Line",exact:true}).tap();
++  await tap("Join the line");
++  await page.locator(".phone-line-rail:visible").waitFor();
++  assert.equal((await control("rotate")).state,"changed");
++  const claimCommitted=gate(), dropClaim=gate(), receiptFetched=gate(), releaseReceipt=gate();
++  await page.route("**/api/web-phone-offer",async route=>{
++    const {action}=route.request().postDataJSON();
++    if(action==="accept-phone-offer"){
++      const result=await route.fetch();
++      claimCommitted.release(await result.json());
++      await dropClaim.promise;
++      return route.abort("failed");
++    }
++    if(action==="phone-offer-receipt"){
++      const result=await route.fetch();
++      receiptFetched.release(await result.json());
++      await releaseReceipt.promise;
++      return route.fulfill({response:result});
++    }
++    return route.continue();
++  });
++  const ensureLocked=async ()=>{
++    const before=requests.length;
++    for(const name of ["Lunch","Away","Leave the line"]){
++      const control=button(name);
++      assert.ok(await control.isDisabled(),name);
++      await control.evaluate(element=>element.click());
++    }
++    assert.equal(requests.length,before);
++    assert.equal(await page.getByRole("dialog").count(),0);
++  };
++  await tap("Take offered desk");
++  await tap("Claim desk 1");
++  assert.equal((await claimCommitted.promise).state,"accepted");
++  await ensureLocked();
++  assert.equal(await button("Check desk receipt").count(),0);
++  dropClaim.release();
++  await button("Check desk receipt").waitFor();
++  await ensureLocked();
++
++  const readStarted=gate(), allowRead=gate();
++  await page.route("**/rest/v1/queue_public?**",async route=>{
++    if (new URL(route.request().url()).searchParams.get("select")==="data"){
++      readStarted.release();
++      await allowRead.promise;
++    }
++    return route.continue();
++  });
++  await tap("Check desk receipt");
++  assert.equal((await receiptFetched.promise).state,"accepted");
++  await ensureLocked();
++  releaseReceipt.release();
++  await readStarted.promise;
++  assert.ok(await page.locator("[data-room=line] .q-stage").evaluate(el=>el.inert));
++  assert.equal(requests.filter(request=>request.action==="join-line").length,1);
++  const [claim,receipt]=requests.filter(request=>["accept-phone-offer","phone-offer-receipt"].includes(request.action));
++  assert.ok(claim.operationId);
++  assert.deepEqual(receipt,{...claim,action:"phone-offer-receipt"});
++  assert.deepEqual((await audit()).audit.map(entry=>entry.body.action),
++    ["join-line","review-phone-offer","accept-phone-offer","phone-offer-receipt"]);
++  allowRead.release();
++  await page.getByRole("heading",{name:"At desk 1"}).waitFor();
++  assert.equal(await button("Lunch").isEnabled(),true);
++  await tap("Leave the desk");
++  await page.getByRole("dialog",{name:"Leave this desk?"}).getByRole("button",{name:"Leave the desk",exact:true}).tap();
++  await page.getByRole("heading",{name:"At desk 1"}).waitFor({state:"hidden"});
++  assert.equal(requests.filter(request=>request.action==="leave-desk").length,1);
++  console.log(engine.name(),"PASS held committed claim, lost response, zero competing actions during claim and receipt, original receipt, authoritative-read gate, deliberate release");
++
++  await page.unroute("**/api/web-phone-offer");
++  const oldAccepted=gate(), releaseOld=gate();
++  await page.route("**/api/web-phone-offer",async route=>{
++    if (route.request().postDataJSON().action!=="accept-phone-offer") return route.continue();
++    const result=await route.fetch();
++    oldAccepted.release(await result.json());
++    await releaseOld.promise;
++    return route.abort("failed").catch(()=>{});
++  });
++  assert.equal((await control("rotate")).state,"changed");
++  await tap("Take offered desk");
++  await tap("Claim desk 1");
++  assert.equal((await oldAccepted.promise).state,"accepted");
++  await tap("Phone Line settings");
++  await page.getByRole("dialog",{name:"Settings",exact:true}).getByRole("button",{name:/^Sign out/}).tap();
++  await page.getByRole("dialog",{name:"Sign out?",exact:true}).getByRole("button",{name:"Sign out",exact:true}).tap();
++  await page.locator('input[type=email],input[autocomplete=username]').waitFor();
++  releaseOld.release();
++  await page.locator('input[type=email],input[autocomplete=username]').fill('demo@sageonline.app');
++  await page.locator('input[type=password]').fill('fictional');
++  await tap("Sign in");
++  await page.getByRole("tab",{name:"Phone Line",exact:true}).tap();
++  await page.getByRole("heading",{name:"At desk 1"}).waitFor();
++  assert.equal(await button("Check desk receipt").count(),0);
++  assert.equal(await button("Lunch").isEnabled(),true);
++  const offerOperations=requests.filter(request=>request.action==="accept-phone-offer");
++  assert.equal(offerOperations.length,2);
++  assert.notEqual(offerOperations[0].operationId,offerOperations[1].operationId);
++  assert.equal(requests.filter(request=>request.action==="phone-offer-receipt").length,1);
++  console.log(engine.name(),"PASS sign-out discards held claim response; same account signs back into authoritative desk with no leaked lock or receipt");
++} finally {await browser.close();}

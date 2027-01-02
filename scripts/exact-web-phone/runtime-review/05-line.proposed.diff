@@ -1,0 +1,453 @@
+diff --git a/api/_phone-command.mjs b/api/_phone-command.mjs
+--- a/api/_phone-command.mjs
++++ b/api/_phone-command.mjs
+@@ -1,3 +1,5 @@
++import { isDeepStrictEqual } from "node:util";
++import { applyPhoneAction } from "./_phone-action.mjs";
+ import { phoneJson, phoneBearer } from "./_phone-preview.mjs";
+ // Reviewed #623 transaction core. Only the preview adapter supplies auth and database ports.
+ import { carryOtherTickets } from "./_phone-issuer.mjs";
+@@ -24,7 +26,54 @@
+     key(b.store) && key(b.desk) && /^\d{4}-\d\d-\d\d$/.test(b.day) &&
+     uuid(b.offerId) && uuid(b.operationId) && instant(b.offeredAt) && instant(b.until) && b.offeredAt < b.until;
+ }
+-function eligibility(config, data, store, day, row, person) {
++const lineActions=["join-line","back-line","lunch-line","away-line","leave-desk","lunch-desk"];
++function validLine(b){
++  if(!b || b.store!=="fixture" || !lineActions.includes(b.action)) return false;
++  let fields=["store","action","day"];
++  if(b.action!=="join-line"){
++    fields.push("status","statusAt","joinedAt");
++    if(!instant(b.statusAt)||!instant(b.joinedAt)) return false;
++    if(b.action.endsWith("-desk")){
++      fields.push("desk","at");
++      if(!instant(b.at)||!key(b.desk)) return false;
++    }
++  }
++  return Object.keys(b).sort().join()===fields.sort().join() && typeof b.day==="string";
++}
++async function moveLine(single,user,id,q,row,person,b,config,cancelled){
++  const members=row.line.filter(x=>x.id===person);
++  const desks=Object.keys(row.stations||{}).filter(k=>row.stations[k]?.id===person);
++  const sits=(row.sits||[]).filter(x=>x.id===person&&!x.out);
++  const seated=b.action.endsWith("-desk");
++  if(members.length!==(b.action==="join-line"?0:1)||desks.length!==Number(seated)||sits.length!==Number(seated)) return refuse();
++  if(seated && (desks[0]!==b.desk || row.stations[b.desk].at!==b.at ||
++      String(sits[0].st)!==b.desk || sits[0].in!==b.at)) return refuse();
++  const m=members[0];
++  if(m && (m.test || m.status!==b.status || m.statusAt!==b.statusAt || m.joinedAt!==b.joinedAt ||
++      !(b.action==="back-line"?["lunch","away"]:["waiting"]).includes(m.status))) return refuse();
++  if(cancelled()) return refuse();
++  const hit=await single("select * from offer_private.line_move($1,$2,$3,$4,$5)",[user,id,q.pos,q.writer,b.action]);
++  if(!hit || cancelled()) return refuse();
++  const now=hit.event_at;
++  let next;
++  if(b.action==="join-line"){
++    const r=match(row.roster,person), label=r.label||r.name;
++    next={...row,line:[...row.line,{id:person,label,joinedAt:now,status:"waiting",statusAt:now}],
++      history:[...(row.history||[]),{t:now,action:"signed-in",id:person,who:label,by:"self"}]};
++  }else{
++    const result=applyPhoneAction(config,b.store,row,person,b.action,now);
++    if(!result.changed) return refuse();
++    next=result.row;
++    if(["lunch-line","away-line","lunch-desk"].includes(b.action)){
++      for(const [desk,o] of Object.entries(next.offers||{})){
++        if(o?.id===person) next.offers[desk]={id:null,at:o.at,passed:o.passed||[]};
++      }
++    }
++  }
++  if(!isDeepStrictEqual(next,hit.updated)) return refuse();
++  return {state:"changed",action:b.action,store:b.store,day:b.day,at:now};
++}
++function eligibility(config, data, store, day, row, person, lineOnly) {
+   const st = match(config?.stores, store);
+   const p = match(data?.roster, person);
+   const role = p && match(config?.roles, p.roleId);
+@@ -39,6 +88,7 @@
+       data.roster.filter(x => norm(x?.name) === name).length !== 1 ||
+       (data.departed || []).some(x => norm(x?.name) === name) ||
+       (data.excluded || []).some(x => norm(x) === name)) return "ineligible";
++  if(lineOnly) return null; // The standard gates seating, never joining or returning.
+   const thresholds = st.thresholds || {};
+   const standard = thresholds.green !== undefined || thresholds.yellow !== undefined
+     ? thresholds.green ?? 20 : thresholds.phone?.green ?? 25;
+@@ -82,8 +132,10 @@
+   const app = async k => (await single("select * from offer_private.settings($1)", [k]))?.value;
+   const config = await app("lpc:config:v2");
+   const data = await app("lpc:store:" + store + ":v2");
+-  const reason = eligibility(config, data, store, day, row, person);
++  const lineOnly=lineActions.includes(b.action);
++  const reason = eligibility(config, data, store, day, row, person,lineOnly);
+   if (reason) return refuse(reason);
++  if(lineOnly) return moveLine(single,user,id,q,row,person,b,config,cancelled);
+   const args = [id, user, person];
+   // Only a trusted issuer in the same transaction as the queue write can
+   // create a reviewable ticket. Even an identical public tuple is insufficient.
+@@ -126,7 +178,7 @@
+   return recorded && recorded.accepted_at < new Date(until) ? ack(recorded.accepted_at) : refuse("expired");
+ }
+
+-export function makeOfferHandler({ auth, pool, receiptPool, demoStore }) {
++export function makeOfferHandler({ auth, pool, receiptPool, demoStore, lineOnly=false }) {
+   return async (req, res) => {
+     res.setHeader("Cache-Control", "private, no-store");
+     const send = (code, body) => res.status(code).json(body);
+@@ -136,7 +188,7 @@
+     let command;
+     try { command = typeof req.body === "string" ? JSON.parse(req.body) : req.body; }
+     catch { return send(400,refuse("invalid-command")); }
+-    if (!valid(command)) return send(400,refuse("invalid-command"));
++    if (!(lineOnly ? validLine(command) : valid(command))) return send(400,refuse("invalid-command"));
+     const bearer = phoneBearer(req.headers);
+     if (!bearer) return send(401,refuse("unauthorized"));
+     const cancelled = () => req.aborted || req.signal?.aborted || res.destroyed;
+@@ -149,7 +201,7 @@
+       await db.query(command.action===receipt ? "begin read only" : "begin isolation level read committed");
+       await db.query("set local lock_timeout='4s'; set local statement_timeout='5s'; set local idle_in_transaction_session_timeout='6s'");
+       const result = await decide(db,user,command,cancelled);
+-      if (result.state !== "accepted" || cancelled()) {
++      if (result.state !== (lineOnly?"changed":"accepted") || cancelled()) {
+         await db.query("rollback");
+         if (cancelled()) return send(409,refuse("cancelled"));
+         return send(result.state === "refused" ? 409 : 200,result);
+diff --git a/api/_phone-runtime.mjs b/api/_phone-runtime.mjs
+--- a/api/_phone-runtime.mjs
++++ b/api/_phone-runtime.mjs
+@@ -10,7 +10,7 @@
+   const url = new URL(dsn);
+   if (url.protocol !== "postgresql:" || url.username !== role || !url.password ||
+       url.host !== "db." + ref + ".supabase.co:5432" || url.pathname !== "/postgres" ||
+-      url.search || url.hash || !["phone_issue","phone_accept","phone_read"].includes(role))
++      url.search || url.hash || !["phone_issue","phone_accept","phone_read","phone_line"].includes(role))
+     throw Error("Invalid private connection");
+   return {host:url.hostname,port:5432,user:role,password:decodeURIComponent(url.password),
+     database:"postgres",ssl:{rejectUnauthorized:true,servername:url.hostname},
+@@ -34,6 +34,7 @@
+     p.on("error",()=>console.error("Phone preview idle connection closed"));
+     return p;
+   };
++  if(kind==="line") return {auth,pool:pool("phone_line",env.PHONE_LINE_DSN)};
+   return kind === "issue" ? {auth,pool:pool("phone_issue",env.PHONE_ISSUE_DSN)} :
+     {auth,pool:pool("phone_accept",env.PHONE_ACCEPT_DSN),receiptPool:pool("phone_read",env.PHONE_READ_DSN)};
+ }
+@@ -41,7 +42,7 @@
+ // Dependency injection is confined to server construction. No request can
+ // supply a project, Auth client, environment, database, or operation kind.
+ export function phoneRoute(kind, {env=process.env,pin=approvedPhoneDemo,ports=privatePorts}={}) {
+-  if (!["issue","offer"].includes(kind)) throw Error("Bad route");
++  if (!["issue","offer","line"].includes(kind)) throw Error("Bad route");
+   let handler;
+   return async (req,res)=>{
+     res.setHeader("Cache-Control","private, no-store");
+@@ -64,7 +65,7 @@
+       if (req.body.action!=="review-phone-offer" && req.body.store!=="fixture") return deny(403);
+       if (!handler) {
+         const make=kind==="issue"?makeIssuer:makeOfferHandler;
+-        handler=make({...ports(kind,env,pin),demoStore:env.PHONE_DEMO_STORE});
++        handler=make({...ports(kind,env,pin),lineOnly:kind==="line",demoStore:env.PHONE_DEMO_STORE});
+       }
+       return await handler(req,res);
+     } catch {
+diff --git a/api/web-phone-line.mjs b/api/web-phone-line.mjs
+new file mode 100644
+--- /dev/null
++++ b/api/web-phone-line.mjs
+@@ -0,0 +1,2 @@
++import { phoneRoute } from "./_phone-runtime.mjs";
++export default phoneRoute("line");
+diff --git a/src/phone-demo.mjs b/src/phone-demo.mjs
+--- a/src/phone-demo.mjs
++++ b/src/phone-demo.mjs
+@@ -37,3 +37,46 @@
+     } catch { return undefined; }
+   };
+ }
++
++// Only for the isolated authenticated rotation fixture. Keep one instance per
++// session above the card. A gesture passes its original confirmation snapshot.
++export function phoneLineControl({store,account,day,generation,current,getSession,transport=fetch},
++                                 enabled=phoneDemoFor) {
++  if (!enabled(store) || store!=="fixture" || !account || !day || generation==null) return undefined;
++  const same=()=>{
++    const s=current();
++    return enabled(store) && s?.account===account && s.store===store &&
++      s.day===day && s.generation===generation;
++  };
++  let pending=false;
++  return async (action,member,seat)=>{
++    if (pending || !same() || !["join-line","back-line","lunch-line","away-line","leave-desk","lunch-desk"].includes(action))
++      return {state:"ignored"};
++    const b={action,store,day};
++    if(action!=="join-line"){
++      if(!member) return {state:"ignored"};
++      const {status,statusAt,joinedAt}=member;
++      Object.assign(b,{status,statusAt,joinedAt});
++      if(action.endsWith("-desk")){
++        if(!seat) return {state:"ignored"};
++        Object.assign(b,{desk:String(seat.n),at:seat.at});
++      }
++    }
++    pending=true;
++    try {
++      const session=await getSession();
++      if(!same() || session?.user?.id!==account || !session.access_token) return {state:"ignored"};
++      const response=await transport("/api/web-phone-line",{method:"POST",mode:"same-origin",
++        cache:"no-store",redirect:"error",signal:AbortSignal.timeout(12000),
++        headers:{authorization:"Bearer "+session.access_token,"content-type":"application/json"},
++        body:JSON.stringify(b)});
++      const result=await response.json();
++      if(!same()) return {state:"ignored"};
++      if(response.ok && result?.state==="changed" && result.store===store && result.day===day &&
++          result.action===action && Number.isFinite(Date.parse(result.at))) return result;
++      return response.status>=400 && response.status<500 && result?.state==="refused"?
++        {state:"refused"}:{state:"unknown"};
++    } catch { return {state:same()?"unknown":"ignored"}; }
++    finally {pending=false;}
++  };
++}
+diff --git a/scripts/exact-web-phone/rights.proof.sql b/scripts/exact-web-phone/rights.proof.sql
+--- a/scripts/exact-web-phone/rights.proof.sql
++++ b/scripts/exact-web-phone/rights.proof.sql
+@@ -246,10 +246,80 @@
+ for each row execute function offer_private.guard_queue();
+
+ -- Abort setup if inherited or platform default grants defeat the intended boundary.
++grant usage on schema offer_private to phone_line;
++grant execute on function offer_private.lookup(uuid),offer_private.room(text,text,date),
++ offer_private.linked(uuid),offer_private.profile(uuid),offer_private.settings(text) to phone_line;
++
++-- No general row/JSON writer. Reconstruct only the actor's permitted transition.
++create function offer_private.line_move(actor uuid,room text,pos tid,rev text,act text)
++returns table(updated jsonb, event_at text)
++language plpgsql security definer set search_path=pg_catalog,pg_temp as $move$
++declare
++ r jsonb; person text; label text; m jsonb; i int; sit int; desk text;
++ evt jsonb; target text; ts text; o record;
++begin
++ if act is null or act not in ('join-line','lunch-line','away-line','back-line','leave-desk','lunch-desk') then return; end if;
++ select q.data into strict r from public.queue_public q where q.id=room and q.store='fixture'
++  and q.ctid=pos and q.xmin::text=rev for update;
++ select f.person_id into strict person from offer_private.linked(actor) f, offer_private.profile(actor) p
++  where f.store='fixture' and p.active and p.role in ('manager','overseer') and (p.pending or p.wants='associate');
++ select coalesce(nullif(x->>'label',''),x->>'name') into strict label from jsonb_array_elements(r->'roster') x where x->>'id'=person;
++ if exists(select 1 from jsonb_array_elements(r->'line') x where x->>'id'=person) then
++   select x,n-1 into strict m,i from jsonb_array_elements(r->'line') with ordinality a(x,n) where x->>'id'=person;
++   label:=m->>'label';
++ end if;
++ select key into desk from jsonb_each(r->'stations') where value->>'id'=person;
++ ts:=to_char(clock_timestamp() at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
++ if act='join-line' then
++   if m is not null or desk is not null then return; end if;
++   r:=jsonb_set(r,'{line}',(r->'line')||jsonb_build_array(jsonb_build_object(
++     'id',person,'label',label,'joinedAt',ts,'statusAt',ts,'status','waiting')));
++   evt:=jsonb_build_object('action','signed-in');
++ else
++   if m is null or (desk is not null)<>(act in ('leave-desk','lunch-desk')) then return; end if;
++   if act='back-line' then
++     if m->>'status' not in ('away','lunch') then return; end if;
++   elsif m->>'status' is distinct from 'waiting' then return;
++   end if;
++   if desk is not null then
++     select n-1 into strict sit from jsonb_array_elements(r->'sits') with ordinality a(x,n)
++       where x->>'id'=person and x->>'out' is null and x->>'st'=desk and x->>'in'=r->'stations'->desk->>'at';
++     r:=jsonb_set(r,'{stations}',(r->'stations')-desk);
++     r:=jsonb_set(r,array['sits',sit::text],(r->'sits'->sit)||jsonb_build_object('out',ts,'why',
++       case when act='lunch-desk' then 'lunch' else 'out' end));
++   end if;
++   if act<>'leave-desk' then
++     target:=case act when 'back-line' then 'waiting' when 'away-line' then 'away' else 'lunch' end;
++     evt:=case when target='waiting' then jsonb_build_object('action','back','from',coalesce(m->>'awayReason',m->>'status'))
++       else jsonb_build_object('action',target) end;
++     r:=jsonb_set(r,array['line',i::text],m||jsonb_build_object('status',target,'statusAt',ts,
++       'awayReason',nullif(target,'waiting')));
++     -- Remove only the paused person's live reservation. The Manager issues the next round.
++     if target<>'waiting' then
++       for o in select key,value from jsonb_each(r->'offers') where value->>'id'=person loop
++         r:=jsonb_set(r,array['offers',o.key],jsonb_build_object('id',null,'at',o.value->>'at','passed',coalesce(o.value->'passed','[]'::jsonb)));
++       end loop;
++     end if;
++   end if;
++ end if;
++ if evt is not null then
++   r:=jsonb_set(r,'{history}',coalesce(r->'history','[]'::jsonb)||jsonb_build_array(evt||jsonb_build_object('id',person,'who',label,'by','self','t',ts)));
++ end if;
++ update public.queue_public q set data=r,updated_at=greatest(clock_timestamp(),q.updated_at+interval '1 millisecond')
++   where q.id=room and q.ctid=pos and q.xmin::text=rev and q.qdate=(clock_timestamp() at time zone 'America/New_York')::date;
++ if not found then return; end if;
++ perform offer_private.carry(room,pos,rev::numeric);
++ return query select r,ts;
++end
++$move$;
++alter function offer_private.line_move(uuid,text,tid,text,text) owner to phone_internal;
++revoke all on function offer_private.line_move(uuid,text,tid,text,text) from public,anon,authenticated;
++grant execute on function offer_private.line_move(uuid,text,tid,text,text) to phone_line;
++
+ do $check$
+ declare r text;
+ begin
+- foreach r in array array['anon','authenticated','phone_issue','phone_accept','phone_read'] loop
++ foreach r in array array['anon','authenticated','phone_issue','phone_accept','phone_read','phone_line'] loop
+    if has_table_privilege(r,'offer_private.issuance','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+      or has_any_column_privilege(r,'offer_private.issuance','SELECT,INSERT,UPDATE')
+      or pg_has_role(r,'phone_internal','MEMBER')
+@@ -257,6 +327,7 @@
+      or exists (select from pg_proc p where p.pronamespace='offer_private'::regnamespace
+        and has_function_privilege(r,p.oid,'EXECUTE')
+        and not (case r
++         when 'phone_line' then p.proname in ('room','lookup','linked','profile','settings','line_move')
+          when 'phone_read' then p.proname='receipt'
+          when 'phone_issue' then p.proname in ('manager','precheck','room','config','target','mint','rotate','carry')
+          when 'phone_accept' then p.proname in ('room','lookup','linked','profile','settings','review','ticket','used','claim','record','carry')
+diff --git a/scripts/exact-web-phone/rehearse.local.sh b/scripts/exact-web-phone/rehearse.local.sh
+--- a/scripts/exact-web-phone/rehearse.local.sh
++++ b/scripts/exact-web-phone/rehearse.local.sh
+@@ -9,7 +9,7 @@
+ mkdir -m 700 "$root/socket"
+ initdb -D "$root/data" --auth-local=peer --auth-host=reject --no-locale -E UTF8 > "$root/init.log"
+ test "$(cat "$root/data/PG_VERSION")" = 17
+-for role in phone_issue phone_accept phone_read authenticated anon lab_legacy; do
++for role in phone_issue phone_accept phone_read phone_line authenticated anon lab_legacy; do
+   echo "lab $USER $role" >> "$root/data/pg_ident.conf"
+   echo "local all $role peer map=lab" >> "$root/hba"
+ done
+diff --git a/scripts/exact-web-phone/runtime-fixture.mjs b/scripts/exact-web-phone/runtime-fixture.mjs
+--- a/scripts/exact-web-phone/runtime-fixture.mjs
++++ b/scripts/exact-web-phone/runtime-fixture.mjs
+@@ -39,7 +39,7 @@
+   };
+   for (const handler of [offerRoute,issuerRoute]) await deny(handler,{},404);
+   let connections=0;
+-  for(const kind of ["issue","offer"]){
++  for(const kind of ["issue","offer","line"]){
+     const route=diff=>phoneRoute(kind,{pin,env:{...env,...diff},ports:()=>{connections++;throw Error("unexpected");}});
+     for(const diff of [{VERCEL_TARGET_ENV:"production"},{VERCEL_ENV:"production"},{VERCEL:"0"},{VERCEL_PROJECT_ID:"prj_other"},
+       {VITE_SUPABASE_URL:"https://other.invalid"},{VITE_VERCEL_ENV:"production"},{VITE_VERCEL_URL:"elsewhere.vercel.app"},
+diff --git a/scripts/exact-web-phone/run.local.mjs b/scripts/exact-web-phone/run.local.mjs
+--- a/scripts/exact-web-phone/run.local.mjs
++++ b/scripts/exact-web-phone/run.local.mjs
+@@ -1,6 +1,6 @@
+ import { makePhoneAttempt } from "../../src/phone-attempt.mjs";
+-import { phoneReviewer } from "../../src/phone-demo.mjs";
+-import { enabled, testGuards, makeIssuer, makeOfferHandler } from "./runtime-fixture.mjs";
++import { phoneLineControl, phoneReviewer } from "../../src/phone-demo.mjs";
++import { guarded, enabled, testGuards, makeIssuer, makeOfferHandler } from "./runtime-fixture.mjs";
+ // Only a new disposable database on a private, peer-authenticated local socket.
+ import assert from "node:assert/strict";
+ import { readFileSync, statSync } from "node:fs";
+@@ -24,7 +24,7 @@
+ await admin.query("create database " + database);
+ const pool = new pg.Pool({...options,database});
+ // Only create roles in this fresh, isolated lab cluster.
+-const ids=["phone_issue","phone_accept","phone_read","anon","authenticated","lab_legacy"];
++const ids=["phone_issue","phone_accept","phone_read","phone_line","anon","authenticated","lab_legacy"];
+ const created=[];
+ const ports=Object.fromEntries(ids.map(user=>[user,new pg.Pool({...options,database,user})]));
+ const query = (sql,args) => pool.query(sql,args);
+@@ -339,6 +339,95 @@
+   assert.ok(!JSON.stringify(rolled.data).includes(fields.offerId));
+   assert.equal((await call(accept(fields))).state,"accepted");
+   console.log("PASS actual proposed Manager effect, concurrent ticks and one atomic issue, quiet repeat, no fallback, auth/lock fences and rollback");
++  {
++  await seed({...empty,line:[]});
++  const line=guarded("line",{demoStore:store,auth:who,pool:ports.phone_line});
++  const move=async(body,token="mine")=>line({method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body},
++    {setHeader(){},status(){return this},json(x){return x}});
++  const join={action:"join-line",store,day};
++  const snapshot=async action=>{
++    const {data:r}=await state(),{status,statusAt,joinedAt}=r.line[0];
++    return {action,store,day,status,statusAt,joinedAt,...(action.endsWith("-desk")?{desk,at:r.stations[desk].at}:{})};
++  };
++  const initial=await state();
++  for(const b of [{...join,person:"worker"},{...join,store:"other"},{...join,day:"2000-01-01"},{...join,action:"take-desk"}])
++    assert.equal((await move(b)).state,"refused");
++  for(const t of ["peer","manager","invalid"]) assert.equal((await move(join,t)).state,"refused");
++  assert.equal((await call(join)).state,"refused");
++  assert.deepEqual(await state(),initial);
++  const joined=await Promise.all([move(join),move(join)]);
++  assert.deepEqual(joined.map(r=>r.state).sort(),["changed","refused"]);
++  assert.equal((await state()).data.history.filter(e=>e.action==="signed-in").length,1);
++  await tick(input);
++  const {state:ready,...off}=await call(review);
++  assert.equal(ready,"offered");
++  const away=await snapshot("away-line");
++  assert.equal((await move(away)).state,"changed");
++  await deny(accept(off));
++  assert.equal((await move(away)).state,"refused");
++  const back=await snapshot("back-line");
++  assert.equal((await move(back)).state,"changed");
++  await deny(accept(off));
++  assert.equal((await move(back)).state,"refused");
++  await tick(input);
++  const {state:again,...newOffer}=await call(review);
++  assert.equal(again,"offered");assert.notEqual(newOffer.offerId,off.offerId);
++  const command=accept(newOffer);
++  assert.equal((await call(command)).state,"accepted");
++  const lunch=await snapshot("lunch-desk");
++  assert.equal((await move({...lunch,at:new Date(0).toISOString()})).state,"refused");
++  assert.equal((await move(lunch)).state,"changed");
++  const paused=(await state()).data;
++  assert.equal(paused.sits.at(-1).why,"lunch");assert.equal(paused.line[0].status,"lunch");
++  assert.equal((await call(receipt(command))).state,"accepted");
++  assert.equal((await move(await snapshot("back-line"))).state,"changed");
++  await tick(input);
++  const {state:ok,...last}=await call(review);
++  assert.equal(ok,"offered");assert.equal((await call(accept(last))).state,"accepted");
++  assert.equal((await move(lunch)).state,"refused");
++  assert.equal((await move(await snapshot("leave-desk"))).state,"changed");
++  assert.equal((await state()).data.sits.at(-1).why,"out");
++  assert.equal((await move(await snapshot("lunch-line"))).state,"changed");
++  const ret=await snapshot("back-line");
++  await query("update profiles set active=false where id=$1",[me]);
++  assert.equal((await move(ret)).state,"refused");
++  await query("update profiles set active=true where id=$1",[me]);
++  assert.equal((await move(ret)).state,"changed");
++  const context={account:me,day,store,generation:1};
++  let lostReply=false;
++  const sent=[];
++  const opts={...context,current:()=>context,getSession:async()=>({user:{id:me},access_token:"mine"}),
++    transport:async(path,init)=>{
++      assert.equal(path,"/api/web-phone-line");
++      const b=JSON.parse(init.body);
++      sent.push(b);
++      const result=await move(b,init.headers.authorization.slice(7));
++      if(lostReply) throw Error("lost");
++      return Response.json(result,{status:result.state==="changed"?200:409});
++    }};
++  assert.equal(phoneLineControl(opts),undefined);
++  const use=phoneLineControl(opts,enabled);
++  await seed({...empty,line:[]});
++  const [firstJoin,dup]=await Promise.all([use("join-line"),use("join-line")]);
++  assert.equal(firstJoin.state,"changed");assert.equal(dup.state,"ignored");
++  assert.deepEqual(sent,[join]);
++  await tick(input);
++  const {state:offeredNow,...active}=await call(review);
++  assert.equal(offeredNow,"offered");
++  assert.equal((await call(accept(active))).state,"accepted");
++  const live=(await state()).data;
++  assert.equal((await use("lunch-desk",live.line[0],{n:desk,at:live.stations[desk].at})).state,"changed");
++  lostReply=true;
++  assert.equal((await use("back-line",(await state()).data.line[0])).state,"unknown");
++  assert.equal(sent.length,3);
++  assert.equal((await state()).data.line[0].status,"waiting");
++  context.generation++;
++  assert.equal((await use("away-line",(await state()).data.line[0])).state,"ignored");
++  assert.equal(sent.length,3);
++  console.log("PASS Phone controls through SDK auth stub and actual handler, double press, lost return reply, readback, session change");
++  assert.deepEqual(await untouched(),before);
++  console.log("PASS web join race, rotation, pause invalidation, return, reissue, real accept, atomic lunch, original receipt, seat return, stale seat, revoke, other room/store untouched");
++  }
+   const colleague={id:"another",name:"Terry Sample",label:"Terry S.",roleId:"sell"};
+   const two={...empty,roster:[agent,colleague],line:[...empty.line,{id:colleague.id,label:colleague.label,status:"waiting"}]};
+   await query("update app_data set value=$1 where key=$2",[{...data,roster:two.roster},key]);
+@@ -385,8 +474,10 @@
+     assert.deepEqual(identity,{current_user:name,session_user:name});
+     await no(p,"select * from offer_private.issuance");
+     await no(p,"update offer_private.issuance set operation_id=null");
++    if(name!=="phone_line") await no(p,"select * from offer_private.line_move(null,null,null,null,null)");
++    if(name==="phone_line") await no(p,"select * from offer_private.claim(null,null,null,null,null,null,null)");
+     if(name!=="phone_issue") await no(p,"select * from offer_private.config()");
+-    if(name!=="phone_accept") await no(p,"select * from offer_private.lookup($1)",[me]);
++    if(name!=="phone_accept" && name!=="phone_line") await no(p,"select * from offer_private.lookup($1)",[me]);
+     if(name!=="phone_read") await no(p,"select * from offer_private.receipt(null,null,null,null,null,null,null)");
+     if(name==="phone_issue"||name==="phone_accept")
+       assert.equal((await p.query("select * from offer_private.room('elsewhere','other',$1)",[day])).rowCount,0);

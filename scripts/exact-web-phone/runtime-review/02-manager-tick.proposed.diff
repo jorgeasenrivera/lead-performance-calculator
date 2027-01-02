@@ -1,0 +1,32 @@
+diff --git a/src/Manager.jsx b/src/Manager.jsx
+index c1ef876..aaa0840 100644
+--- a/src/Manager.jsx
++++ b/src/Manager.jsx
+@@ -43,6 +43,7 @@ import { stationPlanOf, claimStation, releaseStation, coverLineOf,
+ import { stationGate, needsOverride } from "../api/_station-gate.mjs";
+ import { occupancy, attribution, personDay } from "../api/_station-day.mjs";
+ import { homeLinkFor } from "../api/_people-link.mjs";
++import { phoneDemoFor } from "./phone-demo.mjs";
+ import { roomListOf, openRoom, roomsOf, hoursOf, DAY_KEYS, DAY_SHORT, VIEW_ROOMS, viewRoomsOf, viewSwitchesOf, withRoom } from "../api/_rooms.mjs";
+ import { liveEnvelope } from "../api/_live-standing.mjs";
+ import { registrationBody } from "../api/_device.mjs";
+@@ -3046,6 +3047,19 @@ function useStationRoom({ config, store, data, row, date, userName, onRow, nameO
+       if (rolling.current || busy) return;
+       rolling.current = true;
+       try {
++        // The server rolls the current locked row. A failed response never
++        // falls through to browser issuance. Manual seating stays independent.
++        if (phoneDemoFor(store.id)) {
++          if (!roomsOf(config, store.id).line) return;
++          const reply = await apiCall("/api/roll-phone-offers", {
++            method: "POST", body: { action: "roll-phone-offers", store: store.id, day: date },
++          });
++          if (!gone && reply?.state === "changed" && onRow) {
++            const current = await loadQueueRow(store.id, date, "line");
++            if (!gone && current) onRow(current);
++          }
++          return;
++        }
+         let moved = false;
+         const got = await mutateQueueRow(store.id, date, (cur) => {
+           const r = rollOffers(cur || {}, plan, Date.now(), { skip: [TEST_ID] });

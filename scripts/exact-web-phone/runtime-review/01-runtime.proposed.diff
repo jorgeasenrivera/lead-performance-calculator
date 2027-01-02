@@ -1,0 +1,495 @@
+diff --git a/api/_phone-command.mjs b/api/_phone-command.mjs
+new file mode 100644
+index 0000000..41a8c7c
+--- /dev/null
++++ b/api/_phone-command.mjs
+@@ -0,0 +1,169 @@
++import { phoneJson, phoneBearer } from "./_phone-preview.mjs";
++// Reviewed #623 transaction core. Only the preview adapter supplies auth and database ports.
++import { carryOtherTickets } from "./_phone-issuer.mjs";
++import { localClock, roomsOf } from "./_rooms.mjs";
++import { norm } from "./_report-parsers.mjs";
++import { TEST_ID } from "./_store-keys.mjs";
++import { stationGate } from "./_station-gate.mjs";
++import { OFFER_MS, offerOf, openSit, roomInUse, seatsOf, stationModeOf, stationOf,
++  stationPlanOf, takeOffer, waitingFor } from "./_stations.mjs";
++
++const review = "review-phone-offer", accept = "accept-phone-offer", receipt = "phone-offer-receipt";
++const uuid = v => typeof v === "string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(v);
++const key = v => typeof v === "string" && /^[a-zA-Z0-9_-]{1,96}$/.test(v);
++const instant = v => typeof v === "string" && Number.isFinite(Date.parse(v)) && new Date(v).toISOString() === v;
++const one = list => list?.length === 1 ? list[0] : null;
++const match = (list, id) => Array.isArray(list) && one(list.filter(v => v?.id === id));
++const refuse = (why = "unavailable") => ({ state: "refused", why });
++const scopeKeys = ["store","day","offerId","desk","offeredAt","until"];
++function valid(b) {
++  if (!b || typeof b !== "object" || Array.isArray(b)) return false;
++  if (b.action === review) return Object.keys(b).length === 1;
++  return [accept, receipt].includes(b.action) &&
++    Object.keys(b).sort().join() === [...scopeKeys,"operationId","action"].sort().join() &&
++    key(b.store) && key(b.desk) && /^\d{4}-\d\d-\d\d$/.test(b.day) &&
++    uuid(b.offerId) && uuid(b.operationId) && instant(b.offeredAt) && instant(b.until) && b.offeredAt < b.until;
++}
++function eligibility(config, data, store, day, row, person) {
++  const st = match(config?.stores, store);
++  const p = match(data?.roster, person);
++  const role = p && match(config?.roles, p.roleId);
++  const here = match(row.roster, person);
++  const name = norm(p?.name);
++  if (!st || !roomsOf(config, store).line || !roomInUse(config, store, row) ||
++      (st.stationMode != null && st.stationMode !== "rotation") || stationModeOf(config, store) !== "rotation" ||
++      row.closed || row.closedAt || row.open === false || !Array.isArray(row.line)) return "room-unavailable";
++  if (!role || !p.roleId || role.coaching === false || role.tracked === false || p.active === false || p.test ||
++      !here || here.test || !name || norm(here.name) !== name ||
++      (data.__storeId != null && data.__storeId !== store) ||
++      data.roster.filter(x => norm(x?.name) === name).length !== 1 ||
++      (data.departed || []).some(x => norm(x?.name) === name) ||
++      (data.excluded || []).some(x => norm(x) === name)) return "ineligible";
++  const thresholds = st.thresholds || {};
++  const standard = thresholds.green !== undefined || thresholds.yellow !== undefined
++    ? thresholds.green ?? 20 : thresholds.phone?.green ?? 25;
++  const grace = st.graceDays ?? 10;
++  const reports = data.months?.[day.slice(0,7)]?.stats;
++  const stats = reports && Object.hasOwn(reports, name) ? reports[name] : null;
++  if ((reports != null && (typeof reports !== "object" || Array.isArray(reports))) ||
++      (stats != null && (typeof stats !== "object" || Array.isArray(stats))) ||
++      !Number.isFinite(standard) || standard < 0 || !Number.isInteger(grace) || grace < 0 ||
++      (stats && [stats.phoneLeads, stats.phoneUnits].some(v => v != null && (!Number.isFinite(v) || v < 0))) ||
++      (stats?.phoneLeads >= 10 && stats.phoneUnits == null)) return "invalid-standard";
++  return stationGate({ stats, standard, inGrace: Number(day.slice(-2)) <= grace }).ok ? null : "below-standard";
++}
++
++// Run inside one transaction on a private, server-only connection. The
++// verified auth subject, not request JSON, selects the linked salesperson.
++async function decide(db, user, b, cancelled) {
++  const single = async (sql, args) => one((await db.query(sql, args)).rows);
++  if (b.action===receipt) {
++    if(b.store!=="fixture") return refuse();
++    const hit=await single("select * from offer_private.receipt($1,$2,$3,$4,$5,$6,$7)",
++      [user,b.store+":"+b.day,b.offerId,b.operationId,b.desk,b.offeredAt,b.until]);
++    if(!hit) return {state:"unknown"};
++    const {action,...scope}=b;
++    return {state:"accepted",...scope,acceptedAt:hit.accepted_at.toISOString()};
++  }
++  const links = await single("select * from offer_private.lookup($1)", [user]);
++  const store = links?.store, person = links?.person_id;
++  if (store !== "fixture" || !key(store) || !key(person) || person === TEST_ID) return refuse("unauthorized");
++  const day = (await single("select (clock_timestamp() at time zone 'America/New_York')::date::text as day")).day;
++  const id = store + ":" + day;
++  if (b.action !== review && (b.store !== store || b.day !== day)) return refuse("scope-changed");
++  const q = await single(`select * from offer_private.room($1,$2,$3)`, [id, store, day]);
++  const current = await single("select * from offer_private.linked($1)", [user]);
++  if (current?.store !== store || current.person_id !== person) return refuse("unauthorized");
++  const profile = await single("select * from offer_private.profile($1)", [user]);
++  if (!profile?.active || !["manager","overseer"].includes(profile.role) || !(profile.pending || profile.wants === "associate"))
++    return refuse("unauthorized");
++  const row = q?.data;
++  if (row?.store !== store || row?.date !== day) return refuse("scope-changed");
++  const app = async k => (await single("select * from offer_private.settings($1)", [k]))?.value;
++  const config = await app("lpc:config:v2");
++  const data = await app("lpc:store:" + store + ":v2");
++  const reason = eligibility(config, data, store, day, row, person);
++  if (reason) return refuse(reason);
++  const args = [id, user, person];
++  // Only a trusted issuer in the same transaction as the queue write can
++  // create a reviewable ticket. Even an identical public tuple is insufficient.
++  const ticket = await single(`select *, writer::text as xid from offer_private.${b.action===review?"review($1,$2,$3,$4,$5)":"ticket($1,$2,$3,$4)"}`, b.action === review ? [...args,q.writer,q.pos] : [...args,b.offerId]);
++  if (!ticket) return refuse("offer-changed");
++  const scope = {store, day, offerId:ticket.offer_id, desk:ticket.desk, offeredAt:ticket.starts, until:ticket.ends};
++  if (b.action !== review && scopeKeys.some(k => b[k] !== scope[k])) return refuse("offer-changed");
++  const clock = await single("select clock_timestamp() as at, pg_current_xact_id()::text as xid");
++  const now = clock.at.getTime();
++  if (localClock(clock.at).day !== day) return refuse("scope-changed");
++  const ack = time => ({state:"accepted", ...scope, operationId:b.operationId, acceptedAt:time.toISOString()});
++  if (ticket.operation_id) return ticket.operation_id === b.operationId ? ack(ticket.accepted_at) : refuse("consumed");
++
++  const {desk, offeredAt, until} = scope;
++  const offer = offerOf(row, desk);
++  const age = globalThis.BigInt(clock.xid) - globalThis.BigInt(ticket.xid);
++  if (!key(desk) || !instant(offeredAt) || !instant(until) ||
++      age < 0n || age >= 2147483648n || globalThis.BigInt(ticket.xid) % 4294967296n !== globalThis.BigInt(q.writer) ||
++      ticket.tuple_id !== q.pos || offer?.id !== person || offer.at !== offeredAt || offer.until !== until ||
++      Date.parse(until) - Date.parse(offeredAt) > OFFER_MS ||
++      now < Date.parse(offeredAt) || now >= Date.parse(until)) return refuse("offer-changed");
++  const seat = one(seatsOf(stationPlanOf(config, store)).filter(s => String(s.n) === desk));
++  const p = match(row.line, person);
++  if (Object.values(row.offers).filter(item => item?.id === person).length !== 1 ||
++      (row.stations !== undefined && (!row.stations || typeof row.stations !== "object" || Array.isArray(row.stations))) ||
++      (row.sits !== undefined && !Array.isArray(row.sits))) return refuse("invalid-room");
++  if (!seat || row.stations?.[desk] || stationOf(row, person) != null || openSit(row, person) ||
++      !p || p.test || (p.status !== undefined && p.status !== "waiting") || !waitingFor(row).includes(p)) return refuse("not-eligible");
++  if (b.action === review) return {state:"offered", ...scope};
++  if (await single("select * from offer_private.used($1,$2)", [user,b.operationId]))
++    return refuse("operation-reused");
++  if (cancelled()) return refuse("cancelled");
++  const claim = takeOffer(row, desk, {id: person, label: p.label || ""}, clock.at.toISOString());
++  if (!claim.changed) return refuse("offer-changed");
++  // Preserve untouched JSONB in PostgreSQL, including numbers unsafe in JS.
++  const result = await single(`select * from offer_private.claim($1,$2,$3,$4,$5,$6,$7)`, [id,store,day,desk,claim.row.stations[desk],claim.row.sits.at(-1),ticket.offer_id]);
++  if (!result || cancelled()) return refuse("offer-changed");
++  await carryOtherTickets(db,id,q);
++  const recorded = await single(`select * from offer_private.record($1,$2,$3)`, [ticket.offer_id,b.operationId,day]);
++  return recorded && recorded.accepted_at < new Date(until) ? ack(recorded.accepted_at) : refuse("expired");
++}
++
++export function makeOfferHandler({ auth, pool, receiptPool, demoStore }) {
++  return async (req, res) => {
++    res.setHeader("Cache-Control", "private, no-store");
++    const send = (code, body) => res.status(code).json(body);
++    if (demoStore !== "fixture") return send(403,refuse());
++    if (req.method !== "POST") return send(405,refuse("post-only"));
++    if (!phoneJson(req.headers)) return send(415,refuse("json-only"));
++    let command;
++    try { command = typeof req.body === "string" ? JSON.parse(req.body) : req.body; }
++    catch { return send(400,refuse("invalid-command")); }
++    if (!valid(command)) return send(400,refuse("invalid-command"));
++    const bearer = phoneBearer(req.headers);
++    if (!bearer) return send(401,refuse("unauthorized"));
++    const cancelled = () => req.aborted || req.signal?.aborted || res.destroyed;
++    let db, committing = false, discard = false;
++    try {
++      const verified = await auth.getUser(bearer);
++      const user = verified?.data?.user?.id;
++      if (verified?.error || !uuid(user)) return send(401,refuse("unauthorized"));
++      db = await (command.action===receipt ? receiptPool : pool).connect();
++      await db.query(command.action===receipt ? "begin read only" : "begin isolation level read committed");
++      await db.query("set local lock_timeout='4s'; set local statement_timeout='5s'; set local idle_in_transaction_session_timeout='6s'");
++      const result = await decide(db,user,command,cancelled);
++      if (result.state !== "accepted" || cancelled()) {
++        await db.query("rollback");
++        if (cancelled()) return send(409,refuse("cancelled"));
++        return send(result.state === "refused" ? 409 : 200,result);
++      }
++      committing = true;
++      await db.query("commit");
++      return send(200,result);
++    } catch (error) {
++      discard = !!db;
++      if (db && !committing) await db.query("rollback").catch(() => {});
++      if (committing && error?.code === "P7001" && !res.headersSent && !res.destroyed)
++        return send(409,refuse("expired"));
++      if (!res.headersSent && !res.destroyed)
++        return send(503,{state: committing ? "unknown" : "unavailable"});
++    } finally { db?.release(discard); }
++  };
++}
+diff --git a/api/_phone-issuer.mjs b/api/_phone-issuer.mjs
+new file mode 100644
+index 0000000..715a25d
+--- /dev/null
++++ b/api/_phone-issuer.mjs
+@@ -0,0 +1,89 @@
++import { phoneJson, phoneBearer } from "./_phone-preview.mjs";
++// Reviewed #623 transaction core. Only the preview adapter supplies auth and database ports.
++import { localClock, roomsOf } from "./_rooms.mjs";
++import { TEST_ID } from "./_store-keys.mjs";
++import { rollOffers, stationPlanOf, stationModeOf, tightenPlan, seatsOf } from "./_stations.mjs";
++
++const issue = "select * from offer_private.mint($1,$2,$3,$4)\n";
++const safe = s => typeof s==="string" && /^[a-z0-9][a-z0-9_-]{0,95}$/i.test(s);
++const refused = {state:"refused"};
++
++// In a trusted write, only surviving offers previously attested on *this
++// precise old tuple* may be carried. A carry gets a new review ID. No old
++// acknowledgement is reused and no legacy unverified round is adopted.
++export async function carryOtherTickets(db,id,oldRow) {
++  await db.query(`select * from offer_private.carry($1,$2,$3)`,[id,oldRow.pos,oldRow.writer]);
++}
++
++async function roll(db,user,store,day) {
++  const id=store+":"+day;
++  const one=async (sql,args)=>(await db.query(sql,args)).rows[0];
++  // Preliminary authority check before taking any room lock. Recheck under lock.
++  const mayRoll=async lock=>!!await one(lock ? "select * from offer_private.manager($1,$2)" : "select * from offer_private.precheck($1,$2)",[user,store]);
++  if(!await mayRoll(false)) return refused;
++  const q=await one(`select * from offer_private.room($1,$2,$3)`,[id,store,day]);
++  if(!q || !await mayRoll(true)) return refused;
++  const cfg=(await one("select * from offer_private.config()"))?.value;
++  const stores=cfg?.stores?.filter(st=>st?.id===store);
++  const row=q.data;
++  if(stores?.length!==1 || !roomsOf(cfg,store).line ||
++     (stores[0].stationMode!=null && stores[0].stationMode!=="rotation") ||
++     stationModeOf(cfg,store)!=="rotation" || row?.store!==store || row.date!==day ||
++     row.closed || row.closedAt || row.open===false || !Array.isArray(row.line)) return refused;
++  const plan=tightenPlan(stationPlanOf(cfg,store));
++  const seats=seatsOf(plan).map(s=>String(s.n));
++  if(seats.some(n=>!safe(n)) || new Set(seats).size!==seats.length) return refused;
++  const at=(await one("select clock_timestamp() as t")).t;
++  if(localClock(at).day!==day) return refused;
++  const result=rollOffers(row,plan,at.getTime(),{skip:[TEST_ID]});
++  if(!result.changed) return {state:"unchanged"};
++  const offers=result.row.offers;
++  // Use JSONB equality as well: object key order from a round-trip can differ.
++  const changed=await one(`select * from offer_private.rotate($1,$2,$3,$4)`,
++    [id,offers,q.pos,q.writer]);
++  if(!changed) return {state:"unchanged"};
++  await carryOtherTickets(db,id,q);
++  for(const [desk,o] of Object.entries(offers)) {
++    // A timer tick preserving a legacy offer is not a new issuance.
++    const prior=row.offers?.[desk];
++    if(!o.id || o.at!==at.toISOString() ||
++       (prior?.id===o.id && prior.at===o.at && prior.until===o.until)) continue;
++    const link=await one("select * from offer_private.target($1,$2)",[store,o.id]);
++    if(!link) continue; // Native/Manager access remains unchanged for unlinked people.
++    const ticket=await db.query(issue,[id,desk,link.user_id,o.id]);
++    if(ticket.rowCount!==1) throw Error("issuance not bound");
++  }
++  return {state:"changed"};
++}
++
++export function makeIssuer({auth,pool,demoStore}) {
++  return async (req,res)=>{
++    res.setHeader("Cache-Control","private, no-store");
++    const send=(status,payload)=>res.status(status).json(payload);
++    if(demoStore!=="fixture" || req.body?.store!==demoStore) return send(403,refused);
++    if(req.method!=="POST") return send(405,refused);
++    if (!phoneJson(req.headers)) return send(415,refused);
++    const body=req.body;
++    if(!body || Object.keys(body).sort().join()!=="action,day,store" ||
++       body.action!=="roll-phone-offers" || !safe(body.store) ||
++       typeof body.day!=="string" || !/^\d{4}-\d\d-\d\d$/.test(body.day)) return send(400,refused);
++    const jwt=phoneBearer(req.headers);
++    if(!jwt) return send(401,refused);
++    let db,discard=false,committing=false;
++    try {
++      const who=await auth.getUser(jwt);
++      if(who?.error || !who?.data?.user?.id) return send(401,refused);
++      db=await pool.connect();
++      await db.query("begin isolation level read committed");
++      await db.query("set local lock_timeout='4s'; set local statement_timeout='5s'; set local idle_in_transaction_session_timeout='6s'");
++      const result=await roll(db,who.data.user.id,body.store,body.day);
++      committing=result.state==="changed";
++      await db.query(committing?"commit":"rollback");
++      return send(result.state==="refused"?403:200,result);
++    } catch {
++      discard=!!db;
++      if(db && !committing) await db.query("rollback").catch(()=>{});
++      if(!res.headersSent && !res.destroyed) return send(503,{state:committing?"unknown":"unavailable"});
++    } finally {db?.release(discard);}
++  };
++}
+diff --git a/api/_phone-preview.mjs b/api/_phone-preview.mjs
+new file mode 100644
+index 0000000..69f7b37
+--- /dev/null
++++ b/api/_phone-preview.mjs
+@@ -0,0 +1,23 @@
++// Public, non-secret pins. No approved deployment exists. A future change must
++// pin the isolated Supabase ref and dedicated Vercel project in reviewed code.
++export const approvedPhoneDemo = null;
++
++export function previewMatches(pin, stage, deployment, projectURL, host, store) {
++  return !!pin && typeof pin.ref === "string" && /^[a-z]{20}$/.test(pin.ref) &&
++    typeof pin.project === "string" && /^prj_[a-zA-Z0-9]+$/.test(pin.project) &&
++    stage === "preview" && typeof deployment === "string" &&
++    /^[a-z0-9-]+\.vercel\.app$/.test(deployment) && host === deployment &&
++    projectURL === "https://" + pin.ref + ".supabase.co" && store === "fixture";
++}
++
++export function phoneJson(headers) {
++  const type=headers["content-type"];
++  return typeof type==="string" && type.split(";",1)[0].trimEnd().toLowerCase()==="application/json";
++}
++
++export function phoneBearer(headers) {
++  const value=headers.authorization;
++  if(typeof value!=="string" || !value.startsWith("Bearer ")) return null;
++  const token=value.slice(7);
++  return token.length && token.length<=8192 && !/\s/.test(token) ? token : null;
++}
+diff --git a/api/_phone-runtime.mjs b/api/_phone-runtime.mjs
+new file mode 100644
+index 0000000..5cd09ee
+--- /dev/null
++++ b/api/_phone-runtime.mjs
+@@ -0,0 +1,74 @@
++import pg from "pg";
++import { createClient } from "@supabase/supabase-js";
++import { approvedPhoneDemo, previewMatches, phoneJson, phoneBearer } from "./_phone-preview.mjs";
++import { makeOfferHandler } from "./_phone-command.mjs";
++import { makeIssuer } from "./_phone-issuer.mjs";
++
++// Only direct, role-matched TLS connections. Reject URI parameters, pools,
++// alternate hosts and implicit PG* connection defaults.
++export function connectionConfig(dsn, role, ref) {
++  const url = new URL(dsn);
++  if (url.protocol !== "postgresql:" || url.username !== role || !url.password ||
++      url.host !== "db." + ref + ".supabase.co:5432" || url.pathname !== "/postgres" ||
++      url.search || url.hash || !["phone_issue","phone_accept","phone_read"].includes(role))
++    throw Error("Invalid private connection");
++  return {host:url.hostname,port:5432,user:role,password:decodeURIComponent(url.password),
++    database:"postgres",ssl:{rejectUnauthorized:true,servername:url.hostname},
++    max:2, connectionTimeoutMillis:3000, idleTimeoutMillis:10000, allowExitOnIdle:true,
++    application_name:"phone_preview",options:"-c search_path=pg_catalog"};
++}
++
++export function verifiedAuth(url,key,transport=fetch) {
++  if (typeof key !== "string" || !key.startsWith("sb_publishable_")) throw Error("Publishable key required");
++  const client = createClient(url,key,{
++    auth:{autoRefreshToken:false,persistSession:false,detectSessionInUrl:false},
++    global:{fetch:(target,init)=>transport(target,{...init,redirect:"error",signal:AbortSignal.timeout(4000)})}
++  });
++  return {getUser: token=>client.auth.getUser(token)};
++}
++
++function privatePorts(kind,env,pin) {
++  const auth = verifiedAuth(env.VITE_SUPABASE_URL,env.VITE_SUPABASE_ANON_KEY);
++  const pool = (role,dsn)=>{
++    const p = new pg.Pool(connectionConfig(dsn,role,pin.ref));
++    p.on("error",()=>console.error("Phone preview idle connection closed"));
++    return p;
++  };
++  return kind === "issue" ? {auth,pool:pool("phone_issue",env.PHONE_ISSUE_DSN)} :
++    {auth,pool:pool("phone_accept",env.PHONE_ACCEPT_DSN),receiptPool:pool("phone_read",env.PHONE_READ_DSN)};
++}
++
++// Dependency injection is confined to server construction. No request can
++// supply a project, Auth client, environment, database, or operation kind.
++export function phoneRoute(kind, {env=process.env,pin=approvedPhoneDemo,ports=privatePorts}={}) {
++  if (!["issue","offer"].includes(kind)) throw Error("Bad route");
++  let handler;
++  return async (req,res)=>{
++    res.setHeader("Cache-Control","private, no-store");
++    const deny = code=>res.status(code).json({state:"refused"});
++    const h=req.headers || {};
++    if (env.VERCEL !== "1" || env.VERCEL_ENV !== "preview" || env.VERCEL_TARGET_ENV !== "preview" ||
++        !previewMatches(pin,env.VERCEL_ENV,env.VERCEL_URL,env.VITE_SUPABASE_URL,h.host,env.PHONE_DEMO_STORE) ||
++        env.VERCEL_PROJECT_ID!==pin.project || env.VITE_PHONE_DEMO_STORE!=="fixture" ||
++        env.VITE_VERCEL_ENV!=="preview" || env.VITE_VERCEL_URL!==env.VERCEL_URL)
++      return deny(404);
++    if (req.method!=="POST") return deny(405);
++    if (h.origin!=="https://"+h.host || (h["sec-fetch-site"] && h["sec-fetch-site"]!=="same-origin"))
++      return deny(403);
++    if (!phoneJson(req.headers)) return deny(415);
++    if (!phoneBearer(h)) return deny(401);
++    if (Number(h["content-length"])>2048) return deny(413);
++    try {
++      if (!req.body || typeof req.body!=="object" || Array.isArray(req.body) ||
++          Buffer.byteLength(JSON.stringify(req.body))>2048) return deny(400);
++      if (req.body.action!=="review-phone-offer" && req.body.store!=="fixture") return deny(403);
++      if (!handler) {
++        const make=kind==="issue"?makeIssuer:makeOfferHandler;
++        handler=make({...ports(kind,env,pin),demoStore:env.PHONE_DEMO_STORE});
++      }
++      return await handler(req,res);
++    } catch {
++      if (!res.headersSent && !res.destroyed) return res.status(503).json({state:"unknown"});
++    }
++  };
++}
+diff --git a/api/roll-phone-offers.mjs b/api/roll-phone-offers.mjs
+new file mode 100644
+index 0000000..d59c2fe
+--- /dev/null
++++ b/api/roll-phone-offers.mjs
+@@ -0,0 +1,2 @@
++import { phoneRoute } from "./_phone-runtime.mjs";
++export default phoneRoute("issue");
+diff --git a/api/web-phone-offer.mjs b/api/web-phone-offer.mjs
+new file mode 100644
+index 0000000..85db951
+--- /dev/null
++++ b/api/web-phone-offer.mjs
+@@ -0,0 +1,2 @@
++import { phoneRoute } from "./_phone-runtime.mjs";
++export default phoneRoute("offer");
+diff --git a/src/phone-attempt.mjs b/src/phone-attempt.mjs
+new file mode 100644
+index 0000000..7dfd6a5
+--- /dev/null
++++ b/src/phone-attempt.mjs
+@@ -0,0 +1,49 @@
++// Create once for the live confirmation
++// sheet. The caller invalidates the account session on exit. Keep this object above the live offer card.
++const fields = ["store","day","desk","offerId","offeredAt","until"];
++export function makePhoneAttempt({offer, sameSession, liveOffer, postOnce, uuid = () => crypto.randomUUID()}) {
++  if (offer?.state !== "offered" || fields.some(k => !offer[k] || typeof offer[k] !== "string"))
++    throw Error("A reviewed server offer is required");
++  const scope = Object.freeze(Object.fromEntries(fields.map(k => [k,offer[k]])));
++  const operationId = uuid();
++  let phase = "review", delivered = false;
++  const ignore = () => ({state:"ignored"});
++  async function send(action, from) {
++    if (phase !== from || delivered) return ignore();
++    if (!sameSession(scope) || (from === "review" && !liveOffer(scope))) {
++      phase = "closed";
++      return ignore();
++    }
++    phase = "pending";
++    let result;
++    try { result = await postOnce({action,...scope,operationId}); }
++    catch { result = null; }
++    if (!sameSession(scope) || phase !== "pending") {
++      phase = "closed";
++      return ignore();
++    }
++    if (result?.state === "accepted" && result.operationId === operationId &&
++        fields.every(k => result[k] === scope[k]) &&
++        Date.parse(result.acceptedAt) >= Date.parse(scope.offeredAt) &&
++        Date.parse(result.acceptedAt) < Date.parse(scope.until)) {
++      phase = "closed";
++      delivered = true;
++      return {state:"accepted",desk:scope.desk};
++    }
++    if (action === "accept-phone-offer" && result?.state === "refused") {
++      phase = "closed";
++      return {state:"refused"};
++    }
++    phase = "unknown";
++    return {state:"unknown"};
++  }
++  return {
++    confirm: () => send("accept-phone-offer","review"),
++    checkReceipt: () => send("phone-offer-receipt","unknown"),
++    cancel() {
++      if (phase !== "review") return ignore();
++      phase = "closed";
++      return {state:"cancelled"};
++    },
++  };
++}
+diff --git a/src/phone-demo.mjs b/src/phone-demo.mjs
+new file mode 100644
+index 0000000..f04aaaf
+--- /dev/null
++++ b/src/phone-demo.mjs
+@@ -0,0 +1,39 @@
++import { approvedPhoneDemo, previewMatches } from "../api/_phone-preview.mjs";
++import { makePhoneAttempt } from "./phone-attempt.mjs";
++
++export function phoneDemoFor(store,env=import.meta.env,pin=approvedPhoneDemo,site=globalThis.location) {
++  return store==="fixture" && site?.protocol==="https:" && env?.VITE_PHONE_DEMO_STORE===store &&
++    previewMatches(pin,env.VITE_VERCEL_ENV,env.VITE_VERCEL_URL,env.VITE_SUPABASE_URL,site.host,store);
++}
++
++// Call from a user action in the authenticated rotation screen. Keep the
++// returned attempt above the live card. current reads session state via a ref.
++export function phoneReviewer({store,account,day,generation,current,getSession,liveOffer,transport=fetch},
++                              enabled=phoneDemoFor) {
++  if (!enabled(store) || store!=="fixture" || !account || !day || generation==null) return undefined;
++  const sameSession=scope=>{
++    const now=current();
++    return enabled(store) && now?.account===account && now.store===store &&
++      now.day===day && now.generation===generation && scope.store===store && scope.day===day;
++  };
++  const postOnce=async body=>{
++    const session=await getSession();
++    if (!sameSession({store,day}) || session?.user?.id!==account || !session.access_token ||
++        (body.action==="accept-phone-offer" && !liveOffer(body))) return {state:"refused"};
++    const r=await transport("/api/web-phone-offer",{method:"POST",redirect:"error",cache:"no-store",
++      mode:"same-origin",signal:AbortSignal.timeout(12000),
++      headers:{authorization:"Bearer "+session.access_token,"content-type":"application/json"},
++      body:JSON.stringify(body)});
++    const result=await r.json();
++    if (r.ok) return result;
++    return r.status>=400 && r.status<500 && result?.state==="refused"?result:{state:"unknown"};
++  };
++  return async function review(){
++    try {
++      const reviewed=await postOnce({action:"review-phone-offer"});
++      if (reviewed?.state!=="offered" || !sameSession(reviewed) || !liveOffer(reviewed)) return;
++      return Object.freeze({reviewed:Object.freeze(reviewed),
++        ...makePhoneAttempt({offer:reviewed,sameSession,liveOffer,postOnce})});
++    } catch { return undefined; }
++  };
++}

@@ -1,0 +1,222 @@
+diff --git a/scripts/exact-web-phone/attempt.test.mjs b/scripts/exact-web-phone/attempt.test.mjs
+index f4f5e5f..b44a23a 100644
+--- a/scripts/exact-web-phone/attempt.test.mjs
++++ b/scripts/exact-web-phone/attempt.test.mjs
+@@ -1,6 +1,6 @@
+ import test from "node:test";
+ import assert from "node:assert/strict";
+-import { makePhoneAttempt } from "./attempt.mjs";
++import { makePhoneAttempt } from "../../src/phone-attempt.mjs";
+
+ const offer = {state:"offered",store:"fixture",day:"2027-01-04",desk:"1",offerId:"revision",
+   offeredAt:"2027-01-04T15:00:00.000Z",until:"2027-01-04T15:03:00.000Z"};
+diff --git a/scripts/exact-web-phone/manager-fixture.mjs b/scripts/exact-web-phone/manager-fixture.mjs
+index 01293a4..91913fd 100644
+--- a/scripts/exact-web-phone/manager-fixture.mjs
++++ b/scripts/exact-web-phone/manager-fixture.mjs
+@@ -1,3 +1,4 @@
++import { enabled } from "./runtime-fixture.mjs";
+ // Apply the proposed insertion in memory to the pinned Manager effect. No
+ // file write, network call, or API entry. Execute only the hook's roll effect.
+ import assert from "node:assert/strict";
+@@ -9,11 +10,7 @@ import { TEST_ID } from "../../api/_store-keys.mjs";
+
+ const read = path => readFileSync(new URL(path,import.meta.url),"utf8");
+ const manager = read("../../src/Manager.jsx");
+-const diff = read("Manager.proposed.diff").split("\n").slice(3).filter(Boolean);
+-const before = diff.filter(line=>line[0]!=="+").map(l=>l.slice(1)).join("\n");
+-const after = diff.filter(line=>line[0]!=="-").map(l=>l.slice(1)).join("\n");
+-assert.equal(manager.split(before).length,2);
+-const patched=manager.replace(before,()=>after);
++const patched=manager;
+ const start=patched.indexOf("  useEffect(() => {",patched.indexOf("const rolling = useRef(false);",patched.indexOf("function useStationRoom(")));
+ const end=patched.indexOf(" // eslint-disable-line",start);
+ const effect=patched.slice(start,end);
+@@ -21,7 +18,7 @@ assert.ok(effect.includes("roll-phone-offers") && effect.includes("mutateQueueRo
+ export async function tick({config,mode="rotation",date,apiCall,loadQueueRow,demoStore,unmount=false}) {
+   let fallback=0,calls=0,cleanup,display;
+   const rolling={current:false};
+-  const args={demoStore,config,mode,date,store:config.stores[0],tick:0,rolling,busy:null,
++  const args={phoneDemoFor:s=>enabled(s,demoStore||""),config,mode,date,store:config.stores[0],tick:0,rolling,busy:null,
+     roomsOf,rollOffers,TEST_ID,plan:config.stores[0].stationPlan,
+     useEffect(fn){cleanup=fn();},
+     async apiCall(path,input){
+@@ -34,7 +31,7 @@ export async function tick({config,mode="rotation",date,apiCall,loadQueueRow,dem
+     onRow(row){display=row;},
+     mutateQueueRow(){fallback++;},
+   };
+-  new Function(...Object.keys(args),effect.replace("import.meta.env.VITE_PHONE_DEMO_STORE","demoStore"))(...Object.values(args));
++  new Function(...Object.keys(args),effect)(...Object.values(args));
+   if(unmount) cleanup?.();
+   for(let n=0;rolling.current && n<500;n++) await sleep(10);
+   assert.equal(rolling.current,false);
+diff --git a/scripts/exact-web-phone/run.local.mjs b/scripts/exact-web-phone/run.local.mjs
+index 07ed072..6113f47 100644
+--- a/scripts/exact-web-phone/run.local.mjs
++++ b/scripts/exact-web-phone/run.local.mjs
+@@ -1,13 +1,13 @@
+-import { makePhoneAttempt } from "./attempt.mjs";
++import { makePhoneAttempt } from "../../src/phone-attempt.mjs";
++import { phoneReviewer } from "../../src/phone-demo.mjs";
++import { enabled, testGuards, makeIssuer, makeOfferHandler } from "./runtime-fixture.mjs";
+ // Only a new disposable database on a private, peer-authenticated local socket.
+ import assert from "node:assert/strict";
+ import { readFileSync, statSync } from "node:fs";
+ import { randomUUID } from "node:crypto";
+ import { setTimeout as sleep } from "node:timers/promises";
+ import pg from "pg";
+-import { makeIssuer } from "./issuer.mjs";
+ import { tick } from "./manager-fixture.mjs";
+-import { makeOfferHandler } from "./command.mjs";
+ import { localClock } from "../../api/_rooms.mjs";
+ import { rollOffers } from "../../api/_stations.mjs";
+
+@@ -375,7 +375,7 @@ async function boundaries(){
+       const handler=make({demoStore,auth:{getUser(){assert.fail("disabled handler")} }});
+       const out=await handler({method:"POST",headers:{authorization:"Bearer mine","content-type":"application/json"},
+         body:make===makeIssuer?{action:"roll-phone-offers",store,day}:review},
+-        {setHeader(){},status(n){assert.equal(n,403);return this},json(payload){return payload}});
++        {setHeader(){},status(n){assert.equal(n,404);return this},json(payload){return payload}});
+       assert.equal(out.state,"refused");
+     }
+   }
+@@ -437,7 +437,65 @@ async function lostProof(){
+   assert.deepEqual(await state(),after);
+   console.log("PASS receipt-only identity after lost COMMIT and offer removal, one dispatch, revalidated identity and exact fields, no current report dependency");
+ }
+-try {await init();await boundaries();await exercise();await issuanceProof();await lostProof();}
++async function clientProof(){
++  const scope={store,account:me,day,generation:1};
++  let current={...scope},live=true,lost=false,sessionAccount=me;
++  const sent=[];
++  const opts={...scope,current:()=>current,
++    getSession:async()=>({user:{id:sessionAccount},access_token:"mine"}),
++    liveOffer:body=>live && body.store===store && body.day===day && body.desk===desk,
++    transport:async (url,init)=>{
++      assert.equal(url,"/api/web-phone-offer");
++      assert.equal(init.headers.authorization,"Bearer mine");
++      assert.equal(init.method,"POST");
++      assert.equal(init.redirect,"error");
++      const body=JSON.parse(init.body);
++      sent.push(body);
++      const result=await call(body,{lost:lost && body.action==="accept-phone-offer"});
++      live=!!(await state()).data.offers[desk];
++      return Response.json(result,{status:result.state==="refused"?409:result.state==="unknown"?503:200});
++    }};
++  assert.equal(phoneReviewer(opts),undefined);
++  const start=phoneReviewer(opts,enabled);
++  await issue();
++  const cancelled=await start();
++  assert.equal(cancelled.cancel().state,"cancelled");
++  assert.equal((await cancelled.confirm()).state,"ignored");
++  assert.deepEqual(sent,[review]);
++  const wrong=await start();
++  sessionAccount=other;
++  assert.equal((await wrong.confirm()).state,"refused");
++  sessionAccount=me;
++  assert.equal(sent.length,2);
++  const stale=await start();
++  await query("update queue_public set data=data where id=$1",[id]);
++  assert.equal((await stale.confirm()).state,"refused");
++  await issue();
++  const confirmed=await start();
++  const pair=await Promise.all([confirmed.confirm(),confirmed.confirm()]);
++  assert.deepEqual(pair,[{state:"accepted",desk},{state:"ignored"}]);
++  assert.equal((await state()).data.sits.length,1);
++  await issue();
++  live=true;lost=true;
++  const uncertain=await start();
++  assert.equal((await uncertain.confirm()).state,"unknown");
++  assert.equal(live,false);
++  const written=await state();
++  assert.equal((await uncertain.confirm()).state,"ignored");
++  assert.deepEqual(await uncertain.checkReceipt(),{state:"accepted",desk});
++  assert.deepEqual(sent.at(-1),receipt(sent.at(-2)));
++  assert.deepEqual(await state(),written);
++  await issue();
++  live=true;
++  const switched=await start();
++  assert.equal((await switched.confirm()).state,"unknown");
++  current={...current,generation:2};
++  const count=sent.length;
++  assert.equal((await switched.checkReceipt()).state,"ignored");
++  assert.equal(sent.length,count);
++  console.log("PASS real optional Phone adapter, no prop while off, cancel zero writes, changed token, stale rev, double-tap single ack, lost reply, exact receipt, generation exit");
++}
++try {await testGuards();await init();await boundaries();await exercise();await issuanceProof();await lostProof();await clientProof();}
+ finally {
+   for(const p of Object.values(ports)) await p.end();
+   await pool.end();await admin.query("drop database "+database);
+diff --git a/scripts/exact-web-phone/runtime-fixture.mjs b/scripts/exact-web-phone/runtime-fixture.mjs
+new file mode 100644
+index 0000000..830f25f
+--- /dev/null
++++ b/scripts/exact-web-phone/runtime-fixture.mjs
+@@ -0,0 +1,67 @@
++import assert from "node:assert/strict";
++import { phoneRoute, verifiedAuth, connectionConfig } from "../../api/_phone-runtime.mjs";
++import offerRoute from "../../api/web-phone-offer.mjs";
++import issuerRoute from "../../api/roll-phone-offers.mjs";
++import { phoneDemoFor } from "../../src/phone-demo.mjs";
++
++const pin={project:"prj_fictional",ref:"x".repeat(20)};
++const host="fictional-host.vercel.app", origin="https://"+host;
++const env={VERCEL:"1",VERCEL_TARGET_ENV:"preview",VERCEL_ENV:"preview",VERCEL_URL:host,VERCEL_PROJECT_ID:pin.project,
++  VITE_VERCEL_ENV:"preview",VITE_VERCEL_URL:host,VITE_SUPABASE_URL:"https://"+pin.ref+".supabase.co",
++  PHONE_DEMO_STORE:"fixture",VITE_PHONE_DEMO_STORE:"fixture"};
++const site={host,protocol:"https:"};
++export const enabled=(store,demoStore="fixture")=>phoneDemoFor(store,{...env,VITE_PHONE_DEMO_STORE:demoStore},pin,site);
++
++function withAuth(auth){
++  return verifiedAuth(env.VITE_SUPABASE_URL,"sb_publishable_fixture",async (url,init)=>{
++    assert.equal(String(url),env.VITE_SUPABASE_URL+"/auth/v1/user");
++    assert.equal(init.redirect,"error");
++    const bearer=new Headers(init.headers).get("authorization");
++    const user=(await auth.getUser(bearer.slice(7))).data.user;
++    return user.id?Response.json(user):Response.json({message:"invalid"},{status:401});
++  });
++}
++export function guarded(kind,opts){
++  const handler=phoneRoute(kind,{pin,env:{...env,PHONE_DEMO_STORE:opts.demoStore},
++    ports:()=>({...opts,auth:withAuth(opts.auth)})});
++  return (req,res)=>handler({...req,headers:{host,origin,...req.headers}},res);
++}
++export const makeOfferHandler=opts=>guarded("offer",opts);
++export const makeIssuer=opts=>guarded("issue",opts);
++
++export async function testGuards(){
++  const headers={host,origin,"content-type":"application/json",authorization:"Bearer fake"};
++  const deny=async(handler,req,status)=>{
++    let code;
++    await handler({method:"POST",body:{action:"review-phone-offer"},headers,...req},
++      {setHeader(){},status(n){code=n;return this},json(){}});
++    assert.equal(code,status);
++  };
++  for (const handler of [offerRoute,issuerRoute]) await deny(handler,{},404);
++  let connections=0;
++  for(const kind of ["issue","offer"]){
++    const route=diff=>phoneRoute(kind,{pin,env:{...env,...diff},ports:()=>{connections++;throw Error("unexpected");}});
++    for(const diff of [{VERCEL_TARGET_ENV:"production"},{VERCEL_ENV:"production"},{VERCEL:"0"},{VERCEL_PROJECT_ID:"prj_other"},
++      {VITE_SUPABASE_URL:"https://other.invalid"},{VITE_VERCEL_ENV:"production"},{VITE_VERCEL_URL:"elsewhere.vercel.app"},
++      {PHONE_DEMO_STORE:"*"},{VITE_PHONE_DEMO_STORE:"other"},{PHONE_DEMO_STORE:undefined}])
++      await deny(route(diff),{},404);
++    await deny(route(),{headers:{...headers,host:"other.vercel.app"}},404);
++    await deny(route(),{headers:{...headers,origin:"https://other.invalid"}},403);
++    await deny(route(),{headers:{...headers,"sec-fetch-site":"cross-site"}},403);
++    await deny(route(),{body:{action:"accept-phone-offer",store:"other"}},403);
++    await deny(route(),{method:"GET"},405);
++    await deny(route(),{headers:{...headers,authorization:""}},401);
++    await deny(route(),{headers:{...headers,"content-length":"2100"}},413);
++  }
++  assert.equal(connections,0);
++  assert.equal(phoneDemoFor("fixture",env,null,site),false);
++  assert.equal(phoneDemoFor("fixture",{...env,VITE_VERCEL_ENV:"production"},pin,site),false);
++  assert.equal(enabled("other"),false);
++  assert.equal(enabled("fixture"),true);
++  const address="postgresql://phone_read:unused@db."+pin.ref+".supabase.co:5432/postgres";
++  const cfg=connectionConfig(address,"phone_read",pin.ref);
++  assert.equal(cfg.ssl.rejectUnauthorized,true);
++  for(const value of [address+"?sslmode=disable",address.replace(pin.ref,"other"),address.replace("phone_read","phone_issue"),address.replace("5432","6543")])
++    assert.throws(()=>connectionConfig(value,"phone_read",pin.ref));
++  console.log("PASS preview host, store, project, publish target, origin, private TLS destination and DSN role guards");
++}
