@@ -13,7 +13,7 @@ import { SalesHomeHero } from "./SalesHomeHero.jsx";
 import { SalesPaceSelection } from "./SalesPaceSelection.jsx";
 import { SalesActivitySheet } from "./SalesActivitySheet.jsx";
 import { useSalesHomeRail } from "./sales-home-rail.mjs";
-import { SalesBadgePicker, SalesBadgeProvider, SalesOwnBadge, SalesProfileButton, useSalesBadge } from "./SalesBadgePicker.jsx";
+import { SalesBadgePicker, SalesBadgeProvider, SalesOwnBadge, SalesRosterBadge, SalesProfileButton, useSalesBadge } from "./SalesBadgePicker.jsx";
 import { salesMotionKey, readSalesMotion, writeSalesMotion, reduceSalesMotion } from "./sales-motion-preference.mjs";
 import "./milestone-award.css";
 import "./sales-sheets-parity.css";
@@ -8873,8 +8873,17 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
     : tabs.indexOf(active)) * 100}%)`;
   useLayoutEffect(() => { const ind = indRef.current; if (ind && ind.style.transform !== pillX) ind.style.transform = pillX; }, [pillX, room]);
 
+  const badgeRequest = React.useCallback(async (scope, input, signal) => {
+    const {data:{session}} = await supabase.auth.getSession();
+    if (signal.aborted || session?.user?.id !== motionAccount || !session.access_token) return null;
+    return fetch('/api/sales-badges?store=' + encodeURIComponent(scope), {
+      method:input ? 'POST' : 'GET', signal, cache:'no-store',
+      headers:{Authorization:'Bearer '+session.access_token, ...(input ? {'Content-Type':'application/json'} : {})},
+      ...(input ? {body:JSON.stringify(input)} : {}),
+    });
+  }, [motionAccount]);
   return (
-    <SalesBadgeProvider accountId={motionAccount}>
+    <SalesBadgeProvider accountId={motionAccount} store={store} request={badgeRequest}>
     <SalesMotion.Provider value={motion}>
       {(net.offline || back) && (
         <div className={"ar-net" + (back ? " back" : "")} role="status">
@@ -11091,11 +11100,11 @@ function McTrack({ line, meId, roster, showSelfName = false, rosterActive, ownId
           rides every move, which on a join reads as the line making room. */}
       {ahead.map((p2, i) => (
         <span key={p2.id} data-id={p2.id} className={"mcf-pip" + (i === 0 ? " hd" : "")} style={{ "--p": headL(i), transitionDelay: `${i * 40}ms`, "--rank": i }}>
-          {named && nameOf(p2) ? <><span data-rail-initials="">{initialsOf(nameOf(p2))}</span><small data-floor-name="">{nameOf(p2).split(/\s+/)[0]}</small></> : <span data-rail-initials="">{labelOf(p2.id)}</span>}
+          {named && nameOf(p2) ? <><span data-rail-initials=""><SalesRosterBadge person={p2.id} initials={initialsOf(nameOf(p2))} /></span><small data-floor-name="">{nameOf(p2).split(/\s+/)[0]}</small></> : <span data-rail-initials=""><SalesRosterBadge person={p2.id} initials={labelOf(p2.id)} /></span>}
         </span>
       ))}
       {behind.map((p2, k) => (
-        <span key={p2.id} data-id={p2.id} className="mcf-pip bh" style={{ "--p": behindL(k), "--rank": ahead.length + 1 + k, transitionDelay: `${(ahead.length + 1 + k) * 40}ms` }}>{named && nameOf(p2) ? <><span data-rail-initials="">{initialsOf(nameOf(p2))}</span><small data-floor-name="">{nameOf(p2).split(/\s+/)[0]}</small></> : <span data-rail-initials="">{labelOf(p2.id)}</span>}</span>
+        <span key={p2.id} data-id={p2.id} className="mcf-pip bh" style={{ "--p": behindL(k), "--rank": ahead.length + 1 + k, transitionDelay: `${(ahead.length + 1 + k) * 40}ms` }}>{named && nameOf(p2) ? <><span data-rail-initials=""><SalesRosterBadge person={p2.id} initials={initialsOf(nameOf(p2))} /></span><small data-floor-name="">{nameOf(p2).split(/\s+/)[0]}</small></> : <span data-rail-initials=""><SalesRosterBadge person={p2.id} initials={labelOf(p2.id)} /></span>}</span>
       ))}
       {pausedSelf && <span className="v108-floor-paused-self"><SalesOwnBadge initials={selfInitials} />
         <span>{pausedSelf === "lunch" ? "At lunch" : "Away"}</span></span>}
@@ -11593,7 +11602,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
   const board = (() => {
     if (!monthStats) return null;
     const all = Object.entries(monthStats).map(([k, s2]) => ({
-      k, units: deliveredUnits(s2),
+      k, personId: homeMonth?.reportPeople?.get(k), units: deliveredUnits(s2),
     })).filter((r) => r.units > 0 || r.k === reportKey);
     all.sort((x2, y2) => y2.units - x2.units || x2.k.localeCompare(y2.k));
     /* Ties share a place: two on 8 are both third and the next is fifth, the
@@ -11672,7 +11681,7 @@ function MyCorner({ store, date, me, meId, meFull, meLabel, mine, mineAt, std, c
                   background: mine2 ? undefined
                     : (p.status && p.status !== "waiting"
                         ? `hsl(${hueFromName(lbl)} 20% 33%)`      // off the line: quieter, still solid
-                        : `hsl(${hueFromName(lbl)} 62% 46%)`) }}>{mine2 ? <SalesOwnBadge initials={letters} /> : letters}</i>;
+                        : `hsl(${hueFromName(lbl)} 62% 46%)`) }}>{mine2 ? <SalesOwnBadge initials={letters} /> : <SalesRosterBadge person={p.id} initials={letters} />}</i>;
             })}
           </span>
         </button>}

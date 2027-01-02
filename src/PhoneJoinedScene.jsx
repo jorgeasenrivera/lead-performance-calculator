@@ -1,5 +1,5 @@
 import React from "react";
-import { useSalesBadge } from "./SalesBadgePicker.jsx";
+import { SalesRosterBadge, useSalesBadge } from "./SalesBadgePicker.jsx";
 import { badgeColors } from "./sales-badge-choice.mjs";
 import { phoneRailSpring } from "./sales-phone-rail-spring.mjs";
 
@@ -109,7 +109,8 @@ export function PhoneStationDeck({ seats, ownId, children }) {
       <div className="sales-phone-desk-cells" role="list" aria-label="Phone Line desks">
         {seats.map(seat => {
           const [state, label] = stateOf(seat);
-          return <span key={seat.n} role="listitem" data-desk-state={state}><b>{seat.n}</b><small>{label}</small></span>;
+          return <span key={seat.n} role="listitem" data-desk-state={state}><b>{seat.n}</b><small>{label}</small>{seat.taken && seat.id !== ownId &&
+            <SalesRosterBadge person={seat.id} initials={String(seat.label ?? '').split(/\s+/).filter(Boolean).map(word => word[0]).join('').slice(0, 2).toUpperCase()} fallback={null} />}</span>;
         })}
       </div>
       <svg viewBox="0 0 360 46" preserveAspectRatio="none" aria-hidden="true" className="sales-phone-desk-traces">

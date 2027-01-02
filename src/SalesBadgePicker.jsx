@@ -1,14 +1,16 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { badgeColors, badgeIcons, readBadge, saveBadge } from './sales-badge-choice.mjs';
 import './sales-badge-picker.css';
+import { useSharedSalesBadges } from './use-shared-sales-badges.js';
 
 const BadgeContext = createContext(null);
 
-export function SalesBadgeProvider({ accountId, children }) {
+export function SalesBadgeProvider({ accountId, store, request, children }) {
   const [saved, setSaved] = useState(null);
-  const choice = saved?.accountId === accountId ? saved.choice : readBadge(accountId);
+  const shared = useSharedSalesBadges(accountId, store, request, true);
+  const choice = shared.snapshot?.own ?? (saved?.accountId === accountId ? saved.choice : readBadge(accountId));
   return <BadgeContext.Provider value={accountId ? {
-    accountId, choice, apply: next => setSaved({ accountId, choice: next }),
+    accountId, choice, shared, apply: next => setSaved({ accountId, choice: next }),
   } : null}>{children}</BadgeContext.Provider>;
 }
 
@@ -18,6 +20,11 @@ export function SalesOwnBadge({ initials, standalone = false }) {
   const badge = useSalesBadge();
   if (!badge) return standalone ? null : initials;
   return <BadgeMark initials={initials} choice={badge.choice} />;
+}
+
+export function SalesRosterBadge({ person, initials, fallback = initials }) {
+  const choice = useSalesBadge()?.shared.snapshot?.roster.get(person);
+  return choice ? <BadgeMark choice={choice} initials={initials} /> : fallback;
 }
 
 export function SalesProfileButton({ initials, onClick }) {
@@ -31,7 +38,7 @@ export function SalesProfileButton({ initials, onClick }) {
   </button>;
 }
 
-function BadgeMark({ choice, initials }) {
+export function BadgeMark({ choice, initials }) {
   const { color, icon } = choice;
   return <span className="sbp-mark" style={{ backgroundColor: badgeColors[color] }} aria-hidden="true">
     {icon === 'Initials' ? initials : <i style={{
@@ -46,7 +53,43 @@ export function SalesBadgePicker({ accountId, initials, name, onClose, onBack, o
 }
 
 function Picker({ accountId, initials, name, onClose, onBack, onSaved }) {
-  const [choice, setChoice] = useState(() => readBadge(accountId));
+  const badge = useSalesBadge();
+  const shared = badge?.accountId === accountId ? badge?.shared : null;
+  const [choice, setChoice] = useState(() => badge?.accountId === accountId && badge ? badge.choice : readBadge(accountId));
+  const [saving, setSaving] = useState(false);
+  const pending = useRef(false);
+  const edited = useRef(false);
+  useEffect(() => {
+    if (!edited.current && shared?.snapshot?.own) setChoice(shared.snapshot.own);
+  }, [shared?.snapshot?.own]);
+  const attempt = useRef(null);
+  const commit = async () => {
+    if (pending.current) return;
+    if (!shared?.enabled) {
+      if (!saveBadge(accountId, choice)) { setError(true); return; }
+      onSaved?.(choice);
+      onClose();
+      return;
+    }
+    if (!shared.snapshot) { setError(true); return; }
+    const revision = shared.snapshot.own?.revision ?? 0;
+    if (!attempt.current || attempt.current.color !== choice.color || attempt.current.icon !== choice.icon) {
+      attempt.current = {...choice, revision, operationId: crypto.randomUUID()};
+    }
+    pending.current = true;
+    setSaving(true);
+    try {
+      const result = await shared.save(attempt.current);
+      if (result === 'saved') onClose();
+      else {
+        if (result === 'conflict') attempt.current = null;
+        setError(true);
+      }
+    } finally {
+      pending.current = false;
+      setSaving(false);
+    }
+  };
   const [section, setSection] = useState('Everyday badges');
   const [error, setError] = useState(false);
   const dialog = useRef(null);
@@ -55,7 +98,7 @@ function Picker({ accountId, initials, name, onClose, onBack, onSaved }) {
     node.showModal();
     return () => node.close();
   }, []);
-  const update = next => { setError(false); setChoice(next); };
+  const update = next => { edited.current = true; setError(false); setChoice(next); };
   const shuffle = () => {
     setSection('Everyday badges');
     const another = (options, current) => {
@@ -67,11 +110,11 @@ function Picker({ accountId, initials, name, onClose, onBack, onSaved }) {
   const mark = (icon, color) => <BadgeMark choice={{ icon, color }} initials={initials} />;
   return (
     <dialog ref={dialog} className="sbp" aria-label="Customize your badge"
-      onCancel={event => { event.preventDefault(); onClose(); }}>
+      onCancel={event => { event.preventDefault(); if (!pending.current) onClose(); }}>
         <header>
-          <button type="button" className="sbp-back" onClick={onBack} aria-label="Back to Settings">‹</button>
+          <button type="button" className="sbp-back" onClick={onBack} disabled={saving} aria-label="Back to Settings">‹</button>
           <h2>Badge Studio</h2>
-          <button type="button" aria-label="Close" onClick={onClose}>×</button>
+          <button type="button" aria-label="Close" onClick={onClose} disabled={saving}>×</button>
         </header>
       <div className="sbp-editor">
         <div className="sbp-preview">
@@ -81,12 +124,12 @@ function Picker({ accountId, initials, name, onClose, onBack, onSaved }) {
           <div className="sbp-identity">
             <strong>{name || 'Your badge'}</strong>
             <small aria-live="polite" aria-atomic="true">{choice.color} · {choice.icon}</small>
-            <button className="sbp-shuffle" type="button" onClick={shuffle}>
+            <button className="sbp-shuffle" type="button" onClick={shuffle} disabled={saving}>
               <i aria-hidden="true" />Shuffle
             </button>
           </div>
         </div>
-        <fieldset>
+        <fieldset disabled={saving}>
           <legend>Color <span>{choice.color}</span></legend>
           <div className="sbp-colors">
             {Object.entries(badgeColors).map(([name, color]) => <button type="button" key={name}
@@ -94,7 +137,7 @@ function Picker({ accountId, initials, name, onClose, onBack, onSaved }) {
               <span className="sbp-swatch" style={{ backgroundColor: color }} /></button>)}
           </div>
         </fieldset>
-        <fieldset>
+        <fieldset disabled={saving}>
           <legend className="sbp-only">Badge</legend>
           <div className="sbp-switch" role="group" aria-label="Badge collection">
             {['Everyday badges', 'Podium badges'].map(name => <button type="button" key={name}
@@ -113,13 +156,9 @@ function Picker({ accountId, initials, name, onClose, onBack, onSaved }) {
         </fieldset>
       </div>
       <footer>
-        {error && <p role="alert">Couldn’t save your badge on this device.</p>}
-        <button type="button" onClick={onClose}>Cancel</button>
-        {section === 'Everyday badges' && <button type="button" className="sbp-save" disabled={!accountId} onClick={() => {
-            if (!saveBadge(accountId, choice)) { setError(true); return; }
-            onSaved?.(choice);
-            onClose();
-          }}>Save badge</button>}
+        {error && <p role="alert">{shared?.enabled ? 'Couldn’t confirm the shared badge. Your draft is still here.' : 'Couldn’t save your badge on this device.'}</p>}
+        <button type="button" onClick={onClose} disabled={saving}>Cancel</button>
+        {section === 'Everyday badges' && <button type="button" className="sbp-save" disabled={!accountId || saving || (shared?.enabled && !shared.snapshot)} onClick={commit}>Save badge</button>}
       </footer>
     </dialog>
   );

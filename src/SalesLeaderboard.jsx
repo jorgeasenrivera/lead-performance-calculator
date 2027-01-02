@@ -1,5 +1,5 @@
 import React, { useId, useLayoutEffect, useRef, useState } from "react";
-import { SalesOwnBadge } from "./SalesBadgePicker.jsx";
+import { SalesOwnBadge, SalesRosterBadge } from "./SalesBadgePicker.jsx";
 import "./sales-leaderboard.css";
 
 const short = n => Math.round(n * 100) / 100;
@@ -206,7 +206,7 @@ export function SalesLeaderboard({ board, month, title, getInitials, trophy, ori
           <li key={row.k} className={row === me ? "mine" : ""}>
             <button type="button" aria-expanded={expanded === row.k} aria-controls={idFor(row)} onClick={() => toggle(row)}>
               <span>{row.rank}</span>
-              <strong>{title(row.k)}{row === me && <small>You</small>}</strong>
+              <strong>{row !== me && <SalesRosterBadge person={row.personId} initials={initials(row)} fallback={null} />}{title(row.k)}{row === me && <small>You</small>}</strong>
               <b>{row.units}</b>
               <i aria-hidden="true">{expanded === row.k ? "−" : "+"}</i>
             </button>

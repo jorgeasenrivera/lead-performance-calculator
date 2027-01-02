@@ -34,6 +34,13 @@ export function restoreVideoRatesSales(source) {
 
 export function restoreVideoRatesManager(source) {
   const sha = text => createHash("sha256").update(text).digest("hex");
+  if (sha(source) === "5a336a56c55289068fbcf848ec4ac5ff5aba3203860e4dfb1b3034328b3b7647") {
+    const lines = source.match(/[^\n]*\n|[^\n]+$/g);
+    const slots = [[21959, 21960, ["              <span className=\"mf-av\" style={{ background: `hsl(${hueFromName(p.name)} 62% 46%)` }}>{initialsOf(p.name)}</span>\n"]], [21632, 21633, ["      q={q} setQ={setQ} only={only} setOnly={setOnly} sel={sel} setSel={setSel} shown={shown} groups={groups} />\n"]], [21374, 21394, []], [21338, 21339, ["                <span className=\"fr-av sm\" style={avStyle(p.name)}>{initialsOf(p.name)}</span>\n"]], [21144, 21145, ["        <div className=\"fr-hd\"><span className=\"fr-av\" style={avStyle(p.name)}>{initialsOf(p.name)}</span>\n"]], [21065, 21066, ["          <span className=\"fr-av sm\" style={avStyle(r.name)}>{initialsOf(r.name)}</span>\n"]], [21018, 21019, ["  moving, setMoving, moveTo, setMoveTo, moveBusy, doTransfer, q, setQ, only, setOnly, sel, setSel, shown, groups }) {\n"]], [0, 2, []]];
+    for (const [start, end, previous] of slots) lines.splice(start, end - start, ...previous);
+    source = lines.join("");
+    if (sha(source) !== "d058a1df7ae400c72ebbe05de65c076eb17769413e0104182afc77a3ddc94b54") throw Error("Shared badges inverse did not restore its reviewed base.");
+  }
   if (sha(source) === "d058a1df7ae400c72ebbe05de65c076eb17769413e0104182afc77a3ddc94b54") {
     const lines = source.match(/[^\n]*\n|[^\n]+$/g);
     for (const [start, end, previous] of [

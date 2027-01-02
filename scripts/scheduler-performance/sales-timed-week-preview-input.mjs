@@ -142,6 +142,13 @@ const salesBadgeSlots = [
   ]
 ];
 export function salesTimedWeekPreviewInput(source) {
+  if (sha(source) === "5cb9eb137d268fe1ec4de111b79b422a6cec5dd89ec2b154d4d2fc34d71a2727") {
+    const lines = source.match(/[^\n]*\n|[^\n]+$/g);
+    const slots = [[11683, 11684, ["                        : `hsl(${hueFromName(lbl)} 62% 46%)`) }}>{mine2 ? <SalesOwnBadge initials={letters} /> : letters}</i>;\n"]], [11604, 11605, ["      k, units: deliveredUnits(s2),\n"]], [11106, 11107, ["        <span key={p2.id} data-id={p2.id} className=\"mcf-pip bh\" style={{ \"--p\": behindL(k), \"--rank\": ahead.length + 1 + k, transitionDelay: `${(ahead.length + 1 + k) * 40}ms` }}>{named && nameOf(p2) ? <><span data-rail-initials=\"\">{initialsOf(nameOf(p2))}</span><small data-floor-name=\"\">{nameOf(p2).split(/\\s+/)[0]}</small></> : <span data-rail-initials=\"\">{labelOf(p2.id)}</span>}</span>\n"]], [11102, 11103, ["          {named && nameOf(p2) ? <><span data-rail-initials=\"\">{initialsOf(nameOf(p2))}</span><small data-floor-name=\"\">{nameOf(p2).split(/\\s+/)[0]}</small></> : <span data-rail-initials=\"\">{labelOf(p2.id)}</span>}\n"]], [8885, 8886, ["    <SalesBadgeProvider accountId={motionAccount}>\n"]], [8875, 8884, []], [15, 16, ["import { SalesBadgePicker, SalesBadgeProvider, SalesOwnBadge, SalesProfileButton, useSalesBadge } from \"./SalesBadgePicker.jsx\";\n"]]];
+    for (const [start, end, previous] of slots) lines.splice(start, end - start, ...previous);
+    source = lines.join("");
+    if (sha(source) !== "b6e214f27115e20dc563a04377f7095b036d1bbc90208d72f9e2fb9dc93a5194") throw Error("Shared badges inverse did not restore its reviewed base.");
+  }
   // The integrated Home room switch restores the exact reviewed polish input.
   if (sha(source) === "b6e214f27115e20dc563a04377f7095b036d1bbc90208d72f9e2fb9dc93a5194") {
     const lines = source.match(/[^\n]*\n|[^\n]+$/g);

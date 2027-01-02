@@ -310,7 +310,16 @@ export const MANAGER_INDEPENDENT_VIDEO_ROWS_POLICY = Object.freeze({
  historical:MANAGER_VIDEO_RATES_POLICY.historical,qualification:MANAGER_VIDEO_RATES_POLICY.qualification,
  manifest:MANAGER_VIDEO_RATES_POLICY.manifest,requireMerge:true,
 });
+export const SHARED_SALES_BADGES_POLICY = Object.freeze({
+ repository:POLICY.repository,pullRequest:669,branch:'codex/shared-sales-badges-default-off',
+ base:{commit:'c614f653c3dbd498876ad99bc79701008bbdc9fa',tree:'5df5704e04840d4b202745b7cb441b107f0ae6bb'},
+ eventBaseSnapshot:{commit:'93a8262e51c157acb9b0ad69f9cd63b1a4a19b13',tree:'ae2ec8c23df789007a1a15b5dcb73eb5daa83c16',reviewedBaseParents:['93a8262e51c157acb9b0ad69f9cd63b1a4a19b13', 'cf8df6d39f550f8b3e927976a6abbc7bc28cdca2']},
+ current:{commit:'f8d0a8cc7c6f88d1e26f5db67df716843046a49d',tree:'9ce69b00f748ef78f66a9edc6835fd1379f57cea',parents:['7c99c42a972ea18f040e786a43265ff68cf09812','c614f653c3dbd498876ad99bc79701008bbdc9fa'],definitionChanges:[".github/workflows/manager-spacing.yml", ".github/workflows/manager-hero-spacing.yml", "scripts/hero-freshness.mjs", "scripts/manager-nav-current/color-phone.mjs", "scripts/manager-nav-current/manager-selector.mjs", "scripts/manager-nav-current/manager-spacing.mjs", "scripts/manager-spacing-runtime.mjs", "test/manager-spacing-runtime.test.mjs"]},
+ historical:MANAGER_VIDEO_RATES_POLICY.historical,qualification:MANAGER_VIDEO_RATES_POLICY.qualification,
+ manifest:MANAGER_VIDEO_RATES_POLICY.manifest,requireMerge:true,
+});
 export function policyForPullRequest(number){
+ if(number===669)return SHARED_SALES_BADGES_POLICY;
  if(number===654)return MANAGER_INDEPENDENT_VIDEO_ROWS_POLICY;
  if(number===647)return MANAGER_VIDEO_QUIET_RINGS_POLICY;
  if(number===629)return MANAGER_VIDEO_RATES_POLICY;

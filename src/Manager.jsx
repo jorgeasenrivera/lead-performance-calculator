@@ -1,3 +1,5 @@
+import { BadgeMark } from "./SalesBadgePicker.jsx";
+import { sharedSalesBadges, useSharedSalesBadges } from "./use-shared-sales-badges.js";
 import "./manager-mobile-people.css";
 import "./manager-dashboard-parity.css";
 import { VIDEO_RATE_FIELDS, videoRing } from "../api/_video-totals.mjs";
@@ -21014,7 +21016,7 @@ function SameAsPicker({ data, people, name, label = "Same as someone\u2026", onP
 function PeoplePhone({ config, data, storeId, storeName, allStores, onChange, userName,
   people, counts, noAcct, links, accounts, linkFor, acctFor, takenAccounts, acctDo, sendReset, acctBusy, acctSaid,
   move, hire, strangers, waiting, wrongRead, foldList, earnedFor, roleName, monthUnitsFor, confirmBatch,
-  moving, setMoving, moveTo, setMoveTo, moveBusy, doTransfer, q, setQ, only, setOnly, sel, setSel, shown, groups }) {
+  moving, setMoving, moveTo, setMoveTo, moveBusy, doTransfer, q, setQ, only, setOnly, sel, setSel, shown, groups, badgeFor }) {
   const [pop, setPop] = useState(null);
   const [picking, setPicking] = useState(false);
   const [sub, setSub] = useState("card");
@@ -21061,7 +21063,7 @@ function PeoplePhone({ config, data, storeId, storeName, allStores, onChange, us
     <div className="fr-list pl-rl">
       {list.map((r, i) => (
         <button key={i} type="button" className="pl-pr" onClick={() => { setSub("card"); setPop({ k: "person", key: r.key }); }}>
-          <span className="fr-av sm" style={avStyle(r.name)}>{initialsOf(r.name)}</span>
+          <span className="fr-av sm" style={avStyle(r.name)}>{badgeFor(r)}</span>
           <span className="pl-prn">{r.name}{sub2 && sub2(r) && <small>{sub2(r)}</small>}</span>{tag ? tag(r) : <span />}</button>
       ))}
       {list.length === 0 && <p className="fr-empty">Nobody here.</p>}
@@ -21140,7 +21142,7 @@ function PeoplePhone({ config, data, storeId, storeName, allStores, onChange, us
         <button type="button" className={"fr-tool" + (sub === id ? " on" : "")} onClick={() => setSub(id)}><PixIcon glyph={glyph} size={16} />{label}</button>
       );
       return (<>
-        <div className="fr-hd"><span className="fr-av" style={avStyle(p.name)}>{initialsOf(p.name)}</span>
+        <div className="fr-hd"><span className="fr-av" style={avStyle(p.name)}>{badgeFor(p)}</span>
           <div className="fr-hdt"><div className="fr-nm">{p.name}</div>
             <div className="fr-meta"><span className="fr-w">{roleName(p.roleId) || "needs a position"}</span>{standingPill(p)}{acctPill(p)}</div></div></div>
         {canEdit && p.status !== "ignored" && (
@@ -21334,7 +21336,7 @@ function PeoplePhone({ config, data, storeId, storeName, allStores, onChange, us
             {g.rows.map((p) => (
               <button key={p.key} type="button" className={"pe-row" + (p.status === "departed" ? " pe-left" : "") + (sel.has(p.name) ? " pe-on" : "")}
                 onClick={() => { if (picking) toggle(p.name); else { setSub("card"); setPop({ k: "person", key: p.key }); } }}>
-                <span className="fr-av sm" style={avStyle(p.name)}>{initialsOf(p.name)}</span>
+                <span className="fr-av sm" style={avStyle(p.name)}>{badgeFor(p)}</span>
                 <span className="pe-mid"><span className="pe-nm">{p.name}</span>
                   <span className="pe-meta">{standingPill(p)}{acctPill(p)}{p.status === "departed" ? <span className="pe-since">keeps the cars they sold</span> : p.hiredAt ? <span className="pe-since">since {dayOf(p.hiredAt)}</span> : null}</span></span>
                 {picking ? <span className={"pe-tick" + (sel.has(p.name) ? " on" : "")}>{sel.has(p.name) && <PixIcon glyph="check" size={12} />}</span> : <span className="pe-go">card</span>}
@@ -21370,6 +21372,26 @@ function PeoplePhone({ config, data, storeId, storeName, allStores, onChange, us
 }
 
 function StorePeoplePanel({ config, data, storeId, storeName, allStores, onChange, userName }) {
+  const [badgeAccount, setBadgeAccount] = useState(null);
+  useEffect(() => {
+    if (!sharedSalesBadges || !supabase) return;
+    const {data:{subscription}} = supabase.auth.onAuthStateChange((_event, session) => {
+      setBadgeAccount(session?.user?.id ?? null);
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+  const badgeRequest = useCallback(async (scope, _input, signal) => {
+    const {data:{session}} = await supabase.auth.getSession();
+    if (signal.aborted || session?.user?.id !== badgeAccount || !session.access_token) return null;
+    return fetch('/api/sales-badges?store=' + encodeURIComponent(scope), {
+      signal, cache:'no-store', headers:{Authorization:'Bearer '+session.access_token},
+    });
+  }, [badgeAccount]);
+  const sharedBadgeSnapshot = useSharedSalesBadges(badgeAccount, storeId, badgeRequest).snapshot;
+  const badgeFor = person => {
+    const choice = person.status === "active" && sharedBadgeSnapshot?.roster.get(person.id);
+    return choice ? <BadgeMark choice={choice} initials={initialsOf(person.name)} /> : initialsOf(person.name);
+  };
   const phone = usePhoneLayout();
   const [q, setQ] = useState("");
   /* The floor is the answer to "who works here", and it is the only one anybody
@@ -21608,7 +21630,7 @@ function StorePeoplePanel({ config, data, storeId, storeName, allStores, onChang
       acctDo={acctDo} sendReset={sendReset} acctBusy={acctBusy} acctSaid={acctSaid} move={move} hire={hire} strangers={strangers} waiting={waiting}
       wrongRead={wrongRead} foldList={foldList} earnedFor={earnedFor} roleName={roleName} monthUnitsFor={monthUnitsFor} confirmBatch={confirmBatch}
       moving={moving} setMoving={setMoving} moveTo={moveTo} setMoveTo={setMoveTo} moveBusy={moveBusy} doTransfer={doTransfer}
-      q={q} setQ={setQ} only={only} setOnly={setOnly} sel={sel} setSel={setSel} shown={shown} groups={groups} />
+      q={q} setQ={setQ} only={only} setOnly={setOnly} sel={sel} setSel={setSel} shown={shown} groups={groups} badgeFor={badgeFor} />
   );
 
   return (
@@ -21935,7 +21957,7 @@ function StorePeoplePanel({ config, data, storeId, storeName, allStores, onChang
               {/* The same face the line-up draws, at the same brightness: this list and
                   the Live Floor are the same people, and two different looks for one
                   person is a small thing that quietly makes a screen feel unrelated. */}
-              <span className="mf-av" style={{ background: `hsl(${hueFromName(p.name)} 62% 46%)` }}>{initialsOf(p.name)}</span>
+              <span className="mf-av" style={{ background: `hsl(${hueFromName(p.name)} 62% 46%)` }}>{badgeFor(p)}</span>
               <div className="pp-who">
                 <div className="pp-nm">{p.name}</div>
                 <div className="pp-sub">

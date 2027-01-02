@@ -13,19 +13,11 @@ export function linkedSalesFullName(people, account) {
   return full;
 }
 
-export function salesHomeMonthSnapshot(board, store, month, account) {
-  if (!account || board?.storeId !== store || board.ym !== month) return null;
-  const stats = board.months?.[month]?.stats ?? null;
-  const goals = board.goals ?? null;
-  const people = [board.roster, board.people].flatMap(list => Array.isArray(list) ? list : [])
-    .filter(person => person?.id && typeof person.name === "string" && norm(person.name));
-  const full = linkedSalesFullName(people, account);
-  if (!full) return null;
+function resolveReportKey(people, account, full, keys) {
   const peers = people.filter(person => person.id !== account);
 
   // Resolve one published key for the entire screen, including goals and the
   // rank lookup. Similar-looking keys belonging to another ID never fill gaps.
-  const keys = [...new Set([...Object.keys(stats ?? {}), ...Object.keys(goals ?? {})])];
   const exact = keys.filter(key => norm(key) === full);
   let reportKey = exact.length === 1 ? exact[0] : null;
   if (!exact.length) {
@@ -35,8 +27,32 @@ export function salesHomeMonthSnapshot(board, store, month, account) {
     if (!peers.some(person => matchesAlias(person.name)) && aliases.length === 1 && norm(aliases[0]) === alias)
       reportKey = aliases[0];
   }
+  return reportKey;
+}
+
+export function salesHomeMonthSnapshot(board, store, month, account) {
+  if (!account || board?.storeId !== store || board.ym !== month) return null;
+  const stats = board.months?.[month]?.stats ?? null;
+  const goals = board.goals ?? null;
+  const people = [board.roster, board.people].flatMap(list => Array.isArray(list) ? list : [])
+    .filter(person => person?.id && typeof person.name === "string" && norm(person.name));
+  const full = linkedSalesFullName(people, account);
+  if (!full) return null;
+  const keys = [...new Set([...Object.keys(stats ?? {}), ...Object.keys(goals ?? {})])];
+  const reportKey = resolveReportKey(people, account, full, keys);
+  const reportPeople = new Map();
+  const ambiguousKeys = new Set();
+  for (const id of new Set(people.map(person => person.id))) {
+    const name = linkedSalesFullName(people, id);
+    const key = name && resolveReportKey(people, id, name, keys);
+    if (!key || ambiguousKeys.has(key)) continue;
+    if (reportPeople.has(key)) {
+      reportPeople.delete(key);
+      ambiguousKeys.add(key);
+    } else reportPeople.set(key, id);
+  }
   return { scope: salesHomeMonthScope(store, month, account), month, reportKey, stats, goals, linkedFullName: full,
-    thresholds: board.thresholds ?? null };
+    reportPeople, thresholds: board.thresholds ?? null };
 }
 
 export function currentSalesHomeMonth(snapshot, scope, account, associate) {
