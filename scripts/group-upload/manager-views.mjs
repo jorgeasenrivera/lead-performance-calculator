@@ -47,6 +47,11 @@ const edits = [
       }
       const type = detectReportType(rows, file.name);
       if (type === "wrong-channel-report") {`],
+  /* Dropped beside a file that lands, a skipped one lost its reason: the landing
+     wrote its own log over the top. */
+  [LPC, `  const applyEntries = async (entries) => {\n`, `  const applyEntries = async (entries, said = []) => {\n`],
+  [LPC, `    setImportLog(log);\n    // Sanity-check the shape`, `    setImportLog([...said, ...log]);\n    // Sanity-check the shape`],
+  [LPC, `    else if (ready.length) await applyEntries(ready);`, `    else if (ready.length) await applyEntries(ready, log);`],
 
   /* ---- Manager.jsx ---- */
   [MGR, `import { scheduleRoomSave } from "./schedule-room-save.mjs";\n`, `import { scheduleRoomSave } from "./schedule-room-save.mjs";\nimport { ReportsFresh } from "./ReportsStatus.jsx";\nimport { freshShort, staleDays } from "./report-freshness.mjs";\n`],
@@ -178,7 +183,7 @@ export default function ManagerPagesNav({ items, value, onChange, Icon, importBa
 export default function ManagerPagesNav({ items, value, onChange, Icon, goalAction }) {
   /* Import had its own gold button and a count on this rail, because pulling two
      files was the first thing a manager owed every day. One person uploads for
-     every store now, so it is a page to look something up on, and it sits last. */
+     every store now, so it is the backstop, and it sits last. */
   const pages = [...items.filter(([id]) => id !== "import"), ...items.filter(([id]) => id === "import")];
   const [open, setOpen] = useState(false);
   const id = useId();
