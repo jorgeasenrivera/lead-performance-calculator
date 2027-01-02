@@ -12,7 +12,7 @@ const APPT_TOP = [
 const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : "0%");
 const band = (of, made) => [of, made, pct(made, of), 0, "0%", of - made, pct(of - made, of)];
 export const v = (store, user, bh, eng, ao = 1) => [store, user, ...band(...bh), ...band(...eng), ...band(ao, 0)].join(",");
-const a = (store, user, [s, d]) => [store, user, s + 1, s, s, "100%", d, pct(d, s), d, pct(d, s)].join(",");
+export const a = (store, user, [s, d]) => [store, user, s + 1, s, s, "100%", d, pct(d, s), d, pct(d, s)].join(",");
 
 export const video = (day = "2027-01-02", k = 1) => ({ name: `Custom-Video Report - Users ${day}.csv`, text: "\ufeff" + [...VIDEO_TOP,
   v("North Store", "Pat Blue", [10 * k, 5], [8, 2]), v("North Store", "Sam Green", [10 * k, 1], [0, 0]), v("North Store", "Total", [16 * k, 6], [8, 2]),
