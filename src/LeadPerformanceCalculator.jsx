@@ -8692,6 +8692,9 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
     if (overScroller(target)) return;
     g.current = { x0: t.clientX, y0: t.clientY, t0: Date.now(), live: false, to: null, slide: false };
   };
+  // Rooms span one viewport. Keep both poses in percentages: zoom scales
+  // pixel translations again, including mixed px/% keyframes in WebKit.
+  const pageDistance = dx => 100 * dx / (window.innerWidth || 1) + "%";
   const displacement = (s, dx) => s.sign * Math.max(0, Math.min(window.innerWidth, s.sign * ((s.origin || 0) + dx)));
   const onMove = (t) => {
     const s0 = g.current;
@@ -8711,7 +8714,9 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
         s0.origin = arrivingX();
         const ind = indRef.current;
         if (ind?.offsetWidth) {
-          const index = new DOMMatrixReadOnly(getComputedStyle(ind).transform).m41 / ind.getBoundingClientRect().width;
+          // Transform matrices and computed widths are both local CSS pixels.
+          const style = getComputedStyle(ind);
+          const index = new DOMMatrixReadOnly(style.transform).m41 / parseFloat(style.width);
           s0.pill = index - tabs.indexOf(active) + s0.origin / window.innerWidth;
         }
         clearTimeout(crossTimer.current);
@@ -8729,7 +8734,7 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
     const stack = stackRef.current;
     const current = stack?.querySelector(":scope > .ar-cur > .q-page.sf");
     const incoming = stack?.querySelector(":scope > .ar-nxt > .q-page.sf");
-    const dx = drag.dx + "px";
+    const dx = pageDistance(drag.dx);
     if (current) current.style.translate = dx + " 0";
     if (incoming) incoming.style.translate = "calc(" + dx + " + " + (drag.dx < 0 ? 100 : -100) + "%) 0";
     return () => {
@@ -8898,8 +8903,8 @@ function AssociateRooms({ config, store, date, account, motionAccount, onSignOut
            swipe begins where the thumb left off; a tap begins at nothing, a
            screen apart, which is the same geometry with the offset at zero. */
         style={cross
-          ? { "--ar-out0": (cross.dx || 0) + "px",
-              "--ar-in0": "calc(" + (cross.dx || 0) + "px + " + (cross.dir > 0 ? 100 : -100) + "%)",
+          ? { "--ar-out0": pageDistance(cross.dx || 0),
+              "--ar-in0": "calc(var(--ar-out0) + " + (cross.dir > 0 ? 100 : -100) + "%)",
               "--ar-out1": (cross.dir > 0 ? -100 : 100) + "%" }
           : null}>
       <div className="ar-gnd sales-room-ground" ref={gndRef} aria-hidden="true">

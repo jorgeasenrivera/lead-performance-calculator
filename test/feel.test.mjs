@@ -161,8 +161,10 @@ test("one object across rooms: the mark flies, the rooms travel, and less motion
      sheet coming in over the one being left from 26 per cent, which is what
      Jorge called folding on 18 September. The sheets tile now whoever started
      it; the only difference is where they start, and a tap starts at nothing. */
-  assert.ok(/"--ar-out0": \(cross\.dx \|\| 0\) \+ "px"/.test(core) &&
-    /"--ar-in0": "calc\(" \+ \(cross\.dx \|\| 0\) \+ "px \+ " \+ \(cross\.dir > 0 \? 100 : -100\) \+ "%\)"/.test(core),
+  assert.ok(core.includes('const pageDistance = dx => 100 * dx / (window.innerWidth || 1) + "%";') &&
+    core.includes('const dx = pageDistance(drag.dx);') &&
+    core.includes('"--ar-out0": pageDistance(cross.dx || 0),') &&
+    core.includes('"--ar-in0": "calc(var(--ar-out0) + " + (cross.dir > 0 ? 100 : -100) + "%)"'),
     "the arriving sheet starts a screen to the side of the one being left, from wherever the thumb left them or from nothing");
   assert.ok(/@keyframes arPageIn\{\n\s*from\{ transform:translate3d\(var\(--ar-in0, 100%\), 0, 0\); \}/.test(core) &&
     /@keyframes arPageOut\{\n\s*from\{ transform:translate3d\(var\(--ar-out0, 0px\), 0, 0\); filter:brightness\(1\); \}/.test(core),
