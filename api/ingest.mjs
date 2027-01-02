@@ -610,7 +610,7 @@ function applyToStore(data, entries, sourceLabel, day) {
 
 /* The group upload files the same two reports the same way, from a signed-in
    screen instead of an inbox. It borrows these rather than keeping its own. */
-export { applyToStore, refreshBoardRow, sbGet, sbPut, sbSwap, todayET };
+export const filing = { applyToStore, refreshBoardRow, sbGet, sbPut, sbSwap, todayET };
 
 /* ---------- routing helpers ---------- */
 

@@ -108,7 +108,7 @@ test("the wrong file stops everything and says which one and why", async () => {
   ]) {
     const r = rig(); const before = JSON.stringify([...r.db]);
     const res = await r.call(file(files, { month: says.source.includes("only go") ? "2026-11" : undefined }));
-    assert.equal(res.code, 409, String(says)); assert.match(res.out.plan.errors.join(" "), says);
+    assert.equal(res.out.ok, false, String(says)); assert.match(res.out.plan.errors.join(" "), says);
     assert.equal(JSON.stringify([...r.db]), before, "nothing was written");
   }
 });
@@ -124,10 +124,10 @@ test("totals that fell wait for a yes, and an older export never lands on a newe
   const r = rig({ today: "2027-01-09" });
   await r.call(file([video("2027-01-08", 3)]));
   const lower = await r.call(file([video("2027-01-09", 1)]));
-  assert.equal(lower.code, 409); assert.match(lower.out.plan.warnings[0], /lower than your last upload/);
+  assert.equal(lower.out.ok, false); assert.match(lower.out.plan.warnings[0], /lower than your last upload/);
   assert.equal((await r.call(file([video("2027-01-09", 1)], { confirm: true }))).code, 200);
   const old = await r.call(file([video("2027-01-07", 9)], { confirm: true }));
-  assert.equal(old.code, 409); assert.match(old.out.plan.errors[0], /newer Video report from 2027-01-09/);
+  assert.equal(old.out.ok, false); assert.match(old.out.plan.errors[0], /newer Video report from 2027-01-09/);
 });
 
 test("last month's file on the 2nd can be sent to last month, and is caught if it isn't", async () => {
@@ -135,7 +135,7 @@ test("last month's file on the 2nd can be sent to last month, and is caught if i
   await r.call(file([video("2026-12-31", 5)]));
   r.deps.day = "2027-01-02";
   const caught = await r.call(file([video("2027-01-02", 5)]));
-  assert.equal(caught.code, 409); assert.match(caught.out.plan.warnings[0], /last month/);
+  assert.equal(caught.out.ok, false); assert.match(caught.out.plan.warnings[0], /last month/);
   const sent = await r.call(file([video("2027-01-02", 5)], { month: "2026-12" }));
   assert.equal(sent.code, 200);
   assert.equal(r.store("n").months["2026-12"].videoTotals.bhVideoPct.through, "2026-12-31");

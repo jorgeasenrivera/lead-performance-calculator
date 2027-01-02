@@ -6,7 +6,8 @@
  * GET                                           what has been uploaded lately
  * POST { action: "file", files: [{ name, text }], month?, confirm? }
  *   → 200 filed, with a line per store
- *   → 409 nothing written: `plan.errors` stop it, `plan.warnings` need confirm
+ *   → 200 { plan } nothing written: `plan.errors` stop it, `plan.warnings`
+ *     need confirm. An answer rather than a failure, because the files were read
  * POST { action: "undo", id }                   take the newest upload back out
  *
  * Group admins only, read from their own profile on the server. It writes with
@@ -21,7 +22,7 @@ import Papa from "papaparse";
 import { supabaseUrl, serviceKey, envGap } from "./_env.mjs";
 import { serverFault } from "./_report.mjs";
 import { storeKey } from "./_store-keys.mjs";
-import { applyToStore, refreshBoardRow, sbGet, sbPut, sbSwap, todayET } from "./ingest.mjs";
+import { filing } from "./ingest.mjs";
 import { GROUP_KEY, GROUP_LABEL, groupUndoKey, readGroupFile, planGroup, storeEntries, changesBetween, undoChanges, withUpload } from "./_group-upload.mjs";
 
 const MAX_FILE = 2 * 1024 * 1024;
@@ -62,7 +63,7 @@ export async function handle(req, res, deps) {
         const r = await swap(storeKey(sid), (cur) => {
           const u = undoChanges(cur, changes);
           put_ = u.put; kept = u.kept; after = u.next;
-          after.importLog = [line("group-undo", by, last.files.join(", "), now()), ...(after.importLog || [])].slice(0, 200);
+          after.importLog = [{ ...line("group-undo", by, last.files.join(", "), now()), group: last.id }, ...(after.importLog || [])].slice(0, 200);
           return after;
         });
         if (!r.ok) return { id: sid, ok: false, why: r.why };
@@ -91,7 +92,7 @@ export async function handle(req, res, deps) {
     return errors.length ? { error: `${f.name}: the file is damaged. Export it again.` } : readGroupFile(data, f.name);
   });
   const plan = planGroup(read, { stores, setUp: (sid) => people.get(sid) > 0, today: today(), month, recent: row.uploads });
-  if (plan.errors.length || (plan.warnings.length && body.confirm !== true)) return res.status(409).json({ plan: brief(plan) });
+  if (plan.errors.length || (plan.warnings.length && body.confirm !== true)) return res.status(200).json({ ok: false, plan: brief(plan) });
 
   const at = now(), uploadId = id();
   const undo = {};
@@ -102,7 +103,7 @@ export async function handle(req, res, deps) {
     try {
       const r = await swap(storeKey(s.id), (cur) => {
         const entries = storeEntries(s, cur, plan.types);
-        const out = applyToStore(cur, entries, by, day);
+        const out = filing.applyToStore(cur, entries, by, day);
         after = out.next; results = out.results;
         /* The store's own rate is the Total row. The people are theirs. */
         const M = after.months[plan.month];
@@ -110,7 +111,7 @@ export async function handle(req, res, deps) {
           M.videoTotals = { ...M.videoTotals, [metric]: { ...t, from: plan.month + "-01", through: day } };
         }
         // Its undo lives here, not in the store's one restore point.
-        after.importLog = (after.importLog || []).map((e, i) => (i < entries.length ? { ...e, label: GROUP_LABEL[e.type] || e.label, snapT: null, group: uploadId } : e));
+        after.importLog = (after.importLog || []).map((e, i) => (i < entries.length ? { ...e, label: GROUP_LABEL[e.type] || e.label, snapT: null, group: uploadId, month: plan.month } : e));
         const before = new Set(Object.keys(cur.pendingPeople || {}));
         held = Object.entries(after.pendingPeople || {}).filter(([k]) => !before.has(k)).map(([, v]) => v.name);
         changes = changesBetween(cur, after, plan.month);
@@ -157,7 +158,7 @@ export default async function handler(req, res) {
   const gap = envGap();
   if (gap) return res.status(500).json({ error: gap });
   try {
-    return await handle(req, res, { caller, get: sbGet, put: sbPut, swap: sbSwap, board: refreshBoardRow, today: todayET });
+    return await handle(req, res, { caller, get: filing.sbGet, put: filing.sbPut, swap: filing.sbSwap, board: filing.refreshBoardRow, today: filing.todayET });
   } catch (e) {
     console.error("group-upload:", e);
     await serverFault("group-upload", e);
