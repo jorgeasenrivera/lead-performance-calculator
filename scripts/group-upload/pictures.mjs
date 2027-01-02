@@ -117,7 +117,9 @@ async function manager(size) {
       await page.locator(".dropzone.dz2 input[type=file]").setInputFiles([one(["Marisol Vantry", "Dev Okonjo", "Priya Ramanan"], 1), one(people(0), 2), files()[0]]);
       await page.getByText("3 associates updated", { exact: false }).waitFor();
       await page.getByText("has every store in it", { exact: false }).waitFor();
-      await page.getByText("looks like another store's report", { exact: false }).waitFor();
+      const other = page.getByText("looks like another store's report", { exact: false });
+      await other.waitFor();
+      await other.evaluate((el) => el.scrollIntoView({ block: "center" }));
       await shot("import-other-store");
       console.log("PASS the Import page takes a store's own file and turns away the group's and another store's");
     }
