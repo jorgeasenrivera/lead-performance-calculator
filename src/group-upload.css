@@ -73,6 +73,6 @@
 /* Uploads makes the admin's strip eight sections. Squeezed to fit, a phone broke
    their names mid-word, so the strip slides instead. */
 @media (max-width: 760px) {
-  html.manager-signal .lpc .sect-strip:has(.sect-chip:nth-child(8):last-child) { overflow-x: auto; margin-inline: 12px; padding: 3px; }
-  html.manager-signal .lpc .sect-strip:has(.sect-chip:nth-child(8):last-child) .sect-chip { flex: 0 0 auto; width: auto; min-width: 44px; padding-inline: 12px; white-space: nowrap; overflow-wrap: normal; word-break: normal; }
+  html.manager-signal .lpc .sect-strip.sect-strip:has(.sect-chip:nth-child(8):last-child) { overflow-x: auto; margin-inline: 12px; padding: 3px; }
+  html.manager-signal .lpc .sect-strip.sect-strip:has(.sect-chip:nth-child(8):last-child) .sect-chip { flex: 0 0 auto; width: auto; min-width: 44px; padding-inline: 12px; white-space: nowrap; overflow-wrap: normal; word-break: normal; }
 }
