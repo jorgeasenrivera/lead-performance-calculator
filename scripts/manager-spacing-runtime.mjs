@@ -312,9 +312,9 @@ export const MANAGER_INDEPENDENT_VIDEO_ROWS_POLICY = Object.freeze({
 });
 export const SHARED_SALES_BADGES_POLICY = Object.freeze({
  repository:POLICY.repository,pullRequest:669,branch:'codex/shared-sales-badges-default-off',
- base:{commit:'93a8262e51c157acb9b0ad69f9cd63b1a4a19b13',tree:'ae2ec8c23df789007a1a15b5dcb73eb5daa83c16'},
- eventBaseSnapshot:{commit:'74f387cf8ec6aea398e7e74ee034384701f9c1ea',tree:'a5523c31121cfbec38b55d0a0fab8589d606a1d3',reviewedBaseParents:['74f387cf8ec6aea398e7e74ee034384701f9c1ea','016217a5ef9c5a958afcbe6552aa81743980fe10']},
- current:{commit:'7c99c42a972ea18f040e786a43265ff68cf09812',tree:'18ba9e80cebef087fb5017cdfa865f8351c135cc',parents:['49ce0b5f48c4faccd0158ba3c208762420b9167b','93a8262e51c157acb9b0ad69f9cd63b1a4a19b13'],definitionChanges:[".github/workflows/manager-spacing.yml", ".github/workflows/manager-hero-spacing.yml", "scripts/hero-freshness.mjs", "scripts/manager-nav-current/color-phone.mjs", "scripts/manager-nav-current/manager-selector.mjs", "scripts/manager-nav-current/manager-spacing.mjs", "scripts/manager-spacing-runtime.mjs", "test/manager-spacing-runtime.test.mjs"]},
+ base:{commit:'c614f653c3dbd498876ad99bc79701008bbdc9fa',tree:'5df5704e04840d4b202745b7cb441b107f0ae6bb'},
+ eventBaseSnapshot:{commit:'93a8262e51c157acb9b0ad69f9cd63b1a4a19b13',tree:'ae2ec8c23df789007a1a15b5dcb73eb5daa83c16',reviewedBaseParents:['93a8262e51c157acb9b0ad69f9cd63b1a4a19b13', 'cf8df6d39f550f8b3e927976a6abbc7bc28cdca2']},
+ current:{commit:'f8d0a8cc7c6f88d1e26f5db67df716843046a49d',tree:'9ce69b00f748ef78f66a9edc6835fd1379f57cea',parents:['7c99c42a972ea18f040e786a43265ff68cf09812','c614f653c3dbd498876ad99bc79701008bbdc9fa'],definitionChanges:[".github/workflows/manager-spacing.yml", ".github/workflows/manager-hero-spacing.yml", "scripts/hero-freshness.mjs", "scripts/manager-nav-current/color-phone.mjs", "scripts/manager-nav-current/manager-selector.mjs", "scripts/manager-nav-current/manager-spacing.mjs", "scripts/manager-spacing-runtime.mjs", "test/manager-spacing-runtime.test.mjs"]},
  historical:MANAGER_VIDEO_RATES_POLICY.historical,qualification:MANAGER_VIDEO_RATES_POLICY.qualification,
  manifest:MANAGER_VIDEO_RATES_POLICY.manifest,requireMerge:true,
 });

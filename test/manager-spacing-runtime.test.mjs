@@ -1123,10 +1123,10 @@ test('Manager independent video rows uses the exact routed hero qualification', 
 test('Shared Sales badges uses the exact routed hero qualification', () => {
  const p = policyForPullRequest(669);
  assert.equal(p.branch, 'codex/shared-sales-badges-default-off');
- assert.equal(p.base.commit, '93a8262e51c157acb9b0ad69f9cd63b1a4a19b13');
- assert.equal(p.current.commit, '7c99c42a972ea18f040e786a43265ff68cf09812');
- assert.equal(p.current.tree, '18ba9e80cebef087fb5017cdfa865f8351c135cc');
- assert.deepEqual(p.current.parents, ['49ce0b5f48c4faccd0158ba3c208762420b9167b','93a8262e51c157acb9b0ad69f9cd63b1a4a19b13']);
+ assert.equal(p.base.commit, 'c614f653c3dbd498876ad99bc79701008bbdc9fa');
+ assert.equal(p.current.commit, 'f8d0a8cc7c6f88d1e26f5db67df716843046a49d');
+ assert.equal(p.current.tree, '9ce69b00f748ef78f66a9edc6835fd1379f57cea');
+ assert.deepEqual(p.current.parents, ['7c99c42a972ea18f040e786a43265ff68cf09812','c614f653c3dbd498876ad99bc79701008bbdc9fa']);
  assert.deepEqual(p.historical, policyForPullRequest(629).historical);
  assert.deepEqual(p.manifest, policyForPullRequest(629).manifest);
  assert.equal(p.requireMerge, true);
