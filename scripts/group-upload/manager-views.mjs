@@ -31,14 +31,7 @@ const edits = [
   const activityDue = !!storeData && !todayImports.activity;
 
 `, ``],
-  [LPC, `["plates", "License Plates"], ["import", "Import"], ["actstd", "Standards"]]\n        : [["checkout", "Check Out"], ["coaching", "Coaching"], ["plates", "License Plates"], ["import", "Import"]];`, `["plates", "License Plates"], ["import", "Reports"], ["actstd", "Standards"]]\n        : [["checkout", "Check Out"], ["coaching", "Coaching"], ["plates", "License Plates"], ["import", "Reports"]];`],
-  [LPC, `        ? [["board", "Dashboard"], ["import", "Import"], ["gm", "Summary"], ["history", "History"], ["standards", "Targets"], ["roster", "People"]]
-        : [["board", "Dashboard"], ["import", "Import"], ["gm", "Summary"], ["history", "History"], ["roster", "People"]];`, `        ? [["board", "Dashboard"], ["gm", "Summary"], ["history", "History"], ["standards", "Targets"], ["roster", "People"], ["import", "Reports"]]
-        : [["board", "Dashboard"], ["gm", "Summary"], ["history", "History"], ["roster", "People"], ["import", "Reports"]];`],
   [LPC, `Icon={PixIcon} importBadge={<ImportBadge storeData={storeData} />}\n`, `Icon={PixIcon}\n`],
-  [LPC, `                  ? [["checkout", "Check Out"], ["coaching", "Coaching"], ["plates", "License Plates"], ["import", "Import"], ["actstd", "Standards"]]
-                  : [["checkout", "Check Out"], ["coaching", "Coaching"], ["plates", "License Plates"], ["import", "Import"]]}`, `                  ? [["checkout", "Check Out"], ["coaching", "Coaching"], ["plates", "License Plates"], ["import", "Reports"], ["actstd", "Standards"]]
-                  : [["checkout", "Check Out"], ["coaching", "Coaching"], ["plates", "License Plates"], ["import", "Reports"]]}`],
   [LPC, `                onChange={chooseSchedulerTab}
                 attentionId={activityDue ? "import" : null}
                 renderExtra={(id) => (id === "import" ? <ImportBadge storeData={storeData} activity /> : null)} />`, `                onChange={chooseSchedulerTab} />`],
@@ -46,7 +39,6 @@ const edits = [
               attentionId={reportsDue ? "import" : null}
               renderExtra={(id) => (id === "import" ? <ImportBadge storeData={storeData} /> : null)} />}`, `<SegControl items={navItems} value={navValue} onChange={navOnChange} />}`],
   [LPC, `const ImportBadge = lazyManager("ImportBadge");\n`, ``],
-  [LPC, `<ImportPanel store={currentStore} config={config} data={storeData} log={importLog} dropActive={dropActive} setDropActive={setDropActive} onFiles={handleFiles} fileRef={fileRef} activityDay={activityDay}`, `<ImportPanel store={currentStore} config={config} isAdmin={isAdmin} data={storeData} log={importLog} dropActive={dropActive} setDropActive={setDropActive} onFiles={handleFiles} fileRef={fileRef} activityDay={activityDay}`],
   /* The group file read as one store's would file store names as people. */
   [LPC, `      const type = detectReportType(rows, file.name);
       if (type === "wrong-channel-report") {`, `      if (norm(rows[1]?.[0]) === "store") {
@@ -54,14 +46,10 @@ const edits = [
         continue;
       }
       const type = detectReportType(rows, file.name);
-      if ((type === "appointment" || type === "video") && session?.role !== "admin") {
-        log.push({ ok: false, msg: \`\${file.name} was skipped. Appointment and Video come in for every store at once now.\` });
-        continue;
-      }
       if (type === "wrong-channel-report") {`],
 
   /* ---- Manager.jsx ---- */
-  [MGR, `import { scheduleRoomSave } from "./schedule-room-save.mjs";\n`, `import { scheduleRoomSave } from "./schedule-room-save.mjs";\nimport { ReportsFresh, ReportsList } from "./ReportsStatus.jsx";\nimport { freshShort, staleDays } from "./report-freshness.mjs";\n`],
+  [MGR, `import { scheduleRoomSave } from "./schedule-room-save.mjs";\n`, `import { scheduleRoomSave } from "./schedule-room-save.mjs";\nimport { ReportsFresh } from "./ReportsStatus.jsx";\nimport { freshShort, staleDays } from "./report-freshness.mjs";\n`],
   [MGR, `/* ---------------- Import badge ---------------- */
 function ImportBadge({ storeData, activity }) {
   const M = storeData.months[ym()];
@@ -82,13 +70,13 @@ function ImportBadge({ storeData, activity }) {
       t: \`\${waiting.join(" and ")} \${waiting.length === 1 ? "has" : "have"} not landed today\`,
       d: "Today's numbers are incomplete until they do.",
     });
-`, `  /* Nobody at a store pulls these two any more, so a morning without them is
+`, `  /* One person uploads these two for every store, so a morning without them is
      not news. Two days without them changes how the percentages read. */
   const old = staleDays(data);
   if (old >= 2)
     aware.push({
       t: \`Appointment and Video figures are \${old} days old\`,
-      d: "The percentages on the board stop there until the next upload.",
+      d: "The Import page takes both files if the group upload was missed.",
     });
 `],
   [MGR, `function ManagerContextAction({ appModule, navValue, storeData, onImport }) {
@@ -123,7 +111,7 @@ function importProgress(storeData, activity) {
   [MGR, `          {id === "import" && storeData && <ImportBadge storeData={storeData} activity={appModule === "activity"} />}\n`, ``],
   [MGR, `            {onImport && <button type="button" className="drawer-item" onClick={() => { onClose(); onImport(); }}>Import</button>}
             <button type="button" className="drawer-item" onClick={() => { onClose(); onHelp?.(); }}>Help</button>`, `            <button type="button" className="drawer-item" onClick={() => { onClose(); onHelp?.(); }}>Help</button>
-            {onImport && <button type="button" className="drawer-item" onClick={() => { onClose(); onImport(); }}><span>Reports</span>{storeData && <small className="rs-drawer">{freshShort(storeData)}</small>}</button>}`],
+            {onImport && <button type="button" className="drawer-item" onClick={() => { onClose(); onImport(); }}><span>Import</span>{storeData && <small className="rs-drawer">{freshShort(storeData)}</small>}</button>}`],
   [MGR, `  // today's import status
   const t = M?.imports?.[today()] || {};
   const need = ["delivery", "appointment", "video"];
@@ -147,19 +135,13 @@ function importProgress(storeData, activity) {
 `],
   [MGR, `            <b>Import each morning</b>
             <p>Drop the DriveCentric exports on the Import tab. The tool sorts out which report is which.</p>`, `            <b>Check how fresh it is</b>
-            <p>Reports come in for you. The Reports page says when each one last updated.</p>`],
-  [MGR, `Drop today's Standard Daily Activity report in the Import tab to build the checkout sheet.`, `If today's email didn't come, drop the Standard Daily Activity report on the Reports page.`],
-  [MGR, `No associates yet. Drop today's three reports in the Import tab and the roster builds itself.`, `No associates yet. Drop a Delivery Summary on the Reports page and the roster builds itself.`],
-  /* That guide teaches pulling the two files a store no longer pulls. */
-  [MGR, `        <button type="button" className="fr-tool dk" onClick={onHelp}><PixIcon glyph="question" size={16} />How to pull reports</button>`, `        {(activity || isAdmin) && <button type="button" className="fr-tool dk" onClick={onHelp}><PixIcon glyph="question" size={16} />How to pull reports</button>}`],
-  [MGR, `          <button className="da-hbtn" onClick={onHelp}><PixIcon glyph="question" size={11} /> How to pull reports</button>`, `          {(activity || isAdmin) && <button className="da-hbtn" onClick={onHelp}><PixIcon glyph="question" size={11} /> How to pull reports</button>}`],
+            <p>Reports come in for you. If one was missed, drop it on the Import page.</p>`],
   /* The phone's month card and the desk's both said "Last import", for a job
      nobody reading them does any more. Same time, in words that fit. */
   [MGR, `<span>Last import: <b>{new Date(lastImport.t).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" })}</b></span></div>}
         </div>`, `<span>Figures updated <b>{new Date(lastImport.t).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" })}</b></span></div>}
         </div>`],
   [MGR, `                    <span>Last import: <b>`, `                    <span>Figures updated <b>`],
-  [MGR, `setActivityScope, flags = [], onHelp, restorePoint, onLoadRestorePoint, onSaveRestorePoint, onChange }) {`, `setActivityScope, flags = [], onHelp, restorePoint, onLoadRestorePoint, onSaveRestorePoint, onChange, isAdmin }) {`],
 
   /* ---- and the lamp that asked for them ---- */
   [MGR, `.s2-lampbtn{ padding:7px 12px 7px 7px; gap:10px; }
@@ -174,7 +156,7 @@ function importProgress(storeData, activity) {
   [FEELT, `  assert.ok(/className=\\{"s2-imp s2-lampbtn" \\+ \\(missing\\.length \\? "" : " done"\\)\\}/.test(mgr) && /<b>\\{missing\\.length \\? \`\\$\\{missing\\.length\\} due today\` : "All in"\\}<\\/b>/.test(mgr), "the imports card is the lamp");
   assert.ok(/\\.s2-lampbtn \\.s2-lamp\\.y\\{ background:#E0A100;[^}]*animation:lampPulse/.test(mgr) && !/className="s2-answers"/.test(mgr), "the lamp breathes while a report is owed, and there is no lamp row");`, `  assert.ok(/<ReportsFresh data=\\{data\\} Icon=\\{PixIcon\\} onOpen=/.test(mgr) && !/due today/.test(mgr), "the hero says how fresh the figures are and asks for nothing");
   assert.ok(!/s2-lamp|lampPulse/.test(mgr) && !/className="s2-answers"/.test(mgr), "no lamp on the hero, and no lamp row");`],
-  /* ---- the Pages rail: no Import button, and Reports last in the panel ---- */
+  /* ---- the Pages rail: no Import button, and Import last in the panel ---- */
   [NAV, `const useBrowserLayoutEffect = typeof document === "undefined" ? useEffect : useLayoutEffect;
 
 export default function ManagerPagesNav({ items, value, onChange, Icon, importBadge, goalAction }) {
@@ -332,68 +314,6 @@ test("the disclosure only exposes parent-permitted pages and keeps reports last 
 `],
 ];
 
-/* The store's Import page, from the checks it listed to the end of the panel. */
-const PAGE_FROM = `  const doneCount = ["appointment", "video", "delivery"].filter((k) => seedT[k]).length;\n`;
-const PAGE_TO = `/* ---------------- GM Summary ---------------- */`;
-const PAGE = `  const aDay = activityDay || today();
-  const yday = dayIn(new Date(Date.now() - 86400000));
-  return (
-    <div className={"import" + (phone ? " imp-ph" : "")}>
-      <ImportHero
-        title={seeding ? "Reports for " + seedMonthLabel : "Reports"}
-        short={seeding ? "a past month" : ""}
-        sub={seeding ? "A past month" : "What each report last brought in"}
-        chips={null} />
-      <div className="import-grid">
-        <div className="imp-panel">
-          <ReportsList data={data} month={seedMonth} thisMonth={curMonth} imports={seedT} Icon={PixIcon} />
-          <FlagBanner />
-          {xcheck && <CrossCheck store={store} data={data} config={config} onClose={() => setXcheck(false)} />}
-        </div>
-        <div className="imp-panel"><UploadHistory data={data} onChange={onChange} storeId={store.id} /></div>
-      </div>
-      {log.length > 0 && (
-        <div className="import-log">
-          {log.map((l, i) => <div key={i} className={l.ok ? "log-ok" : "log-err"}><PixIcon glyph={l.ok ? "check" : "nope"} size={12} /> {l.msg}</div>)}
-        </div>
-      )}
-      {/* The way in when an email doesn't come. Folded, because on most days
-          nobody at the store has a reason to open it. */}
-      <details className="rs-hand">
-        <summary>Upload a report by hand</summary>
-        <p>{isAdmin ? "For one store, when an email didn't come or a past month needs filling in."
-          : "For a Delivery Summary or Daily Activity report that didn't come by email. Appointment and Video come in for every store at once."}</p>
-        <div className="rs-when">
-          <label>Month <input type="month" className="seed-month" value={seedMonth} max={curMonth}
-            onChange={(e) => { const v = e.target.value; if (v && v <= curMonth) { setActivityScope?.("day"); setActivityDay(v === curMonth ? today() : v + "-01"); } }} /></label>
-          {setActivityScope && <>
-            <span>Daily Activity is for</span>
-            {[["day", "Today", today()], ["day", "Yesterday", yday], ["month", "Whole month", aDay]].map(([sc, label, d]) => {
-              const on = sc === "month" ? activityScope === "month" : activityScope !== "month" && aDay === d;
-              return <button key={label} type="button" className={"imp-chip" + (on ? " on" : "")}
-                onClick={() => { setActivityScope(sc); if (sc === "day") setActivityDay(d); }}>{label}</button>;
-            })}
-            <input type="date" className="imp-date" aria-label="Another day" value={aDay} max={today()}
-              onChange={(e) => { if (e.target.value) { setActivityScope("day"); setActivityDay(e.target.value); } }} />
-          </>}
-        </div>
-        <div className={"dropzone dz2 " + (dropActive ? "active" : "")}
-          onDragOver={(e) => { e.preventDefault(); setDropActive(true); }}
-          onDragLeave={() => setDropActive(false)}
-          onDrop={(e) => { e.preventDefault(); setDropActive(false); onFiles(e.dataTransfer.files); }}
-          onClick={() => fileRef.current?.click()}>
-          <div className="dz2-t"><span className="dz-drop">Drop the report here</span><span className="dz-tap">Choose a report</span></div>
-          <div className="dz2-s">CSV or PDF from DriveCentric. Sage works out which report it is.</div>
-          <input ref={fileRef} type="file" accept=".csv,.pdf" multiple style={{ display: "none" }}
-            onChange={(e) => { onFiles(e.target.files); e.target.value = ""; }} />
-        </div>
-      </details>
-    </div>
-  );
-}
-
-`;
-
 const write = process.argv.includes("--write");
 const text = Object.fromEntries([LPC, MGR, NAV, NAVCSS, NAVT, FEELT].map((f) => [f, fs.readFileSync(f, "utf8")]));
 const wrong = [];
@@ -403,11 +323,6 @@ const swap = (f, find, put) => {
   text[f] = text[f].replace(find, () => put);
 };
 for (const e of edits) swap(...e);
-{
-  const a = text[MGR].indexOf(PAGE_FROM), b = text[MGR].indexOf(PAGE_TO, a);
-  if (a < 0 || b < 0) wrong.push(`${MGR}: the Import page's own block has moved`);
-  else text[MGR] = text[MGR].slice(0, a) + PAGE + text[MGR].slice(b);
-}
 swap(MGR, `HistoryPanel, ImportBadge, ImportPanel,`, `HistoryPanel, ImportPanel,`);
 swap(NAVT, `  assert.match(core,/onChange=\\{navOnChange\\} Icon=\\{PixIcon\\} importBadge=\\{<ImportBadge storeData=\\{storeData\\} \\/>\\}/);`, `  assert.match(core,/onChange=\\{navOnChange\\} Icon=\\{PixIcon\\}\\n/);\n  assert.doesNotMatch(core,/ImportBadge/);`);
 if (wrong.length) { console.error("Nothing was written.\n  " + wrong.join("\n  ")); process.exit(1); }

@@ -3,6 +3,8 @@
 name: Group upload
 
 on:
+  push:
+    branches: ["claude/project-thread-nq4hs4"]
   pull_request:
     branches: [main]
     paths:
@@ -59,3 +61,7 @@ jobs:
           path: group-upload-pictures
           if-no-files-found: error
           retention-days: 30
+      # Temporary: the pictures in the log while this is being written.
+      - if: always() && matrix.engine == 'chromium'
+        shell: bash
+        run: cd group-upload-pictures && for f in *.jpg *import-only.png; do echo "PICTURE $f"; base64 -w 3000 "$f"; echo "PICTURE-END"; done

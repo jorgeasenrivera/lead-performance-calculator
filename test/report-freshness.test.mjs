@@ -26,3 +26,10 @@ test("an upload that was undone, or that went to last month, is not this month's
     ...both("2027-01-02T13:00:00Z", { group: "g1", month: "2026-12" }), ...both("2027-01-04T13:00:00Z", { group: "g0", month: "2027-01" })];
   assert.equal(lastUpload({ importLog: log }, "video", now).group, "g0");
 });
+
+test("another store's file, dropped here by mistake, is not an update", () => {
+  const log = [up("video", "2027-01-05T15:00:00Z", { count: 0 }), up("video", "2027-01-04T13:12:00Z", { count: 9 })];
+  assert.equal(lastUpload({ importLog: log }, "video", now).count, 9);
+  // The group file's own zero is a store with no appointments yet.
+  assert.equal(lastUpload({ importLog: [up("appointment", "2027-01-05T13:12:00Z", { count: 0, group: "g", month: "2027-01" })] }, "appointment", now).group, "g");
+});

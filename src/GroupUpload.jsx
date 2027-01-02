@@ -19,6 +19,7 @@ const list = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -
 function cell(s, type) {
   const gone = (s.gone || []).includes(type);
   if (gone) return { text: "Not in the file", tone: "warn" };
+  if ((s.newer || []).includes(type)) return { text: "Kept the store's newer one", tone: "calm" };
   if (type === "appointment" && s.quiet) return { text: "None yet", tone: "calm" };
   const n = s[type];
   return n == null ? { text: "Not uploaded", tone: "calm" } : { text: many(n, "person", "people"), tone: "ok" };

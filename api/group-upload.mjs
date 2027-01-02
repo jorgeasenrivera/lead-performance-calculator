@@ -23,7 +23,7 @@ import { supabaseUrl, serviceKey, envGap } from "./_env.mjs";
 import { serverFault } from "./_report.mjs";
 import { storeKey } from "./_store-keys.mjs";
 import { filing } from "./ingest.mjs";
-import { GROUP_KEY, GROUP_LABEL, groupUndoKey, readGroupFile, planGroup, storeEntries, changesBetween, undoChanges, withUpload } from "./_group-upload.mjs";
+import { GROUP_KEY, GROUP_LABEL, groupUndoKey, readGroupFile, planGroup, storeEntries, ownUploads, changesBetween, undoChanges, withTypes, withUpload } from "./_group-upload.mjs";
 
 const MAX_FILE = 2 * 1024 * 1024;
 const CONFIG = "lpc:config:v2";
@@ -61,7 +61,7 @@ export async function handle(req, res, deps) {
       let put_ = 0, kept = 0, after = null;
       try {
         const r = await swap(storeKey(sid), (cur) => {
-          const u = undoChanges(cur, changes);
+          const u = undoChanges(cur, changes, ownUploads(cur, last.at));
           put_ = u.put; kept = u.kept; after = u.next;
           after.importLog = [{ ...line("group-undo", by, last.files.join(", "), now()), group: last.id }, ...(after.importLog || [])].slice(0, 200);
           return after;
@@ -99,22 +99,25 @@ export async function handle(req, res, deps) {
   const day = plan.through;
   const lines = await each(plan.stores, async (s) => {
     if (s.status !== "ready" && s.status !== "partial") return { id: s.id, name: s.name, status: s.status };
-    let changes = [], results = [], held = [], after = null;
+    let changes = [], results = [], held = [], newer = [], after = null;
     try {
       const r = await swap(storeKey(s.id), (cur) => {
-        const entries = storeEntries(s, cur, plan.types);
+        /* A store that uploaded its own after this file was exported has the
+           newer figures. An export from yesterday must not take them back. */
+        newer = plan.month === plan.day.slice(0, 7) ? ownUploads(cur, plan.day) : [];
+        const entries = storeEntries(s, cur, plan.types).filter((e) => !newer.includes(e.type));
         const out = filing.applyToStore(cur, entries, by, day);
         after = out.next; results = out.results;
         /* The store's own rate is the Total row. The people are theirs. */
         const M = after.months[plan.month];
-        for (const f of Object.values(s.files)) for (const [metric, t] of Object.entries(f.totals)) if (t.of > 0) {
+        for (const [type, f] of Object.entries(s.files)) if (!newer.includes(type)) for (const [metric, t] of Object.entries(f.totals)) if (t.of > 0) {
           M.videoTotals = { ...M.videoTotals, [metric]: { ...t, from: plan.month + "-01", through: day } };
         }
         // Its undo lives here, not in the store's one restore point.
         after.importLog = (after.importLog || []).map((e, i) => (i < entries.length ? { ...e, label: GROUP_LABEL[e.type] || e.label, snapT: null, group: uploadId, month: plan.month } : e));
         const before = new Set(Object.keys(cur.pendingPeople || {}));
         held = Object.entries(after.pendingPeople || {}).filter(([k]) => !before.has(k)).map(([, v]) => v.name);
-        changes = changesBetween(cur, after, plan.month);
+        changes = withTypes(changesBetween(cur, after, plan.month), entries);
         return after;
       });
       if (!r.ok) return { id: s.id, name: s.name, status: "failed", why: r.why };
@@ -126,7 +129,7 @@ export async function handle(req, res, deps) {
     /* The TV's row is only ever the running month. */
     if (plan.month === today().slice(0, 7)) await board(s.id, after).catch((e) => console.error("group-upload: board", s.id, e));
     const n = (type) => results.find((x) => x.type === type)?.count ?? null;
-    return { id: s.id, name: s.name, status: s.status, quiet: s.quiet, gone: s.gone, appointment: n("appointment"), video: n("video"), held };
+    return { id: s.id, name: s.name, status: s.status, quiet: s.quiet, gone: s.gone, newer, appointment: n("appointment"), video: n("video"), held };
   });
   /* The stores are already filed by here. Losing the undo record costs the undo
      and nothing else, and the list still has to say the upload happened. */

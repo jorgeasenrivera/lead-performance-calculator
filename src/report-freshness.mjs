@@ -18,7 +18,10 @@ export function lastUpload(data, type, now = new Date()) {
   const log = (data && data.importLog) || [];
   const undone = new Set(log.filter((u) => u.type === "group-undo").map((u) => u.group));
   const month = dayOf(now).slice(0, 7);
-  return log.filter((u) => u && u.type === type && u.t && !(u.group && undone.has(u.group))
+  /* A file that updated nobody was another store's, dropped here by mistake. It
+     is in the log and it is not news. The group's own zero is: that is a store
+     with no appointments yet. */
+  return log.filter((u) => u && u.type === type && u.t && (u.group ? !undone.has(u.group) : u.count !== 0)
     && (u.month || dayOf(u.t).slice(0, 7)) === month)
     .reduce((a, b) => (!a || b.t > a.t ? b : a), null);
 }
@@ -42,7 +45,7 @@ export function freshText(data, now = new Date()) {
 /* The hero has room for a few words and not for two dates: the newest of the two. */
 export function freshShort(data, now = new Date()) {
   const t = ["appointment", "video"].map((k) => lastUpload(data, k, now)?.t).filter(Boolean).sort().pop();
-  return t ? `Updated ${whenText(t, now)}` : "Reports";
+  return t ? `Updated ${whenText(t, now)}` : "Import";
 }
 
 /* Whole days since the older of the two moved, or null. The round-up mentions it

@@ -18,7 +18,7 @@
  *
  * Nothing here touches a network or a database.
  */
-import { norm, toNum, detectReportType, matchStoreByName } from "./_report-parsers.mjs";
+import { norm, toNum, detectReportType, matchStoreByName, parseReport } from "./_report-parsers.mjs";
 import { isDeepStrictEqual } from "./_value-equality.mjs";
 
 export const GROUP_KEY = "lpc:group-upload:v1";
@@ -199,6 +199,14 @@ export function planGroup(files, { stores, setUp, today, month, recent = [] }) {
 
 const silent = (row) => row.slice(1).every((v) => !toNum(v));
 
+/* A store can still upload its own report by hand. `since` is a day or a moment:
+   which of the two reports the store has put in itself after it. */
+export function ownUploads(data, since) {
+  const day = since.length === 10;
+  const at = (t) => (day ? new Date(t).toLocaleDateString("en-CA", { timeZone: "America/New_York" }) : t);
+  return GROUP_TYPES.filter((type) => (data.importLog || []).some((u) => u.type === type && !u.group && u.count !== 0 && u.t && at(u.t) > since));
+}
+
 /* One store's share, ready for the merge the emailed reports go through.
 
    A name the store doesn't know and that carries no figures is left out rather
@@ -238,10 +246,22 @@ export function changesBetween(before, after, month) {
   leaves(before.pendingPeople, after.pendingPeople, ["pendingPeople"], out);
   return out.filter((c) => c.after !== undefined);
 }
-export function undoChanges(data, changes) {
+/* Which report a change came from, so that an undo can leave alone a report the
+   store has since uploaded itself. Half its figures match the group's, and going
+   by value alone would rewind those and not the rest. */
+export function withTypes(changes, entries) {
+  const owns = new Map(entries.map(({ rows, type }) => [type, new Set([`${type}Updated`, ...Object.values(parseReport(rows, type)).flatMap((rec) => Object.keys(rec))])]));
+  return changes.map((c) => {
+    const [, , kind, a, b] = c.path;
+    const type = kind === "names" ? a : kind === "imports" ? b : kind === "stats" ? [...owns].find(([, f]) => f.has(b))?.[0] : undefined;
+    return owns.has(type) ? { ...c, type } : c;
+  });
+}
+export function undoChanges(data, changes, leave = []) {
   const next = globalThis.structuredClone(data);
   let put = 0, kept = 0;
-  for (const { path, after, ...was } of changes) {
+  for (const { path, after, type, ...was } of changes) {
+    if (leave.includes(type)) { kept++; continue; }
     let box = next;
     for (const k of path.slice(0, -1)) box = plain(box) ? box[k] : undefined;
     const last = path[path.length - 1];

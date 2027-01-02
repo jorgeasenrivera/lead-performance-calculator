@@ -6,7 +6,7 @@
  *   VIEWS=after  node scripts/group-upload/pictures.mjs    with manager-views.mjs applied
  *
  * "after" also uploads the two fictional files through the page, undoes them,
- * and drops a Video report on a store page, against the route's own code with a
+ * and drops both kinds of Video report on a store page, against the route's own code with a
  * store of rows in memory. People and stores here are made up.
  */
 import assert from "node:assert/strict";
@@ -99,22 +99,22 @@ async function manager(size) {
     if (mobile) {
       await page.getByRole("button", { name: "More", exact: true }).click();
       await shot("menu");
-      await page.locator(".drawer-item").filter({ hasText: after ? "Reports" : "Import" }).first().click();
+      await page.locator(".drawer-item").filter({ hasText: "Import" }).first().click();
     } else {
       await page.locator(".sage-page-toggle").click();
       await shot("pages-menu");
-      await (after ? page.locator(".sage-pages-panel button").filter({ hasText: "Reports" }) : page.locator(".sage-page-import")).click();
+      await (after ? page.locator(".sage-pages-panel button").filter({ hasText: "Import" }) : page.locator(".sage-page-import")).click();
     }
     await page.locator(".import").waitFor();
-    await shot("reports", true);
+    await shot("import", true);
+    await page.locator(".import").screenshot({ path: `${OUT}/${tag}-${mobile ? "phone" : "desktop"}-import-only.png` });
     if (after) {
-      assert.equal(await page.getByText(/due today|0\/2|not landed/).count(), 0, "nothing at the store asks for a file");
-      await page.getByText("Upload a report by hand").click();
-      await page.locator(".rs-hand input[type=file]").setInputFiles([{ ...files()[0], name: "Standard-Video 2026-12-18.csv", buffer: Buffer.from(files()[0].buffer.toString().split("\r\n").map((l) => l.replace(/^[^,]*,/, "")).join("\r\n")) }, files()[0]]);
-      await page.getByText("Appointment and Video come in for every store at once now.").waitFor();
+      /* The page is the backstop, so it still takes a store's own file. */
+      const one = { ...files()[0], name: `Standard-Video ${DAY}.csv`, buffer: Buffer.from(files()[0].buffer.toString().split("\r\n").filter((l, i) => i < 2 || l.startsWith(STORES[0])).map((l) => l.replace(/^[^,]*,/, "")).join("\r\n")) };
+      await page.locator(".dropzone.dz2 input[type=file]").setInputFiles([one, files()[0]]);
       await page.getByText("has every store in it", { exact: false }).waitFor();
-      await shot("reports-by-hand", true);
-      console.log("PASS a store page turns both reports away and says where they come from");
+      await page.getByText("held rather than added", { exact: false }).waitFor();
+      console.log("PASS the Import page takes a store's own file and turns the group's away");
     }
   } catch (e) { console.error("showing:", await page.locator("select.view-select").inputValue({ timeout: 2000 }).catch(() => "no store picker")); await shot("FAILED").catch(() => {}); throw e; }
   finally { await ctx.unrouteAll({ behavior: "ignoreErrors" }); await ctx.close(); }

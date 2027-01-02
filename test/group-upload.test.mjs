@@ -136,6 +136,38 @@ test("undo puts every store back and leaves what landed since", async () => {
   assert.equal((await r.call({ action: "undo", id: out.upload.id })).code, 409);
 });
 
+const byHand = (r, id, type, t, field, v) => {
+  const s = r.store(id), m = s.months["2027-01"];
+  s.importLog = [{ id: type + t, type, t, count: 2, by: "Store" }, ...(s.importLog || [])];
+  for (const who of ["pat blue", "sam green"]) m.stats[who] = { ...m.stats[who], [field]: v, [type + "Updated"]: t.slice(0, 10) };
+};
+
+test("a store's own upload after the file was exported is newer, and stays", async () => {
+  const r = rig({ today: "2027-01-03" });
+  byHand(r, "n", "video", "2027-01-03T13:00:00Z", "bhVideoPct", 77);
+  const { out } = await r.call(file([video(), appt()]));
+  const M = r.store("n").months["2027-01"];
+  assert.equal(M.stats["pat blue"].bhVideoPct, 77); assert.equal(M.videoTotals.bhVideoPct, undefined);
+  assert.equal(M.videoTotals.apptVideoDayPct.of, 5, "the other report still lands");
+  assert.deepEqual(out.upload.stores.find((s) => s.id === "n").newer, ["video"]);
+});
+
+test("the group file on the same day lands over a store's own, which covers the same day", async () => {
+  const r = rig(); byHand(r, "n", "video", "2027-01-02T13:00:00Z", "bhVideoPct", 77);
+  await r.call(file([video(), appt()]));
+  assert.equal(r.store("n").months["2027-01"].stats["pat blue"].bhVideoPct, 50);
+});
+
+test("undo leaves alone a report the store uploaded itself since, matching figures and all", async () => {
+  const r = rig(); const { out } = await r.call(file([video(), appt()]));
+  byHand(r, "n", "video", "2027-01-02T16:00:00Z", "bhVideoPct", 50);
+  await r.call({ action: "undo", id: out.upload.id });
+  const M = r.store("n").months["2027-01"];
+  assert.equal(M.stats["pat blue"].bhVideoPct, 50, "the same number the group put in, and now the store's own");
+  assert.equal(M.stats["pat blue"].apptVideoDayPct, undefined);
+  assert.equal(M.videoTotals?.bhVideoPct, undefined);
+});
+
 test("a store that can't be saved is named and the others still land", async () => {
   const r = rig(); const swap = r.deps.swap;
   r.deps.swap = async (k, fn) => (k === storeKey("s") ? { ok: false, why: "row kept changing under the import" } : swap(k, fn));
