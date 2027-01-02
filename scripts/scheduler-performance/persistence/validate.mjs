@@ -1,3 +1,4 @@
+import { validScheduleExclusions, validStaffingPolicy, validWeeklyPolicy } from '../staffing-policy.mjs';
 // Structural validation of a month draft before it is written and after it is
 // read. The model checks people, rules and shifts when it displays them and
 // turns a bad value into "unknown"; a stored copy has to be refused instead,
@@ -153,7 +154,7 @@ function checkPeople(people, out) {
   people.forEach((person, i) => {
     const at = `store.people[${i}]`;
     if (!isObject(person)) return out.push(problem(at, 'not-object', 'A person is an object.'));
-    exactKeys(person, ['id', 'name', 'start', 'end', 'off', 'maxHours'], ['maxHoursSource', 'teamIds', 'hiredAt', 'departedAt'], at, out);
+    exactKeys(person, ['id', 'name', 'start', 'end', 'off', 'maxHours'], ['maxHoursSource', 'teamIds', 'hiredAt', 'departedAt', 'weeklyPolicy', 'scheduleExclusions'], at, out);
     for (const field of ['hiredAt', 'departedAt']) {
       if (Object.hasOwn(person, field) && person[field] !== null && !employmentDate(person[field]))
         out.push(problem(`${at}.${field}`, 'bad-employment-date', 'Use a real employment date, YYYY-MM-DD, or null if unknown.'));
@@ -172,6 +173,8 @@ function checkPeople(people, out) {
     if (Number.isFinite(person.start) && Number.isFinite(person.end) && person.end <= person.start) out.push(problem(`${at}.end`, 'bad-availability', 'Availability must end after it starts.'));
     if (person.off !== null && !weekdays(person.off)) out.push(problem(`${at}.off`, 'bad-days-off', 'Days off are unique weekdays from 0 to 6, or null if unknown.'));
     if (person.maxHours !== null && !(Number.isFinite(person.maxHours) && person.maxHours >= 0 && person.maxHours <= 168)) out.push(problem(`${at}.maxHours`, 'bad-max-hours', 'Use weekly hours from 0 to 168, or null if unknown.'));
+    if (Object.hasOwn(person, 'scheduleExclusions') && !validScheduleExclusions(person.scheduleExclusions)) out.push(problem(`${at}.scheduleExclusions`, 'bad-schedule-exclusion', 'Review the Scheduler-only exclusion.'));
+    if (Object.hasOwn(person, 'weeklyPolicy') && !validWeeklyPolicy(person, validDate)) out.push(problem(`${at}.weeklyPolicy`, 'bad-weekly-policy', 'Review the weekly hours policy.'));
     if (Object.hasOwn(person, 'maxHoursSource') && !textOk(person.maxHoursSource, 40)) out.push(problem(`${at}.maxHoursSource`, 'bad-source', 'Use a short text.'));
     if (Object.hasOwn(person, 'teamIds') && !uniqueStrings(person.teamIds, id => typeof id === 'string' && TEAM_ID.test(id))) out.push(problem(`${at}.teamIds`, 'bad-team-ids', 'Use a list of team ids.'));
   });
@@ -185,7 +188,8 @@ function checkRules(rules, out) {
   rules.forEach((rule, i) => {
     const at = `store.rules[${i}]`;
     if (!isObject(rule)) return out.push(problem(at, 'not-object', 'A rule is an object.'));
-    exactKeys(rule, ['effective', 'open', 'close', 'minimum', 'capacity', 'useCapacity', 'closedDays', 'holidays'], [], at, out);
+    exactKeys(rule, ['effective', 'open', 'close', 'minimum', 'capacity', 'useCapacity', 'closedDays', 'holidays'], ['staffingPolicy'], at, out);
+    if (Object.hasOwn(rule, 'staffingPolicy') && !validStaffingPolicy(rule.staffingPolicy, rule, validDate, LIMITS.people)) out.push(problem(`${at}.staffingPolicy`, 'bad-staffing-policy', 'Review the staff scheduling policy.'));
     if (!validDate(rule.effective)) out.push(problem(`${at}.effective`, 'bad-date', 'Use a real date, YYYY-MM-DD.'));
     else if (seen.has(rule.effective)) out.push(problem(`${at}.effective`, 'duplicate-rule', 'Two rules take effect on the same date.'));
     else seen.add(rule.effective);

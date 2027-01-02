@@ -352,21 +352,27 @@ function PlannerHost(){
       published:result.status.published||last.published||null});
     if(result.published)completePublish(s,month,result);else{refresh();autosaveSoon();}
   };
-  const publishMonth=async()=>{
+  const publishMonth=async(staffingApproval=null)=>{
     const s=session.current;if(!current(s)||s.completion||!publisher)return;
     const month=s.api.currentViewMonth();if(!validMonth(month))return;
     const shown=manualDraftView(s.binding.getSnapshot(),month,s.errors.get(month)),last=s.publish.get(month)||null;
     const state=publishView(shown,last,s.props.data.roster);setConfirming(null);
-    if(last?.needsReconcile||last?.reading&&last?.earlierPublished||!state.canPublish&&!state.retry)return;
+    const reviewing=Boolean(staffingApproval && last?.status==='staffing-review' && shown.revision===staffingApproval.draftRev &&
+      publishView(shown,{...last,status:'idle'},s.props.data.roster).canPublish);
+    if(last?.needsReconcile||last?.reading&&last?.earlierPublished||!state.canPublish&&!state.retry&&!reviewing)return;
     const prior=last?.published||null,epoch=epochOf(s);
     s.publish.set(month,{...last,status:'publishing',published:prior,earlierPublished:false});refresh();
-    const result=await publisher.publish({storeId:s.props.store.id,month,expectedRev:shown.revision,expectedEpoch:epoch});
+    const result=await publisher.publish({storeId:s.props.store.id,month,expectedRev:shown.revision,expectedEpoch:epoch,...(reviewing?{staffingApproval}:{})});
     if(!current(s))return;
     // Published only on the server's word. A refusal keeps the draft and says
     // the team still has the last schedule; a lost answer is checked first.
     if(result.ok){
       s.publish.set(month,{status:'published',missing:[],reading:false,unknown:false,published:prior});
       completePublish(s,month,result);return;
+    }
+    if(result.reason==='staffing-review'){
+      s.publish.set(month,{status:'staffing-review', published:prior, draftRev:result.draftRev, sourceEpoch:result.sourceEpoch, shortfalls:result.shortfalls});
+      refresh();return;
     }
     if(result.reason==='unconfirmed'){s.publish.set(month,{...s.publish.get(month),status:'unconfirmed',attempt:result.attempt,epoch,published:prior});refresh();checkAttempt(s,month);return;}
     s.publish.set(month,{...s.publish.get(month),status:['missing-hours','short-days'].includes(result.reason)?result.reason:'failed',missing:result.missing||[],short:result.short||[],published:prior});
@@ -393,7 +399,7 @@ function PlannerHost(){
       ? <SchedulerDraftImport key={props.key+':'+shown.month} month={shown.month} binding={session.current.binding}
           disabled={shown.blocked||shown.dirty||shown.recoveryNeedsSave||publishPending(shown.publish)}/>
       : null} onDraftAction={run} onRetryEdges={retryEdges} onOpenEdgeReview={openEdgeReview} onReviewSources={reviewSources} confirming={shown&&confirming===shown.month} onPublish={()=>{if(shown?.month)setConfirming(shown.month);}}
-    onConfirmPublish={publishMonth} onCheckPublish={checkAgain} onCancelPublish={()=>setConfirming(null)} sourceReview={sourceReview?.key===props.key?sourceReview:null}
+    onConfirmPublish={()=>publishMonth()} onApproveStaffing={publishMonth} onCheckPublish={checkAgain} onCancelPublish={()=>setConfirming(null)} sourceReview={sourceReview?.key===props.key?sourceReview:null}
     onIncludeSources={includeSources} onCancelSources={()=>{if(session.current)session.current.review=null;setSourceReview(null);}} people={props.data.roster}>
     <EditorBoundary key={props.key}>
       <Suspense fallback={<p role="status">Opening the planner.</p>}>
@@ -421,7 +427,29 @@ const teamNames=people=>{
   return shown.length<3?shown.join(' and '):shown.slice(0,-1).join(', ')+' and '+shown.at(-1);
 };
 
-function ScheduleDialog({hidden,closeRef,onClose,storeName,children,completion,draft,importPanel,onDraftAction,onRetryEdges,onOpenEdgeReview,onReviewSources,sourceReview,onIncludeSources,onCancelSources,people,confirming,onPublish,onConfirmPublish,onCheckPublish,onCancelPublish}){
+function StaffingApprovalForm({review,people,onApprove}){
+  const label=item=>{
+    if(item.kind==='daily')return `${item.day} · ${item.actual} of ${item.target} scheduled people`;
+    const name=people?.find(person=>person.id===item.personId)?.name||item.personId;
+    return `${name} · Week of ${item.day} · ${item.actual} of ${item.target} credited minutes`;
+  };
+  return <form aria-label="Staffing shortfall review" onSubmit={event=>{
+    event.preventDefault();
+    const data=new FormData(event.currentTarget);
+    const items=review.shortfalls.map((item,index)=>({...item,reason:String(data.get(`reason-${index}`)||'').trim()}));
+    if(items.some(item=>!item.reason)) return;
+    onApprove({draftRev:review.draftRev,sourceEpoch:review.sourceEpoch,items});
+  }}>
+    <fieldset><legend>Review staffing shortfalls for draft {review.draftRev}</legend>
+      {review.shortfalls.map((item,index)=><label key={`${item.kind}:${item.day}:${item.personId}`}>{label(item)}
+        <input name={`reason-${index}`} required pattern=".*\S.*" maxLength={200} autoComplete="off"/>
+      </label>)}
+    </fieldset>
+    <button type="submit" className="sc-publish">Accept listed shortfalls and publish</button>
+  </form>;
+}
+
+function ScheduleDialog({hidden,closeRef,onClose,storeName,children,completion,draft,importPanel,onDraftAction,onRetryEdges,onOpenEdgeReview,onReviewSources,sourceReview,onIncludeSources,onCancelSources,people,confirming,onPublish,onConfirmPublish,onApproveStaffing,onCheckPublish,onCancelPublish}){
   const box=useRef(null);
   const published=draft?publishView(draft,draft.publish,people):null;
   const publishedHead=draft?.publish?.published;
@@ -461,6 +489,8 @@ function ScheduleDialog({hidden,closeRef,onClose,storeName,children,completion,d
         {draft.canRetry&&<button type="button" onClick={()=>onDraftAction('retry')}>Save again</button>}
         {draft.incompleteImport&&<p role="note">This draft contains imported shifts that had unresolved checks. Review store hours, availability, weekly limits, and any shared-week dates before publishing.</p>}
         {importPanel}
+        {draft.publish?.status==='staffing-review' && draft.revision===draft.publish.draftRev && !draft.dirty && !draft.pending &&
+          <StaffingApprovalForm key={`${draft.publish.draftRev}:${draft.publish.sourceEpoch}`} review={draft.publish} people={people} onApprove={onApproveStaffing}/>}
         {draft.recoveryNeedsSave&&draft.canSave&&<button type="button" onClick={()=>onDraftAction('save')}>Save recovered draft</button>}
         {(draft.sourceFacts>0||draft.recoverable)&&<button type="button" disabled={!draft.canReview} onClick={onReviewSources}>Review existing schedule</button>}
         {published.retry&&<button type="button" onClick={onConfirmPublish}>Try again</button>}
