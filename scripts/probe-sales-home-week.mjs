@@ -22,6 +22,23 @@ try {
   const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(24000);
   await p.clock.setFixedTime(new Date('2026-12-18T16:00:00Z'));
   await p.addInitScript(()=>localStorage.setItem('lpc:last-view','sage-demo'));
+  await p.addInitScript(() => {
+    const events = [];
+    window.__homeWeekFocusTrace = events;
+    const describe = el => ({
+      tag: el?.tagName,
+      current: el?.getAttribute('aria-current'),
+      className: typeof el?.className === 'string' ? el.className : null,
+    });
+    for (const type of ['focusin', 'focusout', 'keydown', 'click']) {
+      document.addEventListener(type, event => {
+        if (type === 'keydown' && event.key !== 'Enter') return;
+        events.push({type, target: describe(event.target), focused: describe(document.activeElement),
+          trusted: event.isTrusted, detail: event.detail, at: Math.round(performance.now())});
+        if (events.length > 24) events.shift();
+      }, true);
+    }
+  });
   await p.goto('http://127.0.0.1:5590/');
   await p.locator('input[type=email],input[autocomplete=username]').fill('demo@sageonline.app');
   await p.locator('input[type=password]').fill('x');await p.getByRole('button',{name:'Sign in',exact:true}).click();
@@ -38,8 +55,31 @@ try {
   assert.equal(await p.locator('.sh-week-tools, .sh-week-open').count(), 0);
   assert.equal(await todayTile.getAttribute('aria-haspopup'), 'dialog');
   assert.ok((await todayTile.boundingBox()).height >= 57);
-  await todayTile.press('Enter');
-  await p.getByRole('button',{name:'Next month'}).waitFor();
+  try {
+    await todayTile.press('Enter');
+    await p.getByRole('button',{name:'Next month'}).waitFor();
+  } catch (error) {
+    try {
+      const trace = await p.evaluate(() => {
+        const tile = document.querySelector('.sh-week-day[aria-current=date]');
+        const rail = document.querySelector('.sh-week-scroll');
+        const box = tile?.getBoundingClientRect();
+        return {
+          path: location.pathname, viewport: [innerWidth, innerHeight],
+          scroll: [scrollX, scrollY, rail?.scrollLeft],
+          tile: box?.toJSON(), tileFocused: tile === document.activeElement,
+          tileInert: Boolean(tile?.closest('[inert]')),
+          schedule: Boolean(document.querySelector('.sc-tools')),
+          dialogCount: document.querySelectorAll('[role=dialog], dialog[open]').length,
+          events: window.__homeWeekFocusTrace,
+        };
+      });
+      console.error('Home Week fictional fixture activation trace:', JSON.stringify(trace));
+    } catch (traceError) {
+      console.error('Home Week activation trace unavailable:', traceError.name);
+    }
+    throw error;
+  }
   assert.match(await p.locator('.sc-days button[aria-pressed=true]').getAttribute('aria-label'),/December 18/);
   await p.getByRole('button',{name:'Next month'}).click();
   assert.match(await p.locator('.sc-tools').innerText(),/January 2027/);
